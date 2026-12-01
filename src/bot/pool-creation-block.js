@@ -21,10 +21,11 @@
 "use strict";
 
 const { log } = require("../lib/log");
+const { tellFileProblem } = require("../lib/file-problem");
 const fs = require("fs");
-const path = require("path");
 const ethers = require("ethers");
 const sendTx = require("./send-transaction");
+const { replaceJsonFile } = require("../lib/shared-json-file");
 const config = require("../lib/config");
 const { findPoolCreationBlock } = require("./pool-creation-finder");
 const { cacheKey } = require("../lib/cache-store");
@@ -63,22 +64,22 @@ function _loadDisk() {
     for (const [k, v] of Object.entries(raw)) {
       if (Number.isFinite(v) && v >= 0) _memCache.set(k, v);
     }
-  } catch {
-    /* no cache file yet — that's fine */
+  } catch (err) {
+    // No cache file yet is no failure; any other is told.
+    tellFileProblem({ doing: "read", file: _CACHE_PATH, err });
   }
 }
 
-/** Persist in-memory cache to disk (best-effort). */
+/**
+ * Persist in-memory cache to disk, replaced whole through a copy
+ * (src/lib/shared-json-file.js), so a write cut short leaves the last
+ * copy whole.
+ */
 function _saveDisk() {
   try {
-    fs.mkdirSync(path.dirname(_CACHE_PATH), { recursive: true });
-    fs.writeFileSync(
-      _CACHE_PATH,
-      JSON.stringify(Object.fromEntries(_memCache), null, 2),
-      "utf8",
-    );
-  } catch {
-    /* best-effort */
+    replaceJsonFile(_CACHE_PATH, Object.fromEntries(_memCache));
+  } catch (err) {
+    tellFileProblem({ doing: "write to", file: _CACHE_PATH, err });
   }
 }
 

@@ -193,7 +193,9 @@ The bot persists its state to three locations:
    PBKDF2-SHA512 at 600,000 iterations); the encrypted third-party api keys
    `api-keys.json`; and any override of a shipped file.
 2. **`app-data/` directory** — per-install runtime data. Contains the
-   historical rebalance event log (`rebalance_log.json`) and each
+   historical rebalance event log (`rebalance_log.json`), each pool's
+   rebalances today (`pool-daily-counts.json`, so a restart counts a
+   rebalance the log lost toward Max Rebalances / Day) and each
    position's records (`position-records.json`: HODL baseline, compound
    history and coins, gas per NFT, lifetime deposit, residuals).
    Separate from `app-config/` because it's per-install data, not config.
@@ -573,7 +575,9 @@ starting the positions saved as managed, one at a time, it reports that
 start-up's progress in `GET /api/status` (`startingManagedPositions`).
 While a wallet is imported, from its first step until the start-up of the
 new wallet's saved positions has finished, it reports `importingWallet`,
-and refuses a Manage and an unlock. The Syncing state keeps Manage and
+and refuses a Manage, an unlock, a Clear and another import, and, until
+it has halted the old wallet's positions, a Rebalance Now and a Compound
+Now. The Syncing state keeps Manage and
 Stop Managing disabled until each ends. Once the import has replaced a
 wallet, every status answer also names the new one (`walletJustChanged`),
 and every other tab still holding the old wallet reloads once the import

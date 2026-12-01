@@ -17,10 +17,11 @@ const { scanChunked } = require("./get-logs-chunked");
 const { topicForTokenId } = require("./nft-token-topic");
 
 const { log } = require("../lib/log");
+const { tellFileProblem } = require("../lib/file-problem");
 const { chainCacheTag } = require("../lib/cache-store");
 const fs = require("fs");
-const path = require("path");
 const { scanCachePath } = require("../lib/scan-cache-dir");
+const { replaceJsonFile } = require("../lib/shared-json-file");
 
 const _C = "\x1b[38;5;118;48;5;94m";
 const _R = "\x1b[0m";
@@ -67,7 +68,8 @@ function loadLpPositionCache(walletAddress, opts) {
       return data;
     }
     return null;
-  } catch {
+  } catch (err) {
+    tellFileProblem({ doing: "read", file: filePath, err });
     return null;
   }
 }
@@ -89,20 +91,18 @@ function saveLpPositionCache(walletAddress, positions, lastBlock, opts) {
     opts.blockchain,
     opts.contract,
   );
-  const dir = path.dirname(filePath);
   try {
-    _fs.mkdirSync(dir, { recursive: true });
-    _fs.writeFileSync(
+    // Replaced whole through a copy, so a write cut short leaves the last.
+    replaceJsonFile(
       filePath,
-      JSON.stringify(
-        { positions, lastBlock },
-        (_k, v) => (typeof v === "bigint" ? String(v) : v),
-        2,
-      ),
-      "utf8",
+      { positions, lastBlock },
+      {
+        fsModule: _fs,
+        replacer: (_k, v) => (typeof v === "bigint" ? String(v) : v),
+      },
     );
   } catch (err) {
-    log.warn(_C + "[lp-cache] Failed to persist cache: " + err.message + _R);
+    tellFileProblem({ doing: "write to", file: filePath, err });
   }
 }
 
@@ -117,8 +117,8 @@ function saveLpPositionCache(walletAddress, positions, lastBlock, opts) {
  * `LP-browser stale until manual scan` failure mode that surfaced
  * during burn-in.  ENOENT (cache file didn't exist — first rebalance
  * for this wallet, or already cleared) stays silent; other errors are
- * surfaced so a permission/disk-full issue can't masquerade as a
- * successful clear.
+ * told as every caught file failure is (src/lib/file-problem.js), so a
+ * permission/disk-full issue can't masquerade as a successful clear.
  *
  * @param {string} walletAddress
  * @param {object} opts
@@ -143,16 +143,7 @@ function clearLpPositionCache(walletAddress, opts) {
         _R,
     );
   } catch (err) {
-    if (err && err.code !== "ENOENT") {
-      log.warn(
-        _C +
-          "[lp-cache] Failed to clear cache for wallet " +
-          walletAddress.slice(0, 8) +
-          "…: " +
-          err.message +
-          _R,
-      );
-    }
+    tellFileProblem({ doing: "delete", file: filePath, err });
   }
 }
 

@@ -8,6 +8,7 @@
 const { describe, it, beforeEach } = require("node:test");
 const assert = require("assert");
 const path = require("path");
+const { handleFileProblemsWith } = require("../src/lib/file-problem");
 const {
   lpPositionCachePath,
   loadLpPositionCache,
@@ -44,6 +45,15 @@ function createMockFs() {
       if (files[p] === undefined) throw _enoent();
       delete files[p];
     },
+    // A save goes through a copy (src/lib/shared-json-file.js), in memory here.
+    mkdtempSync(prefix) {
+      return prefix + "XXXXXX";
+    },
+    renameSync(from, to) {
+      files[to] = files[from];
+      delete files[from];
+    },
+    rmSync() {},
   };
 }
 
@@ -162,32 +172,35 @@ describe("lp-position-cache — clear", () => {
     );
   });
 
-  it("warns when unlinkSync fails for a non-ENOENT reason (permissions, etc.)", () => {
+  it("tells a delete that fails for a reason other than the file being gone (permissions, etc.)", () => {
     /*- Operator-visibility regression guard: a permission/disk-full
      *  failure must not masquerade as a successful clear.  ENOENT
      *  stays silent (normal first-rebalance / already-cleared path);
-     *  any other error surfaces a `[lp-cache] Failed to clear cache`
-     *  warning so the operator can see why a stale cache might
-     *  outlive a rebalance. */
+     *  any other error is told as every caught file failure is
+     *  (src/lib/file-problem.js), so the operator can see why a stale
+     *  cache might outlive a rebalance.
+     *
+     *  TEST-ONLY: the handler a program sets (its stop) is a stand-in,
+     *  put back in the `finally`. */
     const mockFs = createMockFs();
     mockFs.unlinkSync = () => {
       const e = new Error("EACCES: permission denied");
       e.code = "EACCES";
       throw e;
     };
-    const origWarn = console.warn;
-    const warns = [];
-    console.warn = (...args) => warns.push(args.join(" "));
+    const alerts = [];
+    handleFileProblemsWith((words) => alerts.push(words));
     try {
       assert.doesNotThrow(() =>
         clearLpPositionCache(WALLET, { blockchain: CHAIN, fsModule: mockFs }),
       );
-      assert.ok(
-        warns.some((s) => s.includes("Failed to clear cache")),
-        "expected a [lp-cache] Failed to clear cache warning",
+      assert.equal(alerts.length, 1);
+      assert.match(
+        alerts[0],
+        /^LP Ranger could not delete .*lp-position-cache/,
       );
     } finally {
-      console.warn = origWarn;
+      handleFileProblemsWith(null);
     }
   });
 });

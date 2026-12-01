@@ -161,7 +161,7 @@ Moralis key typed into the report is saved in the app's own key store.
 | `src/lib/load-merged-defaults.js` | `chains.json` with the operator's copy over it, which `--blockchain` is checked against |
 | `src/lib/bot-config-defaults.js` | The pace of requests and the span of a log search |
 | `src/bot/historical-token-price.js` | A price: Moralis's at a block, else GeckoTerminal's close for the UTC day |
-| `src/bot/price-cache.js`, `src/bot/gecko-pool-cache.js`, `src/bot/shared-json-file.js` | The price library's two caches, and how a cache file is written |
+| `src/bot/price-cache.js`, `src/bot/gecko-pool-cache.js`, `src/lib/shared-json-file.js` | The price library's two caches, and how a cache file is written |
 | `src/lib/scan-cache-dir.js` | Where those caches go under `node --test` |
 | `src/lib/api-key-store.js`, `src/lib/api-key-holder.js` | The saved Moralis key, and the plain key in memory |
 | `src/lib/ask-password.js` | The prompt for the key's password, which shows nothing of what is typed |
@@ -378,11 +378,13 @@ number in the wallet's count of transactions.
   `tx.midwayRetryLimit` times (four as shipped, in `app-runtime.json`).
   It does not try again on its own after an aborted swap (one refused
   for its price impact, say), after the price left the new range before
-  the mint, or once those tries are spent; the owner then raises
-  Slippage or clicks Rebalance Now. A position left empty for
+  the mint, or once those tries are spent; the owner then clicks
+  Rebalance Now, or, after an aborted swap with tries left, raises
+  Slippage, which lets the bot try again. A position left empty for
   `retire.drainedAfterMs` after that (30 minutes as shipped, in
-  `app-runtime.json`) is no longer managed, so no rebalance finishes the
-  failed one until the owner manages it again.
+  `app-runtime.json`) is no longer managed, nor is one LP Ranger finds
+  empty when it starts, so no rebalance finishes the failed one until
+  the owner manages it again.
 
 Transactions of different positions can sit in the same blocks. Match
 each transaction to its position by the NFT id in its events, or by the
@@ -401,7 +403,9 @@ while LP Ranger runs.
 
 `app-data/rebalance_log.json` is a list with one entry per successful
 rebalance, in the order they happened. LP Ranger writes an entry once
-the new NFT's mint has been mined. A failed attempt gets no entry. The
+the new NFT's mint has been mined, unless the write fails, which LP
+Ranger reports in its log, its Telegram alert and its dashboard. A
+failed attempt gets no entry. The
 report reads the log where LP Ranger keeps it: there, unless LOG_FILE in
 `.env` or `log.file` in `app-runtime.json` moves it (`rebalanceLogPath`,
 `src/lib/config.js`).
@@ -767,7 +771,7 @@ first (`cachePath`), so the tools never write LP Ranger's own caches in
 process's own folder (`src/lib/scan-cache-dir.js`). A price is written as it
 arrives. Each write reads the file as it is at that moment, lays the
 run's own prices over it and replaces it whole
-(`src/bot/shared-json-file.js`).
+(`src/lib/shared-json-file.js`).
 
 ### One Run at a Time
 

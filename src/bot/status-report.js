@@ -5,8 +5,9 @@
  * The bot's report of itself for `GET /api/status`, which the dashboard
  * polls: each position's state, the wallet's gas, the wallet scan's
  * progress, the swap route between rebalances, the managed list, the
- * start-up's progress, each pool's rebalances today, and how long the bot
- * gives the dashboard to see a change. The server builds the status
+ * start-up's progress, each pool's rebalances today, how long the bot
+ * gives the dashboard to see a change, and the last failed read or write
+ * of the rebalance log. The server builds the status
  * answer around it (src/server/handle-api-status.js).
  *
  * The bot's own: the server reaches it only through the bot's interface

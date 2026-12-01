@@ -272,8 +272,8 @@ each layer live in [`docs/security.md`](security.md).
 
 | Variable | Default | JSON counterpart | Notes |
 | --- | --- | --- | --- |
-| `PRIVATE_KEY` | *(unset)* | **none, by design** | For headless and unattended operation. The signing key in plaintext: 64 hexadecimal digits, with or without `0x`. When set, the headless bot and the dashboard's server both sign with it, ahead of any wallet imported in `wallet.json`. A dashboard install imports its wallet through the UI and unlocks it in the browser instead. |
-| `WALLET_PASSWORD` | *(unset)* | **none, by design** | For headless and unattended operation. It decrypts the wallet at startup without prompting, for the headless bot and the dashboard's server alike, which is what lets an unattended install sign after a restart; the server decrypts the stored API keys with it too. The trade-off is a plaintext password in `.env` — see [Wallet password persistence](claude/CLAUDE-SECURITY.md#wallet-password-persistence). Read by [`src/bot/bot-private-key.js`](../src/bot/bot-private-key.js) and [`src/server/server-routes.js`](../src/server/server-routes.js), not by `config.js`. Without it, a dashboard install is asked for the password in the browser, and `node src/server.js --headless` asks in the terminal. |
+| `PRIVATE_KEY` | *(unset)* | **none, by design** | For headless and unattended operation. The signing key in plaintext: 64 hexadecimal digits, with or without `0x`. When set, the headless bot and the dashboard's server both sign with it, ahead of any wallet imported in `wallet.json`. With a wallet imported, it must be that wallet's key: the server refuses to start with a key for another wallet, saying so in its log and in any open dashboard tab, and exits. The headless bot compares nothing: it starts the positions of the wallet its key belongs to. Clear Wallet removes it from memory and from `.env`, and warns when it was also set in the environment the server was started from, whether or not `.env` had it, since that environment sets it again at the next start. A dashboard install imports its wallet through the UI and unlocks it in the browser instead. |
+| `WALLET_PASSWORD` | *(unset)* | **none, by design** | For headless and unattended operation. It decrypts the wallet at startup without prompting, for the headless bot and the dashboard's server alike, which is what lets an unattended install sign after a restart; the server decrypts the stored API keys with it too. The trade-off is a plaintext password in `.env` — see [Wallet password persistence](claude/CLAUDE-SECURITY.md#wallet-password-persistence). Read by [`src/bot/bot-private-key.js`](../src/bot/bot-private-key.js) and [`src/server/server-routes.js`](../src/server/server-routes.js), not by `config.js`. Without it, a dashboard install is asked for the password in the browser, and `node src/server.js --unlock-at-terminal` asks in the terminal. Clear Wallet and `npm run reset-wallet` remove it from `.env`; Clear Wallet also removes it from memory, warning when it was set in the environment the server was started from. |
 
 ### Position Discovery (`.env`)
 
@@ -285,9 +285,9 @@ each layer live in [`docs/security.md`](security.md).
 
 | Variable | Default | JSON counterpart | Notes |
 | --- | --- | --- | --- |
-| `RPC_URL` | `https://rpc-pulsechain.g4mm4.io` | `chains.json` → `<chain>.rpc.urls[0]` | First JSON-RPC endpoint. |
-| `RPC_URL_FALLBACK` | `https://rpc.pulsechain.com` | `chains.json` → `<chain>.rpc.urls[1]` | Second endpoint. |
-| `RPC_URL_FALLBACK_2` | `https://rpc.pulsechain.box` | `chains.json` → `<chain>.rpc.urls[2]` | Third endpoint. Free tier, 50 requests per 10 seconds per IP. |
+| `RPC_URL` | `https://rpc.pulsechain.com` | `chains.json` → `<chain>.rpc.urls[0]` | First JSON-RPC endpoint. |
+| `RPC_URL_FALLBACK` | `https://rpc.pulsechain.box` | `chains.json` → `<chain>.rpc.urls[1]` | Second endpoint. Free tier, 50 requests per 10 seconds per IP. |
+| `RPC_URL_FALLBACK_2` | — | `chains.json` → `<chain>.rpc.urls[2]` | Third endpoint. None is shipped; set it to add one, such as a node of your own. |
 | `REBALANCE_OOR_THRESHOLD_PCT` | `5` | `bot-config-defaults.json` → `rebalanceOutOfRangeThresholdPercent` | How far past the position's price boundary the price must move before the distance condition fires, as a percentage of the position's range width. A fraction is accepted. |
 | `REBALANCE_TIMEOUT_MIN` | `180` | `bot-config-defaults.json` → `rebalanceTimeoutMin` | Minutes continuously out of range before a rebalance fires whatever the distance. `0` disables it. |
 | `IMPERMANENT_LOSS_GUARD_PCT` | `15` | `bot-config-defaults.json` → `impermanentLossGuardPct` | How much impermanent loss a position may carry before the bot stops rebalancing it: how far below holding the coins its NFT was minted with, at today's prices. Tight by default: rebalancing crystallizes the loss, and fees in a quiet pool may never earn it back. Accepted range 1–100. |
@@ -298,7 +298,7 @@ each layer live in [`docs/security.md`](security.md).
 | `DEADLINE_SEC` | `900` | `app-runtime.json` → `tx.deadlineSec` | On-chain deadline stamped into removeLiquidity, swap and mint calldata. Range 300 to 3600 seconds, five minutes to an hour. |
 | `TX_CANCEL_SEC` | `3600` | **derived** — `app-runtime.json` → `tx.deadlineSec` × `tx.cancelToDeadlineMultiple` | Seconds before a stuck transaction is cancelled by a zero-value self-transfer at its nonce. Setting it here fixes it to one number and it stops tracking the deadline; raise `cancelToDeadlineMultiple` instead. Range 1 to 172800 — see [Ranges on the timer settings](#ranges-on-the-timer-settings). |
 | `AGGREGATOR_URL` | `https://swap.watergun.pro/api/aggregator/369` | `chains.json` → `<chain>.aggregator.url` | The active chain's swap aggregator, chain path included — the Watergun Aggregator on PulseChain. Each chain names its own; an empty url means the chain has no aggregator, and every swap goes through the V3 router. A chain entry with no url at all stops the app at startup. `<chain>.aggregator.name` is how the "Route:" badge and the Rebalance Events table name the route; it is required whenever there is a url, so pointing this setting at another aggregator needs that name overridden to match. |
-| `LOG_FILE` | `./app-data/rebalance_log.json` | `app-runtime.json` → `log.file` | Path to the JSON rebalance log, relative to the project root. `npm run clean` and the bookkeeping report find the log there too. Unset under `node --test`, a file in the test process's own temp folder. |
+| `LOG_FILE` | `./app-data/rebalance_log.json` | `app-runtime.json` → `log.file` | Path to the JSON rebalance log, relative to the project root. `npm run clean` and the bookkeeping report find the log there too, and `npm run delete-all-caches-and-logs`, or `npm run build-and-start -- --delete-all-caches-and-logs`, deletes it there, even outside the install folder. Unset under `node --test`, a file in the test process's own temp folder. |
 | `DRY_RUN` | `false` | **none** — a run mode, not a setting | Connects, detects and polls, but sends no transactions. `true` or `false`. |
 | `VERBOSE` | `false` | **none** — a run mode, not a setting | Verbose logging. `true` or `false`; `--verbose` and `-v` on the command line do the same thing. |
 
@@ -679,20 +679,20 @@ once, as the app starts, so a change to it takes effect at the next restart.
 
 ### Why chunking exists
 
-RPC endpoints cap how wide a single log query may be. `rpc-pulsechain.g4mm4.io`
-rejects anything over 10,000 blocks with JSON-RPC `-32602`, "eth_getLogs is
-limited to a 10000 block range". A five-year history scan asks for ~15.8M
-blocks, so without splitting, the query simply fails.
+RPC endpoints cap how wide a single log query may be. One that enforces the
+published 10,000-block limit rejects anything wider with JSON-RPC `-32602`,
+"eth_getLogs is limited to a 10000 block range". A five-year history scan
+asks for ~15.8M blocks, so without splitting, the query simply fails.
 
 `src/bot/get-logs-chunked.js` is the only place that arithmetic lives. Callers hand
 it a range and a query function; it walks the range in capped windows.
 
 The default of 9,000 is 90% of the published 10,000-block limit, verified
-accepted on all three configured endpoints. `g4mm4` enforces 10,000 exactly —
-12,000 is rejected — while `rpc.pulsechain.com` and `rpc.pulsechain.box` accept
-wider, so 10,000 is the binding figure. The remaining 1,000 blocks of headroom
-cover an endpoint that enforces slightly under its published limit. Its
-range in `setting-bounds.json` stops at 10,000.
+accepted on both shipped endpoints. `rpc.pulsechain.com` and
+`rpc.pulsechain.box` accept wider, but an endpoint an operator adds may
+enforce 10,000 exactly, so 10,000 is the binding figure. The remaining 1,000
+blocks of headroom cover an endpoint that enforces slightly under its
+published limit. Its range in `setting-bounds.json` stops at 10,000.
 
 **Failures propagate.** A chunk that fails fails the scan, unless a call site
 explicitly opts into `bestEffort`. Swallowing a query error and returning an
@@ -834,7 +834,7 @@ In `app-runtime.json`.
 | `tx.midwayRetryLimit` | `4` | How many times a rebalance left mid-way, its coins in the wallet, is tried again before the bot aborts and asks you to act. 1 to 20. |
 | `poll.afterActionMs` | `2000` | How soon the bot looks again after a rebalance, compound or cancel, so the dashboard shows the result. |
 | `poll.lifetimeRescanCheckMs` | `1800000` | How often the bot checks whether a position's lifetime figures need their scan run again, and runs it if so. |
-| `retire.drainedAfterMs` | `1800000` | How long a managed position may sit drained, with no rebalance under way, before LP Ranger stops managing it. A rebalance aborted after its drain counts. One minute to two days. |
+| `retire.drainedAfterMs` | `1800000` | How long LP Ranger waits before it stops managing a drained position. The wait runs from the first check that finds it drained with no rebalance under way or asked for, and no retry coming of a rebalance left mid-way (`tx.midwayRetryLimit`). A later rebalance or retry holds the stop off, its time still counted. A rebalance aborted after its drain counts. One found drained when the saved positions are started, once the wallet is unlocked, is taken off the managed list at once. One minute to two days. |
 | `shutdown.exitTimeoutMs` | `3000` | How long the server spends stopping before it exits regardless. One second to one minute. |
 | `shutdown.stopKillMarginMs` | `2000` | How much longer `npm stop` waits, after that, before it falls back to SIGKILL. Half a second to one minute. |
 | `shutdown.stopCheckIntervalMs` | `100` | How often `npm stop`, and `npm run gentle-stop` once the server has taken its stop, check whether the server has gone. 10 milliseconds to five seconds. |

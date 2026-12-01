@@ -362,10 +362,104 @@ begin until someone opens the dashboard.
 
 The server finds the stored wallet rather than starting empty. With a
 wallet password configured (`WALLET_PASSWORD` in `.env`, or one typed at
-the terminal when started with `--headless`) it unlocks immediately;
+the terminal when started with `--unlock-at-terminal`) it unlocks immediately;
 otherwise it waits for the browser unlock and continues from there.
+Either way, every decrypt finishes before anything starts: with the same
+password it decrypts the stored api keys (Telegram, Moralis) before the
+bot takes the key, so no position starts until that decrypt has ended,
+and no alert the start-up sends is lost to one still under way. A failed
+api-key decrypt is logged and the start goes on. A wallet import keeps
+the same order.
 
-It then starts each position whose saved status is **running**: the list
+Clear Wallet, the dashboard's ✕ Clear button and its Clear Wallet
+dialog, removes the stored wallet from the server, its file included
+(`DELETE /api/wallet`, `src/server/wallet-clear.js`). It also removes
+the key (the user's ruling, 2026-11-27). `PRIVATE_KEY` and
+`WALLET_PASSWORD` are set to unset in memory and their lines removed
+from `.env`. The session's wallet password is forgotten. The bot halts
+every position at once, then forgets the key and the signer built from
+it, as an import does to the old wallet (`forgetWallet`). The positions'
+saved status is kept, so importing the same wallet again starts them
+again.
+
+A Clear waits for nothing and answers at once (the user's design,
+2026-11-27: refuse, never wait). It is refused while a rebalance or
+compound is under way or a position is starting, so no move is left
+for it to wait for. A halted position's check that is still reading
+the chain finishes on its own and starts no move: a move asks whether
+its loop was halted right before it begins. A setting the environment
+the server was started from set is logged, since the next start reads
+it again. That holds even when `.env` also had a line for it: dotenv
+leaves a variable already set as it is, so the environment's value was
+the one in use (`setBeforeEnvFile`, `src/lib/env-settings.js`, notes
+what the environment set before `.env` was first read). The Clear still
+finishes, its answer names each in `warnings`, and the dashboard shows
+them in the Wallet cleared: finish by hand dialog. A `.env` the Clear
+cannot read or rewrite is a file failure, which stops LP Ranger (see
+"File Failures"), its words naming the lines to remove by hand. The
+server stops answering at once, so the Clear's answer is never sent, and
+the dashboard shows Clear Wallet: no answer; the Clear's other steps
+still run before the process exits. The lines go by dotenv's own rule (`removeEnvFileSettings`,
+`src/lib/env-settings.js`): a quote left open runs on to the first
+later line holding the same quote, when only spaces or a `#` comment
+follow it there; otherwise the value is its first line alone, the
+opening quote included. A link to
+`.env` is followed, and the file is rewritten through a copy made with
+its own mode.
+
+A Clear is refused, answered 409 with the reason:
+
+- while the server, having refused to start, waits to exit;
+- while a wallet import or the start-up of the saved positions is under
+  way, since the start-up would go on starting positions the Clear stops;
+- while a rebalance or compound is under way, or a position is starting
+  (`src/bot/under-way.js`). A rebalance counts from the moment it holds
+  the rebalance lock, a Rebalance Now from the moment it is asked for,
+  and a compound from the moment it holds the lock. Each counts until
+  its last transaction is confirmed, the swaps that spread its leftover
+  coins included, or until it fails or is turned down, as a Rebalance
+  Now is in a dry run. A position's start counts because its first
+  check runs, and can rebalance, before its loop can be halted;
+- while the server is using the wallet. An unlock uses it from its
+  first step. So does the launch's key step, the server's own unlock as
+  it starts (`_tryResolveKey`), the `--unlock-at-terminal` prompt
+  included. Each uses it until the bot holds the key and the start-up
+  has begun, or until it ends without a key
+  (`src/server/wallet-in-use.js`). The prompt holds it until it is
+  answered, even after a dashboard unlock has taken the key; whatever
+  is typed there is then ignored, so pressing Enter ends the wait.
+  Reveal Key uses it while it decrypts. So no decrypt finds its wallet
+  gone partway (the user's design, 2026-11-26).
+
+Every status answer carries the refusal as `clearWalletRefusal`, null
+when a Clear would go through, and every tab disables Clear Wallet
+meanwhile, the refusal its tooltip.
+
+A wallet import (`POST /api/wallet`) is refused the same way while a
+rebalance or compound is under way or a position is starting, and while
+a stop, a start-up or another import is under way. Every status answer
+carries that refusal as `importWalletRefusal`, and every tab disables
+Wallet Setup's Import Wallet buttons meanwhile, the refusal their
+tooltip. Once taken, the import holds every rebalance and compound from
+its first step until it has halted the old wallet's positions
+(`holdMoves`, `src/bot/app-phase.js`), since saving the new wallet takes
+a moment in which a check could otherwise begin one. Meanwhile a
+Rebalance Now or Compound Now is refused (409), naming the import:
+accepted, it would mark a position the import halts, and a halted
+position left marked as rebalancing would refuse every later Clear and
+import until a restart (`src/bot/manual-moves.js`).
+
+A new wallet makes an older one stale (the user's rule, 2026-11-27). A
+decrypt carries the address of the wallet it began with, and one an
+import overtook is rejected once its key derivation ends (`revealWallet`,
+`src/lib/wallet-manager.js`), never as a wrong password: the unlock and
+Reveal Key answer 409 with `walletReplaced` set, which the dashboard
+takes quietly, since the import goes on as normal; the launch's key
+step stands aside. A page that loaded while the wallet was still locked
+shows it unlocked once a status answer naming its wallet says, in
+`walletUnlocked`, that the server holds a wallet and its key.
+
+The server then starts each position whose saved status is **running**: the list
 Manage adds to and Stop Managing removes from, which a stop of the app
 leaves alone. Only the positions of the chain it runs and the wallet it
 holds are started; one saved under another wallet or chain waits for
@@ -374,10 +468,21 @@ wallet's listed positions on this chain are taken, no owner is checked,
 and each wallet keeps its own position in a pool, as a Manage keys it.
 Before any starts, it reads every listed position's owner and pool, and
 takes off the list each one that cannot be managed: its NFT was sold,
-transferred or burned since the last run, or another listed position
-keeps its pool. LP Ranger manages
-one active position per pool, so each pool keeps its open position, or
-the first listed if none is open. One whose owner or pool could not be
+transferred or burned since the last run, it is closed, or another
+listed position keeps its pool. A closed one comes off at once, with its
+auto-compound off and the retire's Telegram alert sent, as the
+drained-position retire leaves one after its wait. While the app runs,
+that wait runs from the first check that finds the position drained with
+no rebalance under way or asked for, and no retry coming of a rebalance
+left mid-way. A later rebalance or retry holds the retire off, its time
+still counted. That wait is the owner's time to rescue a rebalance that
+stopped between its drain and its mint: by clicking Rebalance Now, or,
+while mid-rebalance tries are left, by raising Slippage so the bot
+retries the mint. That retry rests on
+state the bot keeps only in memory, which a restart clears, so a start
+has nothing to wait for.
+LP Ranger manages one active position per pool, so each pool keeps the
+first listed. One whose owner or pool could not be
 read is not started, since nothing then shows its pool free; it stays on
 the list for the next launch, as does one that merely fails to start.
 The headless bot (`src/bot.js`) starts its listed positions through the
@@ -397,8 +502,9 @@ the new wallet's saved positions. From its first step until that
 start-up has finished, `GET /api/status` reports `importingWallet`, the
 badge reads Syncing, and the server refuses a Manage or a second import
 (`beginWalletImport`, `src/bot/app-phase.js`). It refuses an unlock too,
-and asks again once the unlock's decrypt is done, since an import can
-begin during it; the launch's key step stands aside the same way
+and asks again after each of the unlock's two decrypts, the wallet's and
+the api keys', since an import can begin during either; the launch's
+key step stands aside the same way
 (`refusalToTakeKey`). The key step does not come back afterwards. An
 import can fail before it takes its own key, its wallet file not
 written, about half a second in. That leaves the launch with no key, and
@@ -592,7 +698,7 @@ that holds the token.
 Each write of that cache, and of GeckoTerminal's pool cache
 (`src/bot/gecko-pool-cache.js`), reads the file as it is at that moment. It
 lays all of the process's entries over it, and replaces the file whole
-(`src/bot/shared-json-file.js`). The text goes into a folder `fs.mkdtempSync`
+(`src/lib/shared-json-file.js`). The text goes into a folder `fs.mkdtempSync`
 makes beside the file, with a name no other process gets, and is then
 renamed over the old file. So a write keeps every entry the file held
 when it read it, which lets LP Ranger and a tool under `util/` that
@@ -2903,9 +3009,9 @@ node util/diagnostic/check-rpc-health.js
 node util/diagnostic/check-rpc-health.js --rpc-endpoint https://rpc.pulsechain.com
 ```
 
-The default is `https://rpc-pulsechain.g4mm4.io`, the first endpoint in
+The default is `https://rpc.pulsechain.com`, the first endpoint in
 `chains.json`; `--rpc-endpoint <url>` points it anywhere else. **One
-endpoint per run** — each of the three is a separate host, so a health
+endpoint per run** — each endpoint is a separate host, so a health
 answer only ever applies to one of them. The endpoint under test is
 printed above the table for that reason, and the start time below it, in
 UTC and then local time, because the app logs in UTC and the point of a
@@ -3286,15 +3392,175 @@ One home for each kind of data:
   another.
 - **`app-data/rebalance_log.json`** — Runtime, gitignored. JSON array
   of every rebalance event ever: timestamps, fees collected, gas cost,
-  exit/entry USD values, token balances. Appended to by
-  `src/bot/bot-recorder.js`. Read by `src/bot/position-history.js` for
-  closed-position P&L display. Its path is `LOG_FILE` in `.env` when
+  exit/entry USD values, token balances. Every read and write the bot
+  and the server make of it is in `src/bot/rebalance-log.js` (the
+  bookkeeping report in `util/` reads it with its own reader): appended
+  to as each rebalance succeeds, read as the bot starts (each pool's
+  rebalances today), by a scan pass that has Rebalance entries still
+  waiting for their Activity Log figures, as after a rebalance or
+  Reload Current Position (what it logged of each), and for
+  closed-position P&L display (`src/bot/position-history.js`). There
+  being no log yet is no error. Any other failed read or write is told
+  as every file failure is, which stops LP Ranger (see "File
+  Failures"). The words say whether reading or writing failed, why, and
+  what to do about that cause, as for every file. Then they give three
+  steps: restart LP Ranger (the server or headless
+  bot, and the browser); use Settings → Reload Current Position; and,
+  should the app still not work on restart, remove the log with all of
+  LP Ranger's other caches and logs, by running
+  `npm run build-and-start -- --delete-all-caches-and-logs`, or, for an
+  operator who runs the headless bot, `npm run delete-all-caches-and-logs`
+  and then `npm run bot`.
+
+  Both commands run `scripts/delete-all-caches-and-logs.js`, in a
+  process of its own. `npm run delete-all-caches-and-logs` runs it
+  alone, and nothing starts after it, which makes it the way to clear
+  the caches and logs when you run the headless bot (the user's ruling,
+  2026-11-28). `npm run build-and-start -- --delete-all-caches-and-logs`
+  runs it before the build, telling it the server starts after it
+  (`--server-starts-after`, `scripts/_delete-all-flag.js`), then builds
+  and starts the server, in place of a headless bot that ran; its
+  warning then names the command that starts nothing after. It deletes every scan cache, the chain-derived figures in the
+  position records (`clearScanDerivedConfig`), the rebalance log,
+  wherever `LOG_FILE`, or else `log.file` in `app-runtime.json`, puts
+  it, and the diagnostic log and the error log, each only inside the
+  install folder; today's rebalance counts
+  (`app-data/pool-daily-counts.json`) are kept. It says so first, that a
+  running LP Ranger is stopped first, what starts after it, and that the
+  rebuild can take several hours, and goes on only once the operator
+  types `YES`; any other answer stops the run, stopping and deleting
+  nothing (the user's design, 2026-11-27). After the `YES` it stops each LP Ranger program
+  running in the install, the server first and then the headless bot,
+  each once nothing is under way: the server as `npm run gentle-stop`
+  stops it, the headless bot by the signal SIGUSR2, which runs the same
+  held stop (`src/lib/stop-when-all-clear.js`). Each is found by its PID
+  file (`src/lib/pid-file.js`), believed only while the PID is still that
+  program in this install (`scripts/_find-process.js`); one that cannot
+  be told apart is not signalled, and nothing is deleted. It waits for
+  each to exit, then deletes. Nothing repairs the log. The log is
+  written in place, not through a copy, which would cost a large log
+  time and disk wear (the user's ruling, 2026-11-27): so a write a full
+  disk cuts short leaves part of it, which no later read parses, and LP
+  Ranger then stops again as it starts; the third step's command removes
+  it. A write never throws, so a rebalance's record-keeping finishes
+  while LP Ranger stops, and a log that could not be read is never
+  written over. Its
+  path is `LOG_FILE` in `.env` when
   set, else `log.file` in `app-runtime.json`
   (`./app-data/rebalance_log.json` as shipped, an operator's copy
   applied). Under `node --test` it is a file in the test
   process's own temp folder, unless `LOG_FILE` names another. Lives
   outside `app-config/` because it's per-install runtime DATA, not
   config.
+- **`app-data/pool-daily-counts.json`** — Runtime, gitignored. Each
+  pool's rebalances today (UTC), by pool key, toward Max Rebalances /
+  Day: saved at every rebalance and taken back as the bot starts, beside
+  the counts read from the rebalance log, each pool keeping the larger
+  (`src/bot/pool-daily-counts-file.js`). So a restart counts every
+  rebalance made today whose count was saved, those missing from the
+  rebalance log included: one whose log entry could not be written, and
+  those in a log `npm run delete-all-caches-and-logs`, or
+  `npm run build-and-start -- --delete-all-caches-and-logs`, removed (the
+  user's decision, 2026-11-27). A log that cannot be read
+  stops LP Ranger as it starts (see "File Failures"), so no start counts
+  from one. A rebalance made while neither file could be written, as on
+  a full disk, counts only until the next start. It holds one day: a
+  file from an earlier day counts nothing. Small, it is replaced whole
+  through a copy, so a write cut short leaves the last counts whole; a
+  failed save is told as every file failure is, which stops LP Ranger.
+  `npm run clean` deletes it; both delete-all commands keep it. Under
+  `node --test` it is a file in the test process's own temp folder.
+
+### File Failures
+
+LP Ranger cannot go on without its files, so a file it cannot read or
+write stops it (the user's rulings, 2026-11-27: "In the event of a file
+read or write problem, the bot and if server, the server, should send
+the Telegram alert and SIMPLY EXIT"; "always, stop the server first, so
+it doesn't err out on a stopped bot").
+
+Every file failure LP Ranger catches is told one way, through
+`tellFileProblem` (`src/lib/file-problem.js`): a scan cache, the price
+caches, the settings and their backups, the position records, the
+rebalance log and today's rebalance counts, the wallet file and its
+copy, the api keys, the PID file, the error and diagnostic logs, `.env`
+(at the start, and in a Clear), a dashboard file the server serves, and
+the shipped settings files. Each is told in the log, tagged `[files]`,
+with the error, in words that say only what LP Ranger could not do to
+which file ("could not read", "write to", "copy" or "delete"), and why,
+from the error itself (the user's ruling, 2026-11-27: no "permissions or
+disk full" where that is not the case): a file error's code as Node
+gives it (its permissions, a full or read-only disk, a folder where the
+file should be, too many files open), JSON that does not parse, or text
+that parses but is not what LP Ranger writes there; then what to do
+about that cause. A JSON file that is not valid is a failure like any
+other, and stops LP Ranger. The rebalance log adds its three steps, and
+a Clear the lines of `.env` to remove by hand. A missing file is no failure of a read, a copy or a
+delete, so a cache or a log not written yet tells nothing; a file LP
+Ranger ships must be there, so missing it is told. Every failure is
+told, the same one again included.
+
+Each told failure is then handed to the program's stop
+(`src/lib/stop-on-file-problem.js`), which acts on the first, once:
+
+1. It says in the log that LP Ranger is stopping.
+2. The server sends the Telegram alert for other errors, the failure's
+   words and that LP Ranger is stopping, from a detached process
+   (`notifyFileProblemBeforeExit`,
+   `src/server/telegram-notifications/server-shutdown.js`), as the
+   shutdown alert is sent, so it arrives though the server exits at
+   once. It is sent only when the server holds the Telegram keys, which
+   an unlock, the launch's key step or an import decrypts, and the Other
+   Error alert is on, as shipped: otherwise the failure reaches the log
+   alone. The headless bot sends none (the user's decision, 2026-11-27:
+   the server, run unattended, sends every alert). A sender that cannot
+   start is logged by its error's code alone, never with its arguments,
+   which hold the bot token.
+3. The server stops answering: it refuses every request and closes its
+   open connections, so no request reaches a bot that is stopping, and
+   an answer in flight, a Clear's included, is not sent. It keeps its
+   port until the exit, so a second start fails on the port while this
+   one finishes a move.
+4. Nothing new starts (`markStopping`), and each position stops once its
+   check has ended (`stopAll`), so a rebalance or compound under way
+   finishes; the headless bot's single position, started outside the
+   position manager, is waited for through its start. No scan is waited
+   for, and nothing waits for a dashboard to read a dialog.
+5. The process exits with status 1: at once when no bot is built yet,
+   as at load, else once every position has stopped.
+
+Each entry point hands the module its stop before it reads its first
+file, the boot log's settings, and fills in the parts the stop acts on
+as each is made: the alert once its module has loaded, the bot once
+built, the server once made. Until a stop is handed in, as in a tool or
+a test, a failure is logged alone. Until the process exits, the place
+that met the failure carries on without the file: a cache reads as
+empty, a write is not thrown, a settings reader goes on with its
+fallback, and a rebalance's record-keeping finishes. A file LP Ranger
+reads and then writes back whole, the rebalance log and the P&L epoch
+cache, is never written after a read of it failed, so a save while LP
+Ranger stops cannot write over what could not be read.
+
+The diagnostic log stops writing to its file at its own first failure
+(`src/lib/log-file.js`), before telling it, so that failure's log line,
+and every line after it, reach the terminal alone and the telling cannot
+loop. A write racing the exit (`EBADF`) is no failure. One read tells
+nothing: `readGlobalSetting` (`src/lib/bot-config-v2.js`) as
+`src/lib/config.js` loads, where the startup check, right after, refuses
+a file it cannot read; the same read for `GET /api/rpc-endpoints`, while
+the server runs, tells. A wallet.json a save cut short left empty beside
+a whole copy is no failure either: the copy recovers it
+(`src/lib/wallet-manager.js`); with no copy to recover from, it is told.
+
+A file a full disk or a crash cuts short could not be read at the next
+start, which would then stop. So every scan cache is replaced whole
+through a copy (`src/lib/shared-json-file.js`): written into a folder of
+its own beside the file, then renamed over it, so a write cut short
+leaves the last copy whole. The diagnostic log and the rebalance log are
+written in place, a copy not being worth its cost for a log (the user's
+rulings, 2026-11-27); a rebalance log cut short is what
+`npm run delete-all-caches-and-logs` and
+`npm run build-and-start -- --delete-all-caches-and-logs` remove.
 
 ### The Dashboard's Three Settings Files
 
@@ -3925,7 +4191,8 @@ What happens when the process starts, in order:
    service, reads the price library's cache lifetimes, makes the single
    rebalance lock (async mutex) and position manager every bot loop in
    the process shares, and seeds today's per-pool rebalance counts from
-   the rebalance log. Every route asks the bot for what it needs through
+   the rebalance log, raised to the counts saved apart from it
+   (`app-data/pool-daily-counts.json`). Every route asks the bot for what it needs through
    the operations `createBot` returns. Then one line per saved position
    is logged, naming its NFT and its status, so config-stomp incidents
    are visible in the console at boot.
@@ -3964,10 +4231,13 @@ What happens when the process starts, in order:
    3. `_tryResolveKey()` (src/server/server-routes.js) tries to obtain
       the wallet private key — either from `PRIVATE_KEY` in `.env`, from a
       `WALLET_PASSWORD`-decrypted `app-config/user-configurable/wallet.json`, or,
-      only when the server was started with `--headless`, from a password
+      only when the server was started with `--unlock-at-terminal`, from a password
       typed at the terminal prompt.
-      - On success: it hands the bot the key (`setPrivateKey`) and asks
-        it to start the positions saved as managed
+      - On success: when the key came from a password, it first
+        decrypts the stored api keys (Telegram, Moralis) with it,
+        logging a failure and going on; then it hands the bot the key
+        (`setPrivateKey`) and asks it to start the positions saved as
+        managed
         (`startManagedPositions`), one bot loop per position whose v2
         config has `status: 'running'`, on
         this chain and in this wallet (src/bot/auto-start.js). The
@@ -3976,19 +4246,40 @@ What happens when the process starts, in order:
         300), so they don't all poll the RPC on the same tick. The
         start-up ends early once a stop begins.
       - If the wallet is locked and the server was not started with
-        `--headless`: logs
+        `--unlock-at-terminal`: logs
         `Wallet locked — unlock via dashboard to start bot.` and
         enters dashboard-only mode until the user unlocks via
         `POST /api/wallet/unlock`.
       - If no wallet exists and the server was not started with
-        `--headless`: logs `No wallet key — dashboard-only mode`.
-      - With `--headless` and no key, the terminal is the only way in:
-        it logs an error and the process exits with status 1.
+        `--unlock-at-terminal`: logs `No wallet key — dashboard-only mode`.
+      - With `--unlock-at-terminal` and no key, from neither the prompt
+        nor a dashboard unlock while it waited, it logs an error and the
+        process exits with status 1.
+      - With a `PRIVATE_KEY` for another wallet than the one imported, it
+        refuses to start (`_refuseLaunch`): it logs both wallets and
+        what to do, ending "Then restart the server. The server is
+        stopping now.", and every status answer carries that as
+        `startRefusal`, which each open dashboard tab shows in its LP
+        Ranger cannot start dialog, closing the Unlock dialog; a lock
+        check answering later opens none. Nothing starts meanwhile, and
+        a Clear Wallet and an unlock are refused, the answer saying that
+        LP Ranger cannot start and is stopping. Once the tabs have had time
+        to ask (the dashboard's poll interval, `dashboardPollIntervalMs`,
+        times `pollsBeforeAssumedSeen`: 7.5 s as shipped), the process
+        exits with status 1, without waiting for anyone to read the
+        dialog.
       - It stands aside, taking no key and starting nothing, while a
         wallet import is under way, and once the bot holds a key, as
         when the dashboard was unlocked while the launch waited on the
-        prompt or the decrypt. It asks before the decrypt and again
-        after it.
+        prompt or a decrypt. It asks before the wallet's decrypt, again
+        after it, and again after the api keys'. A Clear Wallet is
+        refused from its first step until the start-up it begins has
+        finished, or until the step ends without one: the key step
+        marks the wallet in use until the start-up has begun or the step
+        has ended, and the start-up refuses a Clear until it ends. Standing aside at the
+        `--unlock-at-terminal` prompt after a dashboard unlock, the step
+        ends only once the prompt is answered; pressing Enter there ends
+        it.
 9. **If imported as a module (e.g. from a test)**: nothing in step 8
    runs. The caller controls `start()` / `stop()` lifecycle explicitly.
 
@@ -4000,16 +4291,16 @@ What happens when the process starts, in order:
    without a valid token; a browser's preflight (OPTIONS), which the
    cors check answers first, needs none. Each request under `/api/` then resets the
    server's idle countdown (`markActivity`, `src/server/server-pause.js`).
-2. The route table, which maps method+path to a handler. Three small
-   routes are answered in `src/server.js` itself: `GET /health`,
-   `GET /api/wallet/status` and `DELETE /api/wallet`. The rest are
-   built in `src/server/`:
+2. The route table, which maps method+path to a handler. Two small
+   routes are answered in `src/server.js` itself: `GET /health` and
+   `GET /api/wallet/status`. The rest are built in `src/server/`:
    [`server-routes.js`](../src/server/server-routes.js) (settings, api
    keys, wallet import and reveal, the held stop, and the Telegram
    routes from `telegram-notifications/server-telegram.js`),
    [`position-routes.js`](../src/server/position-routes.js),
    `position-state-routes.js`, `user-configurable-routes.js`,
-   `server-pause.js`, `server-unlock.js` and `handle-api-status.js`.
+   `server-pause.js`, `server-unlock.js`, `wallet-clear.js` and
+   `handle-api-status.js`.
 3. A closed position's history, `GET /api/position/:tokenId/history`,
    matched by the shape of its whole url (`historyTokenId`,
    `position-routes.js`), so one with a query string falls through to
@@ -4029,10 +4320,24 @@ Telegram bot token's and chat id's, when the server holds no wallet
 password this session: none came with an unlock, the launch's key step
 or an import. So does a Telegram save whose event choices are not valid, and a
 Telegram test while no bot token and chat id are held this session. The
-unlock answers a wrong password 401, and 404 when no wallet is saved to
-unlock. The wallet's own steps answer 409: the import while the app may
-start nothing (a stop, a start-up or another import under way), and the
-unlock while an import is under way. An error a route in the route
+unlock answers a wrong password 401, and 404 when no wallet is loaded
+in the server to unlock. The wallet's own steps answer 409:
+
+- the import while the app may start nothing (a stop, a start-up or
+  another import under way), and while a rebalance or compound is under
+  way or a position is starting;
+- the unlock while an import is under way, with `walletReplaced` set
+  when the import began during its decrypt or made that decrypt stale,
+  and while the server, having refused to start, waits to exit;
+- Reveal Key when another wallet's import made its decrypt stale, with
+  `walletReplaced` set;
+- Clear Wallet while the server, having refused to start, waits to
+  exit, while an import or
+  the start-up is under way, while a rebalance or compound is under way
+  or a position is starting, and while an unlock, a Reveal Key or the
+  launch's key step uses the wallet.
+
+An error a route in the route
 table throws becomes 400, or 403 for a wrong password, in
 `handleRequest`. The closed position's history is matched after the
 table, outside that catch. An error it throws reaches the server's
@@ -4476,7 +4781,7 @@ What it adds to the shared loop is a **bound**. Reads whose answer
 nobody is waiting on retry until some endpoint serves them; a pool read
 has a poll cycle or a Manage click waiting, so it stops. The budget is
 `sendTx.endpointCount()` × `boundedReadAttemptsPerEndpoint` (2 as
-shipped) — six attempts on the three-endpoint mainnet — and
+shipped) — four attempts on the two-endpoint mainnet — and
 `endpointCount()` rather than `config.RPC_URLS.length` because
 `setRpcUrls` can leave the two disagreeing. `boundedReadRetryDelayMs`
 (3 s as shipped) waits before re-asking **the same** endpoint, and is
@@ -4536,7 +4841,9 @@ When a position auto-retires (drained for at least
 `retire.drainedAfterMs` in `app-runtime.json`, 30 minutes as shipped;
 see `src/bot/bot-cycle-drain.js`), its `cfg.positions[key].status` flips to
 `stopped`, the bot loop stops, and the NFT is left intact (not
-burned). To bring such a position back to life, the user clicks
+burned). A position found closed as the app starts comes off the same
+way, at once, before any loop starts (`src/bot/auto-start.js`). To
+bring such a position back to life, the user clicks
 **Manage** on its row in the dashboard. For closed positions, the
 Manage button drives a guided three-step flow instead of starting the
 bot loop directly:
@@ -5410,6 +5717,7 @@ entries:
 | `@exodus/bytes` → `@noble/hashes: ^1.8.0` | jsdom's `@exodus/bytes` needs `^1.8.0`, while the hoisted copy is 1.3.2 from ethers, which made `npm ci` reject the lockfile. |
 | `markdownlint-cli2` → `js-yaml: 5.2.2`, `smol-toml: ^1.8.0` | The linter exact-pins both, at versions with high advisories, so no lockfile regeneration can move them. |
 | `@scalar/json-magic` → `undici: ^7.29.1` | The API reference's dependency exact-pins an `undici` with a high advisory; the override matches the version jsdom already resolves, so one copy serves both. |
+| `ethers` → `ws: ^8.23.0` | `ethers` exact-pins `ws` 8.21.0, which has a high advisory (its automatic pong replies can exhaust memory), and no `ethers` release pins a later one. LP Ranger opens no WebSocket connection, so only loading `ethers` reaches `ws`. |
 
 Each override decouples the dependency graph from upstream's own
 review, so the rationale belongs inline in a commit message and in

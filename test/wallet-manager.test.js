@@ -22,6 +22,7 @@ const util = require("util");
 const { spawnSync } = require("child_process");
 const { makeTestTempFolder } = require("../src/lib/test-temp-folders");
 const { _setSinkForTests } = require("../src/lib/log");
+const { handleFileProblemsWith } = require("../src/lib/file-problem");
 
 const WALLET_FILE = path.join(makeTestTempFolder("wallet"), "wallet.json");
 const TMP_FILE = `${WALLET_FILE}.tmp`;
@@ -93,6 +94,40 @@ describe("wallet-manager", () => {
     await assert.rejects(() => revealWallet("any"), {
       message: "No wallet loaded",
     });
+  });
+
+  it("revealWallet's answer names the wallet it opened", async () => {
+    await importWallet(SAMPLE);
+    const secrets = await revealWallet(SAMPLE.password);
+    assert.strictEqual(secrets.address, SAMPLE.address);
+  });
+
+  it("a decrypt overtaken by another wallet's import is stale, not a wrong password", async () => {
+    /*-
+     *  The other wallet's file is put in place and loaded while the
+     *  decrypt derives its key: an import landing in that moment.
+     */
+    const other = { ...SAMPLE, address: "0x" + "2".repeat(40) };
+    await importWallet(other);
+    const otherFile = fs.readFileSync(WALLET_FILE, "utf8");
+    await importWallet(SAMPLE);
+    const decrypt = revealWallet(SAMPLE.password);
+    fs.writeFileSync(WALLET_FILE, otherFile);
+    _reloadFromDiskForTests();
+    await assert.rejects(decrypt, (err) => {
+      assert.strictEqual(err.staleWallet, true);
+      assert.strictEqual(err.address, SAMPLE.address);
+      assert.notStrictEqual(err.message, "Wrong password");
+      return true;
+    });
+    assert.strictEqual(getAddress(), other.address, "the import stands");
+  });
+
+  it("a decrypt overtaken by a Clear is stale, not a wrong password", async () => {
+    await importWallet(SAMPLE);
+    const decrypt = revealWallet(SAMPLE.password);
+    clearWallet();
+    await assert.rejects(decrypt, (err) => err.staleWallet === true);
   });
 
   it("clearWallet removes all state", async () => {
@@ -305,6 +340,37 @@ describe("wallet-manager, a fresh start", () => {
     await assertSampleLoaded();
   });
 
+  it("tells a wallet.json it cannot read only when no copy holds the wallet", async () => {
+    /*-
+     *  An empty wallet.json beside a whole copy is what a save cut short
+     *  leaves, and the copy recovers it: telling it would stop LP Ranger
+     *  before the program puts the copy back. With no copy to recover
+     *  from, it is a file failure like any other, which stops LP Ranger.
+     *  TEST-ONLY: the handler a program sets (its stop) is a stand-in,
+     *  put back in the `finally`.
+     */
+    const told = [];
+    handleFileProblemsWith((words) => told.push(words));
+    try {
+      await savedWithCopy();
+      fs.writeFileSync(WALLET_FILE, "");
+      _reloadFromDiskForTests();
+      assert.deepStrictEqual(told, [], "the copy recovers it");
+      assert.strictEqual(getAddress(), SAMPLE.address);
+      fs.unlinkSync(TMP_FILE);
+      _reloadFromDiskForTests();
+      assert.strictEqual(told.length, 1, "no copy: told");
+      assert.ok(
+        told[0].startsWith(
+          `LP Ranger could not read ${WALLET_FILE}: it is not valid JSON (`,
+        ),
+        told[0],
+      );
+    } finally {
+      handleFileProblemsWith(null);
+    }
+  });
+
   it("starts with no wallet when neither file holds one, and the start removes the copy", () => {
     fs.writeFileSync(WALLET_FILE, "");
     fs.writeFileSync(TMP_FILE, "{ not a wallet");
@@ -321,7 +387,7 @@ describe("wallet-manager, a fresh start", () => {
     assert.deepStrictEqual(filesNow(), before);
   });
 
-  it("warns at the start when it cannot remove a leftover copy, never claiming it did", async () => {
+  it("tells the start's failure to remove a leftover copy, never claiming it did", async () => {
     await importWallet(SAMPLE);
     fs.mkdirSync(TMP_FILE);
     const said = [];
@@ -329,13 +395,17 @@ describe("wallet-manager, a fresh start", () => {
     const restoreLog = _setSinkForTests({
       log: (...args) => said.push(util.format(...args)),
       warn: (...args) => said.push(util.format(...args)),
+      error: (...args) => said.push(util.format(...args)),
     });
     try {
       settleWalletFile();
     } finally {
       restoreLog();
     }
-    assert.ok(said.some((s) => s.includes("Could not remove wallet.json.tmp")));
+    assert.ok(
+      said.some((s) => s.includes(`LP Ranger could not delete ${TMP_FILE}: `)),
+      said.join("\n"),
+    );
     assert.ok(!said.some((s) => s.includes("Removed wallet.json.tmp")));
   });
 });
