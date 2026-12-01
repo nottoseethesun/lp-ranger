@@ -124,6 +124,9 @@
     },
     "@scalar/json-magic": {
       "undici": "^7.29.1"
+    },
+    "ethers": {
+      "ws": "^8.23.0"
     }
   },
   "engines": {

@@ -5717,6 +5717,7 @@ entries:
 | `@exodus/bytes` → `@noble/hashes: ^1.8.0` | jsdom's `@exodus/bytes` needs `^1.8.0`, while the hoisted copy is 1.3.2 from ethers, which made `npm ci` reject the lockfile. |
 | `markdownlint-cli2` → `js-yaml: 5.2.2`, `smol-toml: ^1.8.0` | The linter exact-pins both, at versions with high advisories, so no lockfile regeneration can move them. |
 | `@scalar/json-magic` → `undici: ^7.29.1` | The API reference's dependency exact-pins an `undici` with a high advisory; the override matches the version jsdom already resolves, so one copy serves both. |
+| `ethers` → `ws: ^8.23.0` | `ethers` exact-pins `ws` 8.21.0, which has a high advisory (its automatic pong replies can exhaust memory), and no `ethers` release pins a later one. LP Ranger opens no WebSocket connection, so only loading `ethers` reaches `ws`. |
 
 Each override decouples the dependency graph from upstream's own
 review, so the rationale belongs inline in a commit message and in
