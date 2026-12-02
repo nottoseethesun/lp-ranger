@@ -93,6 +93,7 @@ drift: read one as scale, and re-derive it before citing it.
 │       ├── dashboard-helpers.js  # Shared utilities: g(), act(), fmtMs(), fmtDateTime(), fmtCountdown(), botConfig
 │       ├── dashboard-activity-figures.js # The Current and Historical figures under each Rebalance and Compound entry in the Activity Log, and the record of the entries the log shows, so none is drawn twice
 │       ├── dashboard-wallet.js   # Wallet state, known-wallet registry, on-chain activity check
+│       ├── dashboard-price-services.js # The Price Services dialog: the two rankings' drop-downs, built from the order the server sends; the three api keys, each with its field and switch; the one Save; the dot beside the menu item; the keys' check after an unlock; Wallet Setup's optional CoinGecko key
 │       ├── dashboard-wallet-import.js # Wallet import flows (seed, private key), key reveal modal, wallet clear
 │       ├── dashboard-wallet-change.js # Reloads a tab left on a wallet another tab replaced, at the start address, once the import has finished
 │       ├── dashboard-unlock-button.js # The one writer of the Unlock Wallet button: locked (enabled), unlocked or no wallet (disabled), its tooltip saying which

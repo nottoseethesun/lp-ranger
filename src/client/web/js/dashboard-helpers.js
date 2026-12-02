@@ -627,64 +627,19 @@ export function showDisclosure() {
   }
 }
 
-/** Toggle the settings popover visibility. */
+/**
+ * Toggle the settings popover visibility.
+ * @returns {boolean}  Whether this call opened it. The caller that opens
+ *   the menu then has the price services' keys checked, for the dot
+ *   beside Price Services (dashboard-price-services.js, which this
+ *   module does not load, since it loads this one).
+ */
 export function toggleSettingsPopover() {
   const pop = g("settingsPopover");
-  if (!pop) return;
+  if (!pop) return false;
   const opening = !pop.classList.contains("9mm-pos-mgr-visible");
   pop.classList.toggle("9mm-pos-mgr-visible");
-  if (opening) checkMoralisKeyStatus();
-}
-
-/** Ping the server to check Moralis API key status and update the dot. */
-export async function checkMoralisKeyStatus() {
-  const dot = g("moralisKeyDot");
-  if (!dot) return "none";
-  try {
-    const res = await fetch("/api/api-keys/status");
-    const data = await res.json();
-    const s = data.moralis || "none";
-    dot.classList.remove(
-      "9mm-pos-mgr-api-dot--valid",
-      "9mm-pos-mgr-api-dot--invalid",
-      "9mm-pos-mgr-api-dot--quota",
-    );
-    void dot.offsetWidth; // force reflow to restart animation
-    if (s === "valid") {
-      dot.classList.add("9mm-pos-mgr-api-dot--valid");
-      dot.title = "Moralis API key is active and valid";
-    } else if (s === "quota") {
-      dot.classList.add("9mm-pos-mgr-api-dot--quota");
-      dot.title =
-        "Moralis API key is valid but daily quota exhausted — resets tomorrow";
-    } else if (s === "invalid") {
-      dot.classList.add("9mm-pos-mgr-api-dot--invalid");
-      dot.title = "Moralis API key is invalid — check your key";
-    } else if (s === "locked") {
-      dot.title = "Moralis API key stored but wallet is locked";
-    } else if (s === "disabled") {
-      /*- A key IS configured — it is simply switched off.  Falling
-       *  through to the "no key" text below would tell the operator
-       *  their key had vanished. */
-      dot.title = "Moralis API key stored but Use Moralis Key is off";
-    } else if (s === "unsupported") {
-      // A key IS configured; this chain is one Moralis is not asked about.
-      dot.title =
-        "Moralis API key stored, but Moralis does not cover this chain";
-    } else {
-      dot.title = "No Moralis API key configured";
-    }
-    const stored = ["valid", "quota", "locked", "disabled", "unsupported"];
-    const inp = g("moralisKeyInput");
-    if (inp)
-      inp.placeholder = stored.includes(s)
-        ? "Paste replacement key"
-        : "Paste key here";
-    return s;
-  } catch {
-    /* network error — leave dot in default state */
-    return "none";
-  }
+  return opening;
 }
 
 /**

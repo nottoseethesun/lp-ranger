@@ -165,6 +165,7 @@ function shippedFigures() {
       "ui-defaults_non-layout_for-server-up-scenario.json",
     ),
     appRuntime: runtime,
+    priceServices: loadShippedDefaults("price-services.json"),
     txSpeedupSec: runtime.tx.speedupSec,
     // As src/lib/config.js derives it when TX_CANCEL_SEC is not set.
     txCancelSec: runtime.tx.deadlineSec * runtime.tx.cancelToDeadlineMultiple,

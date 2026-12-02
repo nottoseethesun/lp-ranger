@@ -130,6 +130,20 @@ describe("every key that is stored has a switch", () => {
       ...Object.values(SWITCHES),
     ]);
   });
+
+  it("each saved under its service's name and Enabled, as the dashboard names it", () => {
+    /*-
+     *  The Price Services dialog builds a switch's setting from the
+     *  service's name (`_switchSetting`,
+     *  src/client/web/js/dashboard-price-services.js), since it cannot
+     *  load the server's table of them. A switch saved under any other
+     *  name would be one the dialog never reads or writes.
+     */
+    for (const [service, setting] of Object.entries(SWITCHES))
+      assert.equal(setting, `${service}Enabled`);
+    for (const service of KEYED_SERVICE_NAMES)
+      assert.ok(`${service}Enabled` in keySwitchesIn({}), service);
+  });
 });
 
 for (const [service, setting] of Object.entries(SWITCHES))

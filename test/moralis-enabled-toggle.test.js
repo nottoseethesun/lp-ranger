@@ -8,13 +8,15 @@
  * back next month. So the two states have to stay independent, and the
  * gate has to sit in one place — three copies of "key && enabled" is
  * three chances for one of them to keep calling.
+ *
+ * The switch as the Price Services dialog shows and saves it, with
+ * DexTools's and CoinGecko's beside it, is in
+ * test/dashboard-price-services.test.js.
  */
 
 "use strict";
 
-require("global-jsdom/register");
-
-const { describe, it, beforeEach, before } = require("node:test");
+const { describe, it, beforeEach } = require("node:test");
 const assert = require("assert");
 
 const holder = require("../src/lib/api-key-holder");
@@ -105,7 +107,7 @@ describe("the gate price lookups actually consult", () => {
   /*- Mirrors nothing: this is the same two-call rule price-fetcher's
    *  _moralisKey uses, asserted through the real holder. What matters is
    *  that "off" and "no key" are indistinguishable to a caller, because
-   *  both mean the same thing to it — fall through to GeckoTerminal. */
+   *  both mean the same thing to it — go on to the next price service. */
   const resolve = () =>
     holder.isServiceEnabled("moralis") ? holder.getApiKey("moralis") : null;
 
@@ -123,197 +125,5 @@ describe("the gate price lookups actually consult", () => {
     assert.strictEqual(resolve(), null);
     holder.setServiceEnabled("moralis", false);
     assert.strictEqual(resolve(), null);
-  });
-});
-
-/*- The dialog itself, under jsdom.
- *
- *  These exist because the first version of refreshMoralisToggle looked
- *  the row up with `closest(".9mm-pos-mgr-moralis-use-row")`. That class
- *  begins with a digit, which is fine in HTML and illegal in an
- *  unescaped CSS selector, so the call threw a DOMException — before
- *  the control was disabled or checked, and inside a promise nobody
- *  awaited. The switch would have sat there looking plausible and
- *  reflecting nothing. Holder-level tests cannot catch that; only
- *  driving the DOM path can. */
-describe("the dialog control itself", () => {
-  let mod;
-
-  before(async () => {
-    mod = await import("../src/client/web/js/dashboard-moralis-key.js");
-  });
-
-  /** The dialog fragment, matching src/client/web/index.html. */
-  function renderDialog() {
-    document.body.innerHTML = `
-      <div class="9mm-pos-mgr-moralis-use-row" id="moralisEnabledRow">
-        <span class="9mm-pos-mgr-range-mode-label">Use Moralis Key</span>
-        <label class="9mm-pos-mgr-range-toggle" id="moralisEnabledToggleWrap">
-          <input type="checkbox" id="moralisEnabledToggle">
-          <span class="9mm-pos-mgr-toggle-track"></span>
-        </label>
-      </div>
-      <span id="moralisKeyDot"></span>`;
-  }
-
-  /** Stub the status endpoint the refresh consults. */
-  function stubStatus(moralis) {
-    global.fetch = async () => ({
-      ok: true,
-      json: async () => ({ moralis }),
-    });
-  }
-
-  it("disables the switch when no key is configured", async () => {
-    renderDialog();
-    stubStatus("none");
-    await mod.refreshMoralisToggle();
-    const box = document.getElementById("moralisEnabledToggle");
-    assert.strictEqual(box.disabled, true, "no key means nothing to use");
-    assert.strictEqual(box.checked, false);
-    assert.ok(
-      document
-        .getElementById("moralisEnabledRow")
-        .classList.contains("disabled"),
-      "the row should read as unavailable, not merely inert",
-    );
-  });
-
-  it("enables it and defaults to on once a key exists", async () => {
-    renderDialog();
-    stubStatus("valid");
-    await mod.refreshMoralisToggle();
-    const box = document.getElementById("moralisEnabledToggle");
-    assert.strictEqual(box.disabled, false);
-    assert.strictEqual(
-      box.checked,
-      true,
-      "a key nobody has toggled is in use, so the switch must show on",
-    );
-  });
-
-  it("enables it even when the key is out of quota", async () => {
-    /*- Out of quota is exactly when an operator reaches for this
-     *  switch; refusing to let them touch it would be backwards. */
-    renderDialog();
-    stubStatus("quota");
-    await mod.refreshMoralisToggle();
-    assert.strictEqual(
-      document.getElementById("moralisEnabledToggle").disabled,
-      false,
-    );
-  });
-
-  it("keeps the switch usable when the key is present but switched off", async () => {
-    /*- The status endpoint reports "disabled" without pinging Moralis.
-     *  The switch must stay enabled on that, or an operator who turned
-     *  it off could never turn it back on. */
-    renderDialog();
-    stubStatus("disabled");
-    await mod.refreshMoralisToggle();
-    assert.strictEqual(
-      document.getElementById("moralisEnabledToggle").disabled,
-      false,
-      "a switched-off key is still a key",
-    );
-  });
-
-  it("does not write anything merely because the switch was flipped", async () => {
-    /*- The switch commits on Save and nowhere else, so a mis-click
-     *  costs nothing.  Flipping it must leave the server untouched. */
-    renderDialog();
-    stubStatus("valid");
-    await mod.refreshMoralisToggle();
-    const posted = [];
-    global.fetch = async (url) => {
-      posted.push(url);
-      return { ok: true, json: async () => ({ ok: true, moralis: "valid" }) };
-    };
-    const box = document.getElementById("moralisEnabledToggle");
-    box.checked = false;
-    box.dispatchEvent(new window.Event("change"));
-    await new Promise((r) => setTimeout(r, 0));
-    assert.deepStrictEqual(
-      posted.filter((u) => String(u).includes("/api/config")),
-      [],
-      "flipping the switch must not persist anything on its own",
-    );
-  });
-
-  it("writes the switch when Save is used", async () => {
-    renderDialog();
-    stubStatus("valid");
-    await mod.refreshMoralisToggle();
-    const bodies = [];
-    global.fetch = async (url, opts) => {
-      if (String(url).includes("/api/config")) bodies.push(opts.body);
-      return { ok: true, json: async () => ({ ok: true, moralis: "valid" }) };
-    };
-    document.getElementById("moralisEnabledToggle").checked = false;
-    await mod.saveMoralisEnabled();
-    assert.deepStrictEqual(bodies, ['{"moralisEnabled":false}']);
-  });
-
-  it("records nothing when there is no key to use", async () => {
-    /*- Disabled switch means no key, so there is no usage decision. */
-    renderDialog();
-    stubStatus("none");
-    await mod.refreshMoralisToggle();
-    const bodies = [];
-    global.fetch = async (url, opts) => {
-      if (String(url).includes("/api/config")) bodies.push(opts.body);
-      return { ok: true, json: async () => ({ ok: true }) };
-    };
-    const wrote = await mod.saveMoralisEnabled();
-    assert.strictEqual(wrote, false);
-    assert.deepStrictEqual(bodies, []);
-  });
-
-  it("reports done when Save succeeds, so the dialog can close", async () => {
-    /*- Click Save, you are done.  The click handler closes on a true
-     *  return; reporting it rather than closing here keeps this module
-     *  from importing the dialog module that imports it. */
-    renderDialog();
-    document.body.insertAdjacentHTML(
-      "beforeend",
-      '<input id="moralisKeyInput" value="">',
-    );
-    stubStatus("valid");
-    await mod.refreshMoralisToggle();
-    global.fetch = async () => ({
-      ok: true,
-      json: async () => ({ ok: true, moralis: "valid" }),
-    });
-    assert.strictEqual(await mod.saveMoralisKeyFromSettings(), true);
-  });
-
-  it("reports NOT done when the key save fails, so the dialog stays open", async () => {
-    /*- A failed save must leave the operator the key they just pasted,
-     *  and somewhere to correct it. */
-    renderDialog();
-    document.body.insertAdjacentHTML(
-      "beforeend",
-      '<input id="moralisKeyInput" value="some-key">',
-    );
-    stubStatus("valid");
-    await mod.refreshMoralisToggle();
-    global.fetch = async (url) => ({
-      ok: true,
-      json: async () =>
-        String(url).includes("/api/api-keys")
-          ? { ok: false, error: "rejected" }
-          : { ok: true, moralis: "valid" },
-    });
-    assert.strictEqual(await mod.saveMoralisKeyFromSettings(), false);
-  });
-
-  it("survives the dialog not being in the DOM", async () => {
-    /*- Not throwing IS the requirement here: with no dialog mounted there
-     *  is no control to inspect, so `doesNotReject` states that directly
-     *  rather than an `assert.ok(true)` that asserts nothing and only
-     *  looks like an assertion. */
-    document.body.innerHTML = "";
-    stubStatus("valid");
-    await assert.doesNotReject(() => mod.refreshMoralisToggle());
   });
 });

@@ -155,8 +155,11 @@ LP Ranger's price lookups read all three:
 - **The CoinGecko key**, with the type the tool saved beside it. With
   it, LP Ranger asks CoinGecko's own api in place of GeckoTerminal, and
   asks CoinGecko for a listed coin's hourly price at a past moment.
-- **The Moralis key**, which the dashboard also saves (Settings →
-  Moralis API Key).
+- **The Moralis key.** With it, Moralis is asked for a token's price,
+  now and at the block of a past transaction.
+
+The dashboard saves all three as well (Settings → Price Services), and
+finds a CoinGecko key's type itself.
 
 LP Ranger opens them when the wallet is unlocked with its password: in
 the dashboard, at the `--unlock-at-terminal` prompt, with

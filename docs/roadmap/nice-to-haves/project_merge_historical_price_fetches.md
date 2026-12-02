@@ -58,5 +58,6 @@ branch and a full reconstruction to verify against known totals.
 
 - `docs/claude/memory/feedback_no_duplication.md` — extract the shared
   helper rather than restating the flow.
-- `docs/claude/memory/project_price_source_priority.md` — all price
-  fetching goes through `price-fetcher.js`.
+- `docs/claude/memory/feedback_price_service_order.md` — every price
+  lookup follows the operator's two rankings; no lookup has an order of
+  its own.

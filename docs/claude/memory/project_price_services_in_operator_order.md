@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: project
   originSessionId: 35edc9ed-ea8c-4ae2-b7a2-7bb7baface35
-  modified: 2026-12-02T21:59:41.784Z
+  modified: 2026-12-02T22:44:32.313Z
 ---
 
 # Price services in the operator's order (approved plan, 2026-12-02)
@@ -129,7 +129,27 @@ system must "work well for most anyone for free".
    is; the free plan, switched off at DexTools, is not among the plans
    asked; `verify-compound-usd` does not ask DexTools, having no key for
    it.
-6. The dialog.
+6. The dialog: committed as the branch's seventh commit (the sixth
+   moved the older hard-coded figures into `price-services.json`).
+   Settings → Price Services
+   (`src/client/web/js/dashboard-price-services.js`). **Not seen in a
+   browser**: the user's look comes before any merge. Choices of mine
+   made in it, the user's to change: nothing is written before Save,
+   and one Save sends the changed rankings and switches in one request
+   and then each typed key in one of its own; a refused save puts the
+   dialog back to what the server holds, and a refused key stays in its
+   field with the dialog open; the dot shows red before orange before
+   green, and its title says each key's state; the keys are checked
+   when the Settings menu opens, when the dialog opens, after a save
+   that wrote something and after an unlock; a drop-down's labels are
+   the names the server logs each service by (`SERVICE_NAMES`); the
+   User Manual's FAQ gained an entry on the services and their keys,
+   and the entry other sections link to (`moralis-asked-first`) now
+   says how to choose the order in the dialog; the help quotes three
+   figures of `price-services.json` (`helpFigures` takes
+   `priceServices`). Two notes this work made wrong are gone:
+   `project_price_source_priority.md` and
+   `project_moralis_setup_flow.md`.
 7. The bookkeeping report.
 
 **How to apply:** continue at the first stage not committed. Each stage

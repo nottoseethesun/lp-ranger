@@ -1,18 +1,18 @@
 /**
  * @file dashboard-settings-dialogs.js
  * @description Open/close wiring for the three dialogs claimed out of the
- *   Settings menu — Privacy Mode, Moralis API Key, and Gas Fee Threshold —
+ *   Settings menu — Privacy Mode, Price Services, and Gas Fee Threshold —
  *   so that menu carries menu items only, no inline forms.
  *
- *   Deliberately thin. The controls kept every id they had inline, so all
- *   of their behaviour still lives where it always did
- *   (dashboard-events.js wires the Save buttons, dashboard-events-manage.js
- *   the privacy switches, dashboard-moralis-key.js and
- *   dashboard-gas-fee-settings.js the persistence). This module moves
- *   visibility, which is why it holds no state of its own; it also
- *   refreshes the Moralis switch as its dialog opens, and confirms the
- *   menu's Clear Local Storage & Cookies before that wipes what the site
- *   keeps in the browser (`confirmClearStorage`).
+ *   Deliberately thin. All of the controls' behaviour lives in their own
+ *   modules (dashboard-events.js wires the Save buttons,
+ *   dashboard-events-manage.js the privacy switches,
+ *   dashboard-price-services.js and dashboard-gas-fee-settings.js the
+ *   persistence). This module moves visibility, which is why it holds no
+ *   state of its own; it also has the Price Services dialog filled from
+ *   the server as it opens, and confirms the menu's Clear Local Storage &
+ *   Cookies before that wipes what the site keeps in the browser
+ *   (`confirmClearStorage`).
  *
  *   Opening any of them closes the Settings popover first: the popover is
  *   anchored to the gear and would otherwise hover over the dialog it just
@@ -21,11 +21,11 @@
 
 import { g, clearLocalStorageAndCookies } from "./dashboard-helpers.js";
 import { confirmViaDialog } from "./dashboard-confirm-dialog.js";
-import { refreshMoralisToggle } from "./dashboard-moralis-key.js";
+import { refreshPriceServicesDialog } from "./dashboard-price-services.js";
 
 /*- Dialog overlay ids, in the order they appear in the Settings menu. */
 const _PRIVACY = "privacyModal";
-const _MORALIS = "moralisKeyModal";
+const _PRICE_SERVICES = "priceServicesModal";
 const _GAS_FEE = "gasFeeModal";
 
 /**
@@ -33,8 +33,7 @@ const _GAS_FEE = "gasFeeModal";
  *
  * Removes the popover's visible class itself rather than calling
  * `toggleSettingsPopover` (dashboard-helpers.js): that one toggles, so it
- * would show a popover already hidden, and it checks the Moralis key
- * whenever it shows it.
+ * would show a popover already hidden.
  * @returns {void}
  */
 function _closeSettingsPopover() {
@@ -73,21 +72,22 @@ export function closePrivacyModal() {
   _close(_PRIVACY);
 }
 
-/** Open the Moralis API Key dialog. @returns {void} */
-export function openMoralisKeyModal() {
-  _open(_MORALIS);
-  /*- Populate on open rather than at page load: the control depends on
-   *  whether a key exists, which can change while the dashboard is up.
-   *  Caught, not floated: an unhandled rejection here would leave the
-   *  dialog open with a control showing whatever it happened to show. */
-  refreshMoralisToggle().catch((e) =>
-    console.log("[lp-ranger] Moralis toggle refresh failed:", e.message),
+/** Open the Price Services dialog. @returns {void} */
+export function openPriceServicesModal() {
+  _open(_PRICE_SERVICES);
+  /*- Filled on open rather than at page load: the order and the keys
+   *  can change while the dashboard is up, from another tab or from the
+   *  server's settings.  Caught, not floated: an unhandled rejection
+   *  here would leave the dialog open with controls showing whatever
+   *  they happened to show. */
+  refreshPriceServicesDialog().catch((e) =>
+    console.log("[lp-ranger] Price Services dialog refresh failed:", e.message),
   );
 }
 
-/** Close the Moralis API Key dialog. @returns {void} */
-export function closeMoralisKeyModal() {
-  _close(_MORALIS);
+/** Close the Price Services dialog. @returns {void} */
+export function closePriceServicesModal() {
+  _close(_PRICE_SERVICES);
 }
 
 /** Open the Gas Fee Threshold dialog. @returns {void} */
@@ -125,17 +125,16 @@ export async function confirmClearStorage() {
  * into that file pushed it past the 500-line ceiling. Extracted, not
  * compacted.
  *
- * The Save buttons are deliberately NOT wired here: those controls kept
- * the ids they had inline, so dashboard-events.js still binds them
- * exactly as before.
+ * The Save buttons are deliberately NOT wired here: dashboard-events.js
+ * binds them, with every other button's handler.
  * @returns {void}
  */
 export function bindSettingsDialogEvents() {
   const pairs = [
     ["privacySettingsBtn", openPrivacyModal],
     ["privacyCloseBtn", closePrivacyModal],
-    ["moralisKeyBtn", openMoralisKeyModal],
-    ["moralisKeyCloseBtn", closeMoralisKeyModal],
+    ["priceServicesBtn", openPriceServicesModal],
+    ["priceServicesCloseBtn", closePriceServicesModal],
     ["gasFeeSettingsBtn", openGasFeeModal],
     ["gasFeeCloseBtn", closeGasFeeModal],
     ["clearStorageBtn", confirmClearStorage],

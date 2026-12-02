@@ -160,12 +160,15 @@ function _qa(sel, evt, fn) {
   document.querySelectorAll(sel).forEach((el) => el.addEventListener(evt, fn));
 }
 
-import { saveMoralisKeyFromSettings as _saveMoralisKey } from "./dashboard-moralis-key.js";
+import {
+  savePriceServices as _savePriceServices,
+  checkPriceServiceKeyStatus as _checkPriceKeys,
+} from "./dashboard-price-services.js";
 
 import { checkForUpdate as _checkForUpdate } from "./dashboard-update-check.js";
 import {
   bindSettingsDialogEvents,
-  closeMoralisKeyModal,
+  closePriceServicesModal,
 } from "./dashboard-settings-dialogs.js";
 import { bindRpcAddEvents } from "./dashboard-rpc-add.js";
 
@@ -355,7 +358,10 @@ export function bindAllEvents() {
   /* ── Header buttons ───────────────────── */
   _click("posBrowserBtn", openPosBrowser);
   _qa(".hwbtn", "click", openWalletModal);
-  _click("settingsBtn", toggleSettingsPopover);
+  // Opening the menu has the keys checked, for the dot beside Price Services.
+  _click("settingsBtn", () => {
+    if (toggleSettingsPopover()) _checkPriceKeys();
+  });
   _click("donateBtn", () => _show("donateOverlay"));
   _click("donateClose", () => _hide("donateOverlay"));
   _click("donateCopyBtn", () => copyElText("donateAddr", "donateCopyBtn"));
@@ -376,10 +382,10 @@ export function bindAllEvents() {
    *  just pasted is still there to correct and retry.
    *
    *  Closed from here rather than inside the save function so that
-   *  dashboard-moralis-key does not import the dialog module that
+   *  dashboard-price-services does not import the dialog module that
    *  already imports it. */
-  _click("moralisKeySaveBtn", async () => {
-    if (await _saveMoralisKey()) closeMoralisKeyModal();
+  _click("priceServicesSaveBtn", async () => {
+    if (await _savePriceServices()) closePriceServicesModal();
   });
   _click("saveGasFeePctBtn", saveGasFeePct);
 

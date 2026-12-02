@@ -19,9 +19,9 @@
 import { g, act, ACT_ICONS, fetchWithCsrf } from "./dashboard-helpers.js";
 import { rpcUrlReady } from "./dashboard-rpc-endpoints.js";
 import {
-  saveSetupMoralisKey,
-  validateMoralisAfterUnlock,
-} from "./dashboard-moralis-key.js";
+  saveSetupCoinGeckoKey,
+  validateKeysAfterUnlock,
+} from "./dashboard-price-services.js";
 import { flushPendingTelegramConfig } from "./dashboard-telegram.js";
 import { ethers } from "./ethers-adapter.js";
 import * as unlockLog from "./dashboard-unlock-log.js";
@@ -303,8 +303,8 @@ export async function generateWallet() {
     g("genKey").textContent = w.privateKey;
     g("genResult").style.display = "block";
     g("genConfirmBtn").style.display = "block";
-    const _mf = g("genMoralisField");
-    if (_mf) _mf.style.display = "block";
+    const _kf = g("genCoinGeckoField");
+    if (_kf) _kf.style.display = "block";
     g("genPwField").style.display = "block";
     g("genBtn").textContent = "Regenerate";
     wallet._pending = {
@@ -403,8 +403,8 @@ export async function confirmWallet() {
   const clearBtn = g("wsClearBtn");
   if (clearBtn) clearBtn.style.display = "inline-block";
 
-  // Save optional Moralis API key if provided during setup
-  await saveSetupMoralisKey(password);
+  // Save the optional CoinGecko API key, if one was typed during setup
+  await saveSetupCoinGeckoKey(password);
 
   // Flush Telegram config stashed during the setup dialog
   // (deferred because the wallet password wasn't set yet).
@@ -694,7 +694,7 @@ export async function checkWalletLocked() {
       unlockLog.logInfo("modal shown; awaiting user submit of unlockForm");
     } else if (s.address && _walletUnlocked) {
       /*- A status answer already showed it unlocked
-       *  (`showUnlockedIfServerIs`), the Moralis key's check and the held
+       *  (`showUnlockedIfServerIs`), the api keys' check and the held
        *  details request included: neither is made twice. */
       unlockLog.logInfo("unlocked answer after the page showed it unlocked");
     } else if (s.address) {
@@ -703,7 +703,7 @@ export async function checkWalletLocked() {
         "server reports already-unlocked wallet — skipping modal",
       );
       _walletUnlocked = true;
-      validateMoralisAfterUnlock();
+      validateKeysAfterUnlock();
       /*- Drain the pending unmanaged-details fetch recorded by the
        *  activation path while the wallet was still locked.  This is
        *  position-correct (the exact pos that was being viewed), unlike
@@ -722,8 +722,8 @@ export async function checkWalletLocked() {
 /**
  * Show the wallet unlocked on this page: the Unlock dialog closed,
  * View-Only left, the Unlock Wallet button disabled and the Manage
- * button repainted, then what waited for the api keys: the Moralis key's
- * check and an unmanaged position's details. Run by this page's own
+ * button repainted, then what waited for the api keys: the price
+ * services' keys' check and an unmanaged position's details. Run by this page's own
  * unlock, and when a status answer says the server holds the key
  * (`showUnlockedIfServerIs`).
  * @param {string} detail  The Activity entry's detail.
@@ -738,11 +738,11 @@ function _showWalletUnlocked(detail) {
    *  isWalletUnlocked(), set to true above. */
   paintManageUI();
   act(ACT_ICONS.play, "wallet", "Wallet Unlocked", detail);
-  // Validate Moralis key after unlock — notify if corrupted
-  validateMoralisAfterUnlock();
+  // Check the price services' keys after unlock, and say which is refused
+  validateKeysAfterUnlock();
   /*- Now that API keys are decrypted, drain the pending unmanaged
-   *  fetch (deferred from initial activation — prices need the
-   *  Moralis key).  See flushPendingUnmanagedFetch JSDoc. */
+   *  fetch (deferred from initial activation — prices use the keys).
+   *  See flushPendingUnmanagedFetch JSDoc. */
   if (_flushPendingUnmanagedFetch) _flushPendingUnmanagedFetch();
 }
 

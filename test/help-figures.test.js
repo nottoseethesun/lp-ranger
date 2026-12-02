@@ -26,6 +26,7 @@ const { useMovedHelpSettings } = require("./helpers/help-settings-moved");
 
 const { BOT, UI, RUNTIME, CHAINS } = useMovedHelpSettings();
 const BOUNDS = require("../app-config/app-defaults-for-user-configurable/setting-bounds.json");
+const PRICE = require("../app-config/app-defaults-for-user-configurable/price-services.json");
 const {
   helpFigures,
   fillFigureTokens,
@@ -57,6 +58,7 @@ const figuresAtGuard = (pct) =>
   helpFigures({
     botDefaults: { ...BOT, impermanentLossGuardPct: pct },
     settingBounds: BOUNDS,
+    priceServices: PRICE,
     uiDefaults: UI,
     appRuntime: RUNTIME,
   });
@@ -120,6 +122,7 @@ describe("the figures", () => {
     const g = helpFigures({
       botDefaults: BOT,
       settingBounds: BOUNDS,
+      priceServices: PRICE,
       uiDefaults: UI,
       appRuntime: RUNTIME,
       chainKey: "testchain",
@@ -152,6 +155,7 @@ describe("the figures", () => {
       helpFigures({
         botDefaults: { ...BOT, rebalanceTimeoutMin },
         settingBounds: BOUNDS,
+        priceServices: PRICE,
         uiDefaults: UI,
         appRuntime: RUNTIME,
       }).oorTimeoutDefault;
@@ -167,6 +171,7 @@ describe("the figures", () => {
     const g = helpFigures({
       botDefaults: BOT,
       settingBounds: BOUNDS,
+      priceServices: PRICE,
       uiDefaults: UI,
       appRuntime: RUNTIME,
       txSpeedupSec: 90,
@@ -187,6 +192,7 @@ describe("the figures", () => {
     const g = helpFigures({
       botDefaults: { ...BOT, checkIntervalSec: 600 },
       settingBounds: BOUNDS,
+      priceServices: PRICE,
       uiDefaults: UI,
       appRuntime: {
         ...RUNTIME,
@@ -208,10 +214,46 @@ describe("the figures", () => {
     assert.equal(g.compoundSpacing, "30 minutes");
   });
 
+  it("quote how near a past moment a price must be, from price-services.json", () => {
+    // The shipped figures, read from the file and not written here.
+    assert.equal(
+      F.defiLlamaAtTheMinute,
+      duration(PRICE.defiLlama.atTheMinuteSec),
+    );
+    assert.equal(
+      F.defiLlamaEstimateWithin,
+      duration(PRICE.defiLlama.estimateWithinSec),
+    );
+    assert.equal(
+      F.coinGeckoListedWithin,
+      duration(PRICE.coinGecko.listedPriceWithinSec),
+    );
+    // Each moved off its shipped value, as an operator's copy can move it.
+    const g = helpFigures({
+      botDefaults: BOT,
+      settingBounds: BOUNDS,
+      priceServices: {
+        ...PRICE,
+        defiLlama: {
+          ...PRICE.defiLlama,
+          atTheMinuteSec: 120,
+          estimateWithinSec: 7200,
+        },
+        coinGecko: { ...PRICE.coinGecko, listedPriceWithinSec: 900 },
+      },
+      uiDefaults: UI,
+      appRuntime: RUNTIME,
+    });
+    assert.equal(g.defiLlamaAtTheMinute, "2 minutes");
+    assert.equal(g.defiLlamaEstimateWithin, "2 hours");
+    assert.equal(g.coinGeckoListedWithin, "15 minutes");
+  });
+
   it("keep automatic compounds at least the floor apart, however short the poll", () => {
     const g = helpFigures({
       botDefaults: { ...BOT, checkIntervalSec: 10 },
       settingBounds: BOUNDS,
+      priceServices: PRICE,
       uiDefaults: UI,
       appRuntime: {
         ...RUNTIME,

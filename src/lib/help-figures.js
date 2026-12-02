@@ -189,6 +189,7 @@ function _ilgExampleRejected(floor, allowedLoss) {
  * @param {object} values.uiDefaults     The dashboard settings the server
  *   sends, from ui-defaults_non-layout_for-server-up-scenario.json.
  * @param {object} values.appRuntime     app-runtime.json, resolved.
+ * @param {object} values.priceServices  price-services.json, resolved.
  * @param {number} values.txSpeedupSec   Seconds before a speed-up.
  * @param {number} values.txCancelSec    Seconds before a cancel.
  * @param {number} values.compoundMinFeeUsd  Least fees a compound takes.
@@ -205,6 +206,7 @@ function helpFigures({
   settingBounds,
   uiDefaults,
   appRuntime,
+  priceServices,
   txSpeedupSec,
   txCancelSec,
   compoundMinFeeUsd,
@@ -213,6 +215,7 @@ function helpFigures({
   aggregatorName,
 }) {
   const { poll, retire, compound } = appRuntime;
+  const { defiLlama, coinGecko } = priceServices;
   const dbl = botDefaults.throttleDoubling;
   const intervalSec = botDefaults.minRebalanceIntervalMin * 60;
   const retry = botDefaults.ilGuardRetry;
@@ -315,6 +318,15 @@ function helpFigures({
     txSpeedupSec: String(txSpeedupSec),
     txCancel: duration(txCancelSec),
     txCancelSec: String(txCancelSec),
+    /*-
+     *  How far from a past moment a price may be and still count for it:
+     *  a record of DefiLlama's as the price at the minute, the same
+     *  record as an estimate, and CoinGecko's hourly price of a token it
+     *  lists.
+     */
+    defiLlamaAtTheMinute: duration(defiLlama.atTheMinuteSec),
+    defiLlamaEstimateWithin: duration(defiLlama.estimateWithinSec),
+    coinGeckoListedWithin: duration(coinGecko.listedPriceWithinSec),
     chainKey,
     chainName,
     /*-

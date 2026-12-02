@@ -261,7 +261,7 @@ npm ci
 npm start
 ```
 
-The dashboard remains at <http://localhost:5555>. Note that re-syncing takes roughly **an hour per position**, a little more for one with a long rebalance history behind it. As shipped, historical prices are asked first of a free, heavily rate-limited source. A Moralis API key (free tier is enough) keeps that time down once Moralis is asked first: see `currentAndHistoricalPriceServiceOrder` under [Logs and price services](docs/configuration.md#logs-and-price-services). You can just go away and come back later to check if the "Syncing" badge at top right of the app has turned green and says, "Synced". That's when the app is ready to use.
+The dashboard remains at <http://localhost:5555>. Note that re-syncing takes roughly **an hour per position**, a little more for one with a long rebalance history behind it. As shipped, historical prices are asked first of a free, heavily rate-limited source. A CoinGecko API key, or a Moralis API key (free tier is enough) with Moralis asked first, keeps that time down: add keys and choose the order in the dashboard, under Settings → Price Services. You can just go away and come back later to check if the "Syncing" badge at top right of the app has turned green and says, "Synced". That's when the app is ready to use.
 
 **Step Nine** &mdash; Once you've verified the new install is working correctly, remove the old version's directory to reclaim disk space.
 

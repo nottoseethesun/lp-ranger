@@ -637,12 +637,15 @@ first:
 
 Each list names every service of its group once: the order is the
 operator's, the membership is not (`src/lib/price-service-rankings.js`).
-The shipped lists are in `bot-config-defaults.json`. An operator's own
-are saved in `bot-config.json` → `global` by `POST /api/config`, and the
-bot follows a saved list from the next lookup on
+The shipped lists are in `bot-config-defaults.json`. An operator chooses
+their own in the dashboard, in Settings → Price Services, which saves
+them in `bot-config.json` → `global` (`POST /api/config`). The bot
+follows a saved list from the next lookup on
 (`src/bot/price-order.js`). A list that repeats or omits a service stops
 startup, and a save of one is refused (http 400). `GET /api/status`
-publishes both lists as the bot applies them.
+publishes both lists as the bot applies them, and the dialog builds its
+drop-downs from that answer: the page holds no copy of the services or
+their order (`src/client/web/js/dashboard-price-services.js`).
 
 Whether a service in a list is asked depends on the token's chain and on
 the service's key:
@@ -661,8 +664,8 @@ the service's key:
   time to time, minutes to hours apart, and each answer says when its
   record is of. LP Ranger decides from that what the record counts as
   (`src/bot/defillama-prices.js`); the next two sections say how.
-- Moralis is asked only while a key is stored and switched on in
-  Settings.
+- Moralis is asked only while a key is stored and switched on, in the
+  dashboard's Price Services dialog (Settings → Price Services).
 - A key its service has just refused is left unused for a time, as
   [The Price Services' Api Keys](#the-price-services-api-keys) says.
 
@@ -682,8 +685,9 @@ at a past moment (see [Historical Prices](#historical-prices)).
   ([`src/lib/api-key-store.js`](../src/lib/api-key-store.js)), and held
   in memory once opened
   ([`src/lib/api-key-holder.js`](../src/lib/api-key-holder.js)). The
-  Moralis API Key dialog saves Moralis's. `npm run api-keys` saves any
-  of the three ([its manual](util/api-keys/user-manual.md)).
+  dashboard's Price Services dialog saves any of the three, and so does
+  `npm run api-keys` ([its manual](util/api-keys/user-manual.md)).
+  Wallet Setup takes an optional CoinGecko key as the wallet is made.
   `POST /api/api-keys` takes a key for any of the three, and refuses one
   for any other service.
 - **A CoinGecko key's type.** CoinGecko gives a free Demo key and the
@@ -789,9 +793,9 @@ shipped). In the shipped order:
    its records of PulseChain coins were nine minutes to 2.4 hours old,
    and those of the gold tokens on Ethereum under a minute, so as shipped
    it serves the dust unit and seldom a PulseChain token.
-5. **Moralis**, asked only when a key is stored and Moralis is switched
-   on in Settings. **The API key is free** (sign up at
-   <https://moralis.com/>); paste it into the dashboard Settings dialog and
+5. **Moralis**, asked only when a key is stored and its switch is on in
+   the dashboard's Price Services dialog. **The API key is free** (sign
+   up at <https://moralis.com/>); paste it into that dialog and
    it's encrypted at rest in `app-config/user-configurable/api-keys.json`. Most reliable for
    meme tokens that the free aggregators drop.
 
@@ -803,10 +807,12 @@ shipped). In the shipped order:
    other services, which cover meme tokens less completely. Waiting or a
    paid plan are the only ways back to Moralis.
 
-   Quota-exhaustion errors are parsed separately from invalid-key errors
-   so the dashboard shows an **orange** Moralis indicator while you're
-   quota-locked, versus a **deep red** indicator for an invalid or
-   unauthorized key.
+   Quota-exhaustion errors are parsed separately from invalid-key errors,
+   so the dot beside the dashboard's Price Services menu item is
+   **orange** while a key in use is out of calls, and **deep red** for a
+   key its service refuses. One dot covers the three keys: red comes
+   before orange and orange before green, and the dot's title says each
+   key's state.
 
 ### Historical Prices
 
@@ -4072,11 +4078,11 @@ only be changed by editing
 | `checkIntervalSec` | `300` | the JSON file or `CHECK_INTERVAL_SEC` in `.env`, then restart | Seconds between the bot's checks of every position. One global value, since the dashboard's idle and wake timing are built on it |
 | `rebalanceGasDeferPct` | `0.5` | the JSON file, then restart | A rebalance waits when its gas would cost more than this percent of the position's value |
 | `gasDeferRetrySec` | `3600` | the JSON file, then restart | How long a waiting rebalance waits before the bot looks again, in place of the poll interval |
-| `moralisEnabled` | `true` | the Moralis API Key dialog | Whether the stored Moralis key is used for price lookups. Separate from whether a key exists, so switching it off stops the calls without discarding the key — which is what an operator wants when a quota runs out. The control is disabled when no key is configured. This default, an operator's copy on top, decides until the switch is saved (`keyEnabledIn`, [`src/lib/price-service-keys.js`](../src/lib/price-service-keys.js)) |
-| `coingeckoEnabled` | `true` | `POST /api/config` | Whether the stored CoinGecko key is used. Off, every CoinGecko request goes to GeckoTerminal with no key, and a listed coin's hourly price is not asked for. It changes nothing while no key is stored. Decided as `moralisEnabled` is, and applied from the next price lookup on |
-| `dextoolsEnabled` | `true` | `POST /api/config` | Whether the stored DexTools key is used. Off, DexTools is not asked, and the next service in the order answers. It changes nothing while no key is stored. Decided as `moralisEnabled` is, and applied from the next price lookup on |
-| `currentOnlyPriceServiceOrder` | `dextools`, `dexscreener` | `POST /api/config` | The order the price services that give only a token's price now are asked in, as a list naming each once — see [The Order of the Price Services](#the-order-of-the-price-services). Applied from the next price lookup on |
-| `currentAndHistoricalPriceServiceOrder` | `coingecko`, `defillama`, `moralis` | `POST /api/config` | The order the price services that give a token's price now and at a past moment are asked in, as a list naming each once. Applied from the next price lookup on |
+| `moralisEnabled` | `true` | the Price Services dialog | Whether the stored Moralis key is used for price lookups. Separate from whether a key exists, so switching it off stops the calls without discarding the key — which is what an operator wants when a quota runs out. The control is disabled when no key is configured. This default, an operator's copy on top, decides until the switch is saved (`keyEnabledIn`, [`src/lib/price-service-keys.js`](../src/lib/price-service-keys.js)) |
+| `coingeckoEnabled` | `true` | the Price Services dialog | Whether the stored CoinGecko key is used. Off, every CoinGecko request goes to GeckoTerminal with no key, and a listed coin's hourly price is not asked for. It changes nothing while no key is stored. Decided as `moralisEnabled` is, and applied from the next price lookup on |
+| `dextoolsEnabled` | `true` | the Price Services dialog | Whether the stored DexTools key is used. Off, DexTools is not asked, and the next service in the order answers. It changes nothing while no key is stored. Decided as `moralisEnabled` is, and applied from the next price lookup on |
+| `currentOnlyPriceServiceOrder` | `dextools`, `dexscreener` | the Price Services dialog | The order the price services that give only a token's price now are asked in, as a list naming each once — see [The Order of the Price Services](#the-order-of-the-price-services). Applied from the next price lookup on |
+| `currentAndHistoricalPriceServiceOrder` | `coingecko`, `defillama`, `moralis` | the Price Services dialog | The order the price services that give a token's price now and at a past moment are asked in, as a list naming each once. Applied from the next price lookup on |
 | `priceCacheTtlMs` | `120000` | `POST /api/config` | In-memory token-price cache TTL — see [Idle-Driven Price-Lookup Pause](#idle-driven-price-lookup-pause) |
 | `dustUnitPriceCacheMultiplier` | `30` | `POST /api/config` | Dust-unit-price TTL as a multiple of `priceCacheTtlMs` |
 | `moveCacheTtlMs` | `4000` | `POST /api/config` | Cache TTL for the fresh-price window around a rebalance or compound |

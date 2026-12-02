@@ -77,6 +77,8 @@ function resolvedHelpFigures() {
     settingBounds: SETTING_BOUNDS,
     uiDefaults,
     appRuntime,
+    // price-services.json with the operator's copy on top, as the bot reads it.
+    priceServices: loadMergedDefaults("price-services.json"),
     txSpeedupSec: config.TX_SPEEDUP_SEC,
     txCancelSec: config.TX_CANCEL_SEC,
     compoundMinFeeUsd: config.COMPOUND_MIN_FEE_USD,

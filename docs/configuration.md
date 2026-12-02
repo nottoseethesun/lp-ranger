@@ -99,7 +99,7 @@ outranks the JSON layers (see
 | Managed positions and per-position settings — thresholds, slippage, auto-compound | `app-config/user-configurable/bot-config.json` | the dashboard and the bot; not hand-edited |
 | Each position's records — HODL baseline, compound history, gas, lifetime deposit, residuals | `app-data/position-records.json` | the bot |
 | Encrypted wallet | `app-config/user-configurable/wallet.json` | the dashboard import flow |
-| Encrypted third-party API keys (Moralis, Telegram) | `app-config/user-configurable/api-keys.json` | the dashboard Settings dialog |
+| Encrypted third-party API keys (DexTools, CoinGecko, Moralis, Telegram) | `app-config/user-configurable/api-keys.json` | the dashboard's Price Services and Telegram dialogs, and `npm run api-keys` for the three price services' keys |
 
 More shipped-default files cover narrower concerns — CSRF token TTL,
 the dust threshold, RPC error-classifier strings, logging, LP-provider
@@ -602,7 +602,7 @@ these as a supported way to lay out an install, which they are not.
 | `LP_RANGER_USER_CONFIG_DIR` | `app-config/user-configurable/` | **none** | The folder an operator's copies of the settings files are read from (same module), so a test can point it at a folder of its own. Read the same way as `LP_RANGER_DEFAULTS_DIR`. |
 | `INSPECTOR_PORT` | `9229` | **none** | Port `npm run debug-attach` reports the V8 inspector on ([`scripts/_debug-attach.js`](../scripts/_debug-attach.js)). |
 | `LP_RANGER_PID` | *(unset)* | **none** | The process for `npm run debug-attach` to signal, for when its port and `pgrep` lookups find the wrong one. It changes with every start, so it suits the command line better than `.env`. |
-| `MORALIS_API_KEY` | *(unset)* | **none** | Read only by `util/diagnostic/verify-compound-usd`. The key LP Ranger itself prices with is the one entered in Settings, stored encrypted in `api-keys.json`; this variable does not change it. |
+| `MORALIS_API_KEY` | *(unset)* | **none** | Read only by `util/diagnostic/verify-compound-usd`. The key LP Ranger itself prices with is the one saved in the dashboard's Price Services dialog or with `npm run api-keys`, stored encrypted in `api-keys.json`; this variable does not change it. |
 
 ### Where Other Configuration Lives
 
@@ -870,11 +870,11 @@ In `app-runtime.json`.
 | `price-services.json` | `backoff.retryDelaysMs` | `10000`, `30000`, `60000` | A request a price service refuses for asking too often (http 429) is tried again after each of these waits in turn, in milliseconds, and then given up. The first of them is also how long an api key its service refused, or a service that gave no answer, is left unasked; that wait doubles with each refusal in a row. A list of at least one, each from 1 to 600000. |
 | `price-services.json` | `backoff.maxPenaltyMs` | `120000` | The longest any such wait grows to, in milliseconds. Two minutes as shipped. 0 to 600000. |
 | `price-services.json` | `rateWindow.slackMs` | `200` | When LP Ranger's count of a minute's requests to GeckoTerminal, or to CoinGecko with a key, is full, the next request waits until the oldest of them is a minute old, and this many milliseconds longer. 0 to 5000. |
-| `bot-config-defaults.json` | `currentOnlyPriceServiceOrder` | `dextools`, `dexscreener` | The order LP Ranger asks the price services that give only a token's price now, the first asked first. DexTools is asked only while its key is stored and switched on. A lookup of a price now asks these before the services of the next setting. The list names each of its services once, and one that repeats or omits a service stops startup. `POST /api/config` can save this setting and the next in `bot-config.json`'s global section, which outranks this file, and the bot follows a saved list from the next lookup on. |
+| `bot-config-defaults.json` | `currentOnlyPriceServiceOrder` | `dextools`, `dexscreener` | The order LP Ranger asks the price services that give only a token's price now, the first asked first. DexTools is asked only while its key is stored and switched on. A lookup of a price now asks these before the services of the next setting. The list names each of its services once, and one that repeats or omits a service stops startup. The dashboard's Price Services dialog saves this setting and the next in `bot-config.json`'s global section, which outranks this file, and the bot follows a saved list from the next lookup on. |
 | `bot-config-defaults.json` | `currentAndHistoricalPriceServiceOrder` | `coingecko`, `defillama`, `moralis` | The order LP Ranger asks the price services that give a token's price now and at a past moment. A lookup of a price now asks these after the current-only services; a lookup of a past price asks these alone. CoinGecko is asked through GeckoTerminal with no key, and at its own api with a CoinGecko key stored and switched on. Moralis is asked only while its key is stored and switched on. DefiLlama's price counts as a price now only while it is no older than `priceCacheTtlMs`. |
-| `bot-config-defaults.json` | `coingeckoEnabled` | `true` | Whether a stored CoinGecko key is used. Off, CoinGecko is asked with no key, through GeckoTerminal, as when no key is stored. `POST /api/config` can save it in `bot-config.json`'s global section, which outranks this file. |
-| `bot-config-defaults.json` | `dextoolsEnabled` | `true` | Whether a stored DexTools key is used. Off, DexTools is not asked. `POST /api/config` can save it in `bot-config.json`'s global section, which outranks this file. |
-| `bot-config-defaults.json` | `moralisEnabled` | `true` | Whether a stored Moralis key is used. Off, Moralis is not asked. The Moralis API Key dialog saves it in `bot-config.json`'s global section, which outranks this file. |
+| `bot-config-defaults.json` | `coingeckoEnabled` | `true` | Whether a stored CoinGecko key is used. Off, CoinGecko is asked with no key, through GeckoTerminal, as when no key is stored. The Price Services dialog saves it in `bot-config.json`'s global section, which outranks this file. |
+| `bot-config-defaults.json` | `dextoolsEnabled` | `true` | Whether a stored DexTools key is used. Off, DexTools is not asked. The Price Services dialog saves it in `bot-config.json`'s global section, which outranks this file. |
+| `bot-config-defaults.json` | `moralisEnabled` | `true` | Whether a stored Moralis key is used. Off, Moralis is not asked. The Price Services dialog saves it in `bot-config.json`'s global section, which outranks this file. |
 
 ### Prices, compounds, alerts and the rest
 
