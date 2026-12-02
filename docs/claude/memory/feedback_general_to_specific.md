@@ -1,11 +1,11 @@
 ---
 name: feedback_general_to_specific
-description: "Explain in the operator's terms: name the thing first, define each term, no names of my own coining, scenarios step by step and true to the app's model (one password), behavior before functions, no internal constants, badge and dialog terms, the log being my instrument"
+description: "Explain in the operator's terms: name the thing first, define each term, no names of my own coining, scenarios step by step and true to the app's model (one password), behavior before functions, no internal constants, badge and dialog terms, the log being my instrument, a worked example with real times for how a service answers"
 metadata:
   node_type: memory
   type: feedback
   originSessionId: 01dbcc05-c2af-4091-ac37-493cbfdfa591
-  modified: 2026-11-28T05:31:27.049Z
+  modified: 2026-12-02T04:17:32.913Z
 ---
 
 # Explaining to the user
@@ -113,6 +113,17 @@ written could not happen.
   are talking about"*. Write the whole command, and say what it does
   ("it asks you to type YES, stops LP Ranger, then deletes every cache
   and log") before what goes wrong with it.
+- How a service answers a request about a time is shown with one worked
+  example, in real dates and times, never stated as a rule (2026-12-01).
+  Explaining a bug, I wrote that GeckoTerminal "names a candle by its
+  start, and includes one that starts exactly on that midnight". The
+  user: *"Your explanation of how GeckoTerminal picks the candle is
+  gibberish"*. What says it: "The day candle stamped 2 September 00:00
+  covers all of 2 September. LP Ranger asked for the newest candle
+  stamped at or before 3 September 00:00. The candle for 3 September
+  carries exactly that stamp, so it came back." My reading of the
+  complaint, not the user's words: "names", "includes" and "that
+  midnight" each stood for a step the reader had to rebuild.
 
 Related: [[feedback_operator_sees_ui_not_logs]] (answer in badge and
 dialog terms, not log terms), [[feedback_no_internal_constants_in_design_talk]]

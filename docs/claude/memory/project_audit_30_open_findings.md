@@ -1,11 +1,11 @@
 ---
 name: project_audit_30_open_findings
-description: "The thirtieth audit's verified findings in operator terms (5 minor bugs, 5 test gaps, 23 texts), ruled minor by the user on 2026-11-28 and left to fix later"
+description: "The thirtieth audit's findings in operator terms. Its five 'minor bugs' were ruled features, not bugs, by the user on 2026-12-01 and are to be forgotten: not listed as open, not fixed or filed unless asked. Its 5 test gaps and 23 texts were fixed on 2026-12-02 at the user's word, on branch price-lookups-right-coin-right-day. Nothing of this audit is open"
 metadata:
   node_type: memory
   type: project
   originSessionId: 01dbcc05-c2af-4091-ac37-493cbfdfa591
-  modified: 2026-11-28T07:14:53.898Z
+  modified: 2026-12-02T06:03:25.311Z
 ---
 
 The thirtieth audit (2026-11-28) covered the twenty-ninth fix round, the
@@ -18,7 +18,35 @@ in the thirtieth audit's entry.
 **The user's ruling, 2026-11-28:** *"these are all minor items that can
 be fixed later."* Nothing here is fixed yet.
 
-## Bugs (one mine, four in older code)
+**The user's later ruling, 2026-12-01, which stands:** *"Forget about
+those minor ones from the 30th audit: They are all features actually,
+preventing scenarios that are very unlikely to ever happen."* It came
+after I had opened several status reports with "the thirtieth audit's
+five minor bugs" as open bugs. So the five items under the next heading
+are **features, not bugs, and not open**: do not list them as open bugs,
+do not lead a report with them, and do not fix or file them unless the
+user asks. They are kept below only as a record of what was found.
+
+I told the user that the ruling named the five, and that the same audit
+had also left five test gaps and 23 text fixes. **The user, 2026-12-02:**
+*"'The same audit also left five test gaps and 23 text fixes.' - yes fix
+those."* All 28 are fixed on branch `price-lookups-right-coin-right-day`
+(uncommitted at this writing); what each fix was is in PROJECT-STATE.md,
+in the thirtieth audit's entry. So nothing of this audit is open. The
+lists below are kept as the record of what was found.
+
+Three of the texts were words LP Ranger itself prints, so their fixes
+changed code, each with a test: the stop's last sentence ("Start it
+again once you have put the file right."), the delete command's words
+("the server starts now", "the server did not start"), and the cause
+told for a file failure (a write's missing folder; a cache named by its
+folder, `app-data/scan-cache/`; and two readers that now pass on the
+error itself, so a damaged shipped file is told as not valid JSON).
+The texts that leaned on a "bug" now ruled a feature say what the code
+does: only the rebalance log and the P&L epoch cache are never written
+after a failed read.
+
+## Ruled features, not bugs, on 2026-12-01 (found as "bugs": one mine, four in older code)
 
 - **[A30-1] A headless bot managing one position can take hours to exit
   after a file failure. Mine, from [A29-1]'s fix.** `npm run bot` with no
