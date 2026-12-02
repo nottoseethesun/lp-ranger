@@ -135,6 +135,12 @@
   "geckoTerminal": {
     "topPoolsConsidered": { "min": 1, "integer": true }
   },
+  "coinGecko": {
+    "_comment": "callsPerMinute: a Demo key is allowed 100 requests a minute, and the largest paid plan 1000. listedPriceWithinSec: CoinGecko's hourly prices are an hour apart, so the nearest is within half an hour of any moment; past an hour the price is another hour's.",
+    "demo": { "callsPerMinute": { "min": 1, "max": 100, "integer": true } },
+    "paid": { "callsPerMinute": { "min": 1, "max": 1000, "integer": true } },
+    "listedPriceWithinSec": { "min": 60, "max": 3600, "integer": true }
+  },
   "defiLlama": {
     "_comment": "How far from a past moment a DefiLlama price record may be, in seconds. Past an hour a record is no price at the minute; past a day it is no estimate of the moment.",
     "atTheMinuteSec": { "min": 1, "max": 3600, "integer": true },

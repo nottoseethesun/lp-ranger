@@ -1,5 +1,5 @@
 {
-  "_comment": "Universal dust threshold — the smallest amount of value the app will act on. Denominated in abstract 'units' of a reference asset (not USD) so the threshold doesn't silently loosen as fiat inflates: a USD-pegged guard would eventually cause dust-loop bugs as crypto/token prices rose with inflation. The live USD price of one unit is fetched from priceSourceTokens: each token in turn, asked of the price services in the order every price lookup follows (currentOnlyPriceServiceOrder, then currentAndHistoricalPriceServiceOrder, in bot-config-defaults.json), and the first price above zero wins. thresholdUsd = thresholdUnits × usdPerUnit. Default: 1/4800 ≈ $1 when one unit is worth $4800. Current reference asset is one troy ounce of gold, via PAXG (alpha) and XAUT (fallback) — both 1:1 redeemable for one oz physical gold. The code paths are generic; to switch reference assets, replace the tokens here (and keep thresholdUnits consistent with the new asset's price scale). Each token names its own chain at each price service in 'priceServices', since it need not be on the chain LP Ranger runs. The group holds the same ids a chain's 'priceServices' holds in chains.json: DexScreener names chains by slug, GeckoTerminal by network id, DefiLlama by a short name of its own, and Moralis by hex chain id; \"\" where a service does not cover the token's chain, which is then not asked. Consume via src/bot/dust.js (DUST_THRESHOLD_UNITS export, isDust, getDustThresholdUsd).",
+  "_comment": "Universal dust threshold — the smallest amount of value the app will act on. Denominated in abstract 'units' of a reference asset (not USD) so the threshold doesn't silently loosen as fiat inflates: a USD-pegged guard would eventually cause dust-loop bugs as crypto/token prices rose with inflation. The live USD price of one unit is fetched from priceSourceTokens: each token in turn, asked of the price services in the order every price lookup follows (currentOnlyPriceServiceOrder, then currentAndHistoricalPriceServiceOrder, in bot-config-defaults.json), and the first price above zero wins. thresholdUsd = thresholdUnits × usdPerUnit. Default: 1/4800 ≈ $1 when one unit is worth $4800. Current reference asset is one troy ounce of gold, via PAXG (alpha) and XAUT (fallback) — both 1:1 redeemable for one oz physical gold. The code paths are generic; to switch reference assets, replace the tokens here (and keep thresholdUnits consistent with the new asset's price scale). Each token names its own chain at each price service in 'priceServices', since it need not be on the chain LP Ranger runs. The group holds the same ids a chain's 'priceServices' holds in chains.json: DexScreener names chains by slug, GeckoTerminal by network id, CoinGecko by asset platform id, DefiLlama by a short name of its own, and Moralis by hex chain id; \"\" where a service does not cover the token's chain, which is then not asked. Consume via src/bot/dust.js (DUST_THRESHOLD_UNITS export, isDust, getDustThresholdUsd).",
   "_fallbackThresholdUsd_comment": "Absolute USD floor returned by getDustThresholdUsd when the live USD/unit fetch returns 0 (all price sources unreachable or returning 0). Keeps the dust gate firing instead of silently disabling itself.",
   "thresholdUnits": 0.00020833333333333335,
   "fallbackThresholdUsd": 1.0,
@@ -11,6 +11,7 @@
       "priceServices": {
         "dexScreenerChain": "ethereum",
         "geckoTerminalNetwork": "eth",
+        "coinGeckoPlatform": "ethereum",
         "defiLlamaChain": "ethereum",
         "moralisChain": "0x1"
       }
@@ -22,6 +23,7 @@
       "priceServices": {
         "dexScreenerChain": "ethereum",
         "geckoTerminalNetwork": "eth",
+        "coinGeckoPlatform": "ethereum",
         "defiLlamaChain": "ethereum",
         "moralisChain": "0x1"
       }

@@ -35,47 +35,29 @@
  */
 
 const { log } = require("../lib/log");
-const { loadMergedDefaults } = require("../lib/load-merged-defaults");
-const { SETTING_BOUNDS } = require("../lib/setting-bounds");
-const { withinBound, boundText } = require("../lib/range-check");
+const { priceServiceNumber } = require("../lib/price-service-settings");
 const { priceServiceBaseUrl } = require("../lib/price-service-urls");
 const { retryOn429, penaltyWaitMs } = require("./price-source-backoff");
 
 /** DefiLlama's name in the backoff every price source shares. */
 const SOURCE = "defillama";
 
-/** DefiLlama's key in price-services.json and setting-bounds.json. */
+/** DefiLlama's key in price-services.json. */
 const _SERVICE = "defiLlama";
 
 /**
- * One of the two figures that decide what a record near a past moment
- * counts as, in seconds, read from price-services.json when asked for.
- *
- * @param {'atTheMinuteSec'|'estimateWithinSec'} name
- * @returns {number}
- * @throws {Error} When the value is outside its range in
- *   setting-bounds.json, naming it.
- */
-function _window(name) {
-  const value = loadMergedDefaults("price-services.json")[_SERVICE]?.[name];
-  const bound = SETTING_BOUNDS[_SERVICE][name];
-  if (withinBound(value, bound)) return value;
-  throw new Error(
-    `[config] price-services.json → ${_SERVICE}.${name} must be ` +
-      `${boundText(bound)}; it is ${JSON.stringify(value)}.`,
-  );
-}
-
-/**
  * How far from a past moment a record may be, in seconds, to count as the
- * price at that minute and as an estimate of it.
+ * price at that minute and as an estimate of it: read from
+ * price-services.json when asked for, each held to its range
+ * (src/lib/price-service-settings.js).
  *
  * @returns {{atTheMinuteSec: number, estimateWithinSec: number}}
+ * @throws {Error} When either is outside its range, naming it.
  */
 function defiLlamaWindows() {
   return {
-    atTheMinuteSec: _window("atTheMinuteSec"),
-    estimateWithinSec: _window("estimateWithinSec"),
+    atTheMinuteSec: priceServiceNumber(`${_SERVICE}.atTheMinuteSec`),
+    estimateWithinSec: priceServiceNumber(`${_SERVICE}.estimateWithinSec`),
   };
 }
 

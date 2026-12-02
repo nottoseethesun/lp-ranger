@@ -108,6 +108,7 @@ function _botConfigDefaults(shipped) {
     boundedReadRetryDelayMs: t("boundedReadRetryDelayMs"),
     checkIntervalSec: t("checkIntervalSec"),
     moralisEnabled: K.bool,
+    coingeckoEnabled: K.bool,
     // Each ranking of the price services names every service of its group once.
     ...Object.fromEntries(
       RANKING_SETTINGS.map((setting) => [setting, rankingSchema(setting)]),
@@ -376,6 +377,17 @@ function _schemas() {
       geckoTerminal: group({
         baseUrl: K.baseUrl,
         ...rangedEach(["topPoolsConsidered"], "geckoTerminal."),
+      }),
+      coinGecko: group({
+        demo: group({
+          baseUrl: K.baseUrl,
+          ...rangedEach(["callsPerMinute"], "coinGecko.demo."),
+        }),
+        paid: group({
+          baseUrl: K.baseUrl,
+          ...rangedEach(["callsPerMinute"], "coinGecko.paid."),
+        }),
+        ...rangedEach(["listedPriceWithinSec"], "coinGecko."),
       }),
       defiLlama: group({
         baseUrl: K.baseUrl,

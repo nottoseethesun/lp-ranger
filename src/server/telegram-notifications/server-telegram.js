@@ -10,7 +10,8 @@
  *   POST /api/telegram/test    — send a test message
  *
  * Bot token and chat ID are encrypted via api-key-store (same pattern as
- * the Moralis API key).  Event preferences are stored in bot-config global.
+ * the price services' API keys).  Event preferences are stored in
+ * bot-config global.
  */
 
 "use strict";

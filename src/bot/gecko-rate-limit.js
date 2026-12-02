@@ -19,6 +19,13 @@
  *
  * Lives in its own module because three modules make GeckoTerminal calls
  * and none of them owns the others.
+ *
+ * A request made with a CoinGecko api key goes to CoinGecko's own api,
+ * which counts it against the key and not against GeckoTerminal's public
+ * budget. Those requests have a window of their own here
+ * (`coinGeckoKeyRateLimit`), held to the pace of the key's type
+ * (`callsPerMinute` in price-services.json), so a key's requests neither
+ * wait on the public budget nor use it up.
  */
 
 "use strict";
@@ -60,10 +67,7 @@ const SOURCE = "gecko";
  */
 async function geckoRateLimit() {
   const now = Date.now();
-  // Drop expired timestamps from the front of the window.
-  while (_callTimes.length > 0 && _callTimes[0] < now - _WINDOW_MS) {
-    _callTimes.shift();
-  }
+  _dropExpired(_callTimes, now);
   /*- Honour the shared 429 penalty. It is owned by
    *  price-source-backoff.js because the other GeckoTerminal caller
    *  raises it too, and a refusal there is a refusal of this service. */
@@ -74,14 +78,56 @@ async function geckoRateLimit() {
     );
     await new Promise((r) => setTimeout(r, penalty));
   }
-  if (_callTimes.length >= _MAX_CALLS) {
-    const waitMs = _callTimes[0] + _WINDOW_MS - now + 200;
-    log.info(
-      `[gecko-rate-limit] waiting ${Math.ceil(waitMs / 1000)}s (window full: ${_callTimes.length}/${_MAX_CALLS})`,
-    );
-    await new Promise((r) => setTimeout(r, waitMs));
-  }
+  await _waitForRoom(_callTimes, _MAX_CALLS, now, "window");
   _callTimes.push(Date.now());
+}
+
+/** Drop the call times that have left the window, from its front. */
+function _dropExpired(callTimes, now) {
+  while (callTimes.length > 0 && callTimes[0] < now - _WINDOW_MS) {
+    callTimes.shift();
+  }
+}
+
+/**
+ * Wait until a full window's oldest call leaves it.
+ *
+ * @param {number[]} callTimes  The window's call times, oldest first.
+ * @param {number} maxCalls     The most calls the window may hold.
+ * @param {number} now          The moment the window was last trimmed.
+ * @param {string} what         The window's name in the log line.
+ */
+async function _waitForRoom(callTimes, maxCalls, now, what) {
+  if (callTimes.length < maxCalls) return;
+  const waitMs = callTimes[0] + _WINDOW_MS - now + 200;
+  log.info(
+    `[gecko-rate-limit] waiting ${Math.ceil(waitMs / 1000)}s (${what} full: ${callTimes.length}/${maxCalls})`,
+  );
+  await new Promise((r) => setTimeout(r, waitMs));
+}
+
+/** @type {number[]} Timestamps (ms) of recent requests made with a CoinGecko key. */
+const _keyedCallTimes = [];
+
+/**
+ * Wait if necessary to keep the requests made with a CoinGecko api key to
+ * the pace of the key's type. Call this immediately before any such
+ * request. A sliding window like GeckoTerminal's, with its own count.
+ *
+ * @param {number} callsPerMinute  The most requests a minute with the
+ *   key (`callsPerMinute` in price-services.json, by the key's type).
+ * @returns {Promise<void>}  Resolves once it is safe to make the call.
+ */
+async function coinGeckoKeyRateLimit(callsPerMinute) {
+  const now = Date.now();
+  _dropExpired(_keyedCallTimes, now);
+  await _waitForRoom(
+    _keyedCallTimes,
+    callsPerMinute,
+    now,
+    "CoinGecko key's window",
+  );
+  _keyedCallTimes.push(Date.now());
 }
 
 /**
@@ -109,11 +155,13 @@ function _getPenaltyUntilMs() {
 /** Reset call timestamps + the shared backoff state (for testing). */
 function _resetForTest() {
   _callTimes.length = 0;
+  _keyedCallTimes.length = 0;
   _resetBackoff();
 }
 
 module.exports = {
   geckoRateLimit,
+  coinGeckoKeyRateLimit,
   noteGecko429,
   _getPenaltyUntilMs,
   _resetForTest,

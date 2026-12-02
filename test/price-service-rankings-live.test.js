@@ -29,7 +29,7 @@ const { botConfigPath } = require("../src/lib/bot-config-v2");
 const {
   rankingsIn: priceServiceRankingsIn,
 } = require("../src/lib/price-service-order");
-const { moralisEnabledIn } = require("../src/lib/moralis-key");
+const { keySwitchesIn } = require("../src/lib/price-service-keys");
 const {
   currentPriceOrder,
   pastPriceOrder,
@@ -100,7 +100,7 @@ async function statusGlobal(global) {
     getLpProviderDisplayName: () => "",
     managedKeys: () => [],
     primaryRouteLabel,
-    moralisEnabledIn,
+    keySwitchesIn,
     priceServiceRankingsIn,
     jsonResponse: (_res, _code, b) => {
       sent = b;

@@ -20,7 +20,9 @@
  *    within a minute of it (./defillama-prices.js). Moralis: the price
  *    at the transaction's block.
  * 2. An estimate near the moment, only when no service has the first.
- *    CoinGecko: the close of the pool's hour candle. DefiLlama: the same
+ *    CoinGecko: the close of the pool's hour candle, then, with the
+ *    operator's CoinGecko key, its own hourly price of the coin nearest
+ *    the moment (./coingecko-listed-history.js). DefiLlama: the same
  *    record, when it is within six hours of the moment.
  * 3. The day's closing price, only when no service has an estimate: the
  *    close of the pool's day candle.
@@ -44,7 +46,9 @@
 const { log } = require("../lib/log");
 const { MORALIS_API } = require("../lib/price-service-urls");
 const { _moralisKey } = require("./price-sources-current");
+const { noteKeyAnswer } = require("./price-key-rest");
 const { candleCloseAt } = require("./gecko-candles");
+const { listedCoinPriceNear } = require("./coingecko-listed-history");
 const {
   defiLlamaRecordsNear,
   defiLlamaWindows,
@@ -94,7 +98,8 @@ function _once(lookup) {
 
 /**
  * Fetch a historical USD price from the Moralis Token API by block number.
- * Requires a decrypted Moralis API key in api-key-holder.
+ * Requires a decrypted Moralis API key in api-key-holder. A refusal of
+ * the key rests it (./price-key-rest.js).
  *
  * @param {string} tokenAddress - ERC-20 contract address.
  * @param {number} blockNumber  - Block number for the historical price.
@@ -113,6 +118,7 @@ async function _fetchMoralisHistorical(tokenAddress, blockNumber, chain) {
       method: "GET",
       headers: { Accept: "application/json", "X-API-Key": apiKey },
     });
+    noteKeyAnswer("moralis", res.status);
     if (!res.ok) return 0;
     const json = await res.json();
     const price = Number(json?.usdPrice ?? 0);
@@ -224,10 +230,37 @@ async function _candleToken(ask, timeframe) {
 function _candlePart(timeframe, what) {
   return Object.freeze({
     what,
+    covers: (ids) => _covers(ids.geckoTerminalNetwork),
     pair: (ask) => _candlePair(ask, timeframe),
     token: (ask) => _candleToken(ask, timeframe),
   });
 }
+
+// ── CoinGecko (a listed coin's own hourly price) ────────────────────────────
+
+/**
+ * CoinGecko's own hourly price of a token nearest the moment, when the
+ * token has an address and CoinGecko is asked (./coingecko-listed-history.js,
+ * which asks only with a key, and only takes a price near enough).
+ */
+function _listedPrice(ask, token) {
+  if (typeof token !== "string" || token === "") return 0;
+  return listedCoinPriceNear(ask.ids.coinGeckoPlatform, token, ask.ts);
+}
+
+/**
+ * CoinGecko's hourly price of a listed coin as a part of a lookup: an
+ * estimate, asked after the pool's hour candle.
+ */
+const _LISTED_PART = Object.freeze({
+  what: "CoinGecko, the coin's hourly price nearest the moment",
+  covers: (ids) => _covers(ids.coinGeckoPlatform),
+  pair: async (ask) => ({
+    p0: ask.need0 ? await _listedPrice(ask, ask.t0) : 0,
+    p1: ask.need1 ? await _listedPrice(ask, ask.t1) : 0,
+  }),
+  token: (ask) => _listedPrice(ask, ask.token),
+});
 
 // ── DefiLlama (the record nearest the moment) ───────────────────────────────
 
@@ -267,6 +300,7 @@ function _llamaPrice(records, token, ask, window) {
 function _llamaPart(window, what) {
   return Object.freeze({
     what,
+    covers: (ids) => _covers(ids.defiLlamaChain),
     pair: async (ask) => {
       const records = await ask.llamaRecords();
       return {
@@ -283,62 +317,66 @@ function _llamaPart(window, what) {
 
 /**
  * What each ranked service gives a past-price lookup, by the name it is
- * ranked under (src/lib/price-service-rankings.js). `covers` says whether
- * the chain's ids name the chain at the service. Each step the service
- * has something to give at holds `what`, the words a log line names the
- * answer with, and how the answer is asked for: for a pool's two tokens
- * (`pair`) and for one token (`token`).
+ * ranked under (src/lib/price-service-rankings.js): its parts at each
+ * step it has something to give at, in the order they are asked. A part
+ * holds `what`, the words a log line names the answer with; `covers`,
+ * whether the chain's ids name the chain where the part asks; and how
+ * the answer is asked for, for a pool's two tokens (`pair`) and for one
+ * token (`token`).
  */
 const _SERVICES = Object.freeze({
   coingecko: Object.freeze({
-    covers: (ids) => _covers(ids.geckoTerminalNetwork),
-    atTheMinute: _candlePart(
-      "minute",
-      "GeckoTerminal, the pool's minute candle",
-    ),
-    estimate: _candlePart("hour", "GeckoTerminal, the pool's hour candle"),
-    dayClose: _candlePart(
-      "day",
-      "GeckoTerminal, the pool's day candle, the day's close",
-    ),
+    atTheMinute: [
+      _candlePart("minute", "GeckoTerminal, the pool's minute candle"),
+    ],
+    estimate: [
+      _candlePart("hour", "GeckoTerminal, the pool's hour candle"),
+      _LISTED_PART,
+    ],
+    dayClose: [
+      _candlePart(
+        "day",
+        "GeckoTerminal, the pool's day candle, the day's close",
+      ),
+    ],
   }),
   defillama: Object.freeze({
-    covers: (ids) => _covers(ids.defiLlamaChain),
-    atTheMinute: _llamaPart(
-      "atTheMinuteSec",
-      "DefiLlama, its record at the minute",
-    ),
-    estimate: _llamaPart(
-      "estimateWithinSec",
-      "DefiLlama, its record nearest the moment",
-    ),
+    atTheMinute: [
+      _llamaPart("atTheMinuteSec", "DefiLlama, its record at the minute"),
+    ],
+    estimate: [
+      _llamaPart(
+        "estimateWithinSec",
+        "DefiLlama, its record nearest the moment",
+      ),
+    ],
   }),
   moralis: Object.freeze({
-    covers: (ids) => _covers(ids.moralisChain),
-    atTheMinute: Object.freeze({
-      what: "Moralis, at the block",
-      pair: _moralisPair,
-      token: _moralisToken,
-    }),
+    atTheMinute: [
+      Object.freeze({
+        what: "Moralis, at the block",
+        covers: (ids) => _covers(ids.moralisChain),
+        pair: _moralisPair,
+        token: _moralisToken,
+      }),
+    ],
   }),
 });
 
 /**
  * Every part of a lookup, in the order it is asked: each step in turn,
- * and within it each service in the operator's order that covers the
- * chain and has something to give at that step.
+ * and within it each service in the operator's order, with the parts it
+ * has at that step that cover the chain.
  *
  * @param {object} ids  The chain's id at each price service.
  * @returns {Array<{what: string, pair: Function, token: Function}>}
  */
 function _partsInOrder(ids) {
-  const services = pastPriceOrder()
-    .map((name) => _SERVICES[name])
-    .filter((service) => service.covers(ids));
+  const services = pastPriceOrder().map((name) => _SERVICES[name]);
   return _STEPS.flatMap((step) =>
     services
-      .map((service) => service[step])
-      .filter((part) => part !== undefined),
+      .flatMap((service) => service[step] ?? [])
+      .filter((part) => part.covers(ids)),
   );
 }
 

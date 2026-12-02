@@ -350,6 +350,10 @@
                     "type": "boolean",
                     "description": "GLOBAL. Whether the stored Moralis API key is used for price lookups. Independent of whether a key exists: false stops the calls without discarding the key. Default true."
                   },
+                  "coingeckoEnabled": {
+                    "type": "boolean",
+                    "description": "GLOBAL. Whether the stored CoinGecko API key is used. Independent of whether a key exists: false stops the requests made with the key without discarding it, and CoinGecko is then asked without a key, through GeckoTerminal. Default true."
+                  },
                   "currentOnlyPriceServiceOrder": {
                     "type": "array",
                     "items": { "type": "string", "enum": ["dexscreener"] },
@@ -1431,9 +1435,9 @@
     },
     "/api/api-keys": {
       "post": {
-        "summary": "Save a third-party API key",
+        "summary": "Save a price service's API key",
         "tags": ["API Keys"],
-        "description": "Encrypts the key to app-config/user-configurable/api-keys.json (AES-256-GCM). A Moralis key is validated with a live ping after saving; the ping result is logged, not returned. Falls back to the wallet session password when password is omitted.",
+        "description": "Encrypts the key to app-config/user-configurable/api-keys.json (AES-256-GCM) and holds it in memory for the price lookups. A CoinGecko key is saved only once CoinGecko takes it: CoinGecko is asked about the key as a Demo key and then as a paid plan's key, and the type found is saved beside the key and returned as keyType. A Moralis key is saved first and then validated with a live ping; the ping result is logged, not returned. Falls back to the wallet session password when password is omitted.",
         "requestBody": {
           "required": true,
           "content": {
@@ -1443,7 +1447,8 @@
                 "properties": {
                   "service": {
                     "type": "string",
-                    "description": "e.g. \"moralis\"."
+                    "enum": ["coingecko", "moralis"],
+                    "description": "The price service the key is for."
                   },
                   "key": {
                     "type": "string"
@@ -1468,6 +1473,11 @@
                   "properties": {
                     "ok": {
                       "type": "boolean"
+                    },
+                    "keyType": {
+                      "type": "string",
+                      "enum": ["demo", "paid"],
+                      "description": "A CoinGecko key's type, as CoinGecko took it. Absent for a service whose keys have no type."
                     }
                   }
                 }
@@ -1475,7 +1485,25 @@
             }
           },
           "400": {
-            "description": "service, key, and password are required.",
+            "description": "Nothing was saved: service, key, and password are required; or the service is not one LP Ranger keeps an api key for; or CoinGecko refused the key both as a Demo key and as a paid plan's key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Nothing was saved: CoinGecko could not be asked about the key, because it did not answer or answered neither yes nor no.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1515,17 +1543,28 @@
     },
     "/api/api-keys/status": {
       "get": {
-        "summary": "Third-party API key status",
+        "summary": "The price services' API key status",
         "tags": ["API Keys"],
-        "description": "Reports whether a Moralis key is present and usable. \"none\" = no key stored; \"locked\" = stored but the wallet has not been unlocked this session, so it cannot be decrypted; \"disabled\" = stored but Use Moralis Key is off, so it is not checked; \"unsupported\" = stored, but the active chain has no Moralis id or wrapped native token in chains.json, so Moralis is not asked about it; \"valid\" = the live ping succeeded; \"quota\" = the key is valid but its daily quota is spent; \"invalid\" = the live ping failed. Always 200, including on ping failure.",
+        "description": "Reports, for each price service that takes a key, whether a key is present and usable. \"none\" = no key stored; \"locked\" = stored but the wallet has not been unlocked this session, so it cannot be decrypted; \"disabled\" = stored but the key's switch is off, so it is not checked; \"unsupported\" = a Moralis key is stored, but the active chain has no Moralis id or wrapped native token in chains.json, so Moralis is not asked about it; \"valid\" = the live ping succeeded; \"quota\" = the key is taken but has no calls left for now; \"invalid\" = the live ping failed, or a CoinGecko key is stored with no type. Always 200, including on ping failure.",
         "responses": {
           "200": {
-            "description": "Key status.",
+            "description": "Each key's status.",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "coingecko": {
+                      "type": "string",
+                      "enum": [
+                        "none",
+                        "locked",
+                        "disabled",
+                        "valid",
+                        "quota",
+                        "invalid"
+                      ]
+                    },
                     "moralis": {
                       "type": "string",
                       "enum": [

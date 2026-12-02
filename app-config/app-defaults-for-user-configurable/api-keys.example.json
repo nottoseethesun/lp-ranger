@@ -5,5 +5,13 @@
     "ivHex": "…",
     "authTagHex": "…",
     "ciphertextHex": "…"
-  }
+  },
+  "coingeckoEncrypted": {
+    "version": 1,
+    "kdfParams": { "digest": "sha512", "iterations": 600000, "saltHex": "…" },
+    "ivHex": "…",
+    "authTagHex": "…",
+    "ciphertextHex": "…"
+  },
+  "coingeckoKeyType": "paid"
 }

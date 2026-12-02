@@ -87,6 +87,7 @@ const BOUNDS = Object.freeze({
 /*- Settings whose value is a yes or a no. */
 const _BOOLEAN_KEYS = Object.freeze([
   "moralisEnabled",
+  "coingeckoEnabled",
   "rangeOverrideEnabled",
   "fullRangeRebalanceEnabled",
   "priceOverrideForce",

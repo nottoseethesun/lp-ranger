@@ -16,7 +16,7 @@ const util = require("node:util");
 const { createWalletChangeTracker } = require("../src/server/wallet-change");
 const { createApiStatusHandler } = require("./_bot-route-adapters");
 const { primaryRouteLabel } = require("../src/bot/rebalancer-swap");
-const { moralisEnabledIn } = require("../src/lib/moralis-key");
+const { keySwitchesIn } = require("../src/lib/price-service-keys");
 const {
   rankingsIn: priceServiceRankingsIn,
 } = require("../src/lib/price-service-order");
@@ -120,7 +120,7 @@ describe("the status answer", () => {
       getLpProviderDisplayName: () => "9mm v3",
       managedKeys: () => [],
       primaryRouteLabel,
-      moralisEnabledIn,
+      keySwitchesIn,
       priceServiceRankingsIn,
       jsonResponse: (_res, _code, answer) => {
         body = answer;

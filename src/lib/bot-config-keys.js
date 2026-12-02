@@ -41,6 +41,13 @@ const GLOBAL_KEYS = [
    */
   "moralisEnabled",
   /*-
+   *  Whether the stored CoinGecko key may be used, as `moralisEnabled`
+   *  is for Moralis's. Off, CoinGecko is asked without a key, through
+   *  GeckoTerminal. One switch for each key
+   *  (src/lib/price-service-keys.js).
+   */
+  "coingeckoEnabled",
+  /*-
    *  The order the price services are asked in, as two rankings: the
    *  services that give only a coin's price now, and those that give its
    *  price now and at a past moment. Each is a list naming every service

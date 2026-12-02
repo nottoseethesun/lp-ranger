@@ -25,7 +25,7 @@ const assert = require("node:assert/strict");
 
 const { createApiStatusHandler } = require("./_bot-route-adapters");
 const { primaryRouteLabel } = require("../src/bot/rebalancer-swap");
-const { moralisEnabledIn } = require("../src/lib/moralis-key");
+const { keySwitchesIn } = require("../src/lib/price-service-keys");
 const {
   rankingsIn: priceServiceRankingsIn,
 } = require("../src/lib/price-service-order");
@@ -58,7 +58,7 @@ async function realStatusBody() {
     getLpProviderDisplayName: () => "9mm v3",
     managedKeys: () => [],
     primaryRouteLabel,
-    moralisEnabledIn,
+    keySwitchesIn,
     priceServiceRankingsIn,
     jsonResponse: (_res, _code, b) => {
       body = b;

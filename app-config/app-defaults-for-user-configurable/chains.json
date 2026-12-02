@@ -12,10 +12,11 @@
     "blockTimeSec": 10,
     "nativeCurrencySymbol": "PLS",
     "cacheTag": "pulse",
-    "_priceServices_comment": "This chain's id at each service LP Ranger asks for token prices, or \"\" where a service does not cover the chain, which is then not asked. DexScreener names chains by slug, GeckoTerminal by network id, DefiLlama by a short name of its own, and Moralis by hex chain id.",
+    "_priceServices_comment": "This chain's id at each service LP Ranger asks for token prices, or \"\" where a service does not cover the chain, which is then not asked. DexScreener names chains by slug, GeckoTerminal by network id, DefiLlama by a short name of its own, and Moralis by hex chain id. CoinGecko has two: geckoTerminalNetwork, which it shares with GeckoTerminal, for a pool's prices, and coinGeckoPlatform, its asset platform id, for a listed coin's own price.",
     "priceServices": {
       "dexScreenerChain": "pulsechain",
       "geckoTerminalNetwork": "pulsechain",
+      "coinGeckoPlatform": "pulsechain",
       "defiLlamaChain": "pulse",
       "moralisChain": "0x171"
     },
@@ -101,6 +102,7 @@
     "priceServices": {
       "dexScreenerChain": "",
       "geckoTerminalNetwork": "",
+      "coinGeckoPlatform": "",
       "defiLlamaChain": "",
       "moralisChain": ""
     },

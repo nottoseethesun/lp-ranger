@@ -81,6 +81,8 @@ afterEach(() => {
   setApiKey("moralis", null);
   setServiceEnabled("moralis", true);
   _resetPriceOrderForTests();
+  // Also ends the rest of a key a case had refused.
+  _resetGeckoRateLimit();
 });
 
 describe("currentPriceSources", () => {
@@ -194,11 +196,13 @@ describe("currentPriceSources — how Moralis is asked", () => {
     ]);
   });
 
-  it("answers zero for a refusal, a price that is no price, and an error", async () => {
+  it("answers zero for a price that is no price, an error and a refusal", async () => {
+    // The refusal comes last: it rests the key, and Moralis is then not asked.
     const failures = [
-      { failing: { "Moralis price now": 401 } },
       { now: { Moralis: { [TOKEN]: "n/a" } } },
       { failing: { "Moralis price now": "unreachable" } },
+      { failing: { "Moralis price now": 500 } },
+      { failing: { "Moralis price now": 401 } },
     ];
     for (const failure of failures) {
       services = standInForPriceServices(failure);
@@ -206,6 +210,7 @@ describe("currentPriceSources — how Moralis is asked", () => {
       assert.equal(await moralis.fn(), 0, JSON.stringify(failure));
       services.restore();
     }
+    assert.equal(moralisOf(sourcesOn(EVERY_SERVICE)), undefined);
   });
 });
 

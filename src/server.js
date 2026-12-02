@@ -452,7 +452,7 @@ const {
   createPositionHistoryRoute,
   historyTokenId,
 } = require("./server/position-routes");
-const { moralisEnabledIn } = require("./lib/moralis-key");
+const { keySwitchesIn } = require("./lib/price-service-keys");
 const {
   rankingsIn: priceServiceRankingsIn,
 } = require("./lib/price-service-order");
@@ -517,7 +517,7 @@ const _routes = {
     startRefusal: () => _routeHandlers.startRefusal(),
     bot: _bot,
     getLpProviderDisplayName,
-    moralisEnabledIn,
+    keySwitchesIn,
     priceServiceRankingsIn,
     jsonResponse,
   }),

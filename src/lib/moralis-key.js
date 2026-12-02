@@ -1,9 +1,10 @@
 /**
  * @file src/lib/moralis-key.js
- * @description The stored Moralis api key: whether it is used, and
- * whether Moralis takes it. The server checks the key when it is saved
- * or unlocked and answers the key dialog's status question with it
- * (src/server/moralis-key-status.js); util/bookkeeping checks it before a
+ * @description The stored Moralis api key: whether Moralis takes it.
+ * The key is asked about when it is saved, when the keys are opened
+ * (src/lib/price-service-keys.js, which also says whether the key is
+ * used), and when the key dialog asks for its state
+ * (src/server/api-key-status.js); util/bookkeeping checks it before a
  * report prices through it.
  */
 
@@ -13,29 +14,6 @@ const { log } = require("./log");
 const config = require("./config");
 const { getApiKey } = require("./api-key-holder");
 const { MORALIS_API } = require("./price-service-urls");
-const { readBotConfigDefaults } = require("./bot-config-defaults");
-
-/**
- * Whether the stored Moralis key is used: the operator's saved choice,
- * else the install's default.
- *
- * The choice is saved in bot-config.json's `global` section by the key
- * dialog's switch, and a `null` save clears it. With none saved, the
- * default in bot-config-defaults.json decides, the operator's copy of
- * that file on top. The server applies the answer when the wallet is
- * unlocked, and the bot on every save of the switch
- * (src/bot/settings-save.js); `GET /api/status` publishes it, so the
- * switch shows what is applied.
- *
- * @param {object|undefined} globalCfg  bot-config.json's `global`.
- * @returns {boolean}
- */
-function moralisEnabledIn(globalCfg) {
-  const saved = globalCfg?.moralisEnabled;
-  return typeof saved === "boolean"
-    ? saved
-    : readBotConfigDefaults().moralisEnabled;
-}
 
 /**
  * The request that checks a Moralis key on a chain: the price of the
@@ -95,7 +73,6 @@ async function pingMoralis() {
 }
 
 module.exports = {
-  moralisEnabledIn,
   pingMoralis,
   moralisProbeUrl,
 };

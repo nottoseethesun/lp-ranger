@@ -30,14 +30,18 @@ const _FILE = "price-services.json";
  *
  * @param {object} cfg      The merged price-services.json.
  * @param {string} service  The service's key in it.
+ * @param {string} [keyType]  For a service with an api for each type of
+ *   key, the type whose api is asked for.
  * @returns {string} The base url.
  * @throws {Error} When it is not an https url without a trailing slash.
  */
-function _baseUrl(cfg, service) {
-  const url = cfg[service]?.baseUrl;
+function _baseUrl(cfg, service, keyType) {
+  const at = keyType === undefined ? service : `${service}.${keyType}`;
+  const entry = keyType === undefined ? cfg[service] : cfg[service]?.[keyType];
+  const url = entry?.baseUrl;
   if (KINDS.baseUrl.ok(url)) return url;
   throw new Error(
-    `[config] ${_FILE} → ${service}.baseUrl must be ` +
+    `[config] ${_FILE} → ${at}.baseUrl must be ` +
       `${KINDS.baseUrl.what}; it is ${JSON.stringify(url)}.`,
   );
 }
@@ -49,11 +53,14 @@ function _baseUrl(cfg, service) {
  *
  * @param {string} service  The service's key in the file, such as
  *   `defiLlama`.
+ * @param {string} [keyType]  For a service with an api for each type of
+ *   key, such as `coinGecko`, the type whose api is asked for (`demo` or
+ *   `paid`).
  * @returns {string} The base url.
  * @throws {Error} When it is not an https url without a trailing slash.
  */
-function priceServiceBaseUrl(service) {
-  return _baseUrl(loadMergedDefaults(_FILE), service);
+function priceServiceBaseUrl(service, keyType) {
+  return _baseUrl(loadMergedDefaults(_FILE), service, keyType);
 }
 
 const _CFG = loadMergedDefaults(_FILE);

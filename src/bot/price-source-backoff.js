@@ -2,10 +2,13 @@
  * @file src/bot/price-source-backoff.js
  * @module priceSourceBackoff
  * @description
- * One 429 backoff for the price sources, which only GeckoTerminal's two
- * callers use: its OHLCV fetch (src/bot/gecko-candles.js) and its pool
- * lookup (src/bot/gecko-pool-cache.js), whose rate limiter
- * (src/bot/gecko-rate-limit.js) waits out the penalty.
+ * One backoff for the price sources. GeckoTerminal's two callers use it,
+ * its OHLCV fetch (src/bot/gecko-candles.js) and its pool lookup
+ * (src/bot/gecko-pool-cache.js), whose rate limiter
+ * (src/bot/gecko-rate-limit.js) waits out the penalty; so do DefiLlama's
+ * past-moment requests (src/bot/defillama-prices.js), and each api key a
+ * service has refused, which rests while its penalty stands
+ * (src/bot/price-key-rest.js).
  *
  * A price source refuses with HTTP 429 when it has had enough. Two
  * things have to happen in response, and only one of them is a retry:
@@ -117,6 +120,21 @@ function note429(source, baseMs) {
 }
 
 /**
+ * Record a refusal that no retry follows, and start or lengthen the
+ * source's penalty: the schedule's first delay, doubled for each refusal
+ * in a row, up to the ceiling. For a source that is passed over while
+ * its penalty stands, such as an api key its service refused
+ * (./price-key-rest.js), where `retryOn429` would wait and ask again.
+ *
+ * @param {string} source  Price-source name.
+ * @returns {number} How long the penalty now stands, in ms.
+ */
+function noteRefusal(source) {
+  note429(source, _delaysMs[0]);
+  return penaltyWaitMs(source);
+}
+
+/**
  * Record a success, clearing both the streak and the standing penalty.
  *
  * The penalty goes too, not just the streak. A success is the service
@@ -198,6 +216,7 @@ module.exports = {
   retryOn429,
   penaltyWaitMs,
   note429,
+  noteRefusal,
   noteOk,
   _penaltyUntilMs,
   _setDelays,

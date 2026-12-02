@@ -31,8 +31,7 @@ const { log } = require("../lib/log");
 const config = require("../lib/config");
 const sendTx = require("./send-transaction");
 const { composeRpcUrls } = require("../lib/rpc-url-list");
-const { setServiceEnabled } = require("../lib/api-key-holder");
-const { moralisEnabledIn } = require("../lib/moralis-key");
+const { applyKeySwitches } = require("../lib/price-service-keys");
 const { RANKING_SETTINGS } = require("../lib/price-service-rankings");
 const { setPriceServiceRankings } = require("./price-order");
 const {
@@ -243,12 +242,13 @@ function createSettingsSave(deps) {
     for (const k of Object.keys(gPatch))
       if (gPatch[k] === null) delete diskConfig.global[k];
     /*-
-     *  Applied to the in-memory holder as well as saved, so the running
-     *  process stops calling Moralis on the next price lookup rather
-     *  than at the next restart. A cleared choice leaves the default.
+     *  A key's switch is applied to the in-memory holder as well as
+     *  saved, so the running process stops using the key on the next
+     *  price lookup rather than at the next restart. A cleared choice
+     *  leaves the default. Every switch is set from the settings as they
+     *  stand, so a patch that touches none changes none.
      */
-    if (gPatch.moralisEnabled !== undefined)
-      setServiceEnabled("moralis", moralisEnabledIn(diskConfig.global));
+    applyKeySwitches(diskConfig.global);
     /*-
      *  The same for the order the price services are asked in: the next
      *  price lookup follows a saved ranking, and a cleared one the

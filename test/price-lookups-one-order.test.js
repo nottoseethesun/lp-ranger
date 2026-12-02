@@ -52,10 +52,10 @@ const ALLOWED = Object.freeze({
     "src/lib/price-service-urls.js",
     CURRENT,
     HISTORICAL,
-    // Reads a pool's candles; asked only by the past-price steps.
-    "src/bot/gecko-candles.js",
-    // Asks which pool to read, and which side of it: no price.
-    "src/bot/gecko-pool-cache.js",
+    // Sends every request to CoinGecko, with its key or through GeckoTerminal.
+    "src/bot/coingecko-request.js",
+    // Where a CoinGecko key of each type is taken; checks such a key.
+    "src/lib/coingecko-key.js",
     // Checks that a Moralis key works; its answer is never used as a price.
     "src/lib/moralis-key.js",
     // Asks DefiLlama; asked only by the two modules, through the names below.
@@ -69,6 +69,22 @@ const ALLOWED = Object.freeze({
   candleCloseAt: ["src/bot/gecko-candles.js", HISTORICAL],
   defiLlamaCurrent: ["src/bot/defillama-prices.js", CURRENT],
   defiLlamaRecordsNear: ["src/bot/defillama-prices.js", HISTORICAL],
+  listedCoinPriceNear: ["src/bot/coingecko-listed-history.js", HISTORICAL],
+  /*-
+   *  The one sender of a request to CoinGecko: a token's price now, a
+   *  pool's candles, and the two questions about pools that are no
+   *  price (which pool to read, and which side of it).
+   */
+  coinGeckoPoolsRequest: [
+    "src/bot/coingecko-request.js",
+    CURRENT,
+    "src/bot/gecko-candles.js",
+    "src/bot/gecko-pool-cache.js",
+  ],
+  coinGeckoKeyedRequest: [
+    "src/bot/coingecko-request.js",
+    "src/bot/coingecko-listed-history.js",
+  ],
   // The operator's order, given to the two modules alone.
   currentPriceOrder: ["src/bot/price-order.js", CURRENT],
   pastPriceOrder: ["src/bot/price-order.js", HISTORICAL],

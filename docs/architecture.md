@@ -326,8 +326,8 @@ For positions with history, LP Ranger reconstructs past epochs by scanning
 on-chain Transfer events up to five years back, identifying the rebalance
 chain (consecutive NFT mints by the same wallet in the same pool), and
 fetching historical token prices from the price services in the
-operator's order: GeckoTerminal's OHLCV API, DefiLlama and, when a key
-is stored, Moralis.
+operator's order: CoinGecko's OHLCV API (GeckoTerminal with no key),
+DefiLlama and, when a key is stored, Moralis.
 
 Epoch data is cached to disk (`app-data/scan-cache/pnl-epochs-cache.json`) keyed by pool
 identity — not by tokenId — so P&L history survives rebalances (which mint
@@ -589,7 +589,7 @@ after the wallet import).
 
 ## Idle-Driven Price-Lookup Pause
 
-Token-price endpoints (Moralis, GeckoTerminal, DexScreener, DefiLlama) are quota-limited.
+Token-price endpoints (Moralis, CoinGecko and its GeckoTerminal, DexScreener, DefiLlama) are quota-limited.
 When nobody is watching the dashboard and no rebalance or compound is
 imminent, fetching prices on every poll cycle just burns quota for data
 nobody reads. The idle-driven pause stops the cascade in those windows
@@ -606,10 +606,11 @@ price service without the gate. Historical prices are one:
 `fetchHistoricalPriceGecko` and the lookups in
 `src/bot/historical-token-price.js` ask the price services while the
 pause is on as well.
-The server's check of the stored Moralis key is the other (`pingMoralis`,
-`src/lib/moralis-key.js`): it asks Moralis one price to prove the key,
-on a key save, the key dialog's status check and the check after the
-wallet unlock.
+The check of a stored key is the other (`pingPriceServiceKey`,
+`src/lib/price-service-keys.js`): it asks Moralis one price, or
+CoinGecko its ping, to prove the key, on a key save, the key dialog's
+status check and the check after the wallet unlock, the headless bot's
+included.
 
 These set the pause flag, or bypass it:
 

@@ -45,7 +45,7 @@ drift: read one as scale, and re-derive it before citing it.
 │   │   ├── evm-rpc-response-codes.json  # Error-classifier substring lists
 │   │   ├── logging.json          #     Log-to-file always-on toggle + path, error-log path
 │   │   ├── lp-providers.json    #     LP-provider metadata keyed by <poolFactory>_<positionManager>
-│   │   ├── price-services.json   #     Base url of each price service's api (DexScreener, GeckoTerminal, Moralis)
+│   │   ├── price-services.json   #     Base url of each price service's api (DexScreener, GeckoTerminal, CoinGecko by key type, DefiLlama, Moralis), and the figures a service is asked by (a CoinGecko key's pace; how far from a past moment a price may be)
 │   │   ├── setting-bounds.json   #     The range each checked setting must fall in; never overridden
 │   │   ├── ui-defaults_layout.json  #  Dashboard layout settings (dialog height), built into its CSS
 │   │   ├── ui-defaults_non-layout_for-server-down-scenario.json  # The two dashboard settings needed while the server is unreachable; built into the page, never overridden
@@ -57,7 +57,7 @@ drift: read one as scale, and re-derive it before citing it.
 │       ├── bot-config.json       #   Gitignored. Managed positions and per-position settings; the bot's records are in app-data/position-records.json
 │       ├── bot-config.backup.json#   Gitignored. Automatic snapshot (config-stomp safety net), made by the headless bot's load as it starts and by the server once it holds its port (`backUpSettings`); a util/ tool that reads the price library's settings passes `skipBackups` (`readPriceSettings`), so it never replaces it
 │       ├── wallet.json           #   Gitignored. AES-256-GCM encrypted wallet state
-│       └── api-keys.json         #   Gitignored. AES-256-GCM encrypted third-party API keys (Moralis, Telegram, etc.)
+│       └── api-keys.json         #   Gitignored. AES-256-GCM encrypted third-party API keys (CoinGecko, with its type beside it in plain text; Moralis; Telegram)
 ├── app-data/                     # Per-install runtime data (gitignored CONTENTS, tarball-excluded).
 │   ├── README.md                 #   Tracked. Points operators at where runtime data lives.
 │   ├── rebalance_log.json        #   Gitignored. JSON array of historical rebalance events.
@@ -146,6 +146,9 @@ drift: read one as scale, and re-derive it before citing it.
 │   ├── price-service-rankings.js # The two rankings of the price services (those that give only a price now; those that give a price now and at a past moment): which services each ranks, and what a ranking must be, a list naming each once; loads nothing
 │   ├── price-service-order.js    # Each ranking in force: the one saved in bot-config.json's global section, else the default in bot-config-defaults.json
 │   ├── price-service-ids.js      # The names a chain's id at each price service is kept under (`priceServices` in chains.json and dust-threshold.json); loads nothing, shared with util/migration
+│   ├── price-service-settings.js # A number price-services.json holds for a price service (`priceServiceNumber`), read when a request needs it and held to its range in setting-bounds.json
+│   ├── price-service-keys.js     # The price services' api keys: which services take one, each key's switch (the saved choice, else the default), the one function that opens the saved keys (`openPriceServiceKeys`, called by the server at the unlock and by the headless bot), and each service's check of its key
+│   ├── coingecko-key.js          # The CoinGecko key: its two types (demo, paid), the address, header and pace of each, how a new key's type is found, and CoinGecko's answer about the key held
 │   ├── setting-bounds.js         # Reads setting-bounds.json, the range each checked setting must fall in
 │   ├── range-check.js            # The one rule for whether a value is in range; dependency-free, shared with the dashboard
 │   ├── value-kinds.js            # The kinds of value a setting may hold ("a number above 0", "an EIP-55 address"…), each a JSON Schema checked by Ajv (`AJV`, its formats registered here); the settings files' schemas, bot-config.json's and the records check share them
@@ -165,7 +168,7 @@ drift: read one as scale, and re-derive it before citing it.
 │   ├── file-problem.js           # The one place a caught file failure is told: the log ([files]), then the handler each program hands it as it starts, its stop; every failure told; a missing file no failure of a read, copy or delete unless it must be there
 │   ├── stop-on-file-problem.js   # How a program stops at a file it cannot read or write: the alert (the server's, when it holds the Telegram keys and the Other Error alert is on), the server closed to requests first (its port kept until the exit), then each position stopped once its check has ended (a move under way finishes, no scan waited for), then exit 1; each program hands in its steps
 │   ├── bigint-json.js            # How a BigInt is written into JSON: as its decimal text, every digit kept; the rebalance log and the server's answers
-│   ├── moralis-key.js            # The stored Moralis key: whether it is used (the saved switch, else the default), and whether Moralis takes it; util/bookkeeping checks it too
+│   ├── moralis-key.js            # The stored Moralis key: whether Moralis takes it (`pingMoralis`, one price of the chain's wrapped native token); util/bookkeeping checks it too
 │   ├── pid-file.js               # Each program's PID file (the server's tmp/lp-ranger.pid, the headless bot's tmp/lp-ranger-bot.pid): written as it starts, removed whenever the process exits; read by npm stop, gentle-stop and npm run delete-all-caches-and-logs (and build-and-start's --delete-all-caches-and-logs)
 │   ├── stop-when-all-clear.js    # The held stop, starting nothing new until each move and scan under way has finished: the server's from POST /api/stop-when-all-clear, the headless bot's from SIGUSR2; each program hands in its own steps
 │   ├── shared-json-file.js       # A JSON file read as an object and replaced whole through a folder fs.mkdtempSync makes beside it: the price caches (which a util/ tool writes too), the P&L epoch cache, the scan caches cache-store.js keeps, the block-time cache, the token symbols, the NFT mint dates, the pool creation blocks, the LP position list, today's rebalance counts
@@ -181,7 +184,8 @@ drift: read one as scale, and re-derive it before citing it.
 │   ├── build-info.js             # The version banner the server logs at startup: from build-info.json, which npm run build writes beside it (gitignored), else from git
 │   ├── bot-result.js             # The one place a bot result's reason becomes an HTTP status (invalid 400, missing 404, refused 409, unavailable 503, failed 500); the answer keeps the bot's fields
 │   ├── position-routes.js        # The routes about positions (Manage, Stop Managing, the re-open check, Rebalance Now, Compound Now, the wallet scan, Reload, Re-scan Prices, details, lifetime, history): read the request, ask the bot, answer
-│   ├── moralis-key-status.js     # The server's checks of the stored Moralis key: GET /api/api-keys/status for the key dialog, and the check logged once the wallet unlock has decrypted it
+│   ├── api-key-status.js         # GET /api/api-keys/status: the state of each price service's api key in one word (none, locked, disabled, valid, invalid, quota, unsupported), for the key dialog and the Settings menu's dot
+│   ├── api-key-save.js           # POST /api/api-keys: saves a price service's api key, encrypted with the wallet's password; a CoinGecko key only once CoinGecko takes it, with the type found
 │   ├── dex-detail-page-url-generator.js # The Pool Details dialog's Dex Detail Page link, and the LP-provider map GET /api/lp-providers serves with each entry's link attached
 │   ├── server-cli-help.js        # The server's --help text, and build-and-start's
 │   └── telegram-notifications/   # The Telegram settings routes, the shutdown alert and the alert for a file failure; the Telegram modules the bot shares are in src/lib/telegram-notifications/
@@ -223,9 +227,12 @@ drift: read one as scale, and re-derive it before citing it.
 │   ├── pool-scanner.js           # Consolidated entry point for pool rebalance history scan with per-pool locking
 │   ├── price-fetcher.js          # USD pricing, with its caches: a token's price now, the dust unit's, a pool's two coins at a past moment; asks no price service itself
 │   ├── price-order.js            # The order the running bot asks the price services in, for a price now and for a past price: the operator's two rankings, read at start and again on a save
-│   ├── price-sources-current.js  # The services that give a price now (DexScreener, GeckoTerminal, DefiLlama, Moralis) and the one list of them every current-price lookup walks, in the operator's order
+│   ├── price-sources-current.js  # The services that give a price now (DexScreener, CoinGecko, DefiLlama, Moralis) and the one list of them every current-price lookup walks, in the operator's order
 │   ├── price-sources-historical.js # A past price in three steps (the price at the minute, an estimate, the day's close), the services asked in the operator's order within each; for a pool's two coins and for one coin
-│   ├── gecko-candles.js          # One GeckoTerminal candle of one size as of a past moment, used only when it is of the moment's own UTC day
+│   ├── gecko-candles.js          # One candle of a pool, of one size, as of a past moment, from CoinGecko; used only when it is of the moment's own UTC day
+│   ├── coingecko-request.js      # One request to CoinGecko, sent the one way: with the operator's key at CoinGecko's own api, at the key's pace, or with no key at GeckoTerminal; a request the key is refused for is sent again without it, and a refusal that is the request's is answered as it comes
+│   ├── coingecko-listed-history.js # A listed coin's own hourly price nearest a past moment, from CoinGecko, asked only with a key: an estimate, taken when no service has the price at the minute
+│   ├── price-key-rest.js         # The rest a price service's api key takes after its service refuses it (http 401, 403, 429): ten seconds, doubling with each refusal in a row to two minutes; the key to send a request with, or none while it rests
 │   ├── defillama-prices.js       # DefiLlama's price of a coin now, with when its record is of, and the record it holds nearest a past moment; how far a record may be from the moment (price-services.json)
 │   ├── historical-token-price.js # One token's price on a past day, kept by day: for gas, which belongs to no pool
 │   ├── price-overrides.js        # The operator's token price overrides, applied to fetched prices: the panels' rule, which the Activity Log's figures share
@@ -255,7 +262,7 @@ drift: read one as scale, and re-derive it before citing it.
 │   ├── position-history-apply.js # What a closed NFT's history takes from the rebalance log and scanned events, before any chain read
 │   ├── position-history.js       # Historical data lookup for closed NFT positions (rebalance log, events, prices)
 │   ├── position-details.js       # One-shot position detail computation for unmanaged positions with full lifetime P&L
-│   ├── bot-private-key.js        # The bot's signing key: PRIVATE_KEY, else the encrypted wallet, unlocked by WALLET_PASSWORD or a prompt
+│   ├── bot-private-key.js        # The bot's signing key: PRIVATE_KEY, else the encrypted wallet, unlocked by WALLET_PASSWORD or a prompt; hands the caller the password that opened the wallet, which the headless bot opens the price services' api keys with
 │   ├── bot-interface.js          # The bot's interface, the one bot module the server loads: createBot builds the bot for both programs (its parts from buildBotParts: rpc providers, price-cache lifetimes, rebalance lock, position manager with today's per-pool counts) and returns its operations, the key it signs with taken through setPrivateKey, each refusal a reason, never an HTTP status
 │   ├── position-states.js        # Each running position's bot state in memory: made, patched by its loop, its records saved, its key moved by a rebalance's new NFT; and the status report's positions map
 │   ├── position-lifecycle.js     # Manage (start a position's loop, or re-open a closed one), Stop Managing, the re-open check and the managed list

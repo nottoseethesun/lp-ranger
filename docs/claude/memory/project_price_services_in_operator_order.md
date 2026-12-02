@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: project
   originSessionId: 35edc9ed-ea8c-4ae2-b7a2-7bb7baface35
-  modified: 2026-12-02T20:25:16.489Z
+  modified: 2026-12-02T21:07:38.911Z
 ---
 
 # Price services in the operator's order (approved plan, 2026-12-02)
@@ -94,7 +94,22 @@ system must "work well for most anyone for free".
    of a past-moment request is retried on the shared schedule and, while
    its cool-down stands, a current lookup passes DefiLlama over; its
    `confidence` figure is not read.
-4. Keys the same way, and the CoinGecko key.
+4. Keys the same way, and the CoinGecko key: committed as the branch's
+   fourth commit. Choices of mine made in it, the user's to change: the
+   opener reads the key file through LP Ranger's own store, for its
+   handling of a file failure, and uses the shared store only for
+   CoinGecko's key types and checks; a keyed CoinGecko refusal is told
+   as the request's or the key's by its body (codes 10005, 10012, 10014,
+   or the pools api's `errors` list); `POST /api/api-keys` refuses a
+   service that is not a keyed price service; how far the listed coin's
+   hourly price may be from the moment is a setting
+   (`coinGecko.listedPriceWithinSec`, 1800); the headless bot started
+   with `PRIVATE_KEY` opens no key, as the server does not. Where a new
+   keyed service is added: its entry in `KEYED_SERVICES`
+   (`src/lib/price-service-keys.js`), its switch in the six places a
+   global setting is declared, its requests through `usableKey` and
+   `noteKeyAnswer` (`src/bot/price-key-rest.js`), and its states in
+   `docs/openapi.json`.
 5. DexTools.
 6. The dialog.
 7. The bookkeeping report.

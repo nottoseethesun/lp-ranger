@@ -17,7 +17,11 @@
  *   Each service's address is the one LP Ranger asks
  *   (price-services.json, through src/lib/price-service-urls.js), so a
  *   request the app sends anywhere else fails its case as a request to
- *   no known service.
+ *   no known service. CoinGecko is at three addresses: GeckoTerminal,
+ *   which takes no key, and CoinGecko's own api for each type of key,
+ *   which answers the same requests under `/onchain`. A request to the
+ *   first is recorded as GeckoTerminal's, and one to either of the others
+ *   as CoinGecko's, with the key it carried and the key's type.
  */
 
 const {
@@ -26,6 +30,10 @@ const {
   MORALIS_API,
   priceServiceBaseUrl,
 } = require("../../src/lib/price-service-urls");
+const {
+  coinGeckoKeyApi,
+  COINGECKO_KEY_TYPE_NAMES,
+} = require("../../src/lib/coingecko-key");
 
 /** An answer in the shape `fetch` resolves to. */
 const _answer = (status, body) => ({
@@ -76,28 +84,29 @@ function _dexScreener(url, answers) {
   return [asked, _answer(200, { pairs: [pair] })];
 }
 
-/** GeckoTerminal: a token's price now. */
-function _geckoNow(parts, answers) {
+/** The pools api: a token's price now. */
+function _poolsNow(who, parts, answers) {
   const [, network, , token] = parts;
   const price = _priceOf(answers.now?.GeckoTerminal, token);
   const prices = price === undefined ? {} : { [token]: String(price) };
   return [
-    { service: "GeckoTerminal", what: "price now", token, network },
+    { ...who, what: "price now", token, network },
     _answer(200, { data: { attributes: { token_prices: prices } } }),
   ];
 }
 
 /**
- * GeckoTerminal: a pool's newest candles of one size that start at or
- * before the second asked for, as its free api was measured to answer.
+ * The pools api: a pool's newest candles of one size that start at or
+ * before the second asked for, as GeckoTerminal's free api was measured
+ * to answer.
  */
-function _geckoCandles(parts, url, answers) {
+function _poolsCandles(who, parts, url, answers) {
   const [, network, , pool, , timeframe] = parts;
   const side = url.searchParams.get("token");
   const before = Number(url.searchParams.get("before_timestamp"));
   const limit = Number(url.searchParams.get("limit"));
   const asked = {
-    service: "GeckoTerminal",
+    ...who,
     what: `${timeframe} candle`,
     pool,
     network,
@@ -116,10 +125,10 @@ function _geckoCandles(parts, url, answers) {
   return [asked, _answer(200, { data: { attributes: { ohlcv_list: list } } })];
 }
 
-/** GeckoTerminal: a pool, which names its base token. */
-function _geckoPool(parts, answers) {
+/** The pools api: a pool, which names its base token. */
+function _poolsPool(who, parts, answers) {
   const [, network, , pool] = parts;
-  const asked = { service: "GeckoTerminal", what: "pool", pool, network };
+  const asked = { ...who, what: "pool", pool, network };
   if (answers.baseToken === undefined) return [asked, _answer(404, {})];
   const id = `${network}_${answers.baseToken.toLowerCase()}`;
   return [
@@ -128,16 +137,11 @@ function _geckoPool(parts, answers) {
   ];
 }
 
-/** GeckoTerminal: a token's pools, the pool to read its price from first. */
-function _geckoPoolsOfToken(parts, answers) {
+/** The pools api: a token's pools, the pool to read its price from first. */
+function _poolsOfToken(who, parts, answers) {
   const [, network, , token] = parts;
   const best = _priceOf(answers.bestPools, token);
-  const asked = {
-    service: "GeckoTerminal",
-    what: "pools of token",
-    token,
-    network,
-  };
+  const asked = { ...who, what: "pools of token", token, network };
   if (best === undefined) return [asked, _answer(200, { data: [] })];
   const here = { data: { id: `${network}_${token}` } };
   const other = { data: { id: `${network}_0x${"e".repeat(40)}` } };
@@ -156,14 +160,52 @@ function _geckoPoolsOfToken(parts, answers) {
   return [asked, _answer(200, { data: [pool] })];
 }
 
-/** GeckoTerminal, by the request's path below its address. */
-function _geckoTerminal(url, answers) {
-  const base = new URL(GECKO_TERMINAL_API).pathname;
-  const parts = url.pathname.slice(base.length + 1).split("/");
-  if (parts[0] === "simple") return _geckoNow(parts.slice(1), answers);
-  if (parts[4] === "ohlcv") return _geckoCandles(parts, url, answers);
-  if (parts[2] === "tokens") return _geckoPoolsOfToken(parts, answers);
-  return _geckoPool(parts, answers);
+/**
+ * The pools api, by the request's path below it: GeckoTerminal's, and
+ * the same under `/onchain` at CoinGecko's own api.
+ * @param {object} who  What every record of the request carries: the
+ *   service asked, and for a keyed request the key and its type.
+ * @param {string} path  The request's path below the pools api.
+ */
+function _poolsApi(who, path, url, answers) {
+  const parts = path.split("/").filter((part) => part !== "");
+  if (parts[0] === "simple") return _poolsNow(who, parts.slice(1), answers);
+  if (parts[4] === "ohlcv") return _poolsCandles(who, parts, url, answers);
+  if (parts[2] === "tokens") return _poolsOfToken(who, parts, answers);
+  return _poolsPool(who, parts, answers);
+}
+
+/**
+ * CoinGecko's own api, asked with a key: the pools api under `/onchain`,
+ * a listed coin's hourly prices over a span, and its ping.
+ */
+function _coinGecko(keyType, url, answers, headers) {
+  const api = coinGeckoKeyApi(keyType);
+  const who = { service: "CoinGecko", keyType, key: headers?.[api.header] };
+  const path = url.pathname.slice(new URL(api.baseUrl).pathname.length);
+  if (path.startsWith("/onchain/"))
+    return _poolsApi(who, path.slice("/onchain".length), url, answers);
+  if (path === "/ping")
+    return [{ ...who, what: "ping" }, _answer(200, { gecko_says: "ok" })];
+  // /coins/<platform>/contract/<address>/market_chart/range
+  const [, , platform, , address] = path.split("/");
+  const from = Number(url.searchParams.get("from"));
+  const to = Number(url.searchParams.get("to"));
+  const moment = (from + to) / 2;
+  const points = (_priceOf(answers.listed, address) ?? [])
+    .map((p) => [(moment + p.awaySec) * 1000, p.price])
+    .filter(([ms]) => ms >= from * 1000 && ms <= to * 1000);
+  return [
+    {
+      ...who,
+      what: "listed coin's hourly prices",
+      platform,
+      address,
+      from,
+      to,
+    },
+    _answer(200, { prices: points, market_caps: [], total_volumes: [] }),
+  ];
 }
 
 /** Moralis: a token's price now, or at a block. */
@@ -230,10 +272,18 @@ function _defiLlama(url, answers) {
 function _route(url, answers, headers) {
   const href = url.href;
   if (href.startsWith(DEXSCREENER_API)) return _dexScreener(url, answers);
-  if (href.startsWith(GECKO_TERMINAL_API)) return _geckoTerminal(url, answers);
+  if (href.startsWith(GECKO_TERMINAL_API)) {
+    const path = url.pathname.slice(
+      new URL(GECKO_TERMINAL_API).pathname.length,
+    );
+    return _poolsApi({ service: "GeckoTerminal" }, path, url, answers);
+  }
   if (href.startsWith(MORALIS_API)) return _moralis(url, answers, headers);
   if (href.startsWith(priceServiceBaseUrl("defiLlama")))
     return _defiLlama(url, answers);
+  for (const keyType of COINGECKO_KEY_TYPE_NAMES)
+    if (href.startsWith(`${coinGeckoKeyApi(keyType).baseUrl}/`))
+      return _coinGecko(keyType, url, answers, headers);
   throw new Error(`a request to no known price service: ${href}`);
 }
 
@@ -244,7 +294,8 @@ function _route(url, answers, headers) {
  *   one the service does not have.
  * @param {{DexScreener?: object, GeckoTerminal?: object, DefiLlama?: object,
  *   Moralis?: object}} [answers.now]  Each service's prices now, by token
- *   address.
+ *   address. GeckoTerminal's are also what CoinGecko's own api answers a
+ *   keyed request with.
  * @param {number} [answers.llamaAgeSec]  How old DefiLlama's prices now
  *   are, in seconds; left out, they are of this second.
  * @param {Object<string, {price: number, awaySec: number}>}
@@ -256,18 +307,25 @@ function _route(url, answers, headers) {
  * @param {object} [answers.atBlock]  Moralis's prices at any block, by
  *   token address.
  * @param {{minute?: number[][], hour?: number[][], day?: number[][]}}
- *   [answers.candles]  A pool's candles at GeckoTerminal, for either side
- *   of the pool.
+ *   [answers.candles]  A pool's candles, for either side of the pool, at
+ *   GeckoTerminal and at CoinGecko's own api alike.
  * @param {object} [answers.quoteCandles]  The quote side's candles, where
  *   they differ from the base side's.
- * @param {string} [answers.baseToken]  The base token GeckoTerminal names
- *   for any pool; left out, it knows no pool.
+ * @param {string} [answers.baseToken]  The base token named for any
+ *   pool; left out, no pool is known.
  * @param {Object<string, {pool: string, side: 'base'|'quote'}>}
- *   [answers.bestPools]  The pool GeckoTerminal lists first for a token.
+ *   [answers.bestPools]  The pool listed first for a token.
+ * @param {Object<string, Array<{price: number, awaySec: number}>>}
+ *   [answers.listed]  CoinGecko's own hourly prices of a listed coin, by
+ *   the coin's address: each price, and how many seconds after the moment
+ *   asked about it is of. A coin left out is one CoinGecko does not list.
  * @param {Object<string, number|'unreachable'>} [answers.failing]  How a
  *   kind of request fails, by its service and what it asks for ("Moralis
- *   price at block"): with the http status given, or, for "unreachable",
- *   before any answer.
+ *   price at block", "CoinGecko minute candle"): with the http status
+ *   given, or, for "unreachable", before any answer.
+ * @param {Object<string, object>} [answers.failingBody]  The body a
+ *   failing kind of request is answered with, by the same name; left
+ *   out, an empty one.
  * @returns {{asked: object[], names: () => string[], restore: () => void}}
  *   `asked` is every request made, in order; `names` gives each as its
  *   service and what it asked for.
@@ -287,9 +345,11 @@ function standInForPriceServices(answers = {}) {
       options?.headers,
     );
     asked.push(request);
-    const failure = answers.failing?.[`${request.service} ${request.what}`];
+    const kind = `${request.service} ${request.what}`;
+    const failure = answers.failing?.[kind];
     if (failure === "unreachable") throw new Error("connection refused");
-    if (failure !== undefined) return _answer(failure, {});
+    if (failure !== undefined)
+      return _answer(failure, answers.failingBody?.[kind] ?? {});
     return answer;
   };
   return {

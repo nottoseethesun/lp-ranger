@@ -200,10 +200,14 @@ any network outside the local machine.
 ### Protocol Choice
 
 All outbound calls to third-party services — rpc endpoints, the swap
-aggregator, DexScreener, GeckoTerminal, DefiLlama, Moralis — use the
-`https://` urls the app ships, and the shipped rpc endpoints enforce TLS.
+aggregator, DexScreener, GeckoTerminal, CoinGecko, DefiLlama, Moralis —
+use the `https://` urls the app ships, and the shipped rpc endpoints
+enforce TLS. CoinGecko's own api is asked only with a CoinGecko key
+stored and switched on; with none, its requests go to GeckoTerminal.
 A price service is sent a token's or a pool's address, and for a past
-price the moment or the block; none is sent a wallet address. An rpc
+price the moment or the block; none is sent a wallet address. A
+service's api key goes to that service alone, in a header and never in
+a url. An rpc
 endpoint you add yourself may be plain `http://`, which suits a node on
 your own machine only: anything else would carry your transactions in
 the clear. The dashboard page itself makes outbound calls of its own,
@@ -225,6 +229,13 @@ The GeckoTerminal API caps free-tier callers at 30 calls/min.
 shared sliding-window limiter across every caller (price fetches, HODL
 baseline, epoch reconstruction, pool-orientation bootstraps) so a single
 misbehaving code path cannot burn the budget and trigger a 429 cascade.
+Requests made with a CoinGecko key have a window of their own there,
+held to the pace of the key's type (`coinGecko.demo.callsPerMinute` and
+`coinGecko.paid.callsPerMinute` in `price-services.json`). A key its
+service refuses (http 401, 403 or 429) is left unused for ten seconds,
+and for twice as long after each further refusal in a row, two minutes
+at most ([`src/bot/price-key-rest.js`](../src/bot/price-key-rest.js)),
+so a refused key is not sent again with every lookup.
 There is no inbound rate limit on the dashboard's own HTTP endpoints —
 the localhost-only binding makes one unnecessary.
 
@@ -365,7 +376,7 @@ Whichever method is used, the same thing happens: the server
 decrypts the operator's **private signing key** (stored encrypted
 in `app-config/user-configurable/wallet.json` on the server — not in the browser)
 and decrypts every **third-party API key** previously saved
-(Moralis, Telegram, etc., in `app-config/user-configurable/api-keys.json`). One
+(CoinGecko, Moralis, Telegram, in `app-config/user-configurable/api-keys.json`). One
 password, entered once, brings every secret online for the session.
 The password is held only in server memory and discarded when the
 process exits.
@@ -402,8 +413,8 @@ keys), both backed by the cryptographic primitives in
    sees the encrypted file learns nothing about the plaintext by
    comparing it to other encrypted files.
 
-**One password, every secret:** Third-party API keys (Moralis,
-Telegram, etc.) are encrypted with the **same wallet password** —
+**One password, every secret:** Third-party API keys (CoinGecko,
+Moralis, Telegram) are encrypted with the **same wallet password** —
 there is no separate "API-keys password" to manage or lose. After
 the unlock, the server keeps the password in `_sessionPassword` in
 [`src/server/server-routes.js`](../src/server/server-routes.js), so saving an API key
@@ -411,6 +422,21 @@ or the Telegram settings later in the same session needs no password.
 It is discarded when the process exits, and a wallet import or a Clear
 forgets it. Revealing the wallet's key always asks for the password
 again.
+
+**The price services' keys:** one function opens the saved CoinGecko
+and Moralis keys, `openPriceServiceKeys` in
+[`src/lib/price-service-keys.js`](../src/lib/price-service-keys.js).
+The server calls it at the unlock. The headless bot (`npm run bot`)
+calls it when it opens the wallet with a password, from
+`WALLET_PASSWORD` or typed at its prompt, so it prices with the same
+keys as the server. Started with `PRIVATE_KEY`, the headless bot has no
+password, opens no key, and prices with the services that need none.
+A CoinGecko key's type, `demo` or `paid`, is kept beside the encrypted
+key in plain text (`coingeckoKeyType`). It says only which of
+CoinGecko's two addresses takes the key. `POST /api/api-keys` saves a
+CoinGecko key only once CoinGecko takes it, and refuses a key for any
+service but these two. The details are in
+[The Price Services' Api Keys](engineering.md#the-price-services-api-keys).
 
 **Two ways to import the wallet — same password either way:** The
 encrypted `wallet.json` file can be created through either of two

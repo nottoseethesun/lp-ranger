@@ -90,7 +90,7 @@ const pricesAtTheBlock = () =>
 
 /** The requests that ask for a price, leaving out the pool's own lookup. */
 const priceRequests = () =>
-  services.names().filter((name) => name !== "GeckoTerminal pool");
+  services.names().filter((name) => !name.endsWith(" pool"));
 
 /** The candle requests, as the size and the side of the pool each asks. */
 const candleRequests = () =>
@@ -102,6 +102,12 @@ const candleRequests = () =>
 function holdMoralisKey() {
   setApiKey("moralis", "a-stored-key");
   setServiceEnabled("moralis", true);
+}
+
+/** Hold a CoinGecko key of a paid plan, turned on, until `afterEach` drops it. */
+function holdCoinGeckoKey() {
+  setApiKey("coingecko", "CG-a-key-nobody-holds", "paid");
+  setServiceEnabled("coingecko", true);
 }
 
 /** Ask the current and historical services with `service` first. */
@@ -121,6 +127,7 @@ beforeEach(() => {
 afterEach(() => {
   services.restore();
   setApiKey("moralis", null);
+  setApiKey("coingecko", null);
   _resetPriceOrderForTests();
 });
 
@@ -279,6 +286,79 @@ describe("a pool's past prices: an estimate, then the day's close", () => {
       null,
       "a price not found is not kept",
     );
+  });
+});
+
+describe("a pool's past prices: CoinGecko's own hourly price of a listed coin", () => {
+  /** CoinGecko's hourly prices of both tokens, ten minutes from the moment. */
+  const LISTED = {
+    [TOKEN0]: [{ awaySec: 600, price: 6 }],
+    [TOKEN1]: [{ awaySec: -600, price: 0.6 }],
+  };
+
+  it("is an estimate, asked for after the pool's hour candle and before DefiLlama's record", async () => {
+    holdCoinGeckoKey();
+    services = standInForPriceServices({
+      baseToken: TOKEN0,
+      candles: { day: DAY },
+      listed: LISTED,
+      llamaNear: llamaNear(600),
+    });
+    assert.deepEqual(await pricesAtTheBlock(), { price0: 6, price1: 0.6 });
+    assert.deepEqual(priceRequests(), [
+      "CoinGecko minute candle",
+      "CoinGecko minute candle",
+      "DefiLlama record near moment",
+      "CoinGecko hour candle",
+      "CoinGecko hour candle",
+      "CoinGecko listed coin's hourly prices",
+      "CoinGecko listed coin's hourly prices",
+    ]);
+    const listed = services.asked.filter((a) => a.what.startsWith("listed"));
+    assert.deepEqual(
+      listed.map((a) => [a.platform, a.address]),
+      [TOKEN0, TOKEN1].map((token) => [
+        config.CHAIN.priceServices.coinGeckoPlatform,
+        token,
+      ]),
+    );
+  });
+
+  it("is not asked for once the hour candle has the estimate", async () => {
+    holdCoinGeckoKey();
+    services = standInForPriceServices({
+      baseToken: TOKEN0,
+      candles: { hour: HOUR },
+      listed: LISTED,
+    });
+    assert.deepEqual(await pricesAtTheBlock(), { price0: 1.9, price1: 1.9 });
+    assert.ok(
+      services.asked.every((a) => !a.what.startsWith("listed")),
+      services.names().join(", "),
+    );
+  });
+
+  it("is not asked for with no CoinGecko key: DefiLlama's record is the estimate", async () => {
+    services = standInForPriceServices({
+      baseToken: TOKEN0,
+      listed: LISTED,
+      llamaNear: llamaNear(600),
+    });
+    assert.deepEqual(await pricesAtTheBlock(), { price0: 5, price1: 0.25 });
+    assert.ok(
+      services.asked.every((a) => a.service !== "CoinGecko"),
+      services.names().join(", "),
+    );
+  });
+
+  it("leaves a coin CoinGecko does not list to the next service", async () => {
+    holdCoinGeckoKey();
+    services = standInForPriceServices({
+      baseToken: TOKEN0,
+      listed: { [TOKEN0]: LISTED[TOKEN0] },
+      llamaNear: llamaNear(600),
+    });
+    assert.deepEqual(await pricesAtTheBlock(), { price0: 6, price1: 0.25 });
   });
 });
 
@@ -447,6 +527,7 @@ describe("a pool's past prices: when a service is not asked", () => {
       ids: {
         dexScreenerChain: "",
         geckoTerminalNetwork: "",
+        coinGeckoPlatform: "",
         defiLlamaChain: "",
         moralisChain: "",
       },

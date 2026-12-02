@@ -22,8 +22,18 @@
  *       "version": 1,
  *       "kdfParams": { "digest": "sha512", "iterations": 600000, "saltHex": "…" },
  *       "ivHex": "…", "authTagHex": "…", "ciphertextHex": "…"
- *     }
+ *     },
+ *     "coingeckoEncrypted": { … },
+ *     "coingeckoKeyType": "paid"
  *   }
+ *
+ * A service whose keys come in types keeps the type beside its key, in
+ * plain text, under `{service}KeyType`: CoinGecko's Demo keys and its
+ * paid plans' keys are taken at different addresses, so the type is
+ * needed to use the key. The format is the one the key store of
+ * crypto-price-fetchers reads and writes (`api-key-store`), which
+ * util/dev/api-keys keeps the same file with. That store refuses a file
+ * with an entry it does not know, so nothing else is written here.
  */
 
 "use strict";
@@ -101,12 +111,17 @@ function _writeStore(data) {
 }
 
 /**
- * Encrypt an API key and save it under `{service}Encrypted` in api-keys.json.
+ * Encrypt an API key and save it under `{service}Encrypted` in
+ * api-keys.json, with its type under `{service}KeyType` for a service
+ * whose keys come in types. A key saved with no type drops any type the
+ * file held for the service.
  * @param {string} service   Service name (e.g. "moralis").
  * @param {string} apiKey    Plaintext API key.
  * @param {string} password  Wallet password for encryption.
+ * @param {string|null} [keyType]  The key's type (e.g. "paid" for
+ *   CoinGecko), or null for a service whose keys do not come in types.
  */
-async function saveEncryptedKey(service, apiKey, password) {
+async function saveEncryptedKey(service, apiKey, password, keyType = null) {
   if (!service || !apiKey || !password) {
     throw new Error("service, apiKey, and password are required");
   }
@@ -124,7 +139,21 @@ async function saveEncryptedKey(service, apiKey, password) {
   };
   const store = _readStore();
   store[service + "Encrypted"] = entry;
+  if (typeof keyType === "string" && keyType !== "")
+    store[service + "KeyType"] = keyType;
+  else delete store[service + "KeyType"];
   _writeStore(store);
+}
+
+/**
+ * The type saved with a service's key.
+ * @param {string} service  Service name (e.g. "coingecko").
+ * @returns {string|null} The type, such as "paid", or null when the file
+ *   holds none for the service.
+ */
+function savedKeyType(service) {
+  const type = _readStore()[service + "KeyType"];
+  return typeof type === "string" && type !== "" ? type : null;
 }
 
 /**
@@ -156,5 +185,6 @@ module.exports = {
   saveEncryptedKey,
   loadEncryptedKey,
   hasEncryptedKey,
+  savedKeyType,
   apiKeysPath,
 };

@@ -3,9 +3,11 @@
  * @module priceSourcesCurrent
  * @description
  * The services that answer a token's CURRENT USD price, and the list of
- * them a lookup walks, `currentPriceSources`: DexScreener, CoinGecko
- * (asked through GeckoTerminal, its api for the pools of decentralized
- * exchanges, which needs no key), DefiLlama and Moralis.
+ * them a lookup walks, `currentPriceSources`: DexScreener, CoinGecko,
+ * DefiLlama and Moralis. CoinGecko is asked for the price at the pools
+ * of decentralized exchanges: through GeckoTerminal, its public api,
+ * with no key, and at its own api with the operator's key
+ * (./coingecko-request.js).
  *
  * DefiLlama's price is one it recorded some time ago, and its answer
  * says when. It counts as a price now only while it is no older than
@@ -31,32 +33,29 @@
 "use strict";
 
 const { log } = require("../lib/log");
-const { getApiKey, isServiceEnabled } = require("../lib/api-key-holder");
-const { geckoRateLimit } = require("./gecko-rate-limit");
 const { formatToken: _formatToken } = require("./price-source-cascade");
 const { currentPriceOrder } = require("./price-order");
 const { defiLlamaCurrent } = require("./defillama-prices");
-const {
-  DEXSCREENER_API,
-  GECKO_TERMINAL_API,
-  MORALIS_API,
-} = require("../lib/price-service-urls");
+const { coinGeckoPoolsRequest } = require("./coingecko-request");
+const { usableKey, noteKeyAnswer } = require("./price-key-rest");
+const { DEXSCREENER_API, MORALIS_API } = require("../lib/price-service-urls");
 
 /**
- * The Moralis key, but only when the operator has left Moralis on.
+ * The Moralis key, but only when it may be used: stored, left on by the
+ * operator, and not resting after Moralis refused it (`usableKey`,
+ * ./price-key-rest.js).
  *
- * One gate rather than an `&& enabled` at each of the call sites — the
- * question "may we call Moralis?" has exactly one answer, and several
- * copies of it are several chances for them to drift.
+ * One gate rather than a check at each of the call sites — the question
+ * "may we call Moralis?" has exactly one answer, and several copies of
+ * it are several chances for them to drift.
  *
- * Returns null when the key is absent OR the operator has switched it
- * off, which is precisely when the caller should fall through to
- * GeckoTerminal.
+ * Returns null when Moralis is not to be asked, which is precisely when
+ * the lookup goes on to the next service.
  * @returns {string|null}
  */
 function _moralisKey() {
-  if (!isServiceEnabled("moralis")) return null;
-  return getApiKey("moralis");
+  const held = usableKey("moralis");
+  return held === null ? null : held.key;
 }
 
 /**
@@ -157,31 +156,28 @@ async function _fetchDexScreener(tokenAddress, chain) {
 // ── GeckoTerminal (current price) ────────────────────────────────────────────
 
 /**
- * Fetch current USD price for a token from the GeckoTerminal simple price API.
+ * Fetch current USD price for a token from CoinGecko's simple price api
+ * for decentralized exchanges: GeckoTerminal with no key, CoinGecko's own
+ * api with one (./coingecko-request.js, which also keeps each to its
+ * pace).
  *
- * Uses the same rate limiter as the OHLCV endpoint to share the 30 calls/min
- * budget.  Returns 0 when the service answers an error status or has no
- * price for the token.  A network or parse failure rejects, and the
- * cascade catches it.
+ * Returns 0 when the service answers an error status or has no price for
+ * the token.  A request that cannot be sent rejects, and the cascade
+ * catches it.
  *
  * @param {string} tokenAddress - ERC-20 contract address.
  * @param {string} network - GeckoTerminal's id for the token's chain.
  * @returns {Promise<number>} USD price (0 if unavailable).
  */
 async function _fetchGeckoTerminalCurrent(tokenAddress, network) {
-  await geckoRateLimit();
-  const url =
-    `${GECKO_TERMINAL_API}/simple/networks/${network}` +
-    `/token_price/${tokenAddress.toLowerCase()}`;
-  const res = await fetch(url, {
-    method: "GET",
-    headers: { Accept: "application/json" },
-  });
+  const token = tokenAddress.toLowerCase();
+  const res = await coinGeckoPoolsRequest(
+    `/simple/networks/${network}/token_price/${token}`,
+  );
   if (!res.ok) return 0;
-  const json = await res.json();
-  const prices = json?.data?.attributes?.token_prices;
+  const prices = res.body?.data?.attributes?.token_prices;
   if (!prices) return 0;
-  const price = Number(prices[tokenAddress.toLowerCase()]);
+  const price = Number(prices[token]);
   return Number.isFinite(price) && price > 0 ? price : 0;
 }
 
@@ -189,7 +185,9 @@ async function _fetchGeckoTerminalCurrent(tokenAddress, network) {
 
 /**
  * Fetch current USD price from the Moralis Token API.
- * Requires a decrypted Moralis API key in api-key-holder.
+ * Requires a decrypted Moralis API key in api-key-holder. A refusal of
+ * the key rests it (./price-key-rest.js), so the next lookup does not
+ * ask Moralis again at once.
  *
  * @param {string} tokenAddress - ERC-20 contract address.
  * @param {string} chain - Moralis's hex id for the token's chain.
@@ -206,6 +204,7 @@ async function _fetchMoralisCurrent(tokenAddress, chain) {
       method: "GET",
       headers: { Accept: "application/json", "X-API-Key": apiKey },
     });
+    noteKeyAnswer("moralis", res.status);
     if (!res.ok) return 0;
     const json = await res.json();
     const price = Number(json?.usdPrice ?? 0);

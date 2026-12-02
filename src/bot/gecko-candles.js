@@ -11,7 +11,9 @@
  * day: each holds the pool's trades of that span, and its close is the
  * price of the last of them. `candleCloseAt` asks for one candle of one
  * size as of a moment, and gives its close when the candle is of the
- * moment's own UTC day.
+ * moment's own UTC day. With the operator's CoinGecko key the same
+ * request goes to CoinGecko's own api, which answers alike
+ * (./coingecko-request.js).
  *
  * Which sizes are asked, and in what order among the other price
  * services, is decided by the list of past-price sources
@@ -19,16 +21,15 @@
  * price at the moment, and the hour's and the day's are estimates taken
  * only when no service has that.
  *
- * Every request goes through the limiter all GeckoTerminal calls share
- * (./gecko-rate-limit.js) and the backoff for an http 429, the status a
- * service refuses a request with when it has had too many
- * (./price-source-backoff.js).
+ * Every request keeps to its pace, GeckoTerminal's public one or the
+ * key's (./gecko-rate-limit.js), and goes through the backoff for an
+ * http 429, the status a service refuses a request with when it has had
+ * too many (./price-source-backoff.js).
  */
 
 const { log } = require("../lib/log");
-const { geckoRateLimit } = require("./gecko-rate-limit");
 const { retryOn429 } = require("./price-source-backoff");
-const { GECKO_TERMINAL_API } = require("../lib/price-service-urls");
+const { coinGeckoPoolsRequest } = require("./coingecko-request");
 
 /**
  * Perform one OHLCV HTTP request. Returns `{ status, start, close }`:
@@ -40,15 +41,11 @@ const { GECKO_TERMINAL_API } = require("../lib/price-service-urls");
  * Splitting this from the retry wrapper lets the caller distinguish 429
  * (retry) from 200-with-empty-list (genuine no-data, no retry).
  */
-async function _fetchOhlcvOnce(url, timeframe) {
+async function _fetchOhlcvOnce(path, timeframe) {
   try {
-    const res = await fetch(url, {
-      method: "GET",
-      headers: { Accept: "application/json" },
-    });
+    const res = await coinGeckoPoolsRequest(path);
     if (!res.ok) return { status: res.status, start: null, close: 0 };
-    const json = await res.json();
-    const candles = json?.data?.attributes?.ohlcv_list;
+    const candles = res.body?.data?.attributes?.ohlcv_list;
     if (!Array.isArray(candles) || candles.length === 0)
       return { status: 200, start: null, close: 0 };
     // Candle format: [timestamp, open, high, low, close, volume]
@@ -124,8 +121,8 @@ async function candleCloseAt(
   timeframe,
 ) {
   const moment = Math.floor(timestamp);
-  const url =
-    `${GECKO_TERMINAL_API}/networks/${network}` +
+  const path =
+    `/networks/${network}` +
     `/pools/${poolAddress}/ohlcv/${timeframe}` +
     `?before_timestamp=${moment}&limit=1&currency=usd&token=${token}`;
   /*-
@@ -142,16 +139,14 @@ async function candleCloseAt(
     source: "gecko",
     label: `OHLCV ${timeframe} pool=${poolAddress}`,
     /*-
-     *  The limiter goes INSIDE, so every attempt consults it: a retry is
-     *  a request like any other and must take a slot in the window and
-     *  honour the cool-down. Outside, a call that retried three times
-     *  made four requests and recorded one, and its retries were the
-     *  only Gecko traffic in the process that ignored the penalty.
+     *  The limiter is consulted INSIDE each attempt, by the request
+     *  itself (./coingecko-request.js): a retry is a request like any
+     *  other and must take a slot in the window and honour the
+     *  cool-down. Outside, a call that retried three times made four
+     *  requests and recorded one, and its retries were the only Gecko
+     *  traffic in the process that ignored the penalty.
      */
-    fetchOnce: async () => {
-      await geckoRateLimit();
-      return _fetchOhlcvOnce(url, timeframe);
-    },
+    fetchOnce: () => _fetchOhlcvOnce(path, timeframe),
   });
   if (res.status !== 200 && res.status !== 0) {
     log.warn(

@@ -252,6 +252,8 @@ const _NORMALIZERS = {
    *  so a malformed override cannot silently disable a price source the
    *  operator is paying for. */
   moralisEnabled: (v) => (typeof v === "boolean" ? v : true),
+  // CoinGecko's key on/off: anything but a yes or a no leaves the shipped one.
+  coingeckoEnabled: (v) => (typeof v === "boolean" ? v : null),
   /*-
    *  The two rankings of the price services. A value that does not name
    *  every service of its group once leaves the shipped ranking standing.
