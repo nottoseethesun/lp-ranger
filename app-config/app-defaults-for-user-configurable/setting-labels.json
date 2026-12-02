@@ -55,6 +55,7 @@
   "autoCompoundEnabled": { "label": "Auto-Compound", "unit": "" },
   "moralisEnabled": { "label": "Moralis Price Source", "unit": "" },
   "coingeckoEnabled": { "label": "CoinGecko API Key", "unit": "" },
+  "dextoolsEnabled": { "label": "DexTools API Key", "unit": "" },
   "currentOnlyPriceServiceOrder": {
     "label": "Current-only Price Services",
     "unit": ""

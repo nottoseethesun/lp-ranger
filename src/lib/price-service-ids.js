@@ -5,9 +5,10 @@
  * @description
  * The names a chain's id at each price service is kept under.
  *
- * Each price service names chains its own way: DexScreener by slug
- * (`pulsechain`), GeckoTerminal by network id (`eth`), DefiLlama by a
- * short name of its own (`pulse`), Moralis by hex chain id (`0x171`).
+ * Each price service names chains its own way: DexTools by a short name
+ * of its own (`ether`), DexScreener by slug (`pulsechain`),
+ * GeckoTerminal by network id (`eth`), DefiLlama by another short name
+ * of its own (`pulse`), Moralis by hex chain id (`0x171`).
  * CoinGecko has two names for a chain: GeckoTerminal's network id, for a
  * pool's prices, and an asset platform id (`ethereum`), for a listed
  * coin's own price. So wherever LP Ranger prices a token it holds one
@@ -30,6 +31,7 @@
 
 /** The group's names, one for each price service that takes a chain id. */
 const PRICE_SERVICE_ID_KEYS = Object.freeze([
+  "dexToolsChain",
   "dexScreenerChain",
   "geckoTerminalNetwork",
   "coinGeckoPlatform",

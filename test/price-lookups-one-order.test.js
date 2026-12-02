@@ -60,8 +60,17 @@ const ALLOWED = Object.freeze({
     "src/lib/moralis-key.js",
     // Asks DefiLlama; asked only by the two modules, through the names below.
     "src/bot/defillama-prices.js",
+    // Sends every request to DexTools, a price's and a key check's.
+    "src/lib/dextools-key.js",
   ],
   // The functions that ask one service for a price.
+  dexToolsCurrent: ["src/bot/dextools-prices.js", CURRENT],
+  /*-
+   *  The one sender of a request to DexTools, in its turn: the price
+   *  lookup's, and the key check's own.
+   */
+  inDexToolsTurn: ["src/lib/dextools-key.js", "src/bot/dextools-prices.js"],
+  dexToolsRequest: ["src/lib/dextools-key.js"],
   _fetchDexScreener: [CURRENT],
   _fetchGeckoTerminalCurrent: [CURRENT],
   _fetchMoralisCurrent: [CURRENT],

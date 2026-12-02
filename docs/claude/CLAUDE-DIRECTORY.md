@@ -45,7 +45,7 @@ drift: read one as scale, and re-derive it before citing it.
 │   │   ├── evm-rpc-response-codes.json  # Error-classifier substring lists
 │   │   ├── logging.json          #     Log-to-file always-on toggle + path, error-log path
 │   │   ├── lp-providers.json    #     LP-provider metadata keyed by <poolFactory>_<positionManager>
-│   │   ├── price-services.json   #     Base url of each price service's api (DexScreener, GeckoTerminal, CoinGecko by key type, DefiLlama, Moralis), and the figures a service is asked by (a CoinGecko key's pace; how far from a past moment a price may be)
+│   │   ├── price-services.json   #     Base url of each price service's api (DexTools, DexScreener, GeckoTerminal, CoinGecko by key type, DefiLlama, Moralis), and the figures a service is asked by (the pace of each DexTools plan and of each type of CoinGecko key; how long a request to DexTools is given; how far from a past moment a price may be)
 │   │   ├── setting-bounds.json   #     The range each checked setting must fall in; never overridden
 │   │   ├── ui-defaults_layout.json  #  Dashboard layout settings (dialog height), built into its CSS
 │   │   ├── ui-defaults_non-layout_for-server-down-scenario.json  # The two dashboard settings needed while the server is unreachable; built into the page, never overridden
@@ -57,7 +57,7 @@ drift: read one as scale, and re-derive it before citing it.
 │       ├── bot-config.json       #   Gitignored. Managed positions and per-position settings; the bot's records are in app-data/position-records.json
 │       ├── bot-config.backup.json#   Gitignored. Automatic snapshot (config-stomp safety net), made by the headless bot's load as it starts and by the server once it holds its port (`backUpSettings`); a util/ tool that reads the price library's settings passes `skipBackups` (`readPriceSettings`), so it never replaces it
 │       ├── wallet.json           #   Gitignored. AES-256-GCM encrypted wallet state
-│       └── api-keys.json         #   Gitignored. AES-256-GCM encrypted third-party API keys (CoinGecko, with its type beside it in plain text; Moralis; Telegram)
+│       └── api-keys.json         #   Gitignored. AES-256-GCM encrypted third-party API keys (CoinGecko, with its type beside it in plain text; DexTools; Moralis; Telegram)
 ├── app-data/                     # Per-install runtime data (gitignored CONTENTS, tarball-excluded).
 │   ├── README.md                 #   Tracked. Points operators at where runtime data lives.
 │   ├── rebalance_log.json        #   Gitignored. JSON array of historical rebalance events.
@@ -149,6 +149,7 @@ drift: read one as scale, and re-derive it before citing it.
 │   ├── price-service-settings.js # A number price-services.json holds for a price service (`priceServiceNumber`), read when a request needs it and held to its range in setting-bounds.json
 │   ├── price-service-keys.js     # The price services' api keys: which services take one, each key's switch (the saved choice, else the default), the one function that opens the saved keys (`openPriceServiceKeys`, called by the server at the unlock and by the headless bot), and each service's check of its key
 │   ├── coingecko-key.js          # The CoinGecko key: its two types (demo, paid), the address, header and pace of each, how a new key's type is found, and CoinGecko's answer about the key held
+│   ├── dextools-key.js           # The DexTools key: its four plans and the pace of each, how a key's plan is found and held in memory, the turn every request to DexTools is sent in (`inDexToolsTurn`), and DexTools's answer about the key held
 │   ├── setting-bounds.js         # Reads setting-bounds.json, the range each checked setting must fall in
 │   ├── range-check.js            # The one rule for whether a value is in range; dependency-free, shared with the dashboard
 │   ├── value-kinds.js            # The kinds of value a setting may hold ("a number above 0", "an EIP-55 address"…), each a JSON Schema checked by Ajv (`AJV`, its formats registered here); the settings files' schemas, bot-config.json's and the records check share them
@@ -227,7 +228,8 @@ drift: read one as scale, and re-derive it before citing it.
 │   ├── pool-scanner.js           # Consolidated entry point for pool rebalance history scan with per-pool locking
 │   ├── price-fetcher.js          # USD pricing, with its caches: a token's price now, the dust unit's, a pool's two coins at a past moment; asks no price service itself
 │   ├── price-order.js            # The order the running bot asks the price services in, for a price now and for a past price: the operator's two rankings, read at start and again on a save
-│   ├── price-sources-current.js  # The services that give a price now (DexScreener, CoinGecko, DefiLlama, Moralis) and the one list of them every current-price lookup walks, in the operator's order
+│   ├── price-sources-current.js  # The services that give a price now (DexTools, DexScreener, CoinGecko, DefiLlama, Moralis) and the one list of them every current-price lookup walks, in the operator's order
+│   ├── dextools-prices.js        # A token's price now from DexTools, asked only with a key, at the address and pace of the key's plan; a refusal rests the key, and a request DexTools does not answer rests DexTools itself
 │   ├── price-sources-historical.js # A past price in three steps (the price at the minute, an estimate, the day's close), the services asked in the operator's order within each; for a pool's two coins and for one coin
 │   ├── gecko-candles.js          # One candle of a pool, of one size, as of a past moment, from CoinGecko; used only when it is of the moment's own UTC day
 │   ├── coingecko-request.js      # One request to CoinGecko, sent the one way: with the operator's key at CoinGecko's own api, at the key's pace, or with no key at GeckoTerminal; a request the key is refused for is sent again without it, and a refusal that is the request's is answered as it comes

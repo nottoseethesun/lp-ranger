@@ -3,6 +3,17 @@
   "dexScreener": {
     "baseUrl": "https://api.dexscreener.com"
   },
+  "dexTools": {
+    "_comment": "DexTools's api, which answers only with a key. A key belongs to one of DexTools's plans, and each plan is asked at an address of its own, the plan's name a part of it: baseUrl, then the plan, then v2. LP Ranger finds a key's plan by asking each plan's address about the key in turn. For each plan, requestsPerSecond is the pace LP Ranger keeps to with a key of that plan, set under the plan's own limit so a request is not refused for asking too often: 0.9 for the 1 a second of Trial, 1.8 for the 2 of Standard, 4.5 for the 5 of Advanced, and 13.5 for the 15 of Pro. requestsAtOnce is the most requests LP Ranger has under way at one time, which is the plan's own limit. While a key's plan is not yet found, LP Ranger keeps to the slowest plan's figures. requestTimeoutSec is how long one request is given to answer: requests wait their turn one behind another, so one that hangs holds up those behind it, and after this many seconds it is given up and DexTools is rested. Read by src/lib/dextools-key.js when a request is made, which refuses a value outside its range in setting-bounds.json, as startup does.",
+    "baseUrl": "https://public-api.dextools.io",
+    "requestTimeoutSec": 30,
+    "plans": {
+      "trial": { "requestsPerSecond": 0.9, "requestsAtOnce": 1 },
+      "standard": { "requestsPerSecond": 1.8, "requestsAtOnce": 2 },
+      "advanced": { "requestsPerSecond": 4.5, "requestsAtOnce": 5 },
+      "pro": { "requestsPerSecond": 13.5, "requestsAtOnce": 10 }
+    }
+  },
   "geckoTerminal": {
     "baseUrl": "https://api.geckoterminal.com/api/v2",
     "_topPoolsConsidered_comment": "For a bare token's historical price, GeckoTerminal is asked for the token's pools and the best of its top-ranked ones is read. This is how many are considered: deep enough that a token with several thin pairs reaches a real one, shallow enough that the list stays the service's view of the token's main market. Read by src/bot/gecko-pool-cache.js, which stops startup on a value outside its range in setting-bounds.json.",

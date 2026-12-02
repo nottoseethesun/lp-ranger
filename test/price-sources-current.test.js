@@ -8,8 +8,8 @@
  *   a price now and at a past moment. Each service is asked by its own id
  *   for the token's chain (`priceServices`), and one whose id is "" does
  *   not cover the chain and is not asked at all, so the cascade logs no
- *   miss for a service that was never consulted. Moralis is asked only
- *   while a key is held and turned on. DefiLlama's price is one it
+ *   miss for a service that was never consulted. DexTools and Moralis
+ *   are each asked only while a key is held and turned on. DefiLlama's price is one it
  *   recorded some time ago, so it counts as a price now only while it is
  *   no older than the lookup itself keeps a price.
  *
@@ -45,6 +45,8 @@ const {
 const {
   _resetForTest: _resetGeckoRateLimit,
 } = require("../src/bot/gecko-rate-limit");
+const { noteRefusal } = require("../src/bot/price-source-backoff");
+const { _resetForTest: _resetDexTools } = require("../src/lib/dextools-key");
 const { setApiKey, setServiceEnabled } = require("../src/lib/api-key-holder");
 const { standInForPriceServices } = require("./helpers/price-service-stand-in");
 const SHIPPED_DUST = require("../app-config/app-defaults-for-user-configurable/dust-threshold.json");
@@ -77,11 +79,29 @@ function holdMoralisKey() {
   setServiceEnabled("moralis", true);
 }
 
+/** The chain of `EVERY_SERVICE`, which DexTools covers too. */
+const WITH_DEXTOOLS = Object.freeze({
+  dexToolsChain: "sometools",
+  ...EVERY_SERVICE,
+});
+
+/**
+ * Hold a DexTools key of a plan, turned on, until `afterEach` drops it.
+ * @param {string} [plan]  The key's plan, as found before.
+ */
+function holdDexToolsKey(plan = "standard") {
+  setApiKey("dextools", "a-dextools-key", plan);
+  setServiceEnabled("dextools", true);
+}
+
 afterEach(() => {
   setApiKey("moralis", null);
   setServiceEnabled("moralis", true);
+  setApiKey("dextools", null);
+  setServiceEnabled("dextools", true);
+  _resetDexTools();
   _resetPriceOrderForTests();
-  // Also ends the rest of a key a case had refused.
+  // Also ends the rest of a key, or of a service, a case had brought on.
   _resetGeckoRateLimit();
 });
 
@@ -171,6 +191,57 @@ describe("currentPriceSources", () => {
       }),
       [],
     );
+  });
+});
+
+describe("currentPriceSources — DexTools, which answers only with a key", () => {
+  it("is asked first, ahead of DexScreener, while its key is held and turned on", () => {
+    holdDexToolsKey();
+    assert.deepEqual(names(sourcesOn(WITH_DEXTOOLS)), [
+      "DexTools",
+      "DexScreener",
+      "GeckoTerminal",
+      "DefiLlama",
+    ]);
+  });
+
+  it("is asked after DexScreener when the operator ranks it so", () => {
+    holdDexToolsKey();
+    setPriceServiceRankings({
+      currentOnlyPriceServiceOrder: ["dexscreener", "dextools"],
+    });
+    assert.deepEqual(names(sourcesOn(WITH_DEXTOOLS)), [
+      "DexScreener",
+      "DexTools",
+      "GeckoTerminal",
+      "DefiLlama",
+    ]);
+  });
+
+  it("is left out with no key, with its key turned off, and on a chain it does not cover", () => {
+    const withoutIt = ["DexScreener", "GeckoTerminal", "DefiLlama"];
+    assert.deepEqual(names(sourcesOn(WITH_DEXTOOLS)), withoutIt, "no key");
+    holdDexToolsKey();
+    setServiceEnabled("dextools", false);
+    assert.deepEqual(names(sourcesOn(WITH_DEXTOOLS)), withoutIt, "turned off");
+    setServiceEnabled("dextools", true);
+    assert.deepEqual(
+      names(sourcesOn({ ...WITH_DEXTOOLS, dexToolsChain: "" })),
+      withoutIt,
+      "a chain it does not cover",
+    );
+    assert.deepEqual(names(sourcesOn(EVERY_SERVICE)), withoutIt, "no id");
+  });
+
+  it("is left out while its key rests, and while DexTools itself rests", () => {
+    const withoutIt = ["DexScreener", "GeckoTerminal", "DefiLlama"];
+    holdDexToolsKey();
+    noteRefusal("key:dextools");
+    assert.deepEqual(names(sourcesOn(WITH_DEXTOOLS)), withoutIt, "its key");
+    _resetGeckoRateLimit();
+    assert.equal(names(sourcesOn(WITH_DEXTOOLS))[0], "DexTools");
+    noteRefusal("dextools");
+    assert.deepEqual(names(sourcesOn(WITH_DEXTOOLS)), withoutIt, "DexTools");
   });
 });
 
@@ -273,6 +344,65 @@ describe("the lookups of a price now follow the one order", () => {
     });
     assert.equal(await fetchTokenPriceUsd(TOKEN), 2);
     assert.deepEqual(services.names(), ["DexScreener price now"]);
+  });
+
+  it("a token's price is DexTools's first, with a DexTools key", async () => {
+    holdDexToolsKey();
+    services = standInForPriceServices({
+      dexToolsPlan: "standard",
+      dexScreenerChain: IDS.dexScreenerChain,
+      now: { DexTools: { [TOKEN]: 5 }, DexScreener: { [TOKEN]: 2 } },
+    });
+    assert.equal(await fetchTokenPriceUsd(TOKEN), 5);
+    assert.deepEqual(services.names(), ["DexTools price now"]);
+    assert.equal(services.asked[0].chain, IDS.dexToolsChain);
+    assert.equal(services.asked[0].plan, "standard");
+  });
+
+  it("a token DexTools has no price for is priced by the next service", async () => {
+    holdDexToolsKey();
+    services = standInForPriceServices({
+      dexToolsPlan: "standard",
+      dexScreenerChain: IDS.dexScreenerChain,
+      now: { DexScreener: { [TOKEN]: 2 } },
+    });
+    assert.equal(await fetchTokenPriceUsd(TOKEN), 2);
+    assert.deepEqual(services.names(), [
+      "DexTools price now",
+      "DexScreener price now",
+    ]);
+  });
+
+  it("a token's price comes from the next service at once when DexTools refuses the key", async () => {
+    holdDexToolsKey();
+    services = standInForPriceServices({
+      dexToolsPlan: "standard",
+      dexScreenerChain: IDS.dexScreenerChain,
+      now: { DexScreener: { [TOKEN]: 2 } },
+      failing: { "DexTools price now": 429 },
+    });
+    assert.equal(await fetchTokenPriceUsd(TOKEN), 2);
+    _cache.clear();
+    services.asked.length = 0;
+    assert.equal(await fetchTokenPriceUsd(TOKEN), 2);
+    assert.deepEqual(
+      services.names(),
+      ["DexScreener price now"],
+      "DexTools is not asked while its key rests",
+    );
+  });
+
+  it("the dust unit's price asks DexTools by the reference token's own chain", async () => {
+    holdDexToolsKey();
+    services = standInForPriceServices({
+      dexToolsPlan: "standard",
+      now: { DexTools: { [GOLD.address]: 4803 } },
+    });
+    assert.equal(await fetchDustUnitPriceUsd(), 4803);
+    assert.deepEqual(
+      services.asked.map((a) => [a.service, a.chain]),
+      [["DexTools", GOLD.priceServices.dexToolsChain]],
+    );
   });
 
   it("a token's price comes from the next ranking when the first has none", async () => {

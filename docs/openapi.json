@@ -354,9 +354,16 @@
                     "type": "boolean",
                     "description": "GLOBAL. Whether the stored CoinGecko API key is used. Independent of whether a key exists: false stops the requests made with the key without discarding it, and CoinGecko is then asked without a key, through GeckoTerminal. Default true."
                   },
+                  "dextoolsEnabled": {
+                    "type": "boolean",
+                    "description": "GLOBAL. Whether the stored DexTools API key is used. Independent of whether a key exists: false stops every request to DexTools without discarding the key. Default true."
+                  },
                   "currentOnlyPriceServiceOrder": {
                     "type": "array",
-                    "items": { "type": "string", "enum": ["dexscreener"] },
+                    "items": {
+                      "type": "string",
+                      "enum": ["dextools", "dexscreener"]
+                    },
                     "description": "GLOBAL. The order the price services that give only a coin's price now are asked in: a list naming each of them once. A lookup of the price now asks these first. Applied to the running bot at once. Shipped in bot-config-defaults.json."
                   },
                   "currentAndHistoricalPriceServiceOrder": {
@@ -1437,7 +1444,7 @@
       "post": {
         "summary": "Save a price service's API key",
         "tags": ["API Keys"],
-        "description": "Encrypts the key to app-config/user-configurable/api-keys.json (AES-256-GCM) and holds it in memory for the price lookups. A CoinGecko key is saved only once CoinGecko takes it: CoinGecko is asked about the key as a Demo key and then as a paid plan's key, and the type found is saved beside the key and returned as keyType. A Moralis key is saved first and then validated with a live ping; the ping result is logged, not returned. Falls back to the wallet session password when password is omitted.",
+        "description": "Encrypts the key to app-config/user-configurable/api-keys.json (AES-256-GCM) and holds it in memory for the price lookups. A CoinGecko key is saved only once CoinGecko takes it: CoinGecko is asked about the key as a Demo key and then as a paid plan's key, and the type found is saved beside the key and returned as keyType. A DexTools key is saved only once the address of one of DexTools's plans takes it: each plan's address is asked about the key in turn, about a second apart, and the plan found is held in memory and returned as plan. A Moralis key is saved first and then validated with a live ping; the ping result is logged, not returned. Falls back to the wallet session password when password is omitted.",
         "requestBody": {
           "required": true,
           "content": {
@@ -1447,7 +1454,7 @@
                 "properties": {
                   "service": {
                     "type": "string",
-                    "enum": ["coingecko", "moralis"],
+                    "enum": ["coingecko", "dextools", "moralis"],
                     "description": "The price service the key is for."
                   },
                   "key": {
@@ -1478,6 +1485,11 @@
                       "type": "string",
                       "enum": ["demo", "paid"],
                       "description": "A CoinGecko key's type, as CoinGecko took it. Absent for a service whose keys have no type."
+                    },
+                    "plan": {
+                      "type": "string",
+                      "enum": ["trial", "standard", "advanced", "pro"],
+                      "description": "A DexTools key's plan: the one whose address took the key. Absent for any other service."
                     }
                   }
                 }
@@ -1485,7 +1497,7 @@
             }
           },
           "400": {
-            "description": "Nothing was saved: service, key, and password are required; or the service is not one LP Ranger keeps an api key for; or CoinGecko refused the key both as a Demo key and as a paid plan's key.",
+            "description": "Nothing was saved: service, key, and password are required; or the service is not one LP Ranger keeps an api key for; or CoinGecko refused the key both as a Demo key and as a paid plan's key; or DexTools refused the key at the address of each of its plans.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1503,7 +1515,7 @@
             }
           },
           "502": {
-            "description": "Nothing was saved: CoinGecko could not be asked about the key, because it did not answer or answered neither yes nor no.",
+            "description": "Nothing was saved: CoinGecko or DexTools could not be asked about the key, because it did not answer or answered neither yes nor no.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1545,7 +1557,7 @@
       "get": {
         "summary": "The price services' API key status",
         "tags": ["API Keys"],
-        "description": "Reports, for each price service that takes a key, whether a key is present and usable. \"none\" = no key stored; \"locked\" = stored but the wallet has not been unlocked this session, so it cannot be decrypted; \"disabled\" = stored but the key's switch is off, so it is not checked; \"unsupported\" = a Moralis key is stored, but the active chain has no Moralis id or wrapped native token in chains.json, so Moralis is not asked about it; \"valid\" = the live ping succeeded; \"quota\" = the key is taken but has no calls left for now; \"invalid\" = the live ping failed, or a CoinGecko key is stored with no type. Always 200, including on ping failure.",
+        "description": "Reports, for each price service that takes a key, whether a key is present and usable. \"none\" = no key stored; \"locked\" = stored but the wallet has not been unlocked this session, so it cannot be decrypted; \"disabled\" = stored but the key's switch is off, so it is not checked; \"unsupported\" = a Moralis key is stored, but the active chain has no Moralis id or wrapped native token in chains.json, so Moralis is not asked about it; \"valid\" = the live ping succeeded; \"quota\" = the key is taken but has no calls left for now; \"invalid\" = the live ping failed, a CoinGecko key is stored with no type, or the address of no DexTools plan takes a DexTools key. Asking about a DexTools key whose plan is not yet found asks each plan's address in turn, about a second apart. Always 200, including on ping failure.",
         "responses": {
           "200": {
             "description": "Each key's status.",
@@ -1555,6 +1567,17 @@
                   "type": "object",
                   "properties": {
                     "coingecko": {
+                      "type": "string",
+                      "enum": [
+                        "none",
+                        "locked",
+                        "disabled",
+                        "valid",
+                        "quota",
+                        "invalid"
+                      ]
+                    },
+                    "dextools": {
                       "type": "string",
                       "enum": [
                         "none",

@@ -25,8 +25,9 @@
  *
  * Every request made with a key takes the key from `usableKey` and tells
  * `noteKeyAnswer` the status it was answered with: Moralis's
- * (./price-sources-current.js, ./price-sources-historical.js) and
- * CoinGecko's (./coingecko-request.js).
+ * (./price-sources-current.js, ./price-sources-historical.js),
+ * CoinGecko's (./coingecko-request.js) and DexTools's
+ * (./dextools-prices.js).
  */
 
 const { log } = require("../lib/log");

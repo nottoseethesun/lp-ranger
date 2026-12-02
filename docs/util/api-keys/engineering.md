@@ -45,7 +45,7 @@ Its tests are in `util/test/`, with every other `util/` test.
 
 The tool does not encrypt, prompt for, or check a key itself. It calls
 the key store of crypto-price-fetchers, another of the owner's
-repositories, which holds code his projects share. LP Ranger installs it
+repositories, which holds code the owner's projects share. LP Ranger installs it
 from GitHub (`package.json`: `github:nottoseethesun/crypto-price-fetchers#main`;
 the lockfile holds the commit), and the tool loads its
 `crypto-price-fetchers/api-key-store` module. That module is LP Ranger's

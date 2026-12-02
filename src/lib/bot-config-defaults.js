@@ -254,6 +254,8 @@ const _NORMALIZERS = {
   moralisEnabled: (v) => (typeof v === "boolean" ? v : true),
   // CoinGecko's key on/off: anything but a yes or a no leaves the shipped one.
   coingeckoEnabled: (v) => (typeof v === "boolean" ? v : null),
+  // DexTools's key on/off, read the same way.
+  dextoolsEnabled: (v) => (typeof v === "boolean" ? v : null),
   /*-
    *  The two rankings of the price services. A value that does not name
    *  every service of its group once leaves the shipped ranking standing.

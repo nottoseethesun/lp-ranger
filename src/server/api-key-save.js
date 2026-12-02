@@ -6,13 +6,22 @@
  * (src/lib/api-key-store.js), and held in memory for the price lookups
  * (src/lib/api-key-holder.js).
  *
- * A CoinGecko key is saved only once CoinGecko takes it. Its keys come
- * in two types, each taken at an address of its own, so the key cannot
- * be used, or its file entry written, without knowing which it is: the
- * key is asked about as each type in turn (`coinGeckoKeyTypeOf`,
- * src/lib/coingecko-key.js), and one CoinGecko refuses as each is not
- * saved. A Moralis key is saved first and then asked about, with the
- * answer logged.
+ * Two services are asked about a key before it is saved, since where
+ * each takes the key depends on what the key is, and a key the service
+ * refuses is not saved:
+ *
+ * - A CoinGecko key comes in two types, each taken at an address of its
+ *   own. The key is asked about as each type in turn
+ *   (`coinGeckoKeyTypeOf`, src/lib/coingecko-key.js), and the type found
+ *   is saved beside the key.
+ * - A DexTools key belongs to one of DexTools's plans, each asked at an
+ *   address of its own. Each plan's address is asked about the key in
+ *   turn (`dexToolsPlanOf`, src/lib/dextools-key.js). The plan found is
+ *   held in memory with the key and is not saved: the key file keeps no
+ *   plan, and the plan is found again when the keys are next opened.
+ *
+ * A Moralis key is saved first and then asked about, with the answer
+ * logged.
  */
 
 "use strict";
@@ -26,48 +35,72 @@ const {
   pingPriceServiceKey,
 } = require("../lib/price-service-keys");
 const { coinGeckoKeyTypeOf } = require("../lib/coingecko-key");
+const { dexToolsPlanOf } = require("../lib/dextools-key");
 
 /** An answer that refuses the save, with the words for the operator. */
 const _refuse = (status, error) => ({ status, body: { ok: false, error } });
 
 /**
- * The type of a key about to be saved, for a service whose keys come in
- * types.
+ * The services asked about a key before it is saved, by the name the key
+ * is stored under. For each: how the service is asked what the key is
+ * (`find`, which answers null for a key the service refuses), the name
+ * the answer to the save gives it under (`answerAs`), whether it is
+ * saved beside the key (`savedWithKey`), and the words for a key the
+ * service refuses.
+ */
+const _ASKED_FIRST = Object.freeze({
+  coingecko: Object.freeze({
+    find: coinGeckoKeyTypeOf,
+    answerAs: "keyType",
+    savedWithKey: true,
+    refused:
+      "CoinGecko refused the key, both as a Demo key and as a paid " +
+      "plan's key, so it was not saved. Enter it exactly as CoinGecko " +
+      "shows it.",
+  }),
+  dextools: Object.freeze({
+    find: dexToolsPlanOf,
+    answerAs: "plan",
+    savedWithKey: false,
+    refused:
+      "DexTools refused the key at the address of each of its plans, so " +
+      "it was not saved. Enter it exactly as DexTools shows it.",
+  }),
+});
+
+/**
+ * What a service says a key about to be saved is: a CoinGecko key's
+ * type, or a DexTools key's plan.
  *
  * @param {string} service  The service.
  * @param {string} key  The key.
- * @returns {Promise<{keyType: string|null}|{refusal: object}>}  The
- *   type, null for a service whose keys have none, or the answer that
- *   refuses the save.
+ * @returns {Promise<{found: string|null}|{refusal: object}>}  What the
+ *   key is, null for a service that is not asked first, or the answer
+ *   that refuses the save.
  */
-async function _keyTypeOf(service, key) {
-  if (service !== "coingecko") return { keyType: null };
-  let keyType;
+async function _askedFirst(service, key) {
+  const asked = _ASKED_FIRST[service];
+  if (asked === undefined) return { found: null };
+  const name = SERVICE_NAMES[service];
+  let found;
   try {
-    keyType = await coinGeckoKeyTypeOf(key);
+    found = await asked.find(key);
   } catch (err) {
     log.warn(
-      "[server] CoinGecko could not be asked about a key: %s",
+      "[server] %s could not be asked about a key: %s",
+      name,
       err.message,
     );
     return {
       refusal: _refuse(
         502,
-        "CoinGecko could not be asked about the key, so it was not saved: " +
+        `${name} could not be asked about the key, so it was not saved: ` +
           `${err.message}. Try again in a minute.`,
       ),
     };
   }
-  if (keyType === null)
-    return {
-      refusal: _refuse(
-        400,
-        "CoinGecko refused the key, both as a Demo key and as a paid " +
-          "plan's key, so it was not saved. Enter it exactly as CoinGecko " +
-          "shows it.",
-      ),
-    };
-  return { keyType };
+  if (found === null) return { refusal: _refuse(400, asked.refused) };
+  return { found };
 }
 
 /**
@@ -80,8 +113,9 @@ async function _keyTypeOf(service, key) {
  * @param {string} o.password  The wallet's password, which every key is
  *   saved with.
  * @returns {Promise<{status: number, body: object}>}  The http status
- *   and body to answer with: `{ ok: true }`, with `keyType` for a key
- *   that has one, or `{ ok: false, error }` with the reason.
+ *   and body to answer with: `{ ok: true }`, with `keyType` for a
+ *   CoinGecko key and `plan` for a DexTools key, or
+ *   `{ ok: false, error }` with the reason.
  */
 async function saveApiKey({ service, key, password }) {
   if (!service || !key || !password)
@@ -92,11 +126,13 @@ async function saveApiKey({ service, key, password }) {
       `${JSON.stringify(service)} is not a service LP Ranger keeps an ` +
         `api key for; those are ${KEYED_SERVICE_NAMES.join(", ")}`,
     );
-  const typed = await _keyTypeOf(service, key);
-  if (typed.refusal !== undefined) return typed.refusal;
+  const asked = await _askedFirst(service, key);
+  if (asked.refusal !== undefined) return asked.refusal;
+  const { found } = asked;
+  const savedBeside = _ASKED_FIRST[service]?.savedWithKey === true;
   try {
-    await saveEncryptedKey(service, key, password, typed.keyType);
-    setApiKey(service, key, typed.keyType);
+    await saveEncryptedKey(service, key, password, savedBeside ? found : null);
+    setApiKey(service, key, found);
     log.info(
       "[server] API key saved for %s — validating…",
       SERVICE_NAMES[service],
@@ -108,7 +144,7 @@ async function saveApiKey({ service, key, password }) {
       status,
     );
     const body = { ok: true };
-    if (typed.keyType !== null) body.keyType = typed.keyType;
+    if (found !== null) body[_ASKED_FIRST[service].answerAs] = found;
     return { status: 200, body };
   } catch (err) {
     log.error("[server] API key save error:", err.message);

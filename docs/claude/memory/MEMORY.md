@@ -117,7 +117,7 @@ Durable knowledge **not derivable from the code**: the rules for HOW to work (`f
 - [no lazy loading](feedback_no_lazy_loading.md) — No `require()` inside functions
 - [only the entry point runs at load](feedback_only_the_entry_point_runs_at_load.md) — A module's top level only declares
 - [exports](feedback_no_reexports.md) — Import from the owning module; an unimported export is composability, never a finding
-- [one literal per shipped default](feedback_one_literal_per_shipped_default.md) — One literal per config value, in its defaults file
+- [one literal per shipped default](feedback_one_literal_per_shipped_default.md) — One literal per config value, in its defaults file; a figure imported from a package and a list of names count too; check before a stage is done
 - [price API, no pool](feedback_price_api_no_pool.md) — Let the price service pick the pool
 - [slippage lowest floor](feedback_slippage_lowest_floor.md) — `_bestAttemptError` taking the LOWEST impact is intentional
 - [think ahead](feedback_think_ahead.md) — Consider fetch → cache → invalidate → incremental first

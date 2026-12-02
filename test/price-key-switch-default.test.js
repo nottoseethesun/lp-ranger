@@ -31,7 +31,11 @@ const os = require("os");
 const path = require("path");
 
 /** Each key's switch, by the service its key is for. */
-const SWITCHES = { coingecko: "coingeckoEnabled", moralis: "moralisEnabled" };
+const SWITCHES = {
+  coingecko: "coingeckoEnabled",
+  dextools: "dextoolsEnabled",
+  moralis: "moralisEnabled",
+};
 
 const _USER_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "key-switch-default-"));
 fs.writeFileSync(

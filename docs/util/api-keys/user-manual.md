@@ -146,21 +146,22 @@ again later.
 
 ### Which Keys LP Ranger Reads
 
-LP Ranger's price lookups read two of the three:
+LP Ranger's price lookups read all three:
 
-- **The Moralis key**, which the dashboard also saves (Settings →
-  Moralis API Key).
+- **The DexTools key.** With it, LP Ranger asks DexTools first for a
+  token's price now. The tool saves no plan beside the key, so
+  LP Ranger finds the key's plan itself, by asking each plan's address
+  about the key.
 - **The CoinGecko key**, with the type the tool saved beside it. With
   it, LP Ranger asks CoinGecko's own api in place of GeckoTerminal, and
   asks CoinGecko for a listed coin's hourly price at a past moment.
+- **The Moralis key**, which the dashboard also saves (Settings →
+  Moralis API Key).
 
-LP Ranger opens both when the wallet is unlocked with its password: in
+LP Ranger opens them when the wallet is unlocked with its password: in
 the dashboard, at the `--unlock-at-terminal` prompt, with
 `WALLET_PASSWORD`, or as the headless bot starts with a password. A key
 saved while LP Ranger runs is read at its next unlock or restart.
-
-The DexTools key is kept in the same file, with the same password, for
-development against that service's api.
 
 ## Trying a Keyed Api
 

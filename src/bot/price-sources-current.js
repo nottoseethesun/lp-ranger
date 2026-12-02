@@ -3,11 +3,12 @@
  * @module priceSourcesCurrent
  * @description
  * The services that answer a token's CURRENT USD price, and the list of
- * them a lookup walks, `currentPriceSources`: DexScreener, CoinGecko,
- * DefiLlama and Moralis. CoinGecko is asked for the price at the pools
- * of decentralized exchanges: through GeckoTerminal, its public api,
- * with no key, and at its own api with the operator's key
- * (./coingecko-request.js).
+ * them a lookup walks, `currentPriceSources`: DexTools, DexScreener,
+ * CoinGecko, DefiLlama and Moralis. DexTools answers only with the
+ * operator's key, at the pace of the key's plan (./dextools-prices.js).
+ * CoinGecko is asked for the price at the pools of decentralized
+ * exchanges: through GeckoTerminal, its public api, with no key, and at
+ * its own api with the operator's key (./coingecko-request.js).
  *
  * DefiLlama's price is one it recorded some time ago, and its answer
  * says when. It counts as a price now only while it is no older than
@@ -36,6 +37,7 @@ const { log } = require("../lib/log");
 const { formatToken: _formatToken } = require("./price-source-cascade");
 const { currentPriceOrder } = require("./price-order");
 const { defiLlamaCurrent } = require("./defillama-prices");
+const { dexToolsCurrent, dexToolsUsable } = require("./dextools-prices");
 const { coinGeckoPoolsRequest } = require("./coingecko-request");
 const { usableKey, noteKeyAnswer } = require("./price-key-rest");
 const { DEXSCREENER_API, MORALIS_API } = require("../lib/price-service-urls");
@@ -263,11 +265,23 @@ function _covers(id) {
  * How each ranked service is asked for a token's price now, by the name
  * it is ranked under (src/lib/price-service-rankings.js): given the
  * token, the chain's ids and the oldest a price may be, the sources it
- * adds to the list. A service that does not cover the chain adds none,
- * and so does Moralis while no key is stored and switched on.
+ * adds to the list. A service that does not cover the chain adds none.
+ * Neither does DexTools or Moralis, which answer only with a key, while
+ * its key is not stored, switched on and unrested; nor DexTools while it
+ * rests after a request it did not answer. A service left out is not
+ * logged as a miss, as one that was asked and had no price is.
  * @type {Readonly<Object<string, (token: string, ids: object, freshWithinMs: number) => Array<{name: string, fn: Function}>>>}
  */
 const _CURRENT_SOURCES = Object.freeze({
+  dextools: (token, ids) =>
+    _covers(ids.dexToolsChain) && dexToolsUsable()
+      ? [
+          {
+            name: "DexTools",
+            fn: () => dexToolsCurrent(ids.dexToolsChain, token),
+          },
+        ]
+      : [],
   dexscreener: (token, ids) =>
     _covers(ids.dexScreenerChain)
       ? [
@@ -311,9 +325,10 @@ const _CURRENT_SOURCES = Object.freeze({
  * service that had been asked.
  *
  * @param {string} tokenAddress  ERC-20 contract address.
- * @param {{dexScreenerChain: string, geckoTerminalNetwork: string,
- *   defiLlamaChain: string, moralisChain: string}} services  The ids of
- *   the token's chain at each service (`priceServices`).
+ * @param {{dexToolsChain: string, dexScreenerChain: string,
+ *   geckoTerminalNetwork: string, defiLlamaChain: string,
+ *   moralisChain: string}} services  The ids of the token's chain at
+ *   each service (`priceServices`).
  * @param {number} freshWithinMs  The oldest a price may be to count as a
  *   price now, in milliseconds: how long the lookup itself keeps one. A
  *   service whose answer says when its price is of is held to it.

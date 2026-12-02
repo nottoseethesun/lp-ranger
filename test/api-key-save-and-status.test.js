@@ -10,9 +10,11 @@
  *   A CoinGecko key comes in two types, each taken at an address of its
  *   own, so the server saves one only once CoinGecko takes it, and keeps
  *   the type found beside it. A key CoinGecko refuses as each type is
- *   not saved. The status answer names every key's state in one word,
- *   which the key dialog shows and the Settings menu's dot is coloured
- *   by.
+ *   not saved. A DexTools key belongs to one of DexTools's plans, each
+ *   asked at an address of its own, so the server saves one only once a
+ *   plan's address takes it, and holds the plan found in memory. The
+ *   status answer names every key's state in one word, which the key
+ *   dialog shows and the Settings menu's dot is coloured by.
  *
  *   The keys these cases save go to a key file of this test's own, named
  *   to the store before it loads (`API_KEYS_FILE_PATH`), and each case
@@ -40,14 +42,21 @@ const {
   saveEncryptedKey,
 } = require("../src/lib/api-key-store");
 const { KEYED_SERVICE_NAMES } = require("../src/lib/price-service-keys");
+const { _resetForTest: _resetDexTools } = require("../src/lib/dextools-key");
 const holder = require("../src/lib/api-key-holder");
 const { _setSinkForTests } = require("../src/lib/log");
+const { mockedClock } = require("./helpers/mocked-clock");
 const PRICE_SERVICES = require("../app-config/app-defaults-for-user-configurable/price-services.json");
 
 const PASSWORD = "the wallet's password";
 const KEY = "CG-a-key-nobody-holds";
 const DEMO = PRICE_SERVICES.coinGecko.demo.baseUrl;
 const PAID = PRICE_SERVICES.coinGecko.paid.baseUrl;
+const DEXTOOLS = PRICE_SERVICES.dexTools.baseUrl;
+
+/** The address a DexTools plan is asked about a key at. */
+const planCheck = (plan) =>
+  `${DEXTOOLS}/${plan}/v2/blockchain?sort=name&order=asc`;
 
 let asked;
 let logged;
@@ -81,6 +90,7 @@ beforeEach(() => {
     holder.setApiKey(service, null);
     holder.setServiceEnabled(service, true);
   }
+  _resetDexTools();
   asked = [];
   logged = [];
   restoreLog = _setSinkForTests({
@@ -100,6 +110,7 @@ afterEach(() => {
   restoreLog();
   globalThis.fetch = realFetch;
   for (const service of KEYED_SERVICE_NAMES) holder.setApiKey(service, null);
+  _resetDexTools();
   fs.rmSync(KEY_FILE, { force: true });
 });
 
@@ -216,20 +227,105 @@ describe("saving a key", () => {
   });
 });
 
+describe("saving a DexTools key", () => {
+  /*-
+   *  A DexTools key is asked about at each plan's address in turn, about
+   *  a second apart, so these cases run under a mocked clock.
+   */
+  const save = () =>
+    saveApiKey({ service: "dextools", key: KEY, password: PASSWORD });
+
+  it("keeps a key the address of one of its plans takes, the plan in memory only", async (t) => {
+    const clock = mockedClock(t);
+    answering((url) => (url.includes("/standard/") ? 200 : 403));
+    assert.deepEqual(await clock.run(save), {
+      status: 200,
+      body: { ok: true, plan: "standard" },
+    });
+    assert.deepEqual(asked.slice(0, 2), [
+      planCheck("trial"),
+      planCheck("standard"),
+    ]);
+    assert.equal(holder.getApiKey("dextools"), KEY);
+    assert.equal(holder.getApiKeyType("dextools"), "standard");
+    assert.equal(await loadEncryptedKey("dextools", PASSWORD), KEY);
+    assert.equal(savedKeyType("dextools"), null);
+    assert.deepEqual(
+      Object.keys(JSON.parse(fs.readFileSync(KEY_FILE, "utf8"))),
+      ["dextoolsEncrypted"],
+      "the key file holds the key and no plan",
+    );
+  });
+
+  it("saves nothing for a key every plan's address refuses, and says so", async (t) => {
+    const clock = mockedClock(t);
+    answering(() => 403);
+    const saved = await clock.run(save);
+    assert.equal(saved.status, 400);
+    assert.match(
+      saved.body.error,
+      /^DexTools refused the key at the address of each of its plans, so it was not saved\./,
+    );
+    assert.equal(hasEncryptedKey("dextools"), false);
+    assert.equal(holder.getApiKey("dextools"), null);
+    assert.equal(asked.length, 4, "each of the four plans was asked");
+  });
+
+  it("saves nothing when DexTools cannot be asked, and says to try again", async (t) => {
+    const clock = mockedClock(t);
+    answering(() => 500);
+    const saved = await clock.run(save);
+    assert.equal(saved.status, 502);
+    assert.equal(
+      saved.body.error,
+      "DexTools could not be asked about the key, so it was not saved: " +
+        "DexTools answered with status 500. Try again in a minute.",
+    );
+    assert.equal(hasEncryptedKey("dextools"), false);
+  });
+
+  it("never puts the key in an address asked or a log line", async (t) => {
+    const clock = mockedClock(t);
+    answering((url) => (url.includes("/trial/") ? 200 : 403));
+    await clock.run(save);
+    for (const text of [...asked, ...logged])
+      assert.ok(!text.includes(KEY), text);
+  });
+});
+
 describe("GET /api/api-keys/status", () => {
   it("answers for every key, none where none is saved", async () => {
     assert.deepEqual(await statusAnswer(), {
       coingecko: "none",
+      dextools: "none",
       moralis: "none",
     });
   });
 
   it("calls a key locked while it is saved and not yet opened", async () => {
     await saveEncryptedKey("coingecko", KEY, PASSWORD, "paid");
+    await saveEncryptedKey("dextools", KEY, PASSWORD);
     assert.deepEqual(await statusAnswer(), {
       coingecko: "locked",
+      dextools: "locked",
       moralis: "none",
     });
+  });
+
+  it("asks DexTools about its key: valid on the plan found, out of requests, or refused", async (t) => {
+    const clock = mockedClock(t);
+    holder.setApiKey("dextools", KEY);
+    answering((url) => (url.includes("/advanced/") ? 200 : 403));
+    assert.equal((await clock.run(statusAnswer)).dextools, "valid");
+    assert.equal(holder.getApiKeyType("dextools"), "advanced");
+    answering(() => 429);
+    assert.equal((await clock.run(statusAnswer)).dextools, "quota");
+    answering(() => 403);
+    assert.equal((await clock.run(statusAnswer)).dextools, "invalid");
+    holder.setServiceEnabled("dextools", false);
+    asked.length = 0;
+    assert.equal((await clock.run(statusAnswer)).dextools, "disabled");
+    assert.deepEqual(asked, [], "a key turned off is not asked about");
   });
 
   it("calls a key disabled while its switch is off, without asking its service", async () => {
@@ -251,7 +347,7 @@ describe("GET /api/api-keys/status", () => {
       answering(() => status);
       assert.deepEqual(
         await statusAnswer(),
-        { coingecko: state, moralis: state },
+        { coingecko: state, dextools: "none", moralis: state },
         String(status),
       );
     }

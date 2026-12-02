@@ -142,6 +142,8 @@
  *     `--moralis-key` or set `MORALIS_API_KEY` to include it.
  *     DexScreener, GeckoTerminal and DefiLlama are keyless and are
  *     usually enough to bracket the true price.
+ *   - DexTools is not asked.  It answers only with a key, and the tool
+ *     takes none for it.
  *   - When the mint predates the scan window the tool says so and
  *     classifies conservatively: with no in-window mint, no
  *     `IncreaseLiquidity` is labelled `mint`.

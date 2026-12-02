@@ -48,6 +48,11 @@ const GLOBAL_KEYS = [
    */
   "coingeckoEnabled",
   /*-
+   *  Whether the stored DexTools key may be used. Off, DexTools is not
+   *  asked, since it answers only with a key.
+   */
+  "dextoolsEnabled",
+  /*-
    *  The order the price services are asked in, as two rankings: the
    *  services that give only a coin's price now, and those that give its
    *  price now and at a past moment. Each is a list naming every service

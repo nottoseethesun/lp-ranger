@@ -88,6 +88,7 @@ const BOUNDS = Object.freeze({
 const _BOOLEAN_KEYS = Object.freeze([
   "moralisEnabled",
   "coingeckoEnabled",
+  "dextoolsEnabled",
   "rangeOverrideEnabled",
   "fullRangeRebalanceEnabled",
   "priceOverrideForce",

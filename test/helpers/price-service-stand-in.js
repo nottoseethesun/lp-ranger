@@ -21,9 +21,14 @@
  *   which takes no key, and CoinGecko's own api for each type of key,
  *   which answers the same requests under `/onchain`. A request to the
  *   first is recorded as GeckoTerminal's, and one to either of the others
- *   as CoinGecko's, with the key it carried and the key's type.
+ *   as CoinGecko's, with the key it carried and the key's type. DexTools
+ *   is at one address for each of its plans, and takes a key only at the
+ *   address of the key's plan.
  */
 
+const {
+  DEXTOOLS_KEY_HEADER,
+} = require("crypto-price-fetchers/dex-prices/dextools");
 const {
   DEXSCREENER_API,
   GECKO_TERMINAL_API,
@@ -35,12 +40,15 @@ const {
   COINGECKO_KEY_TYPE_NAMES,
 } = require("../../src/lib/coingecko-key");
 
-/** An answer in the shape `fetch` resolves to. */
-const _answer = (status, body) => ({
-  ok: status === 200,
-  status,
-  json: async () => body,
-});
+/**
+ * An answer as `fetch` resolves to one: a real `Response`, which the
+ * DexTools requests read whole before they hand it on.
+ */
+const _answer = (status, body) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
 
 /** A token's price in a table keyed by address, whatever its case. */
 function _priceOf(table, token) {
@@ -82,6 +90,41 @@ function _dexScreener(url, answers) {
     liquidity: { usd: 1e6 },
   };
   return [asked, _answer(200, { pairs: [pair] })];
+}
+
+/**
+ * DexTools, asked at one plan's address with a key. Only the address of
+ * the key's plan (`answers.dexToolsPlan`) takes the key; every other
+ * refuses it, as does every address when the case names no plan. Two
+ * requests are answered: the list of blockchains, which LP Ranger asks a
+ * plan about a key with, and a token's price now, inside the `data`
+ * wrapper DexTools's own client reads it from. DexTools's reference does
+ * not say what it answers for a token it has no price for; here it is a
+ * 404, and LP Ranger reads any answer with no price above zero as none.
+ */
+function _dexTools(url, answers, headers) {
+  // /<plan>/v2/blockchain, or /<plan>/v2/token/<chain>/<address>/price
+  const [, plan, , kind, chain, token] = url.pathname.split("/");
+  const who = {
+    service: "DexTools",
+    plan,
+    key: headers?.[DEXTOOLS_KEY_HEADER],
+  };
+  const asked =
+    kind === "blockchain"
+      ? { ...who, what: "plan check" }
+      : { ...who, what: "price now", chain, token };
+  if (plan !== answers.dexToolsPlan)
+    return [asked, _answer(403, { statusCode: 403, message: "Forbidden" })];
+  if (kind === "blockchain")
+    return [asked, _answer(200, { statusCode: 200, data: { results: [] } })];
+  const price = _priceOf(answers.now?.DexTools, token);
+  if (price === undefined)
+    return [asked, _answer(404, { statusCode: 404, message: "Not found" })];
+  return [
+    asked,
+    _answer(200, { statusCode: 200, data: { price, priceChain: price / 2 } }),
+  ];
 }
 
 /** The pools api: a token's price now. */
@@ -272,6 +315,8 @@ function _defiLlama(url, answers) {
 function _route(url, answers, headers) {
   const href = url.href;
   if (href.startsWith(DEXSCREENER_API)) return _dexScreener(url, answers);
+  if (href.startsWith(`${priceServiceBaseUrl("dexTools")}/`))
+    return _dexTools(url, answers, headers);
   if (href.startsWith(GECKO_TERMINAL_API)) {
     const path = url.pathname.slice(
       new URL(GECKO_TERMINAL_API).pathname.length,
@@ -292,10 +337,12 @@ function _route(url, answers, headers) {
  *
  * @param {object} [answers]  What each service has; a price left out is
  *   one the service does not have.
- * @param {{DexScreener?: object, GeckoTerminal?: object, DefiLlama?: object,
- *   Moralis?: object}} [answers.now]  Each service's prices now, by token
- *   address. GeckoTerminal's are also what CoinGecko's own api answers a
- *   keyed request with.
+ * @param {{DexTools?: object, DexScreener?: object, GeckoTerminal?: object,
+ *   DefiLlama?: object, Moralis?: object}} [answers.now]  Each service's
+ *   prices now, by token address. GeckoTerminal's are also what
+ *   CoinGecko's own api answers a keyed request with.
+ * @param {string} [answers.dexToolsPlan]  The DexTools plan whose address
+ *   takes a key; left out, every plan's address refuses one.
  * @param {number} [answers.llamaAgeSec]  How old DefiLlama's prices now
  *   are, in seconds; left out, they are of this second.
  * @param {Object<string, {price: number, awaySec: number}>}

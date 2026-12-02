@@ -38,7 +38,7 @@
  */
 
 const { loadShippedDefaults } = require("./load-merged-defaults");
-const { boundAt } = require("./setting-bounds");
+const { boundAt, SETTING_BOUNDS } = require("./setting-bounds");
 const { assertTimerSec } = require("./timer-bounds");
 const { cacheTagProblem } = require("./cache-store");
 const { AJV, isText } = require("./value-kinds");
@@ -109,6 +109,7 @@ function _botConfigDefaults(shipped) {
     checkIntervalSec: t("checkIntervalSec"),
     moralisEnabled: K.bool,
     coingeckoEnabled: K.bool,
+    dextoolsEnabled: K.bool,
     // Each ranking of the price services names every service of its group once.
     ...Object.fromEntries(
       RANKING_SETTINGS.map((setting) => [setting, rankingSchema(setting)]),
@@ -374,6 +375,28 @@ function _schemas() {
     "lp-providers.json": _lpProviders(),
     "price-services.json": group({
       dexScreener: group({ baseUrl: K.baseUrl }),
+      dexTools: group({
+        baseUrl: K.baseUrl,
+        ...rangedEach(["requestTimeoutSec"], "dexTools."),
+        /*-
+         *  DexTools's plans are the ones setting-bounds.json gives ranges
+         *  for, each by its name, so no list of them is written in code
+         *  and none can be set without its ranges.
+         */
+        plans: group(
+          Object.fromEntries(
+            Object.keys(SETTING_BOUNDS.dexTools.plans).map((plan) => [
+              plan,
+              group(
+                rangedEach(
+                  ["requestsPerSecond", "requestsAtOnce"],
+                  `dexTools.plans.${plan}.`,
+                ),
+              ),
+            ]),
+          ),
+        ),
+      }),
       geckoTerminal: group({
         baseUrl: K.baseUrl,
         ...rangedEach(["topPoolsConsidered"], "geckoTerminal."),

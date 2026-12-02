@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: project
   originSessionId: 35edc9ed-ea8c-4ae2-b7a2-7bb7baface35
-  modified: 2026-12-02T21:07:38.911Z
+  modified: 2026-12-02T21:59:41.784Z
 ---
 
 # Price services in the operator's order (approved plan, 2026-12-02)
@@ -110,7 +110,25 @@ system must "work well for most anyone for free".
    global setting is declared, its requests through `usableKey` and
    `noteKeyAnswer` (`src/bot/price-key-rest.js`), and its states in
    `docs/openapi.json`.
-5. DexTools.
+5. DexTools: committed as the branch's fifth commit. Choices of mine
+   made in it, the user's to change: the plan is found with DexTools's
+   list of blockchains, the request the key check of
+   crypto-price-fetchers makes, and not with `/v2/subscription/status`
+   as the plan's text said, which nothing of the user's has proved; the
+   shipped pace of each plan is nine tenths of DexTools's limit (0.9,
+   1.8, 4.5, 13.5 requests a second), as a CoinGecko key's pace is under
+   its plan's; a request's turn encloses the reading of its answer, so
+   the lookups in line see a refusal before they are sent; a request
+   DexTools does not answer in `dexTools.requestTimeoutSec` (30 as
+   shipped, a setting of LP Ranger's after the user's word on defaults,
+   2026-12-02) rests DexTools itself, doubling to two minutes; the plans'
+   names are in `price-services.json` and in no code; 401 and 403 both
+   count as a plan refusing a key; the price is read inside the `data`
+   wrapper the user's client reads, or bare as the reference shows; a
+   token's address is sent in lower case, as the reference's example
+   is; the free plan, switched off at DexTools, is not among the plans
+   asked; `verify-compound-usd` does not ask DexTools, having no key for
+   it.
 6. The dialog.
 7. The bookkeeping report.
 

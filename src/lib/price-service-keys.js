@@ -6,8 +6,9 @@
  * The api keys of the price services: which services take one, whether
  * each key is used, and the one way LP Ranger opens the saved keys.
  *
- * Some price services answer only with the operator's api key, and one,
- * CoinGecko, answers more with a key than without. Each key is kept
+ * Two price services, DexTools and Moralis, answer only with the
+ * operator's api key, and one, CoinGecko, answers more with a key than
+ * without. Each key is kept
  * encrypted with the wallet's password in api-keys.json
  * (./api-key-store.js) and held in memory once opened
  * (./api-key-holder.js). Beside each key is a switch, saved in
@@ -22,7 +23,9 @@
  * each saved key, holds it with its type and its switch applied, and
  * answers which it opened. `checkPriceServiceKeys` then has each service
  * check its key once, so an operator learns of a refused key from the
- * log before a price lookup fails on it.
+ * log before a price lookup fails on it. DexTools's check also finds the
+ * key's plan, which decides where its requests go and is kept in memory
+ * only (./dextools-key.js).
  */
 
 const { log } = require("./log");
@@ -40,6 +43,7 @@ const {
 } = require("./api-key-holder");
 const { pingMoralis } = require("./moralis-key");
 const { pingCoinGecko } = require("./coingecko-key");
+const { pingDexTools } = require("./dextools-key");
 
 /**
  * Each price service that takes a key, by the name it is ranked and its
@@ -51,6 +55,10 @@ const KEYED_SERVICES = Object.freeze({
   coingecko: Object.freeze({
     enabledSetting: "coingeckoEnabled",
     ping: pingCoinGecko,
+  }),
+  dextools: Object.freeze({
+    enabledSetting: "dextoolsEnabled",
+    ping: pingDexTools,
   }),
   moralis: Object.freeze({
     enabledSetting: "moralisEnabled",
@@ -153,6 +161,7 @@ async function openPriceServiceKeys({ password, globalCfg }) {
  * @returns {Promise<string|null>}  "valid", "invalid", "quota" when the
  *   key is taken but out of calls, "unsupported" where the active chain
  *   leaves the key unused, or null with no key held.
+ * @throws {Error} When the service cannot be asked.
  */
 function pingPriceServiceKey(service) {
   return KEYED_SERVICES[service].ping();

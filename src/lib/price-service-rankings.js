@@ -41,6 +41,7 @@
  * @type {Readonly<Object<string, string>>}
  */
 const SERVICE_NAMES = Object.freeze({
+  dextools: "DexTools",
   dexscreener: "DexScreener",
   coingecko: "CoinGecko",
   defillama: "DefiLlama",
@@ -53,7 +54,7 @@ const SERVICE_NAMES = Object.freeze({
  * @type {Readonly<Object<string, ReadonlyArray<string>>>}
  */
 const RANKINGS = Object.freeze({
-  currentOnlyPriceServiceOrder: Object.freeze(["dexscreener"]),
+  currentOnlyPriceServiceOrder: Object.freeze(["dextools", "dexscreener"]),
   currentAndHistoricalPriceServiceOrder: Object.freeze([
     "coingecko",
     "defillama",

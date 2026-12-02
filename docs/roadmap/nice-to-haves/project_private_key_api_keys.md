@@ -2,14 +2,14 @@
 
 > **Status:** Nice-to-have, not a bug. Nothing is built yet. Positions
 > are managed correctly without it; only Telegram alerts and the price
-> services' api keys, CoinGecko's and Moralis's, are off for the
-> session.
+> services' api keys, CoinGecko's, DexTools's and Moralis's, are off for
+> the session.
 
 ## What happens now
 
-The Telegram bot token and chat id, and the api keys of two price
-services, CoinGecko and Moralis, are stored encrypted with the wallet's
-password, in `app-config/user-configurable/api-keys.json`. The server decrypts them
+The Telegram bot token and chat id, and the api keys of three price
+services, CoinGecko, DexTools and Moralis, are stored encrypted with the
+wallet's password, in `app-config/user-configurable/api-keys.json`. The server decrypts them
 when it is given that password: from `WALLET_PASSWORD` in `.env`, at
 the terminal prompt of `--unlock-at-terminal`, in the dashboard's Unlock Wallet
 dialog, or with a wallet import.
@@ -21,8 +21,9 @@ with another wallet's key. The dashboard shows the wallet unlocked,
 since the server holds a key, and its Unlock Wallet button is disabled.
 So for the whole session no Telegram alert is sent, the alert for a
 closed position taken off the managed list at start-up included.
-Moralis is not asked for a price, and CoinGecko is asked with no key,
-through GeckoTerminal. The server's log says so as it starts. The
+DexTools and Moralis are not asked for a price, and CoinGecko is asked
+with no key, through GeckoTerminal. The server's log says so as it
+starts. The
 headless bot started with `PRIVATE_KEY` prices the same way.
 
 ## Shape of the fix

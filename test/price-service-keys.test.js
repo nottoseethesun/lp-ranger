@@ -40,8 +40,10 @@ const {
   applyKeySwitches,
 } = require("../src/lib/price-service-keys");
 const { saveEncryptedKey, savedKeyType } = require("../src/lib/api-key-store");
+const { _resetForTest: _resetDexTools } = require("../src/lib/dextools-key");
 const holder = require("../src/lib/api-key-holder");
 const { _setSinkForTests } = require("../src/lib/log");
+const { mockedClock } = require("./helpers/mocked-clock");
 
 const PASSWORD = "the wallet's password";
 
@@ -134,6 +136,34 @@ describe("opening the saved keys", () => {
     assert.ok(
       logged.every((l) => !l.includes("a-moralis-key")),
       "no key is in a log line",
+    );
+  });
+
+  it("opens a DexTools key with no plan, which its check then finds and holds", async (t) => {
+    /*-
+     *  The key file keeps no plan beside a DexTools key. So the key is
+     *  held with none, and the check after the unlock asks each plan's
+     *  address about it, about a second apart: under a mocked clock here.
+     */
+    await saveEncryptedKey("dextools", "a-dextools-key", PASSWORD);
+    const opened = await openPriceServiceKeys({
+      password: PASSWORD,
+      globalCfg: {},
+    });
+    assert.deepEqual(opened, ["dextools"]);
+    assert.equal(holder.getApiKey("dextools"), "a-dextools-key");
+    assert.equal(holder.getApiKeyType("dextools"), null);
+    const clock = mockedClock(t);
+    _resetDexTools();
+    globalThis.fetch = async (url) =>
+      new Response("{}", {
+        status: String(url).includes("/standard/") ? 200 : 403,
+      });
+    await clock.run(() => checkPriceServiceKeys(opened));
+    assert.equal(holder.getApiKeyType("dextools"), "standard");
+    assert.ok(
+      logged.every((l) => !l.includes("refused its API key")),
+      logged.join("\n"),
     );
   });
 

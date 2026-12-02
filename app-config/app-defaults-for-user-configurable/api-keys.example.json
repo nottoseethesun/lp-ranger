@@ -13,5 +13,12 @@
     "authTagHex": "…",
     "ciphertextHex": "…"
   },
-  "coingeckoKeyType": "paid"
+  "coingeckoKeyType": "paid",
+  "dextoolsEncrypted": {
+    "version": 1,
+    "kdfParams": { "digest": "sha512", "iterations": 600000, "saltHex": "…" },
+    "ivHex": "…",
+    "authTagHex": "…",
+    "ciphertextHex": "…"
+  }
 }

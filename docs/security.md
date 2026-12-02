@@ -200,15 +200,15 @@ any network outside the local machine.
 ### Protocol Choice
 
 All outbound calls to third-party services — rpc endpoints, the swap
-aggregator, DexScreener, GeckoTerminal, CoinGecko, DefiLlama, Moralis —
-use the `https://` urls the app ships, and the shipped rpc endpoints
-enforce TLS. CoinGecko's own api is asked only with a CoinGecko key
+aggregator, DexTools, DexScreener, GeckoTerminal, CoinGecko, DefiLlama,
+Moralis — use the `https://` urls the app ships, and the shipped rpc
+endpoints enforce TLS. DexTools is asked only with a DexTools key stored
+and switched on. CoinGecko's own api is asked only with a CoinGecko key
 stored and switched on; with none, its requests go to GeckoTerminal.
 A price service is sent a token's or a pool's address, and for a past
 price the moment or the block; none is sent a wallet address. A
 service's api key goes to that service alone, in a header and never in
-a url. An rpc
-endpoint you add yourself may be plain `http://`, which suits a node on
+a url. An rpc endpoint you add yourself may be plain `http://`, which suits a node on
 your own machine only: anything else would carry your transactions in
 the clear. The dashboard page itself makes outbound calls of its own,
 all https as shipped. When a wallet is imported, it asks the primary rpc
@@ -231,7 +231,10 @@ baseline, epoch reconstruction, pool-orientation bootstraps) so a single
 misbehaving code path cannot burn the budget and trigger a 429 cascade.
 Requests made with a CoinGecko key have a window of their own there,
 held to the pace of the key's type (`coinGecko.demo.callsPerMinute` and
-`coinGecko.paid.callsPerMinute` in `price-services.json`). A key its
+`coinGecko.paid.callsPerMinute` in `price-services.json`). Every request
+to DexTools waits its turn at the pace of the key's plan: so many a
+second and so many at one time (`dexTools.plans`,
+[`src/lib/dextools-key.js`](../src/lib/dextools-key.js)). A key its
 service refuses (http 401, 403 or 429) is left unused for ten seconds,
 and for twice as long after each further refusal in a row, two minutes
 at most ([`src/bot/price-key-rest.js`](../src/bot/price-key-rest.js)),
@@ -376,7 +379,7 @@ Whichever method is used, the same thing happens: the server
 decrypts the operator's **private signing key** (stored encrypted
 in `app-config/user-configurable/wallet.json` on the server — not in the browser)
 and decrypts every **third-party API key** previously saved
-(CoinGecko, Moralis, Telegram, in `app-config/user-configurable/api-keys.json`). One
+(CoinGecko, DexTools, Moralis, Telegram, in `app-config/user-configurable/api-keys.json`). One
 password, entered once, brings every secret online for the session.
 The password is held only in server memory and discarded when the
 process exits.
@@ -414,7 +417,7 @@ keys), both backed by the cryptographic primitives in
    comparing it to other encrypted files.
 
 **One password, every secret:** Third-party API keys (CoinGecko,
-Moralis, Telegram) are encrypted with the **same wallet password** —
+DexTools, Moralis, Telegram) are encrypted with the **same wallet password** —
 there is no separate "API-keys password" to manage or lose. After
 the unlock, the server keeps the password in `_sessionPassword` in
 [`src/server/server-routes.js`](../src/server/server-routes.js), so saving an API key
@@ -423,8 +426,8 @@ It is discarded when the process exits, and a wallet import or a Clear
 forgets it. Revealing the wallet's key always asks for the password
 again.
 
-**The price services' keys:** one function opens the saved CoinGecko
-and Moralis keys, `openPriceServiceKeys` in
+**The price services' keys:** one function opens the saved CoinGecko,
+DexTools and Moralis keys, `openPriceServiceKeys` in
 [`src/lib/price-service-keys.js`](../src/lib/price-service-keys.js).
 The server calls it at the unlock. The headless bot (`npm run bot`)
 calls it when it opens the wallet with a password, from
@@ -433,9 +436,12 @@ keys as the server. Started with `PRIVATE_KEY`, the headless bot has no
 password, opens no key, and prices with the services that need none.
 A CoinGecko key's type, `demo` or `paid`, is kept beside the encrypted
 key in plain text (`coingeckoKeyType`). It says only which of
-CoinGecko's two addresses takes the key. `POST /api/api-keys` saves a
-CoinGecko key only once CoinGecko takes it, and refuses a key for any
-service but these two. The details are in
+CoinGecko's two addresses takes the key. A DexTools key's plan, which
+says which of DexTools's addresses takes the key, is kept in memory
+only: LP Ranger finds it by asking each plan's address about the key.
+`POST /api/api-keys` saves a CoinGecko or a DexTools key only once its
+service takes it, and refuses a key for any service but these three.
+The details are in
 [The Price Services' Api Keys](engineering.md#the-price-services-api-keys).
 
 **Two ways to import the wallet — same password either way:** The
@@ -1128,11 +1134,15 @@ discovered and patched far faster than one in a one-off module. The
 small so the review surface stays tractable.
 
 One dependency does not come from npm: `crypto-price-fetchers`, the
-owner's own repository of code his projects share, installed from
-GitHub. LP Ranger takes its key store from it, the module that asks
-for, checks, encrypts and reads api keys in LP Ranger's own key format,
-which the api-key tool calls (see
-[The Api-Key Tool](#the-api-key-tool)). `package.json` names the
+owner's own repository of code the owner's projects share, installed
+from GitHub. LP Ranger takes its key store from it, the module that
+asks for, checks, encrypts and reads api keys in LP Ranger's own key
+format, which the api-key tool calls (see
+[The Api-Key Tool](#the-api-key-tool)). The app itself takes three
+things from it: the types of a CoinGecko key with the check of each,
+the header a DexTools key goes in, and the function that holds a
+request to a time limit. Every figure the app runs by, that time limit
+included, is LP Ranger's own setting. `package.json` names the
 repository's `main` branch, and the lockfile records the commit that
 was installed, so `npm ci` installs that commit and no newer one.
 
