@@ -545,7 +545,7 @@ setting:
 | `nativeCurrencySymbol` | `PLS` | The native token's symbol in messages and logs. |
 | `nativeWrappedToken` | `0xA1077a294dDE1B09bB078844df40758a5D0f9a27` | The wrapped native token, WPLS on PulseChain, or `""` where the chain has none. Gas is priced through it, fresh deposits of the native coin are recognised through it, and the Moralis key check asks its price. |
 | `cacheTag` | `pulse` | Names the chain in cache file names and cache keys. Lower-case letters and digits, and distinct from every other chain's: two chains with one tag would share their caches. Changing PulseChain's orphans its existing caches and forces a full re-scan. |
-| `priceServices` | `dexScreenerChain: pulsechain`, `geckoTerminalNetwork: pulsechain`, `moralisChain: 0x171` | The chain's id at each price service, or `""` where a service does not cover it, which is then not asked. |
+| `priceServices` | `dexScreenerChain: pulsechain`, `geckoTerminalNetwork: pulsechain`, `defiLlamaChain: pulse`, `moralisChain: 0x171` | The chain's id at each price service, or `""` where a service does not cover it, which is then not asked. |
 
 The dust threshold's reference tokens are not on the active chain, so
 each carries a `priceServices` group of its own in
@@ -853,9 +853,12 @@ In `app-runtime.json`.
 | `price-services.json` | `dexScreener.baseUrl` | `https://api.dexscreener.com` | DexScreener's api. |
 | `price-services.json` | `geckoTerminal.baseUrl` | `https://api.geckoterminal.com/api/v2` | GeckoTerminal's api, with its version. |
 | `price-services.json` | `geckoTerminal.topPoolsConsidered` | `10` | How many of GeckoTerminal's top-ranked pools for a token are considered for its historical price. At least 1. |
+| `price-services.json` | `defiLlama.baseUrl` | `https://coins.llama.fi` | DefiLlama's coins api. |
+| `price-services.json` | `defiLlama.atTheMinuteSec` | `60` | DefiLlama answers a past moment with the price record it holds nearest that moment. A record no farther from the moment than this many seconds counts as the price at that minute. 1 to 3600. |
+| `price-services.json` | `defiLlama.estimateWithinSec` | `21600` | A record farther than that, up to this many seconds away, counts as an estimate, taken only when no service has the price at the minute; one farther still is not used. Six hours as shipped. 60 to 86400. |
 | `price-services.json` | `moralis.baseUrl` | `https://deep-index.moralis.io/api/v2.2` | Moralis's api, with its version. |
 | `bot-config-defaults.json` | `currentOnlyPriceServiceOrder` | `dexscreener` | The order LP Ranger asks the price services that give only a token's price now, the first asked first. A lookup of a price now asks these before the services of the next setting. The list names each of its services once, and one that repeats or omits a service stops startup. `POST /api/config` can save this setting and the next in `bot-config.json`'s global section, which outranks this file, and the bot follows a saved list from the next lookup on. |
-| `bot-config-defaults.json` | `currentAndHistoricalPriceServiceOrder` | `coingecko`, `moralis` | The order LP Ranger asks the price services that give a token's price now and at a past moment. A lookup of a price now asks these after the current-only services; a lookup of a past price asks these alone. CoinGecko is asked through GeckoTerminal, and Moralis only while its key is stored and switched on. |
+| `bot-config-defaults.json` | `currentAndHistoricalPriceServiceOrder` | `coingecko`, `defillama`, `moralis` | The order LP Ranger asks the price services that give a token's price now and at a past moment. A lookup of a price now asks these after the current-only services; a lookup of a past price asks these alone. CoinGecko is asked through GeckoTerminal, and Moralis only while its key is stored and switched on. DefiLlama's price counts as a price now only while it is no older than `priceCacheTtlMs`. |
 
 ### Prices, compounds, alerts and the rest
 

@@ -359,7 +359,7 @@
                     "type": "array",
                     "items": {
                       "type": "string",
-                      "enum": ["coingecko", "moralis"]
+                      "enum": ["coingecko", "defillama", "moralis"]
                     },
                     "description": "GLOBAL. The order the price services that give a coin's price now and at a past moment are asked in: a list naming each of them once. A lookup of the price now asks these after the current-only services; a lookup of a past price asks these alone. Applied to the running bot at once. Shipped in bot-config-defaults.json."
                   }

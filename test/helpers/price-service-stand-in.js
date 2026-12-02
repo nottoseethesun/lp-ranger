@@ -24,6 +24,7 @@ const {
   DEXSCREENER_API,
   GECKO_TERMINAL_API,
   MORALIS_API,
+  priceServiceBaseUrl,
 } = require("../../src/lib/price-service-urls");
 
 /** An answer in the shape `fetch` resolves to. */
@@ -184,12 +185,55 @@ function _moralis(url, answers, headers) {
   return [asked, _answer(200, { usdPrice: price })];
 }
 
+/**
+ * DefiLlama: each coin's price record, now or nearest a past moment. A
+ * coin it has no record for is left out of the answer. A record now is
+ * `llamaAgeSec` old; one near a past moment is `awaySec` from it.
+ */
+function _defiLlama(url, answers) {
+  const parts = url.pathname.split("/");
+  const coins = decodeURIComponent(parts.pop()).split(",");
+  const past = parts.at(-2) === "historical";
+  const moment = past ? Number(parts.at(-1)) : Math.floor(Date.now() / 1000);
+  const tokens = coins.map((coin) => coin.slice(coin.indexOf(":") + 1));
+  const asked = {
+    service: "DefiLlama",
+    what: past ? "record near moment" : "price now",
+    chain: coins[0].slice(0, coins[0].indexOf(":")),
+    tokens,
+  };
+  if (past) asked.moment = moment;
+  const found = {};
+  coins.forEach((coin, i) => {
+    if (past) {
+      const record = _priceOf(answers.llamaNear, tokens[i]);
+      if (record !== undefined)
+        found[coin] = {
+          price: record.price,
+          timestamp: moment + record.awaySec,
+          confidence: 0.99,
+        };
+      return;
+    }
+    const price = _priceOf(answers.now?.DefiLlama, tokens[i]);
+    if (price !== undefined)
+      found[coin] = {
+        price,
+        timestamp: moment - (answers.llamaAgeSec ?? 0),
+        confidence: 0.99,
+      };
+  });
+  return [asked, _answer(200, { coins: found })];
+}
+
 /** The service a request is for, and its answer. */
 function _route(url, answers, headers) {
   const href = url.href;
   if (href.startsWith(DEXSCREENER_API)) return _dexScreener(url, answers);
   if (href.startsWith(GECKO_TERMINAL_API)) return _geckoTerminal(url, answers);
   if (href.startsWith(MORALIS_API)) return _moralis(url, answers, headers);
+  if (href.startsWith(priceServiceBaseUrl("defiLlama")))
+    return _defiLlama(url, answers);
   throw new Error(`a request to no known price service: ${href}`);
 }
 
@@ -198,8 +242,15 @@ function _route(url, answers, headers) {
  *
  * @param {object} [answers]  What each service has; a price left out is
  *   one the service does not have.
- * @param {{DexScreener?: object, GeckoTerminal?: object, Moralis?: object}}
- *   [answers.now]  Each service's prices now, by token address.
+ * @param {{DexScreener?: object, GeckoTerminal?: object, DefiLlama?: object,
+ *   Moralis?: object}} [answers.now]  Each service's prices now, by token
+ *   address.
+ * @param {number} [answers.llamaAgeSec]  How old DefiLlama's prices now
+ *   are, in seconds; left out, they are of this second.
+ * @param {Object<string, {price: number, awaySec: number}>}
+ *   [answers.llamaNear]  The record DefiLlama holds nearest any past
+ *   moment, by token address: its price, and how many seconds after the
+ *   moment it is of (before it, when negative).
  * @param {string} [answers.dexScreenerChain]  DexScreener's id of the
  *   chain its pairs are on.
  * @param {object} [answers.atBlock]  Moralis's prices at any block, by

@@ -7,7 +7,7 @@
  * (`util/bookkeeping/usd-prices.js`): where it points the library's caches
  * before the library loads, and how it turns the library's answer into a
  * price or a stop. Every lookup goes to a stand-in for the library, so no
- * case asks Moralis or CoinGecko.
+ * case asks a price service.
  */
 
 const { test } = require("node:test");
@@ -82,8 +82,8 @@ test("usdPriceOn refuses an answer that is not a price, naming the coin, block a
         assert.equal(error.priceUnavailable, true);
         assert.equal(
           error.message,
-          "Neither Moralis nor CoinGecko (GeckoTerminal) gave a USD price " +
-            `for ${COIN} at block ${BLOCK}, on 2026-10-19 (UTC)`,
+          "None of CoinGecko (GeckoTerminal), DefiLlama and Moralis gave a " +
+            `USD price for ${COIN} at block ${BLOCK}, on 2026-10-19 (UTC)`,
         );
         return true;
       },
@@ -107,11 +107,14 @@ test("usdPriceOn marks a lookup that throws as the price oracle's failure", asyn
   );
 });
 
-test("the advice names both oracles asked and suggests another", () => {
+test("the advice names every oracle asked and suggests another", () => {
   assert.match(
     PRICE_ADVICE,
-    /CoinGecko through GeckoTerminal and Moralis, in the order LP Ranger asks them, and no other\./,
+    /CoinGecko through GeckoTerminal, DefiLlama and Moralis, in the order LP Ranger asks them, and no other\./,
   );
   assert.match(PRICE_ADVICE, /Consider trying a different price oracle/);
-  assert.match(PRICE_ADVICE, /an older day's price must come from Moralis/);
+  assert.match(
+    PRICE_ADVICE,
+    /an older day's price must come from DefiLlama or Moralis/,
+  );
 });

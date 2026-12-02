@@ -200,8 +200,10 @@ any network outside the local machine.
 ### Protocol Choice
 
 All outbound calls to third-party services — rpc endpoints, the swap
-aggregator, DexScreener, GeckoTerminal, Moralis — use the `https://`
-urls the app ships, and the shipped rpc endpoints enforce TLS. An rpc
+aggregator, DexScreener, GeckoTerminal, DefiLlama, Moralis — use the
+`https://` urls the app ships, and the shipped rpc endpoints enforce TLS.
+A price service is sent a token's or a pool's address, and for a past
+price the moment or the block; none is sent a wallet address. An rpc
 endpoint you add yourself may be plain `http://`, which suits a node on
 your own machine only: anything else would carry your transactions in
 the clear. The dashboard page itself makes outbound calls of its own,

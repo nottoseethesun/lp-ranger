@@ -105,8 +105,8 @@ A few things to know before you start:
 
 **Q: Does the report send any transactions, or spend gas?**
 
-A: No. It reads the blockchain, asks Moralis and CoinGecko for prices,
-and writes a csv file. It has no way to send a transaction.
+A: No. It reads the blockchain, asks CoinGecko, DefiLlama and Moralis
+for prices, and writes a csv file. It has no way to send a transaction.
 
 **Q: Can I run it while LP Ranger is running?**
 
@@ -124,11 +124,12 @@ the report needs the key.
 
 **Q: Why does the report need a Moralis key?**
 
-A: For prices older than 180 days. CoinGecko, the free source that needs
-no key, answers only for the last 180 days. Moralis has no such limit,
-and it prices each coin at the very block of the transaction. The
-report asks the two in the order LP Ranger asks them, CoinGecko first
-as shipped ([Prices](#prices)).
+A: For prices older than 180 days of a coin DefiLlama does not cover.
+CoinGecko, a free source that needs no key, answers only for the last
+180 days. DefiLlama, also free, reaches further back, but not for every
+coin. Moralis has no such limit, and it prices each coin at the very
+block of the transaction. The report asks the three in the order
+LP Ranger asks them, CoinGecko first as shipped ([Prices](#prices)).
 
 **Q: Will a Moralis key cost me anything?**
 
@@ -193,8 +194,9 @@ run again with the same wallet, days and time zone replaces the file.
 **Q: Does the report send my data anywhere?**
 
 A: Only what it needs to ask. Your blockchain endpoint is asked for your
-wallet's transactions, blocks and events. Moralis and CoinGecko are
-asked for coins' prices on given days, and Moralis receives your key.
+wallet's transactions, blocks and events. CoinGecko, DefiLlama and
+Moralis are asked for coins' prices on given days, and Moralis receives
+your key.
 Nothing else leaves your computer.
 
 **Q: How do I record transactions the report does not list?**
@@ -281,18 +283,24 @@ still counts its gas.
 
 ## Prices
 
-Prices come from two price services, CoinGecko and Moralis, through
-LP Ranger's own price library. The library asks them in the order
-LP Ranger asks them, which you can set
+Prices come from three price services, CoinGecko, DefiLlama and
+Moralis, through LP Ranger's own price library. The library asks them
+in the order LP Ranger asks them, which you can set
 ([`currentAndHistoricalPriceServiceOrder`](../../configuration.md#logs-and-price-services));
-as shipped, CoinGecko first. It asks both for the price at the minute of
-the transaction before it takes a coarser one:
+as shipped, CoinGecko, then DefiLlama, then Moralis. It asks each for
+the price at the minute of the transaction before it takes a coarser
+one from any:
 
 1. CoinGecko gives the coin's price at the transaction's time, to the
    minute, where the coin's pool had traded earlier that UTC day.
-2. Moralis gives the coin's price at the transaction's block.
-3. Where neither has that, CoinGecko gives that hour's closing price,
-   or last that day's.
+2. DefiLlama gives a price it recorded within a minute of the
+   transaction's time. It records a coin's price every few minutes to
+   every few hours, so it seldom has one that close.
+3. Moralis gives the coin's price at the transaction's block.
+4. Where none has that, CoinGecko gives that hour's closing price, or
+   DefiLlama a price it recorded within six hours of the transaction's
+   time.
+5. Last, CoinGecko gives that day's closing price.
 
 PLS is priced through WPLS, its wrapped form, so the gas and any PLS
 sent take WPLS's price.
@@ -303,7 +311,8 @@ the price at its own block. The report keeps prices by day instead, as
 LP Ranger does, so a day's transactions cost one request per coin.
 
 CoinGecko's free service has two limits. It reaches back only 180 days,
-so an older day's prices must come from Moralis. It also answers only a
+so an older day's prices must come from DefiLlama, for the coins it
+covers, or from Moralis. It also answers only a
 few requests a minute. When it refuses a request for asking too often,
 the report waits and asks again, up to three times, after 10, 30 and 60
 seconds; this is why prices CoinGecko gives take minutes the first
@@ -471,10 +480,11 @@ ask you anything: Ctrl+D was pressed, or it ran with no terminal to type
 into, as when a script or a service starts it. Run it again in a
 terminal window, and type each answer when it asks.
 
-`Neither Moralis nor CoinGecko (GeckoTerminal) gave a USD price for …`
-— Neither source gave a price for that coin on that day, and the report
+`None of CoinGecko (GeckoTerminal), DefiLlama and Moralis gave a USD price for …`
+— No source gave a price for that coin on that day, and the report
 writes no csv without every price. CoinGecko reaches back only 180
-days, so for an older day the price must come from Moralis: check that
+days, and DefiLlama does not cover every coin, so for an older day the
+price may have to come from Moralis: check that
 your key works and has quota left. CoinGecko may also have kept
 refusing the report for asking too often: try again later.
 

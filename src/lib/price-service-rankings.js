@@ -43,6 +43,7 @@
 const SERVICE_NAMES = Object.freeze({
   dexscreener: "DexScreener",
   coingecko: "CoinGecko",
+  defillama: "DefiLlama",
   moralis: "Moralis",
 });
 
@@ -55,6 +56,7 @@ const RANKINGS = Object.freeze({
   currentOnlyPriceServiceOrder: Object.freeze(["dexscreener"]),
   currentAndHistoricalPriceServiceOrder: Object.freeze([
     "coingecko",
+    "defillama",
     "moralis",
   ]),
 });

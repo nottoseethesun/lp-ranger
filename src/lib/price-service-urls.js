@@ -7,10 +7,15 @@
  * them is built on these, so a service that moves its api is changed in
  * that one file.
  *
- * Read once, at load, and refused there when a value is not an https url
- * without a trailing slash. A request built on a bad base fails only when
- * a price is needed, and the moment a price is needed most is during a
- * rebalance.
+ * A value that is not an https url without a trailing slash is refused,
+ * naming it. A request built on a bad base fails only when a price is
+ * needed, and the moment a price is needed most is during a rebalance,
+ * so startup checks every one first (src/lib/settings-check.js).
+ *
+ * Three services' urls are constants here, read as this file loads:
+ * DexScreener's, GeckoTerminal's and Moralis's. Every other service's is
+ * read when a request asks for it (`priceServiceBaseUrl`), since only a
+ * program's entry point reads settings as it loads.
  */
 
 "use strict";
@@ -37,6 +42,20 @@ function _baseUrl(cfg, service) {
   );
 }
 
+/**
+ * A service's base url, read from price-services.json when asked for.
+ * The file is read once for the life of the process
+ * (src/lib/load-merged-defaults.js), so asking costs a lookup.
+ *
+ * @param {string} service  The service's key in the file, such as
+ *   `defiLlama`.
+ * @returns {string} The base url.
+ * @throws {Error} When it is not an https url without a trailing slash.
+ */
+function priceServiceBaseUrl(service) {
+  return _baseUrl(loadMergedDefaults(_FILE), service);
+}
+
 const _CFG = loadMergedDefaults(_FILE);
 
 // DexScreener's api: current prices, no key.
@@ -48,4 +67,9 @@ const GECKO_TERMINAL_API = _baseUrl(_CFG, "geckoTerminal");
 // Moralis's api: current and historical prices, with the operator's key.
 const MORALIS_API = _baseUrl(_CFG, "moralis");
 
-module.exports = { DEXSCREENER_API, GECKO_TERMINAL_API, MORALIS_API };
+module.exports = {
+  DEXSCREENER_API,
+  GECKO_TERMINAL_API,
+  MORALIS_API,
+  priceServiceBaseUrl,
+};

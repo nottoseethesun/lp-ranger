@@ -11,19 +11,22 @@
  * serves a pool's two coins, the chain's own coin through its wrapped
  * form, and any other coin.
  *
- * Two price oracles answer, in the order LP Ranger asks them, which the
- * operator sets and the report reads as it starts
- * (src/bot/price-sources-historical.js). The library asks both for the
- * price at the minute before it takes a coarser one. CoinGecko, asked
- * through GeckoTerminal and only for the last 180 days, gives the price
- * at the block's time, to the minute, where the coin's pool had traded
- * earlier that UTC day. Moralis gives the price at the transaction's
- * block, as far back as the chain goes: this module passes the block,
- * and `./moralis-key.js` has put the key in memory before the run prices
- * anything. Where neither has that, CoinGecko gives that hour's closing
- * price, or last that day's. The library keeps one price per coin per
- * UTC day, the first it was given, so each later transaction that day
- * takes that price. No rpc endpoint is asked.
+ * Three price oracles answer, in the order LP Ranger asks them, which
+ * the operator sets and the report reads as it starts
+ * (src/bot/price-sources-historical.js). The library asks each for the
+ * price at the minute before it takes a coarser one from any. CoinGecko,
+ * asked through GeckoTerminal and only for the last 180 days, gives the
+ * price at the block's time, to the minute, where the coin's pool had
+ * traded earlier that UTC day. DefiLlama gives the price record it holds
+ * nearest the block's time, when that record is within a minute of it.
+ * Moralis gives the price at the transaction's block, as far back as
+ * the chain goes: this module passes the block, and `./moralis-key.js`
+ * has put the key in memory before the run prices anything. Where none
+ * has that, CoinGecko gives that hour's closing price, or DefiLlama its
+ * record within six hours of the block's time, and last CoinGecko gives
+ * that day's close. The library keeps one price per coin per UTC day,
+ * the first it was given, so each later transaction that day takes that
+ * price. No rpc endpoint is asked.
  *
  * The library keeps what it fetches on disk, in two cache files, and
  * reads their paths as it loads. This module points both at the
@@ -82,10 +85,11 @@ const {
  * What a run that stops for want of a price tells the user to do.
  */
 const PRICE_ADVICE =
-  "This tool asks two price oracles, CoinGecko through GeckoTerminal and " +
-  "Moralis, in the order LP Ranger asks them, and no other. Consider trying a " +
-  "different price oracle, or these again later. GeckoTerminal reaches " +
-  "back only 180 days, so an older day's price must come from Moralis.";
+  "This tool asks three price oracles, CoinGecko through GeckoTerminal, " +
+  "DefiLlama and Moralis, in the order LP Ranger asks them, and no other. " +
+  "Consider trying a different price oracle, or these again later. " +
+  "GeckoTerminal reaches back only 180 days, so an older day's price " +
+  "must come from DefiLlama or Moralis.";
 
 /**
  * The UTC day a moment falls in, as YYYY-MM-DD.
@@ -97,8 +101,9 @@ function utcDay(timestamp) {
 }
 
 /**
- * A coin's USD price for a transaction: CoinGecko's at its block's time,
- * or Moralis's at its block, whichever LP Ranger's order gives first.
+ * A coin's USD price for a transaction: CoinGecko's or DefiLlama's at
+ * its block's time, or Moralis's at its block, whichever LP Ranger's
+ * order gives first.
  *
  * @param {string} coin  The coin's address.
  * @param {{timestamp: number, blockNumber: number}} moment  The block's
@@ -124,8 +129,9 @@ async function usdPriceOn(
   if (typeof price === "number" && Number.isFinite(price) && price > 0)
     return price;
   const error = new Error(
-    `Neither Moralis nor CoinGecko (GeckoTerminal) gave a USD price for ` +
-      `${coin} at block ${blockNumber}, on ${utcDay(timestamp)} (UTC)`,
+    `None of CoinGecko (GeckoTerminal), DefiLlama and Moralis gave a USD ` +
+      `price for ${coin} at block ${blockNumber}, on ` +
+      `${utcDay(timestamp)} (UTC)`,
   );
   throw Object.assign(error, { priceUnavailable: true });
 }

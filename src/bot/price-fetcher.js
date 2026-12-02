@@ -136,7 +136,12 @@ async function fetchTokenPriceUsd(tokenAddress) {
   if (pending) return pending;
 
   const services = config.CHAIN.priceServices;
-  const sources = currentPriceSources(tokenAddress, services);
+  /*-
+   *  `ttl` is also the oldest a service's own price may be: one whose
+   *  answer says its price is older than this lookup would keep it is
+   *  not a price now.
+   */
+  const sources = currentPriceSources(tokenAddress, services, ttl);
   /*-
    *  A chain no price service covers has no source to ask, so there is
    *  no price and nothing failed: the cascade would still log "All
@@ -294,7 +299,7 @@ async function fetchDustUnitPriceUsd() {
   }
   const tokens = _loadDustPriceSources();
   for (const tok of tokens) {
-    const sources = currentPriceSources(tok.address, tok.priceServices);
+    const sources = currentPriceSources(tok.address, tok.priceServices, ttl);
     // No service covers this token's chain: none is asked, and none failed.
     if (sources.length === 0) continue;
     const price = await tryPriceSources(sources, {

@@ -24,11 +24,15 @@
  * for its own move. `coins-in-transaction.js` reads each transaction, and
  * csv.js makes it a row. `../usd-prices.js`, which wraps LP Ranger's own
  * price library, prices each coin the row shows and the chain's own coin
- * for the gas. Moralis prices a coin at the transaction's block; where it
- * has no price, CoinGecko, through GeckoTerminal, gives the price at the
- * transaction's time, to the minute where the coin's pool had traded
- * earlier that UTC day, and otherwise that hour's closing price or last
- * that day's. The library keeps one price per coin per UTC day. The
+ * for the gas. The library asks the price oracles in LP Ranger's order,
+ * each for the price at the minute first: CoinGecko, through
+ * GeckoTerminal, gives the price at the transaction's time, to the
+ * minute where the coin's pool had traded earlier that UTC day;
+ * DefiLlama a price it recorded within a minute of that time; Moralis
+ * the price at the transaction's block. Where none has that, the price
+ * is that hour's closing price or one DefiLlama recorded within six
+ * hours, or last that day's close. The library keeps one price per coin
+ * per UTC day. The
  * Moralis key is opened with a password before the run reads anything
  * (`../moralis-key.js`).
  *
@@ -165,7 +169,7 @@ function buildProgram() {
       "Write a csv of every transaction of a wallet's rebalances and " +
         "compounds in a range of days, one row per transaction, with the " +
         "coins it moved and the gas it paid, each with its value in USD " +
-        "from Moralis, or CoinGecko where Moralis has none. Starts from " +
+        "from CoinGecko, DefiLlama or Moralis. Starts from " +
         "what app-data/ records, then reads the chain; sends nothing.",
     )
     .option(
@@ -474,7 +478,8 @@ async function learnCoins(provider, coins, ctx) {
 
 /**
  * Each coin's USD price for a transaction, keyed by lower-cased address:
- * from Moralis at its block, or from CoinGecko for its UTC day. The price
+ * from CoinGecko or DefiLlama at its time, or from Moralis at its block,
+ * in LP Ranger's order. The price
  * library keeps one price per coin per UTC day once fetched, so the coins
  * of a day's later rows cost no further request.
  * @param {string[]} coins  The coins' addresses.
@@ -689,8 +694,8 @@ async function writeReport(opts, endpoint, deps) {
   console.log(
     `${records.moves.length} rebalances and compounds in app-data/ end ` +
       `near ${opts.startDate} to ${opts.endDate}; reading the chain at ` +
-      `${endpoint}, and prices from Moralis, or CoinGecko where Moralis ` +
-      "has none",
+      `${endpoint}, and prices from CoinGecko, DefiLlama and Moralis, in ` +
+      "the order LP Ranger asks them",
   );
   const ctx = {
     ...records,

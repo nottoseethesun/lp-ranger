@@ -58,6 +58,8 @@ const ALLOWED = Object.freeze({
     "src/bot/gecko-pool-cache.js",
     // Checks that a Moralis key works; its answer is never used as a price.
     "src/lib/moralis-key.js",
+    // Asks DefiLlama; asked only by the two modules, through the names below.
+    "src/bot/defillama-prices.js",
   ],
   // The functions that ask one service for a price.
   _fetchDexScreener: [CURRENT],
@@ -65,6 +67,8 @@ const ALLOWED = Object.freeze({
   _fetchMoralisCurrent: [CURRENT],
   _fetchMoralisHistorical: [HISTORICAL],
   candleCloseAt: ["src/bot/gecko-candles.js", HISTORICAL],
+  defiLlamaCurrent: ["src/bot/defillama-prices.js", CURRENT],
+  defiLlamaRecordsNear: ["src/bot/defillama-prices.js", HISTORICAL],
   // The operator's order, given to the two modules alone.
   currentPriceOrder: ["src/bot/price-order.js", CURRENT],
   pastPriceOrder: ["src/bot/price-order.js", HISTORICAL],

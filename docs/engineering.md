@@ -628,7 +628,7 @@ first:
 | Setting | The services it ranks | As shipped |
 | --- | --- | --- |
 | `currentOnlyPriceServiceOrder` | Those that give only a token's price now | `dexscreener` |
-| `currentAndHistoricalPriceServiceOrder` | Those that give its price now and at a past moment | `coingecko`, `moralis` |
+| `currentAndHistoricalPriceServiceOrder` | Those that give its price now and at a past moment | `coingecko`, `defillama`, `moralis` |
 
 - A lookup of a price now asks the first list's services, then the
   second's.
@@ -653,6 +653,10 @@ the service's key:
   not cover the chain.
 - CoinGecko is asked through GeckoTerminal, its api for the pools of
   decentralized exchanges, which takes no key.
+- DefiLlama takes no key. It keeps a coin's price as records taken from
+  time to time, minutes to hours apart, and each answer says when its
+  record is of. LP Ranger decides from that what the record counts as
+  (`src/bot/defillama-prices.js`); the next two sections say how.
 - Moralis is asked only while a key is stored and switched on in
   Settings.
 
@@ -675,7 +679,16 @@ shipped). In the shipped order:
    drops a token with no LP activity in 24 hours.
 2. **GeckoTerminal** (CoinGecko): free, no key needed, but rate-limited
    to 30 calls/min (see "Rate limiting" below).
-3. **Moralis**, asked only when a key is stored and Moralis is switched
+3. **DefiLlama**: free, no key needed. Its price counts as a price now
+   only while its record is no older than LP Ranger itself keeps a
+   current price: two minutes for a token as shipped (`priceCacheTtlMs`),
+   an hour for the dust unit, and four seconds inside a rebalance or
+   compound (`moveCacheTtlMs`). An older one is passed over for the next
+   service, and a log line says how old it is. Measured on 2026-12-02,
+   its records of PulseChain coins were nine minutes to 2.4 hours old,
+   and those of the gold tokens on Ethereum under a minute, so as shipped
+   it serves the dust unit and seldom a PulseChain token.
+4. **Moralis**, asked only when a key is stored and Moralis is switched
    on in Settings. **The API key is free** (sign up at
    <https://moralis.com/>); paste it into the dashboard Settings dialog and
    it's encrypted at rest in `app-config/user-configurable/api-keys.json`. Most reliable for
@@ -711,18 +724,33 @@ operator's order, and stops at the first price above zero:
 
 1. **The price at the minute.** GeckoTerminal gives the close of the
    pool's minute candle, which is the pool's last trade at or before the
-   moment. Moralis gives the price at the block, when the caller has the
-   block.
-2. **An estimate near the moment**, only when no service has the first:
-   the close of the pool's hour candle.
+   moment. DefiLlama gives the price record it holds nearest the moment,
+   when that record is within a minute of it. Moralis gives the price at
+   the block, when the caller has the block.
+2. **An estimate near the moment**, only when no service has the first.
+   GeckoTerminal gives the close of the pool's hour candle. DefiLlama
+   gives the same record, when it is within six hours of the moment.
 3. **The day's closing price**, only when no service has an estimate:
    the close of the pool's day candle.
 
 An example, with a Moralis key stored and the shipped order. A deposit
 made in a minute the pool traded in is priced from the pool's minute
-candle, and Moralis is not asked. A deposit made before the pool's first
-trade of that day has no minute candle of the day, so Moralis prices it
-at its block, and the hour candle is not read.
+candle, and no other service is asked. A deposit made before the pool's
+first trade of that day has no minute candle of the day. DefiLlama's
+nearest record is 13 minutes from the deposit, so it is no price at the
+minute, and Moralis prices the deposit at its block. With no Moralis
+key, the pool's hour candle prices it, or where the pool has none,
+DefiLlama's record of 13 minutes away.
+
+DefiLlama is asked once for a lookup: one request names every token it
+is to price, and its answer serves both of its steps. The minute and
+the six hours are `defiLlama.atTheMinuteSec` and
+`defiLlama.estimateWithinSec` in `price-services.json`. Measured on
+2026-12-02 over ten PulseChain coins at four past moments each, its
+record was a median 13 minutes from the moment, 100 minutes at worst,
+and its price a median 0.56% from GeckoTerminal's minute candle. Its
+history reaches back to 2023 for the main PulseChain coins, well past
+GeckoTerminal's 180 days, and it priced 19 of 22 coins tried.
 
 Each token of a pair takes the first price found for it, and a token
 that has its price is not asked about again. A token no service prices
@@ -3296,8 +3324,9 @@ documentation is in `docs/util/bookkeeping-for-coins-in-transactions/`:
 
 Their settings are LP Ranger's own, read through `src/lib/config.js`, so
 `.env` and the operator's settings files apply to them as to the app.
-They fail over to no other rpc endpoint, and for prices ask Moralis,
-then CoinGecko, and no third service. They write only under
+They fail over to no other rpc endpoint, and for prices ask the
+services LP Ranger asks for a past price, in its order: CoinGecko,
+DefiLlama and Moralis, and no fourth. They write only under
 `app-data/util/bookkeeping/`, except a Moralis key typed into the
 report, which goes into the app's own key store.
 
@@ -3870,7 +3899,7 @@ only be changed by editing
 | `gasDeferRetrySec` | `3600` | the JSON file, then restart | How long a waiting rebalance waits before the bot looks again, in place of the poll interval |
 | `moralisEnabled` | `true` | the Moralis API Key dialog | Whether the stored Moralis key is used for price lookups. Separate from whether a key exists, so switching it off stops the calls without discarding the key — which is what an operator wants when a quota runs out. The control is disabled when no key is configured. This default, an operator's copy on top, decides until the switch is saved (`moralisEnabledIn`, [`src/lib/moralis-key.js`](../src/lib/moralis-key.js)) |
 | `currentOnlyPriceServiceOrder` | `dexscreener` | `POST /api/config` | The order the price services that give only a token's price now are asked in, as a list naming each once — see [The Order of the Price Services](#the-order-of-the-price-services). Applied from the next price lookup on |
-| `currentAndHistoricalPriceServiceOrder` | `coingecko`, `moralis` | `POST /api/config` | The order the price services that give a token's price now and at a past moment are asked in, as a list naming each once. Applied from the next price lookup on |
+| `currentAndHistoricalPriceServiceOrder` | `coingecko`, `defillama`, `moralis` | `POST /api/config` | The order the price services that give a token's price now and at a past moment are asked in, as a list naming each once. Applied from the next price lookup on |
 | `priceCacheTtlMs` | `120000` | `POST /api/config` | In-memory token-price cache TTL — see [Idle-Driven Price-Lookup Pause](#idle-driven-price-lookup-pause) |
 | `dustUnitPriceCacheMultiplier` | `30` | `POST /api/config` | Dust-unit-price TTL as a multiple of `priceCacheTtlMs` |
 | `moveCacheTtlMs` | `4000` | `POST /api/config` | Cache TTL for the fresh-price window around a rebalance or compound |

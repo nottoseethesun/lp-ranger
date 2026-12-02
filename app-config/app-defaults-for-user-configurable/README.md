@@ -92,7 +92,7 @@ describes.
 | `evm-rpc-response-codes.json` | Error-classifier substring lists (transient / terminal-nonce-unused / terminal-nonce-consumed). |
 | `logging.json` | Always-on log-to-file toggle + default path; the error log's path. |
 | `lp-providers.json` | LP-provider metadata keyed by `<poolFactory>_<positionManager>`: display names and supported chains. |
-| `price-services.json` | Each price service's api base url; how many pools GeckoTerminal weighs for a token's historical price. |
+| `price-services.json` | Each price service's api base url; how many pools GeckoTerminal weighs for a token's historical price; how far from a past moment a DefiLlama price record may be. |
 | `setting-bounds.json` | The range each checked setting must fall in. **Not overridable**, or an override could widen any range. |
 | `setting-labels.json` | How the dashboard names each setting, for messages and the Activity Log. |
 | `ui-defaults_layout.json` | Dashboard layout settings (the dialog height), built into its CSS; an override applies at the next `npm run build`. |

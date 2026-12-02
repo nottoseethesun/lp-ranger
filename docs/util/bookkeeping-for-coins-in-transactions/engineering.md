@@ -160,7 +160,7 @@ Moralis key typed into the report is saved in the app's own key store.
 | `src/lib/config.js` | The chain, its contracts and coins, and the endpoint list |
 | `src/lib/load-merged-defaults.js` | `chains.json` with the operator's copy over it, which `--blockchain` is checked against |
 | `src/lib/bot-config-defaults.js` | The pace of requests and the span of a log search |
-| `src/bot/historical-token-price.js` | A price: GeckoTerminal's at the block's time or Moralis's at the block, in LP Ranger's order |
+| `src/bot/historical-token-price.js` | A price: GeckoTerminal's or DefiLlama's at the block's time, or Moralis's at the block, in LP Ranger's order |
 | `src/bot/price-fetcher-gate.js` | `readPriceSettings`, which reads that order from LP Ranger's settings |
 | `src/bot/price-cache.js`, `src/bot/gecko-pool-cache.js`, `src/lib/shared-json-file.js` | The price library's two caches, and how a cache file is written |
 | `src/lib/scan-cache-dir.js` | Where those caches go under `node --test` |
@@ -761,9 +761,10 @@ services in the order LP Ranger asks them
 (`src/bot/price-sources-historical.js`), which the report reads from
 LP Ranger's settings as it starts (`readPriceSettings`,
 `src/bot/price-fetcher-gate.js`). The price at the minute comes first:
-GeckoTerminal's minute candle of that UTC day, or Moralis's price at
-the block. Where neither has it, GeckoTerminal's hour candle, and the
-day's close last. The chain's own coin is priced through its wrapped form
+GeckoTerminal's minute candle of that UTC day, DefiLlama's record
+within a minute of the block's time, or Moralis's price at the block.
+Where none has it, GeckoTerminal's hour candle or DefiLlama's record
+within six hours, and the day's close last. The chain's own coin is priced through its wrapped form
 (`nativeWrappedToken` in `chains.json`). A lookup that finds no price
 throws, with `priceUnavailable` set: a price of zero would value the
 coins at nothing. Which price a row gets, and each source's limits, are
@@ -840,7 +841,7 @@ lock is taken.
 ### When a Run Stops
 
 The report asks one endpoint, and moves to no other. For prices it asks
-CoinGecko and Moralis, and no third. A failure stops the run and
+CoinGecko, DefiLlama and Moralis, and no fourth. A failure stops the run and
 writes no csv: the csv is written only once every row is in. Each
 failure is marked on the error, so `failureText` can say what to try:
 

@@ -9,7 +9,9 @@
  *   for the token's chain (`priceServices`), and one whose id is "" does
  *   not cover the chain and is not asked at all, so the cascade logs no
  *   miss for a service that was never consulted. Moralis is asked only
- *   while a key is held and turned on.
+ *   while a key is held and turned on. DefiLlama's price is one it
+ *   recorded some time ago, so it counts as a price now only while it is
+ *   no older than the lookup itself keeps a price.
  *
  *   The first group reads the list itself (`currentPriceSources`). The
  *   last drives the two lookups built on it, a token's price and the dust
@@ -37,6 +39,10 @@ const {
   _cache,
 } = require("../src/bot/price-fetcher");
 const {
+  getPriceCacheTtlMs,
+  getDustUnitPriceCacheTtlMs,
+} = require("../src/bot/price-fetcher-gate");
+const {
   _resetForTest: _resetGeckoRateLimit,
 } = require("../src/bot/gecko-rate-limit");
 const { setApiKey, setServiceEnabled } = require("../src/lib/api-key-holder");
@@ -50,7 +56,19 @@ const names = (sources) => sources.map((s) => s.name);
 const EVERY_SERVICE = Object.freeze({
   dexScreenerChain: "somechain",
   geckoTerminalNetwork: "somenetwork",
+  defiLlamaChain: "somellama",
   moralisChain: "0x9a",
+});
+
+/** The oldest a price may be, for the cases that read the list alone. */
+const FRESH_MS = 120_000;
+
+/** The list for `TOKEN` on a chain with these ids. */
+const sourcesOn = (ids) => currentPriceSources(TOKEN, ids, FRESH_MS);
+
+/** A ranking of the current and historical services with Moralis first. */
+const MORALIS_FIRST = Object.freeze({
+  currentAndHistoricalPriceServiceOrder: ["moralis", "coingecko", "defillama"],
 });
 
 /** Hold a Moralis key, turned on, until `afterEach` drops it. */
@@ -68,70 +86,71 @@ afterEach(() => {
 describe("currentPriceSources", () => {
   it("asks the current-only services, then the current and historical ones", () => {
     holdMoralisKey();
-    assert.deepEqual(names(currentPriceSources(TOKEN, EVERY_SERVICE)), [
+    assert.deepEqual(names(sourcesOn(EVERY_SERVICE)), [
       "DexScreener",
       "GeckoTerminal",
+      "DefiLlama",
       "Moralis",
     ]);
   });
 
   it("asks the services of a ranking in the order the operator saved", () => {
     holdMoralisKey();
-    setPriceServiceRankings({
-      currentAndHistoricalPriceServiceOrder: ["moralis", "coingecko"],
-    });
-    assert.deepEqual(names(currentPriceSources(TOKEN, EVERY_SERVICE)), [
+    setPriceServiceRankings(MORALIS_FIRST);
+    assert.deepEqual(names(sourcesOn(EVERY_SERVICE)), [
       "DexScreener",
       "Moralis",
       "GeckoTerminal",
+      "DefiLlama",
     ]);
   });
 
   it("goes back to the shipped order when the saved ranking is cleared", () => {
     holdMoralisKey();
-    setPriceServiceRankings({
-      currentAndHistoricalPriceServiceOrder: ["moralis", "coingecko"],
-    });
+    setPriceServiceRankings(MORALIS_FIRST);
     setPriceServiceRankings({});
-    assert.deepEqual(names(currentPriceSources(TOKEN, EVERY_SERVICE)), [
+    assert.deepEqual(names(sourcesOn(EVERY_SERVICE)), [
       "DexScreener",
       "GeckoTerminal",
+      "DefiLlama",
       "Moralis",
     ]);
   });
 
   it("leaves Moralis out while no key is held", () => {
-    assert.deepEqual(names(currentPriceSources(TOKEN, EVERY_SERVICE)), [
+    assert.deepEqual(names(sourcesOn(EVERY_SERVICE)), [
       "DexScreener",
       "GeckoTerminal",
+      "DefiLlama",
     ]);
   });
 
   it("leaves Moralis out once it is turned off, though the key is kept", () => {
     holdMoralisKey();
     setServiceEnabled("moralis", false);
-    assert.deepEqual(names(currentPriceSources(TOKEN, EVERY_SERVICE)), [
+    assert.deepEqual(names(sourcesOn(EVERY_SERVICE)), [
       "DexScreener",
       "GeckoTerminal",
+      "DefiLlama",
     ]);
   });
 
   it("leaves out a service whose id for the chain is empty", () => {
     holdMoralisKey();
     assert.deepEqual(
-      names(
-        currentPriceSources(TOKEN, {
-          ...EVERY_SERVICE,
-          geckoTerminalNetwork: "",
-        }),
-      ),
-      ["DexScreener", "Moralis"],
+      names(sourcesOn({ ...EVERY_SERVICE, geckoTerminalNetwork: "" })),
+      ["DexScreener", "DefiLlama", "Moralis"],
+    );
+    assert.deepEqual(
+      names(sourcesOn({ ...EVERY_SERVICE, defiLlamaChain: "" })),
+      ["DexScreener", "GeckoTerminal", "Moralis"],
     );
     assert.deepEqual(
       names(
-        currentPriceSources(TOKEN, {
+        sourcesOn({
           dexScreenerChain: "",
           geckoTerminalNetwork: "somenetwork",
+          defiLlamaChain: "",
           moralisChain: "",
         }),
       ),
@@ -142,9 +161,10 @@ describe("currentPriceSources", () => {
   it("asks nothing on a chain no service covers", () => {
     holdMoralisKey();
     assert.deepEqual(
-      currentPriceSources(TOKEN, {
+      sourcesOn({
         dexScreenerChain: "",
         geckoTerminalNetwork: "",
+        defiLlamaChain: "",
         moralisChain: "",
       }),
       [],
@@ -161,7 +181,7 @@ describe("currentPriceSources — how Moralis is asked", () => {
 
   it("asks by the chain's own id and with the key", async () => {
     services = standInForPriceServices({ now: { Moralis: { [TOKEN]: 1.25 } } });
-    const moralis = moralisOf(currentPriceSources(TOKEN, EVERY_SERVICE));
+    const moralis = moralisOf(sourcesOn(EVERY_SERVICE));
     assert.equal(await moralis.fn(), 1.25);
     assert.deepEqual(services.asked, [
       {
@@ -182,10 +202,45 @@ describe("currentPriceSources — how Moralis is asked", () => {
     ];
     for (const failure of failures) {
       services = standInForPriceServices(failure);
-      const moralis = moralisOf(currentPriceSources(TOKEN, EVERY_SERVICE));
+      const moralis = moralisOf(sourcesOn(EVERY_SERVICE));
       assert.equal(await moralis.fn(), 0, JSON.stringify(failure));
       services.restore();
     }
+  });
+});
+
+describe("currentPriceSources — a DefiLlama price is a price now only while fresh", () => {
+  let services;
+  const llamaOf = (sources) => sources.find((s) => s.name === "DefiLlama");
+  const llamaPrice = () => llamaOf(sourcesOn(EVERY_SERVICE)).fn();
+
+  afterEach(() => services.restore());
+
+  it("takes a price no older than the lookup keeps one", async () => {
+    services = standInForPriceServices({
+      now: { DefiLlama: { [TOKEN]: 7 } },
+      llamaAgeSec: FRESH_MS / 1000 - 5,
+    });
+    assert.equal(await llamaPrice(), 7);
+    assert.deepEqual(services.asked, [
+      {
+        service: "DefiLlama",
+        what: "price now",
+        chain: "somellama",
+        tokens: [TOKEN],
+      },
+    ]);
+  });
+
+  it("passes over an older one, as it does a coin with no price", async () => {
+    services = standInForPriceServices({
+      now: { DefiLlama: { [TOKEN]: 7 } },
+      llamaAgeSec: FRESH_MS / 1000 + 60,
+    });
+    assert.equal(await llamaPrice(), 0);
+    services.restore();
+    services = standInForPriceServices();
+    assert.equal(await llamaPrice(), 0);
   });
 });
 
@@ -224,15 +279,14 @@ describe("the lookups of a price now follow the one order", () => {
     assert.deepEqual(services.names(), [
       "DexScreener price now",
       "GeckoTerminal price now",
+      "DefiLlama price now",
       "Moralis price now",
     ]);
   });
 
   it("a token's price follows a ranking the operator saved", async () => {
     holdMoralisKey();
-    setPriceServiceRankings({
-      currentAndHistoricalPriceServiceOrder: ["moralis", "coingecko"],
-    });
+    setPriceServiceRankings(MORALIS_FIRST);
     services = standInForPriceServices({
       now: { Moralis: { [TOKEN]: 4 }, GeckoTerminal: { [TOKEN]: 3 } },
     });
@@ -241,6 +295,22 @@ describe("the lookups of a price now follow the one order", () => {
       "DexScreener price now",
       "Moralis price now",
     ]);
+  });
+
+  it("a token's price is not DefiLlama's once that is older than a price is kept", async () => {
+    holdMoralisKey();
+    const answers = {
+      now: { DefiLlama: { [TOKEN]: 7 }, Moralis: { [TOKEN]: 4 } },
+      llamaAgeSec: getPriceCacheTtlMs() / 1000 - 10,
+    };
+    services = standInForPriceServices(answers);
+    assert.equal(await fetchTokenPriceUsd(TOKEN), 7, "a fresh one is taken");
+    services.restore();
+    _cache.clear();
+    answers.llamaAgeSec = getPriceCacheTtlMs() / 1000 + 60;
+    services = standInForPriceServices(answers);
+    assert.equal(await fetchTokenPriceUsd(TOKEN), 4, "an old one is not");
+    assert.equal(services.names().at(-1), "Moralis price now");
   });
 
   it("the dust unit's price asks the same services in the same order", async () => {
@@ -254,6 +324,7 @@ describe("the lookups of a price now follow the one order", () => {
       [
         ["DexScreener", null],
         ["GeckoTerminal", GOLD.priceServices.geckoTerminalNetwork],
+        ["DefiLlama", GOLD.priceServices.defiLlamaChain],
         ["Moralis", GOLD.priceServices.moralisChain],
       ],
     );
@@ -265,9 +336,7 @@ describe("the lookups of a price now follow the one order", () => {
 
   it("the dust unit's price follows a ranking the operator saved", async () => {
     holdMoralisKey();
-    setPriceServiceRankings({
-      currentAndHistoricalPriceServiceOrder: ["moralis", "coingecko"],
-    });
+    setPriceServiceRankings(MORALIS_FIRST);
     services = standInForPriceServices({
       now: { GeckoTerminal: { [GOLD.address]: 4801 } },
     });
@@ -276,5 +345,27 @@ describe("the lookups of a price now follow the one order", () => {
       services.asked.map((a) => a.service),
       ["DexScreener", "Moralis", "GeckoTerminal"],
     );
+  });
+
+  it("the dust unit takes a DefiLlama price as old as it keeps its own", async () => {
+    /*-
+     *  The dust unit's price is kept far longer than a token's, an hour
+     *  as shipped, so a DefiLlama price too old for a token still counts
+     *  for it.
+     */
+    const ageSec = getPriceCacheTtlMs() / 1000 + 60;
+    assert.ok(ageSec * 1000 < getDustUnitPriceCacheTtlMs());
+    services = standInForPriceServices({
+      now: { DefiLlama: { [GOLD.address]: 4802 } },
+      llamaAgeSec: ageSec,
+    });
+    assert.equal(await fetchDustUnitPriceUsd(), 4802);
+    services.restore();
+    _resetDustUnitPriceCache();
+    services = standInForPriceServices({
+      now: { DefiLlama: { [GOLD.address]: 4802 } },
+      llamaAgeSec: getDustUnitPriceCacheTtlMs() / 1000 + 60,
+    });
+    assert.equal(await fetchDustUnitPriceUsd(), 0);
   });
 });

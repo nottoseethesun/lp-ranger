@@ -18,9 +18,12 @@
  *   src/bot/price-fetcher.js), with a stand-in answering as each service
  *   does (test/helpers/price-service-stand-in.js). CoinGecko is asked
  *   through GeckoTerminal, its api for the pools of decentralized
- *   exchanges. Each case has a pool and a block of its own, so no case
- *   reads what another kept. Under `node --test` the caches are this
- *   process's own (src/lib/scan-cache-dir.js).
+ *   exchanges. DefiLlama answers with the price record it holds nearest
+ *   the moment, and how far that record is from the moment decides the
+ *   step it counts at; the two distances are read from the shipped
+ *   price-services.json. Each case has a pool and a block of its own, so
+ *   no case reads what another kept. Under `node --test` the caches are
+ *   this process's own (src/lib/scan-cache-dir.js).
  */
 
 const { describe, it, beforeEach, afterEach } = require("node:test");
@@ -43,6 +46,8 @@ const {
   candle,
   at,
 } = require("./helpers/price-service-stand-in");
+const LLAMA =
+  require("../app-config/app-defaults-for-user-configurable/price-services.json").defiLlama;
 
 const TOKEN0 = "0x" + "a".repeat(40);
 const TOKEN1 = "0x" + "b".repeat(40);
@@ -57,6 +62,18 @@ const DAY = [candle("2026-09-02T00:00:00Z", 2)];
 
 /** Moralis's price of each token at the block. */
 const AT_BLOCK = { [TOKEN0]: 3, [TOKEN1]: 0.5 };
+
+/** DefiLlama's records of both tokens, each `awaySec` from the moment. */
+const llamaNear = (awaySec) => ({
+  [TOKEN0]: { price: 5, awaySec },
+  [TOKEN1]: { price: 0.25, awaySec: -awaySec },
+});
+
+/** The current and historical services, with one of them moved first. */
+const RANKED_FIRST = {
+  moralis: ["moralis", "coingecko", "defillama"],
+  defillama: ["defillama", "coingecko", "moralis"],
+};
 
 let services;
 let _case = 0;
@@ -75,10 +92,23 @@ const pricesAtTheBlock = () =>
 const priceRequests = () =>
   services.names().filter((name) => name !== "GeckoTerminal pool");
 
+/** The candle requests, as the size and the side of the pool each asks. */
+const candleRequests = () =>
+  services.asked
+    .filter((a) => a.what.endsWith("candle"))
+    .map((a) => [a.what, a.side]);
+
 /** Hold a Moralis key, turned on, until `afterEach` drops it. */
 function holdMoralisKey() {
   setApiKey("moralis", "a-stored-key");
   setServiceEnabled("moralis", true);
+}
+
+/** Ask the current and historical services with `service` first. */
+function rankFirst(service) {
+  setPriceServiceRankings({
+    currentAndHistoricalPriceServiceOrder: RANKED_FIRST[service],
+  });
 }
 
 beforeEach(() => {
@@ -100,6 +130,7 @@ describe("a pool's past prices: the price at the minute first", () => {
     services = standInForPriceServices({
       baseToken: TOKEN0,
       candles: { minute: MINUTE, hour: HOUR, day: DAY },
+      llamaNear: llamaNear(10),
       atBlock: AT_BLOCK,
     });
     assert.deepEqual(await pricesAtTheBlock(), { price0: 1.7, price1: 1.7 });
@@ -109,17 +140,35 @@ describe("a pool's past prices: the price at the minute first", () => {
     ]);
   });
 
-  it("takes Moralis's price at the block before any hour candle", async () => {
+  it("takes DefiLlama's record when it is within a minute of the moment", async () => {
     holdMoralisKey();
     services = standInForPriceServices({
       baseToken: TOKEN0,
       candles: { hour: HOUR, day: DAY },
+      llamaNear: llamaNear(LLAMA.atTheMinuteSec),
+      atBlock: AT_BLOCK,
+    });
+    assert.deepEqual(await pricesAtTheBlock(), { price0: 5, price1: 0.25 });
+    assert.deepEqual(priceRequests(), [
+      "GeckoTerminal minute candle",
+      "GeckoTerminal minute candle",
+      "DefiLlama record near moment",
+    ]);
+  });
+
+  it("takes Moralis's price at the block before any hour candle or farther record", async () => {
+    holdMoralisKey();
+    services = standInForPriceServices({
+      baseToken: TOKEN0,
+      candles: { hour: HOUR, day: DAY },
+      llamaNear: llamaNear(LLAMA.atTheMinuteSec + 1),
       atBlock: AT_BLOCK,
     });
     assert.deepEqual(await pricesAtTheBlock(), { price0: 3, price1: 0.5 });
     assert.deepEqual(priceRequests(), [
       "GeckoTerminal minute candle",
       "GeckoTerminal minute candle",
+      "DefiLlama record near moment",
       "Moralis price at block",
       "Moralis price at block",
     ]);
@@ -154,11 +203,13 @@ describe("a pool's past prices: an estimate, then the day's close", () => {
     services = standInForPriceServices({
       baseToken: TOKEN0,
       candles: { hour: HOUR, day: DAY },
+      llamaNear: llamaNear(600),
     });
     assert.deepEqual(await pricesAtTheBlock(), { price0: 1.9, price1: 1.9 });
     assert.deepEqual(priceRequests(), [
       "GeckoTerminal minute candle",
       "GeckoTerminal minute candle",
+      "DefiLlama record near moment",
       "Moralis price at block",
       "Moralis price at block",
       "GeckoTerminal hour candle",
@@ -166,15 +217,34 @@ describe("a pool's past prices: an estimate, then the day's close", () => {
     ]);
   });
 
-  it("takes the day's close only once no service has an estimate", async () => {
+  it("takes DefiLlama's record as an estimate where the pool has no hour candle", async () => {
     services = standInForPriceServices({
       baseToken: TOKEN0,
       candles: { day: DAY },
+      llamaNear: llamaNear(LLAMA.estimateWithinSec),
+    });
+    assert.deepEqual(await pricesAtTheBlock(), { price0: 5, price1: 0.25 });
+    assert.deepEqual(priceRequests(), [
+      "GeckoTerminal minute candle",
+      "GeckoTerminal minute candle",
+      "DefiLlama record near moment",
+      "GeckoTerminal hour candle",
+      "GeckoTerminal hour candle",
+    ]);
+  });
+
+  it("takes the day's close only once no service has an estimate", async () => {
+    // DefiLlama's record is farther from the moment than an estimate may be.
+    services = standInForPriceServices({
+      baseToken: TOKEN0,
+      candles: { day: DAY },
+      llamaNear: llamaNear(LLAMA.estimateWithinSec + 1),
     });
     assert.deepEqual(await pricesAtTheBlock(), { price0: 2, price1: 2 });
     assert.deepEqual(priceRequests(), [
       "GeckoTerminal minute candle",
       "GeckoTerminal minute candle",
+      "DefiLlama record near moment",
       "GeckoTerminal hour candle",
       "GeckoTerminal hour candle",
       "GeckoTerminal day candle",
@@ -190,16 +260,11 @@ describe("a pool's past prices: an estimate, then the day's close", () => {
       quoteCandles: { hour: [candle("2026-09-02T08:00:00Z", 0.4)] },
     });
     assert.deepEqual(await pricesAtTheBlock(), { price0: 1.7, price1: 0.4 });
-    assert.deepEqual(
-      services.asked
-        .filter((a) => a.what !== "pool")
-        .map((a) => [a.what, a.side]),
-      [
-        ["minute candle", "base"],
-        ["minute candle", "quote"],
-        ["hour candle", "quote"],
-      ],
-    );
+    assert.deepEqual(candleRequests(), [
+      ["minute candle", "base"],
+      ["minute candle", "quote"],
+      ["hour candle", "quote"],
+    ]);
   });
 
   it("gives no price for a token no service has one for", async () => {
@@ -217,18 +282,55 @@ describe("a pool's past prices: an estimate, then the day's close", () => {
   });
 });
 
-describe("a pool's past prices follow the operator's ranking", () => {
-  beforeEach(() =>
-    setPriceServiceRankings({
-      currentAndHistoricalPriceServiceOrder: ["moralis", "coingecko"],
-    }),
-  );
+describe("a pool's past prices: DefiLlama is asked once", () => {
+  it("for both tokens in one request, whose answer serves both of its steps", async () => {
+    services = standInForPriceServices({
+      baseToken: TOKEN0,
+      llamaNear: llamaNear(600),
+    });
+    assert.deepEqual(await pricesAtTheBlock(), { price0: 5, price1: 0.25 });
+    assert.deepEqual(
+      services.asked.filter((a) => a.service === "DefiLlama"),
+      [
+        {
+          service: "DefiLlama",
+          what: "record near moment",
+          chain: config.CHAIN.priceServices.defiLlamaChain,
+          tokens: [TOKEN0, TOKEN1],
+          moment: MOMENT,
+        },
+      ],
+    );
+  });
 
-  it("asks Moralis first when it is ranked first, and CoinGecko not at all", async () => {
+  it("for the one token whose price the lookup does not hold", async () => {
+    services = standInForPriceServices({ llamaNear: llamaNear(10) });
+    const got = await historicalPairPrices({
+      poolAddr: pool,
+      ts: MOMENT,
+      ids: config.CHAIN.priceServices,
+      t0: TOKEN0,
+      t1: TOKEN1,
+      known0: 9,
+      known1: null,
+    });
+    assert.deepEqual(got, { price0: 9, price1: 0.25 });
+    const llama = services.asked.filter((a) => a.service === "DefiLlama");
+    assert.deepEqual(
+      llama.map((a) => a.tokens),
+      [[TOKEN1]],
+    );
+  });
+});
+
+describe("a pool's past prices follow the operator's ranking", () => {
+  it("asks Moralis first when it is ranked first, and no other service", async () => {
     holdMoralisKey();
+    rankFirst("moralis");
     services = standInForPriceServices({
       baseToken: TOKEN0,
       candles: { minute: MINUTE, hour: HOUR, day: DAY },
+      llamaNear: llamaNear(10),
       atBlock: AT_BLOCK,
     });
     assert.deepEqual(await pricesAtTheBlock(), { price0: 3, price1: 0.5 });
@@ -238,24 +340,32 @@ describe("a pool's past prices follow the operator's ranking", () => {
     ]);
   });
 
+  it("asks DefiLlama first when it is ranked first, and no candle once its record is at the minute", async () => {
+    rankFirst("defillama");
+    services = standInForPriceServices({
+      baseToken: TOKEN0,
+      candles: { minute: MINUTE, hour: HOUR, day: DAY },
+      llamaNear: llamaNear(10),
+    });
+    assert.deepEqual(await pricesAtTheBlock(), { price0: 5, price1: 0.25 });
+    assert.deepEqual(services.names(), ["DefiLlama record near moment"]);
+  });
+
   it("asks CoinGecko only for the token Moralis has no price for", async () => {
     holdMoralisKey();
+    rankFirst("moralis");
     services = standInForPriceServices({
       baseToken: TOKEN0,
       candles: { minute: MINUTE },
       atBlock: { [TOKEN0]: 3 },
     });
     assert.deepEqual(await pricesAtTheBlock(), { price0: 3, price1: 1.7 });
-    assert.deepEqual(
-      services.asked
-        .filter((a) => a.service === "GeckoTerminal" && a.what !== "pool")
-        .map((a) => [a.what, a.side]),
-      [["minute candle", "quote"]],
-    );
+    assert.deepEqual(candleRequests(), [["minute candle", "quote"]]);
   });
 
   it("still takes the minute candle before any coarser price", async () => {
     holdMoralisKey();
+    rankFirst("moralis");
     services = standInForPriceServices({
       baseToken: TOKEN0,
       candles: { minute: MINUTE, hour: HOUR, day: DAY },
@@ -320,10 +430,7 @@ describe("a pool's past prices: when a service is not asked", () => {
       atBlock: AT_BLOCK,
     });
     assert.deepEqual(await pricesAtTheBlock(), { price0: 3, price1: 0.5 });
-    assert.ok(
-      services.asked.every((a) => !a.what.endsWith("candle")),
-      services.names().join(", "),
-    );
+    assert.deepEqual(candleRequests(), []);
   });
 
   it("asks no service on a chain none covers", async () => {
@@ -331,12 +438,18 @@ describe("a pool's past prices: when a service is not asked", () => {
     services = standInForPriceServices({
       baseToken: TOKEN0,
       candles: { minute: MINUTE },
+      llamaNear: llamaNear(10),
       atBlock: AT_BLOCK,
     });
     const got = await historicalPairPrices({
       poolAddr: pool,
       ts: MOMENT,
-      ids: { dexScreenerChain: "", geckoTerminalNetwork: "", moralisChain: "" },
+      ids: {
+        dexScreenerChain: "",
+        geckoTerminalNetwork: "",
+        defiLlamaChain: "",
+        moralisChain: "",
+      },
       t0: TOKEN0,
       t1: TOKEN1,
       blockNumber: block,
@@ -362,9 +475,6 @@ describe("a pool's past prices: when a service is not asked", () => {
       known1: null,
     });
     assert.deepEqual(got, { price0: 9, price1: 1.7 });
-    assert.deepEqual(
-      services.asked.filter((a) => a.what !== "pool").map((a) => a.side),
-      ["quote"],
-    );
+    assert.deepEqual(candleRequests(), [["minute candle", "quote"]]);
   });
 });

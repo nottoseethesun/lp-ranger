@@ -63,15 +63,21 @@ The csv:
   moves none of has no price in it.
 
 Prices:
-  From Moralis, at the transaction's block, with LP Ranger's own price
-  library. Where Moralis has no price, from CoinGecko through
-  GeckoTerminal: the price at the transaction's time, to the minute,
-  where the coin's pool had traded earlier that UTC day; otherwise that
-  hour's closing price, or last that day's. The chain's own coin is
-  priced through its wrapped form. Each coin has one price per UTC day:
+  From three price oracles, through LP Ranger's own price library, in
+  the order LP Ranger asks them: as shipped CoinGecko (through
+  GeckoTerminal), then DefiLlama, then Moralis. Each is asked for the
+  price at the minute of the transaction first: CoinGecko's at the
+  transaction's time, to the minute, where the coin's pool had traded
+  earlier that UTC day; a price DefiLlama recorded within a minute of
+  that time; Moralis's at the transaction's block. Where none has that,
+  CoinGecko's closing price for that hour, or a price DefiLlama recorded
+  within six hours, and last CoinGecko's closing price for that day. The
+  chain's own coin is priced through its wrapped form. Each coin has one
+  price per UTC day:
   the first one fetched, which every later transaction that day takes.
   GeckoTerminal's free api reaches back only 180 days, so an older day's
-  prices come from Moralis. Each price is kept in
+  prices come from DefiLlama, for the coins it covers, or from Moralis.
+  Each price is kept in
   app-data/util/bookkeeping/scan-cache/ as it arrives. A later run, or one
   after a run that stopped, asks only for the coins and days not yet kept.
 
@@ -85,8 +91,8 @@ The Moralis api key:
   saved yet, the run asks for it, and for the password twice, and saves it
   there only if Moralis takes it; LP Ranger uses it too from its next
   unlock. Git ignores the file, so it never reaches the remote. A key
-  whose quota is used up still runs: CoinGecko answers until the quota
-  resets. To enter another key, or once the wallet is imported again under
+  whose quota is used up still runs: CoinGecko and DefiLlama answer
+  until the quota resets. To enter another key, or once the wallet is imported again under
   a new password, save the key in the dashboard's Settings.
 
 The last whole day:
@@ -127,8 +133,8 @@ What stops a run:
   the machine going down) cannot release the lock, so the next run says
   how to release it.
   The run asks one endpoint, and moves to no other; for prices it asks
-  Moralis, then CoinGecko, and no third. When the endpoint fails, or
-  neither oracle gives a price for a coin, it stops with the error and writes
+  CoinGecko, DefiLlama and Moralis, and no fourth. When the endpoint
+  fails, or no oracle gives a price for a coin, it stops with the error and writes
   no csv. It says what to try: a different rpc node with --rpc-endpoint,
   or a different price oracle. An endpoint with no receipt for a transaction
   it must hold, one LP Ranger recorded or one the endpoint lists in a

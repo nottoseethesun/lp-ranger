@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: project
   originSessionId: 35edc9ed-ea8c-4ae2-b7a2-7bb7baface35
-  modified: 2026-12-02T20:00:36.480Z
+  modified: 2026-12-02T20:25:16.489Z
 ---
 
 # Price services in the operator's order (approved plan, 2026-12-02)
@@ -87,7 +87,13 @@ system must "work well for most anyone for free".
    `_SERVICES` (`src/bot/price-sources-historical.js`), its fetcher's
    name and file in `test/price-lookups-one-order.test.js`, and its
    answers in `test/helpers/price-service-stand-in.js`.
-3. DefiLlama.
+3. DefiLlama: committed as the branch's third commit. Choices of mine
+   made in it, the user's to change: its two windows are settings
+   (`defiLlama.atTheMinuteSec` 60, `estimateWithinSec` 21600, ranged in
+   `setting-bounds.json`, the second a day at most); a refusal (http 429)
+   of a past-moment request is retried on the shared schedule and, while
+   its cool-down stands, a current lookup passes DefiLlama over; its
+   `confidence` figure is not read.
 4. Keys the same way, and the CoinGecko key.
 5. DexTools.
 6. The dialog.

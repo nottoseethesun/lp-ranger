@@ -13,9 +13,10 @@
  * report saves serves LP Ranger from its next unlock.
  *
  * Moralis prices a coin at a block, as far back as the chain goes.
- * CoinGecko, through GeckoTerminal, answers only for the last 180 days.
- * So the report asks Moralis first, and CoinGecko only for a coin Moralis
- * has no price for, and it needs the key.
+ * CoinGecko, through GeckoTerminal, answers only for the last 180 days,
+ * and DefiLlama, which reaches further back, does not cover every coin.
+ * So a report of older days can need Moralis, and the report asks for
+ * its key.
  *
  * The key's password is LP Ranger's wallet password, since the app
  * encrypts every api key it keeps with that password. The report needs

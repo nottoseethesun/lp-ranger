@@ -3,10 +3,10 @@
  * @description Unit tests for the price-fetcher module: a token's price
  *   now, with its cache, and the read of one GeckoTerminal candle.
  *
- *   No case holds a key, so a price now is asked of the two services
- *   that need none, in the shipped order: DexScreener, then GeckoTerminal.
- *   The order itself, and what an operator's ranking does to it, is
- *   test/price-sources-current.test.js's.
+ *   No case holds a key, so a price now is asked of the three services
+ *   that need none, in the shipped order: DexScreener, then GeckoTerminal,
+ *   then DefiLlama. The order itself, and what an operator's ranking does
+ *   to it, is test/price-sources-current.test.js's.
  */
 
 "use strict";
@@ -153,10 +153,10 @@ describe("DexScreener has no price, GeckoTerminal has one", () => {
   });
 });
 
-// ── Both fail ────────────────────────────────────────────────────────────────
+// ── Every service fails ──────────────────────────────────────────────────────
 
-describe("Both fail", () => {
-  it("returns 0 when both DexScreener and GeckoTerminal fail", async () => {
+describe("Every service fails", () => {
+  it("returns 0 when no service that needs no key can be reached", async () => {
     let callCount = 0;
 
     globalThis.fetch = async () => {
@@ -167,10 +167,10 @@ describe("Both fail", () => {
     const price = await fetchTokenPriceUsd(TOKEN);
 
     assert.strictEqual(price, 0, "should return 0 when all sources fail");
-    assert.strictEqual(callCount, 2, "should have attempted both sources");
+    assert.strictEqual(callCount, 3, "should have attempted all three");
   });
 
-  it("returns 0 when both return no usable data", async () => {
+  it("returns 0 when none returns usable data", async () => {
     globalThis.fetch = mockFetch({ data: { attributes: {} } });
 
     const price = await fetchTokenPriceUsd(TOKEN);

@@ -142,7 +142,7 @@ drift: read one as scale, and re-derive it before citing it.
 │   ├── cli-help.js               # The options and environment both entry points' --help text shares
 │   ├── config-record-checks.js   # The shape each bot-kept record must have (hodlBaseline, residuals, compoundHistory…), held to it when the startup check reads app-data/position-records.json
 │   ├── server-address.js         # Where the server listens (PORT, HOST): the app and the stop scripts read it one way, the scripts nothing else
-│   ├── price-service-urls.js     # Each price service's base url, from price-services.json, checked at load
+│   ├── price-service-urls.js     # Each price service's base url, from price-services.json, checked: three read at load, every other when a request asks for it (`priceServiceBaseUrl`)
 │   ├── price-service-rankings.js # The two rankings of the price services (those that give only a price now; those that give a price now and at a past moment): which services each ranks, and what a ranking must be, a list naming each once; loads nothing
 │   ├── price-service-order.js    # Each ranking in force: the one saved in bot-config.json's global section, else the default in bot-config-defaults.json
 │   ├── price-service-ids.js      # The names a chain's id at each price service is kept under (`priceServices` in chains.json and dust-threshold.json); loads nothing, shared with util/migration
@@ -223,9 +223,10 @@ drift: read one as scale, and re-derive it before citing it.
 │   ├── pool-scanner.js           # Consolidated entry point for pool rebalance history scan with per-pool locking
 │   ├── price-fetcher.js          # USD pricing, with its caches: a token's price now, the dust unit's, a pool's two coins at a past moment; asks no price service itself
 │   ├── price-order.js            # The order the running bot asks the price services in, for a price now and for a past price: the operator's two rankings, read at start and again on a save
-│   ├── price-sources-current.js  # The services that give a price now (DexScreener, GeckoTerminal, Moralis) and the one list of them every current-price lookup walks, in the operator's order
+│   ├── price-sources-current.js  # The services that give a price now (DexScreener, GeckoTerminal, DefiLlama, Moralis) and the one list of them every current-price lookup walks, in the operator's order
 │   ├── price-sources-historical.js # A past price in three steps (the price at the minute, an estimate, the day's close), the services asked in the operator's order within each; for a pool's two coins and for one coin
 │   ├── gecko-candles.js          # One GeckoTerminal candle of one size as of a past moment, used only when it is of the moment's own UTC day
+│   ├── defillama-prices.js       # DefiLlama's price of a coin now, with when its record is of, and the record it holds nearest a past moment; how far a record may be from the moment (price-services.json)
 │   ├── historical-token-price.js # One token's price on a past day, kept by day: for gas, which belongs to no pool
 │   ├── price-overrides.js        # The operator's token price overrides, applied to fetched prices: the panels' rule, which the Activity Log's figures share
 │   ├── held-transaction.js       # Rebuilds a transaction an endpoint answered "already known" from the raw bytes on the error, so the bot waits on it

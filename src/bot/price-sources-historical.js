@@ -15,17 +15,22 @@
  *
  * 1. The price at the minute. CoinGecko, asked through GeckoTerminal:
  *    the close of the pool's minute candle, which is the pool's last
- *    trade at or before the moment (./gecko-candles.js). Moralis: the
- *    price at the transaction's block.
- * 2. An estimate near the moment, only when no service has the first:
- *    the close of the pool's hour candle.
+ *    trade at or before the moment (./gecko-candles.js). DefiLlama: the
+ *    price record it holds nearest the moment, when that record is
+ *    within a minute of it (./defillama-prices.js). Moralis: the price
+ *    at the transaction's block.
+ * 2. An estimate near the moment, only when no service has the first.
+ *    CoinGecko: the close of the pool's hour candle. DefiLlama: the same
+ *    record, when it is within six hours of the moment.
  * 3. The day's closing price, only when no service has an estimate: the
  *    close of the pool's day candle.
  *
  * A service has a part in a step only where the table below gives it
  * one. A service is asked only where the chain has an id for it; Moralis
  * also needs a key stored and switched on, and the moment's block, which
- * is what it prices by.
+ * is what it prices by. DefiLlama is asked once for a lookup, for every
+ * token it is to price, and its one answer serves both of its steps. The
+ * minute and the six hours are its two settings in price-services.json.
  *
  * Two lookups are built on the steps, and every past price in the app
  * comes through one of them: `historicalPairPrices`, for a pool's two
@@ -40,6 +45,11 @@ const { log } = require("../lib/log");
 const { MORALIS_API } = require("../lib/price-service-urls");
 const { _moralisKey } = require("./price-sources-current");
 const { candleCloseAt } = require("./gecko-candles");
+const {
+  defiLlamaRecordsNear,
+  defiLlamaWindows,
+  priceWithin,
+} = require("./defillama-prices");
 const {
   getGeckoPoolOrientation,
   getBestPoolForToken,
@@ -219,6 +229,56 @@ function _candlePart(timeframe, what) {
   });
 }
 
+// ── DefiLlama (the record nearest the moment) ───────────────────────────────
+
+/**
+ * DefiLlama's records nearest a lookup's moment, asked for at most once
+ * however many steps read them: one request for every token named.
+ *
+ * @param {string} chain  DefiLlama's name for the tokens' chain.
+ * @param {Array<string|undefined>} tokens  The tokens to price; one with
+ *   no address is left out.
+ * @param {number} ts  Unix seconds of the moment.
+ * @returns {() => Promise<object>}  Gives the records, by lower-case
+ *   address.
+ */
+function _llamaRecords(chain, tokens, ts) {
+  const named = tokens.filter((t) => typeof t === "string" && t !== "");
+  return _once(() => defiLlamaRecordsNear(chain, named, ts));
+}
+
+/**
+ * DefiLlama's price of a token from the records, when its record is no
+ * farther from the moment than one of DefiLlama's two windows allows.
+ */
+function _llamaPrice(records, token, ask, window) {
+  if (typeof token !== "string" || token === "") return 0;
+  const withinSec = defiLlamaWindows()[window];
+  return priceWithin(records[token.toLowerCase()], ask.ts, withinSec);
+}
+
+/**
+ * DefiLlama as a part of a lookup at one step: its record within the
+ * step's window of the moment.
+ *
+ * @param {'atTheMinuteSec'|'estimateWithinSec'} window  The step's window.
+ * @param {string} what  The words a log line names the answer with.
+ */
+function _llamaPart(window, what) {
+  return Object.freeze({
+    what,
+    pair: async (ask) => {
+      const records = await ask.llamaRecords();
+      return {
+        p0: ask.need0 ? _llamaPrice(records, ask.t0, ask, window) : 0,
+        p1: ask.need1 ? _llamaPrice(records, ask.t1, ask, window) : 0,
+      };
+    },
+    token: async (ask) =>
+      _llamaPrice(await ask.llamaRecords(), ask.token, ask, window),
+  });
+}
+
 // ── the steps ───────────────────────────────────────────────────────────────
 
 /**
@@ -240,6 +300,17 @@ const _SERVICES = Object.freeze({
     dayClose: _candlePart(
       "day",
       "GeckoTerminal, the pool's day candle, the day's close",
+    ),
+  }),
+  defillama: Object.freeze({
+    covers: (ids) => _covers(ids.defiLlamaChain),
+    atTheMinute: _llamaPart(
+      "atTheMinuteSec",
+      "DefiLlama, its record at the minute",
+    ),
+    estimate: _llamaPart(
+      "estimateWithinSec",
+      "DefiLlama, its record nearest the moment",
     ),
   }),
   moralis: Object.freeze({
@@ -305,6 +376,43 @@ function _logUnpriced(o, p0, p1) {
 }
 
 /**
+ * What the parts of a pair lookup share: what was asked, and each lookup
+ * a service needs first, made at most once however many parts read it:
+ * the pool's orientation at GeckoTerminal, and DefiLlama's records for
+ * the tokens the caller wants a price of.
+ *
+ * @param {object} o  What `historicalPairPrices` was asked.
+ * @param {boolean} wanted0  Whether token0's price is wanted.
+ * @param {boolean} wanted1  Whether token1's price is wanted.
+ * @returns {object}
+ */
+function _pairAsk(o, wanted0, wanted1) {
+  return {
+    ...o,
+    orientation: _once(async () => {
+      const orientation = await getGeckoPoolOrientation(
+        o.ids.geckoTerminalNetwork,
+        o.poolAddr,
+        o.t0,
+        o.t1,
+      );
+      flushGeckoPoolCache();
+      if (orientation === null)
+        log.warn(
+          "[price-fetcher] GeckoTerminal orientation unknown for pool %s — no historical price from it this time",
+          o.poolAddr,
+        );
+      return orientation;
+    }),
+    llamaRecords: _llamaRecords(
+      o.ids.defiLlamaChain,
+      [wanted0 ? o.t0 : undefined, wanted1 ? o.t1 : undefined],
+      o.ts,
+    ),
+  };
+}
+
+/**
  * The USD prices of a pool's two tokens at a past moment.
  *
  * A token whose price the caller already holds is not asked for. The
@@ -328,26 +436,9 @@ function _logUnpriced(o, p0, p1) {
  * @returns {Promise<{price0: number, price1: number}>}
  */
 async function historicalPairPrices(o) {
-  const ask = {
-    ...o,
-    orientation: _once(async () => {
-      const orientation = await getGeckoPoolOrientation(
-        o.ids.geckoTerminalNetwork,
-        o.poolAddr,
-        o.t0,
-        o.t1,
-      );
-      flushGeckoPoolCache();
-      if (orientation === null)
-        log.warn(
-          "[price-fetcher] GeckoTerminal orientation unknown for pool %s — no historical price from it this time",
-          o.poolAddr,
-        );
-      return orientation;
-    }),
-  };
   const wanted0 = o.known0 === null;
   const wanted1 = o.known1 === null;
+  const ask = _pairAsk(o, wanted0, wanted1);
   let p0 = o.known0 ?? 0;
   let p1 = o.known1 ?? 0;
   const parts = _partsInOrder(o.ids);
@@ -391,6 +482,7 @@ async function historicalTokenPrice(o) {
       flushGeckoPoolCache();
       return best;
     }),
+    llamaRecords: _llamaRecords(o.ids.defiLlamaChain, [o.token], o.ts),
   };
   for (const part of _partsInOrder(o.ids)) {
     const price = await part.token(ask);

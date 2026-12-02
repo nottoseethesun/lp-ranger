@@ -6,8 +6,9 @@
  * The names a chain's id at each price service is kept under.
  *
  * Each price service names chains its own way: DexScreener by slug
- * (`pulsechain`), GeckoTerminal by network id (`eth`), Moralis by hex
- * chain id (`0x171`). So wherever LP Ranger prices a token it holds one
+ * (`pulsechain`), GeckoTerminal by network id (`eth`), DefiLlama by a
+ * short name of its own (`pulse`), Moralis by hex chain id (`0x171`). So
+ * wherever LP Ranger prices a token it holds one
  * group of ids for the token's chain, `priceServices`, with one id for
  * each service, or "" where the service does not cover the chain and is
  * then not asked. Two settings files carry such a group: chains.json, for
@@ -29,6 +30,7 @@
 const PRICE_SERVICE_ID_KEYS = Object.freeze([
   "dexScreenerChain",
   "geckoTerminalNetwork",
+  "defiLlamaChain",
   "moralisChain",
 ]);
 

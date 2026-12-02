@@ -5,7 +5,12 @@
  * The services that answer a token's CURRENT USD price, and the list of
  * them a lookup walks, `currentPriceSources`: DexScreener, CoinGecko
  * (asked through GeckoTerminal, its api for the pools of decentralized
- * exchanges, which needs no key) and Moralis.
+ * exchanges, which needs no key), DefiLlama and Moralis.
+ *
+ * DefiLlama's price is one it recorded some time ago, and its answer
+ * says when. It counts as a price now only while it is no older than
+ * LP Ranger itself keeps a current price, which the lookup passes
+ * (`freshWithinMs`); an older one is passed over for the next service.
  *
  * The order is the operator's. `currentPriceSources` takes it from
  * ./price-order.js: the services that give only a price now, in their
@@ -30,6 +35,7 @@ const { getApiKey, isServiceEnabled } = require("../lib/api-key-holder");
 const { geckoRateLimit } = require("./gecko-rate-limit");
 const { formatToken: _formatToken } = require("./price-source-cascade");
 const { currentPriceOrder } = require("./price-order");
+const { defiLlamaCurrent } = require("./defillama-prices");
 const {
   DEXSCREENER_API,
   GECKO_TERMINAL_API,
@@ -215,6 +221,32 @@ async function _fetchMoralisCurrent(tokenAddress, chain) {
   }
 }
 
+// ── DefiLlama (current price) ────────────────────────────────────────────────
+
+/**
+ * DefiLlama's price of a token, when its record is fresh enough to count
+ * as a price now. An older one answers 0, as no price does, and a log
+ * line says how old it is.
+ *
+ * @param {string} tokenAddress - ERC-20 contract address.
+ * @param {string} chain - DefiLlama's name for the token's chain.
+ * @param {number} freshWithinMs - The oldest a price may be to count as a
+ *   price now, in milliseconds.
+ * @returns {Promise<number>} USD price (0 if unavailable or too old).
+ */
+async function _fetchDefiLlamaCurrent(tokenAddress, chain, freshWithinMs) {
+  const record = await defiLlamaCurrent(chain, tokenAddress);
+  if (record === null) return 0;
+  const ageMs = Date.now() - record.timestamp * 1000;
+  if (ageMs <= freshWithinMs) return record.price;
+  log.info(
+    "[price-fetcher] DefiLlama's price of %s is %d min old, so it is not a price now — passed over",
+    _formatToken(tokenAddress),
+    Math.round(ageMs / 60000),
+  );
+  return 0;
+}
+
 // ── the cascade's order ──────────────────────────────────────────────────────
 
 /**
@@ -230,11 +262,11 @@ function _covers(id) {
 
 /**
  * How each ranked service is asked for a token's price now, by the name
- * it is ranked under (src/lib/price-service-rankings.js): given the token
- * and the chain's ids, the sources it adds to the list. A service that
- * does not cover the chain adds none, and so does Moralis while no key is
- * stored and switched on.
- * @type {Readonly<Object<string, (token: string, ids: object) => Array<{name: string, fn: Function}>>>}
+ * it is ranked under (src/lib/price-service-rankings.js): given the
+ * token, the chain's ids and the oldest a price may be, the sources it
+ * adds to the list. A service that does not cover the chain adds none,
+ * and so does Moralis while no key is stored and switched on.
+ * @type {Readonly<Object<string, (token: string, ids: object, freshWithinMs: number) => Array<{name: string, fn: Function}>>>}
  */
 const _CURRENT_SOURCES = Object.freeze({
   dexscreener: (token, ids) =>
@@ -256,6 +288,16 @@ const _CURRENT_SOURCES = Object.freeze({
           },
         ]
       : [],
+  defillama: (token, ids, freshWithinMs) =>
+    _covers(ids.defiLlamaChain)
+      ? [
+          {
+            name: "DefiLlama",
+            fn: () =>
+              _fetchDefiLlamaCurrent(token, ids.defiLlamaChain, freshWithinMs),
+          },
+        ]
+      : [],
   moralis: (token, ids) =>
     _covers(ids.moralisChain)
       ? _moralisSource(() => _fetchMoralisCurrent(token, ids.moralisChain))
@@ -271,13 +313,16 @@ const _CURRENT_SOURCES = Object.freeze({
  *
  * @param {string} tokenAddress  ERC-20 contract address.
  * @param {{dexScreenerChain: string, geckoTerminalNetwork: string,
- *   moralisChain: string}} services  The ids of the token's chain at each
- *   service (`priceServices`).
+ *   defiLlamaChain: string, moralisChain: string}} services  The ids of
+ *   the token's chain at each service (`priceServices`).
+ * @param {number} freshWithinMs  The oldest a price may be to count as a
+ *   price now, in milliseconds: how long the lookup itself keeps one. A
+ *   service whose answer says when its price is of is held to it.
  * @returns {Array<{name: string, fn: Function}>}
  */
-function currentPriceSources(tokenAddress, services) {
+function currentPriceSources(tokenAddress, services, freshWithinMs) {
   return currentPriceOrder().flatMap((service) =>
-    _CURRENT_SOURCES[service](tokenAddress, services),
+    _CURRENT_SOURCES[service](tokenAddress, services, freshWithinMs),
   );
 }
 

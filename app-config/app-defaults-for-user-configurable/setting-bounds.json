@@ -135,6 +135,11 @@
   "geckoTerminal": {
     "topPoolsConsidered": { "min": 1, "integer": true }
   },
+  "defiLlama": {
+    "_comment": "How far from a past moment a DefiLlama price record may be, in seconds. Past an hour a record is no price at the minute; past a day it is no estimate of the moment.",
+    "atTheMinuteSec": { "min": 1, "max": 3600, "integer": true },
+    "estimateWithinSec": { "min": 60, "max": 86400, "integer": true }
+  },
   "dashboard": {
     "_comment": "Under one poll the dashboard may never show the change; a hundred is past any useful wait.",
     "pollsBeforeAssumedSeen": { "min": 1, "max": 100 }

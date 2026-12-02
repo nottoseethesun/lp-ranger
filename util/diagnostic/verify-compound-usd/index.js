@@ -140,8 +140,8 @@
  *   - Moralis is asked only with an API key.  Without one the tool
  *     reports it as having no key rather than as `$0` — pass
  *     `--moralis-key` or set `MORALIS_API_KEY` to include it.
- *     DexScreener and GeckoTerminal are keyless and are usually enough
- *     to bracket the true price.
+ *     DexScreener, GeckoTerminal and DefiLlama are keyless and are
+ *     usually enough to bracket the true price.
  *   - When the mint predates the scan window the tool says so and
  *     classifies conservatively: with no in-window mint, no
  *     `IncreaseLiquidity` is labelled `mint`.
@@ -209,7 +209,10 @@ const {
 const { setApiKey } = require("../../../src/lib/api-key-holder");
 const { readEnv } = require("../../../src/lib/env-settings");
 const { fetchTokenPriceUsd } = require("../../../src/bot/price-fetcher");
-const { readPriceSettings } = require("../../../src/bot/price-fetcher-gate");
+const {
+  readPriceSettings,
+  getPriceCacheTtlMs,
+} = require("../../../src/bot/price-fetcher-gate");
 const {
   currentPriceSources,
 } = require("../../../src/bot/price-sources-current");
@@ -471,7 +474,9 @@ async function _priceOrZero(fn) {
  * cascade's sources on its own, so a single divergent provider is
  * visible.  The sources are the ones the bot asks, in the order it asks
  * them (`currentPriceSources`, src/bot/price-sources-current.js), each by
- * its own id for the active chain (chains.json).
+ * its own id for the active chain (chains.json).  A service whose price
+ * is older than the bot keeps a current price shows `$0`, as it gives
+ * the bot no price now.
  *
  * Moralis is among them only with a key.  With none it is listed with no
  * price (`null`), which the report prints as having no key, not as `$0`.
@@ -484,7 +489,11 @@ async function _priceOrZero(fn) {
  */
 async function pricesPerSource(token, moralisKeyPresent) {
   const cascade = await fetchTokenPriceUsd(token);
-  const asked = currentPriceSources(token, config.CHAIN.priceServices);
+  const asked = currentPriceSources(
+    token,
+    config.CHAIN.priceServices,
+    getPriceCacheTtlMs(),
+  );
   const sources = await Promise.all(
     asked.map(async ({ name, fn }) => ({
       name,

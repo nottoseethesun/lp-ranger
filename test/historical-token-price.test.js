@@ -110,7 +110,37 @@ describe("fetchHistoricalTokenPriceUsd — which service, at which step", () => 
     assert.equal(await priceAtTheBlock(), 0.0000117);
     assert.deepEqual(priceRequests(), [
       "GeckoTerminal minute candle",
+      "DefiLlama record near moment",
       "Moralis price at block",
+    ]);
+  });
+
+  it("takes DefiLlama's record when it is within a minute of the moment", async () => {
+    holdMoralisKey();
+    services = standInForPriceServices({
+      bestPools: bestPool(),
+      candles: { hour: HOUR, day: DAY },
+      llamaNear: { [token]: { price: 0.0000119, awaySec: -20 } },
+      atBlock: { [token]: 0.0000117 },
+    });
+    assert.equal(await priceAtTheBlock(), 0.0000119);
+    assert.deepEqual(priceRequests(), [
+      "GeckoTerminal minute candle",
+      "DefiLlama record near moment",
+    ]);
+  });
+
+  it("takes DefiLlama's record as an estimate where the pool has no hour candle", async () => {
+    services = standInForPriceServices({
+      bestPools: bestPool(),
+      candles: { day: DAY },
+      llamaNear: { [token]: { price: 0.0000119, awaySec: 780 } },
+    });
+    assert.equal(await priceAtTheBlock(), 0.0000119);
+    assert.deepEqual(priceRequests(), [
+      "GeckoTerminal minute candle",
+      "DefiLlama record near moment",
+      "GeckoTerminal hour candle",
     ]);
   });
 
@@ -123,16 +153,21 @@ describe("fetchHistoricalTokenPriceUsd — which service, at which step", () => 
     assert.equal(await priceAtTheBlock(), 0.000013);
     assert.deepEqual(priceRequests(), [
       "GeckoTerminal minute candle",
+      "DefiLlama record near moment",
       "Moralis price at block",
       "GeckoTerminal hour candle",
       "GeckoTerminal day candle",
     ]);
   });
 
-  it("asks Moralis first when the operator ranks it first, and CoinGecko not at all", async () => {
+  it("asks Moralis first when the operator ranks it first, and no other service", async () => {
     holdMoralisKey();
     setPriceServiceRankings({
-      currentAndHistoricalPriceServiceOrder: ["moralis", "coingecko"],
+      currentAndHistoricalPriceServiceOrder: [
+        "moralis",
+        "coingecko",
+        "defillama",
+      ],
     });
     services = standInForPriceServices({
       bestPools: bestPool(),
@@ -173,7 +208,10 @@ describe("fetchHistoricalTokenPriceUsd — which service, at which step", () => 
   it("reads no candle when no pool can be found for the token", async () => {
     services = standInForPriceServices({ candles: { minute: MINUTE } });
     assert.equal(await priceAtTheBlock(), 0);
-    assert.deepEqual(services.names(), ["GeckoTerminal pools of token"]);
+    assert.deepEqual(services.names(), [
+      "GeckoTerminal pools of token",
+      "DefiLlama record near moment",
+    ]);
   });
 
   it("answers zero without asking anything when inputs are missing", async () => {

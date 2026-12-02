@@ -377,6 +377,10 @@ function _schemas() {
         baseUrl: K.baseUrl,
         ...rangedEach(["topPoolsConsidered"], "geckoTerminal."),
       }),
+      defiLlama: group({
+        baseUrl: K.baseUrl,
+        ...rangedEach(["atTheMinuteSec", "estimateWithinSec"], "defiLlama."),
+      }),
       moralis: group({ baseUrl: K.baseUrl }),
     }),
     "setting-labels.json": named(group({ label: K.text, unit: K.textOrNone }), {
