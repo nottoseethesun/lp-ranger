@@ -160,7 +160,8 @@ Moralis key typed into the report is saved in the app's own key store.
 | `src/lib/config.js` | The chain, its contracts and coins, and the endpoint list |
 | `src/lib/load-merged-defaults.js` | `chains.json` with the operator's copy over it, which `--blockchain` is checked against |
 | `src/lib/bot-config-defaults.js` | The pace of requests and the span of a log search |
-| `src/bot/historical-token-price.js` | A price: Moralis's at a block, else GeckoTerminal's at the block's time |
+| `src/bot/historical-token-price.js` | A price: GeckoTerminal's at the block's time or Moralis's at the block, in LP Ranger's order |
+| `src/bot/price-fetcher-gate.js` | `readPriceSettings`, which reads that order from LP Ranger's settings |
 | `src/bot/price-cache.js`, `src/bot/gecko-pool-cache.js`, `src/lib/shared-json-file.js` | The price library's two caches, and how a cache file is written |
 | `src/lib/scan-cache-dir.js` | Where those caches go under `node --test` |
 | `src/lib/api-key-store.js`, `src/lib/api-key-holder.js` | The saved Moralis key, and the plain key in memory |
@@ -755,10 +756,14 @@ means for a report, back-to-back ranges included, is in
 `usd-prices.js` prices each coin through LP Ranger's own library,
 `fetchHistoricalTokenPriceUsd` (`src/bot/historical-token-price.js`), the
 lookup the app uses to price gas on a past day. It passes the
-transaction's block, so the library asks Moralis first, for the price at
-that block, and where Moralis has none GeckoTerminal, for the price at
-the block's time: the finest candle of that UTC day, the day's close
-last. The chain's own coin is priced through its wrapped form
+transaction's block and its time, and the library asks the price
+services in the order LP Ranger asks them
+(`src/bot/price-sources-historical.js`), which the report reads from
+LP Ranger's settings as it starts (`readPriceSettings`,
+`src/bot/price-fetcher-gate.js`). The price at the minute comes first:
+GeckoTerminal's minute candle of that UTC day, or Moralis's price at
+the block. Where neither has it, GeckoTerminal's hour candle, and the
+day's close last. The chain's own coin is priced through its wrapped form
 (`nativeWrappedToken` in `chains.json`). A lookup that finds no price
 throws, with `priceUnavailable` set: a price of zero would value the
 coins at nothing. Which price a row gets, and each source's limits, are
@@ -808,10 +813,10 @@ only in memory, in `src/lib/api-key-holder.js`, where the price library
 reads it.
 
 Every run asks Moralis about the key once, before it prices anything
-(`pingMoralis`, `src/lib/moralis-key.js`). The library answers a refused
-key as it answers a coin with no price, by asking CoinGecko. Without
-the check, a key Moralis stopped taking would leave CoinGecko to answer
-alone, and the run would stop only at the first day older than 180
+(`pingMoralis`, `src/lib/moralis-key.js`). The library treats a refused
+key as it treats a coin Moralis has no price for: CoinGecko answers
+alone. Without the check, a key Moralis stopped taking would go
+unnoticed, and the run would stop only at the first day older than 180
 days.
 
 A new key is saved only once Moralis takes it. The store reads its
@@ -835,7 +840,7 @@ lock is taken.
 ### When a Run Stops
 
 The report asks one endpoint, and moves to no other. For prices it asks
-Moralis, then CoinGecko, and no third. A failure stops the run and
+CoinGecko and Moralis, and no third. A failure stops the run and
 writes no csv: the csv is written only once every row is in. Each
 failure is marked on the error, so `failureText` can say what to try:
 
@@ -891,6 +896,7 @@ ignores the dashboard's Moralis on/off switch, for one.
 | Cache tag | `chains.json` → `cacheTag` | Find the event cache files |
 | Request pace | `globalRPCRequestRateIntervalMS` in `bot-config-defaults.json` | Space every request, as LP Ranger spaces its own |
 | Log span | `getLogsChunkSize` in `bot-config-defaults.json` | Bound each log search |
+| The order of the price services | `currentAndHistoricalPriceServiceOrder`: saved in `bot-config.json` → `global`, else in `bot-config-defaults.json` | Ask the price services in that order, as LP Ranger does |
 
 The endpoint list is a core setting even though it puts the endpoints
 saved in the dashboard first. Each setting's rules and range are in

@@ -54,6 +54,14 @@
   },
   "autoCompoundEnabled": { "label": "Auto-Compound", "unit": "" },
   "moralisEnabled": { "label": "Moralis Price Source", "unit": "" },
+  "currentOnlyPriceServiceOrder": {
+    "label": "Current-only Price Services",
+    "unit": ""
+  },
+  "currentAndHistoricalPriceServiceOrder": {
+    "label": "Current and Historical Price Services",
+    "unit": ""
+  },
   "rpcUrls": { "label": "RPC Endpoints", "unit": "" },
   "lifetimeStartDateOverrideUtc": {
     "label": "Lifetime Start Date",

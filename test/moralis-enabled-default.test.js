@@ -52,6 +52,9 @@ after(() => {
 
 const holder = require("../src/lib/api-key-holder");
 const { moralisEnabledIn } = require("../src/lib/moralis-key");
+const {
+  rankingsIn: priceServiceRankingsIn,
+} = require("../src/lib/price-service-order");
 const { createRouteHandlers } = require("./_bot-route-adapters");
 const { createApiStatusHandler } = require("./_bot-route-adapters");
 const { primaryRouteLabel } = require("../src/bot/rebalancer-swap");
@@ -97,6 +100,7 @@ async function statusGlobal(global) {
     managedKeys: () => [],
     primaryRouteLabel,
     moralisEnabledIn,
+    priceServiceRankingsIn,
     jsonResponse: (_res, _code, b) => {
       sent = b;
     },

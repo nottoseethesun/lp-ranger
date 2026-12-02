@@ -548,8 +548,8 @@ setting:
 | `priceServices` | `dexScreenerChain: pulsechain`, `geckoTerminalNetwork: pulsechain`, `moralisChain: 0x171` | The chain's id at each price service, or `""` where a service does not cover it, which is then not asked. |
 
 The dust threshold's reference tokens are not on the active chain, so
-each carries its own `moralisChain` and `dexScreenerChain` in
-`dust-threshold.json`.
+each carries a `priceServices` group of its own in
+`dust-threshold.json`: the same ids, for the token's own chain.
 
 #### How a chain's transactions are priced
 
@@ -854,6 +854,8 @@ In `app-runtime.json`.
 | `price-services.json` | `geckoTerminal.baseUrl` | `https://api.geckoterminal.com/api/v2` | GeckoTerminal's api, with its version. |
 | `price-services.json` | `geckoTerminal.topPoolsConsidered` | `10` | How many of GeckoTerminal's top-ranked pools for a token are considered for its historical price. At least 1. |
 | `price-services.json` | `moralis.baseUrl` | `https://deep-index.moralis.io/api/v2.2` | Moralis's api, with its version. |
+| `bot-config-defaults.json` | `currentOnlyPriceServiceOrder` | `dexscreener` | The order LP Ranger asks the price services that give only a token's price now, the first asked first. A lookup of a price now asks these before the services of the next setting. The list names each of its services once, and one that repeats or omits a service stops startup. `POST /api/config` can save this setting and the next in `bot-config.json`'s global section, which outranks this file, and the bot follows a saved list from the next lookup on. |
+| `bot-config-defaults.json` | `currentAndHistoricalPriceServiceOrder` | `coingecko`, `moralis` | The order LP Ranger asks the price services that give a token's price now and at a past moment. A lookup of a price now asks these after the current-only services; a lookup of a past price asks these alone. CoinGecko is asked through GeckoTerminal, and Moralis only while its key is stored and switched on. |
 
 ### Prices, compounds, alerts and the rest
 
@@ -881,7 +883,7 @@ In `app-runtime.json`.
 | `csrf.json` | `refreshIntervalMs` | `300000` | How often the dashboard asks for a fresh token, five minutes as shipped. It must be below `tokenTtlMs`. |
 | `dust-threshold.json` | `thresholdUnits` | `0.00020833333333333335` | The dust threshold, in troy ounces of gold: the least value LP Ranger acts on, such as the smallest swap it makes. About $1 when an ounce is worth $4,800. |
 | `dust-threshold.json` | `fallbackThresholdUsd` | `1` | The threshold in USD when no price service answers for gold. |
-| `dust-threshold.json` | `priceSourceTokens` | PAXG, then XAUT | The tokens gold's price is read from, in that order, each naming its own chain at Moralis and DexScreener. |
+| `dust-threshold.json` | `priceSourceTokens` | PAXG, then XAUT | The tokens gold's price is read from, in that order. Each carries its own chain's id at each price service in `priceServices`, the group a chain has in `chains.json`, and its price is asked of the services in the order `currentOnlyPriceServiceOrder` and `currentAndHistoricalPriceServiceOrder` set ([Logs and price services](#logs-and-price-services)). |
 
 ### Dashboard settings the server sends
 

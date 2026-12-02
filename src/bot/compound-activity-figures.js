@@ -484,10 +484,11 @@ async function compoundHistoryFrom(allCompounds, allNftEvents, opts) {
 /**
  * The prices a rebuild values a compound at: those at its deposit's
  * block, through the price cache, which keeps them for good
- * (`fetchHistoricalPriceGecko`, src/bot/price-fetcher.js). With a Moralis key
- * saved, Moralis prices each coin at that block; otherwise, or for a coin
- * Moralis has no price for, the pool's GeckoTerminal candle for that
- * moment does, which is why the timestamp is asked for too.
+ * (`fetchHistoricalPriceGecko`, src/bot/price-fetcher.js). The price
+ * services are asked in the operator's order. One prices a coin at the
+ * block, as Moralis does; another reads it from the pool's candle for
+ * that moment, as GeckoTerminal does, which is why the timestamp is asked
+ * for too.
  *
  * @param {object} position  The live position: its two tokens.
  * @param {object} botState  For the pool's address, if the cache lacks it.

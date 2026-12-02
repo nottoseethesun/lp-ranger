@@ -40,6 +40,17 @@ const GLOBAL_KEYS = [
    *  as it did before this setting existed.
    */
   "moralisEnabled",
+  /*-
+   *  The order the price services are asked in, as two rankings: the
+   *  services that give only a coin's price now, and those that give its
+   *  price now and at a past moment. Each is a list naming every service
+   *  of its group once (src/lib/price-service-rankings.js). With none
+   *  saved, the one in bot-config-defaults.json is in force
+   *  (src/lib/price-service-order.js). The bot applies a saved one at
+   *  once (src/bot/settings-save.js).
+   */
+  "currentOnlyPriceServiceOrder",
+  "currentAndHistoricalPriceServiceOrder",
   "approvalMultiple",
   /*-
    *  Maximum gas cost as a percentage of swap value before the gas gate
@@ -52,7 +63,7 @@ const GLOBAL_KEYS = [
   /*-
    *  Price-source cache TTL in milliseconds for `src/bot/price-fetcher.js`
    *  (the in-memory cache that backs `fetchTokenPriceUsd`). Read once
-   *  per process, when `readPriceCacheSettings`
+   *  per process, when `readPriceSettings`
    *  (src/bot/price-fetcher-gate.js) is called as the bot's parts are
    *  built (no live reload — restart to apply). Default `120000` (2 min).  See the idle-driven price-
    *  lookup pause section in docs/architecture.md for context.

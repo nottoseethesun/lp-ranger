@@ -6,8 +6,8 @@
  * sources: the local rebalance log, the on-chain event scanner, on-chain TX
  * receipts (the mint's IncreaseLiquidity event, and gas), a log scan of the
  * NFT's Collect and DecreaseLiquidity events, and historical prices
- * (`fetchHistoricalPriceGecko`: Moralis by block when a key and block are
- * given, else GeckoTerminal).  Uses the canonical ABI from
+ * (`fetchHistoricalPriceGecko`: the price services in the operator's
+ * order).  Uses the canonical ABI from
  * @uniswap/v3-periphery via pm-abi.js.
  */
 

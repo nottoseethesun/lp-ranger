@@ -44,6 +44,12 @@ const { boundText } = require("./range-check");
 const { readSettingLabels } = require("./setting-labels");
 const { KINDS, AJV, isNumber } = require("./value-kinds");
 const { inRange } = require("./settings-schema-parts");
+const {
+  RANKINGS,
+  RANKING_SETTINGS,
+  SERVICE_NAMES,
+  rankingSchema,
+} = require("./price-service-rankings");
 
 /**
  * Ranges for the settings whose acceptable values are a plain numeric
@@ -205,6 +211,19 @@ function _booleanWords(value, key) {
   return `${name} must be on or off, and arrived as ${String(value)}.`;
 }
 
+/*-
+ *  A ranking of the price services names every service of its group
+ *  once; the words name them as the dashboard does.
+ */
+function _rankingWords(value, key) {
+  const { name } = _naming(key);
+  const services = RANKINGS[key].map((service) => SERVICE_NAMES[service]);
+  return (
+    `${name} must name each of its services once, in the order to ask ` +
+    `them: ${services.join(", ")}. It arrived as ${JSON.stringify(value)}.`
+  );
+}
+
 /*- The date an operator pins a position's lifetime figures to. */
 function _lifetimeStartWords() {
   return "The lifetime start date must be a calendar date, such as 2026-01-31.";
@@ -235,6 +254,7 @@ function _settings(ctx) {
       words: _thresholdWords,
     },
     rpcUrls: { schema: _RPC_URLS, words: _rpcUrlsWords },
+    ...each(RANKING_SETTINGS, rankingSchema, _rankingWords),
     lifetimeStartDateOverrideUtc: {
       schema: KINDS.isoTime.schema,
       words: _lifetimeStartWords,

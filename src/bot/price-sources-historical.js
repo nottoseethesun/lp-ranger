@@ -1,0 +1,409 @@
+"use strict";
+
+/**
+ * @file src/bot/price-sources-historical.js
+ * @module priceSourcesHistorical
+ * @description
+ * A token's USD price at a PAST moment: the services that can give one,
+ * and the steps a lookup asks them in.
+ *
+ * LP Ranger knows the moment of a transaction, so what it wants is the
+ * price at that minute, and anything coarser only when no service has
+ * that. A lookup therefore goes in three steps, and within each step it
+ * asks the services in the operator's order (`pastPriceOrder`,
+ * ./price-order.js), stopping at the first price above zero:
+ *
+ * 1. The price at the minute. CoinGecko, asked through GeckoTerminal:
+ *    the close of the pool's minute candle, which is the pool's last
+ *    trade at or before the moment (./gecko-candles.js). Moralis: the
+ *    price at the transaction's block.
+ * 2. An estimate near the moment, only when no service has the first:
+ *    the close of the pool's hour candle.
+ * 3. The day's closing price, only when no service has an estimate: the
+ *    close of the pool's day candle.
+ *
+ * A service has a part in a step only where the table below gives it
+ * one. A service is asked only where the chain has an id for it; Moralis
+ * also needs a key stored and switched on, and the moment's block, which
+ * is what it prices by.
+ *
+ * Two lookups are built on the steps, and every past price in the app
+ * comes through one of them: `historicalPairPrices`, for a pool's two
+ * tokens (`fetchHistoricalPriceGecko`, ./price-fetcher.js), and
+ * `historicalTokenPrice`, for one token with no pool in hand
+ * (`fetchHistoricalTokenPriceUsd`, ./historical-token-price.js). Neither
+ * keeps an order of its own. Both callers keep what is found in the
+ * price cache; this module keeps nothing.
+ */
+
+const { log } = require("../lib/log");
+const { MORALIS_API } = require("../lib/price-service-urls");
+const { _moralisKey } = require("./price-sources-current");
+const { candleCloseAt } = require("./gecko-candles");
+const {
+  getGeckoPoolOrientation,
+  getBestPoolForToken,
+  flushGeckoPoolCache,
+} = require("./gecko-pool-cache");
+const { pastPriceOrder } = require("./price-order");
+const { formatToken } = require("./price-source-cascade");
+
+/** The steps of a lookup, in the order they are taken. */
+const _STEPS = Object.freeze(["atTheMinute", "estimate", "dayClose"]);
+
+/** No price for either token of a pair. */
+const _NEITHER = Object.freeze({ p0: 0, p1: 0 });
+
+/**
+ * Whether a set of ids names the chain at a service: its id there is a
+ * text that is not empty.
+ *
+ * @param {*} id  The service's id for the chain.
+ * @returns {boolean}
+ */
+function _covers(id) {
+  return typeof id === "string" && id !== "";
+}
+
+/**
+ * Run an async lookup at most once, however many steps ask for its
+ * answer.
+ *
+ * @param {() => Promise<*>} lookup
+ * @returns {() => Promise<*>} Gives the one answer.
+ */
+function _once(lookup) {
+  let answer = null;
+  return () => {
+    if (answer === null) answer = lookup();
+    return answer;
+  };
+}
+
+// ── Moralis (at the block) ──────────────────────────────────────────────────
+
+/**
+ * Fetch a historical USD price from the Moralis Token API by block number.
+ * Requires a decrypted Moralis API key in api-key-holder.
+ *
+ * @param {string} tokenAddress - ERC-20 contract address.
+ * @param {number} blockNumber  - Block number for the historical price.
+ * @param {string} chain - Moralis's hex id for the token's chain.
+ * @returns {Promise<number>} USD price (0 if unavailable).
+ */
+async function _fetchMoralisHistorical(tokenAddress, blockNumber, chain) {
+  const apiKey = _moralisKey();
+  if (!apiKey) return 0;
+  const url =
+    `${MORALIS_API}/erc20` +
+    `/${tokenAddress}/price` +
+    `?chain=${chain}&to_block=${blockNumber}`;
+  try {
+    const res = await fetch(url, {
+      method: "GET",
+      headers: { Accept: "application/json", "X-API-Key": apiKey },
+    });
+    if (!res.ok) return 0;
+    const json = await res.json();
+    const price = Number(json?.usdPrice ?? 0);
+    return Number.isFinite(price) && price > 0 ? price : 0;
+  } catch (err) {
+    log.warn(
+      "[price-fetcher] Moralis historical error token=%s block=%s — %s",
+      formatToken(tokenAddress),
+      blockNumber,
+      err.message ?? err,
+    );
+    return 0;
+  }
+}
+
+/**
+ * Whether Moralis can be asked about a moment: a key is stored and
+ * switched on, and the caller knows the block, which is what Moralis
+ * prices by.
+ *
+ * @param {{blockNumber: (number|undefined|null)}} ask
+ * @returns {boolean}
+ */
+function _moralisCanAnswer(ask) {
+  return (
+    ask.blockNumber !== undefined &&
+    ask.blockNumber !== null &&
+    ask.blockNumber !== 0 &&
+    _moralisKey() !== null
+  );
+}
+
+/** Moralis's price of each token of a pair still needed, at the block. */
+async function _moralisPair(ask) {
+  if (!_moralisCanAnswer(ask)) return _NEITHER;
+  const at = (token) =>
+    _fetchMoralisHistorical(token, ask.blockNumber, ask.ids.moralisChain);
+  return {
+    p0: ask.need0 && ask.t0 ? await at(ask.t0) : 0,
+    p1: ask.need1 && ask.t1 ? await at(ask.t1) : 0,
+  };
+}
+
+/** Moralis's price of one token, at the block. */
+async function _moralisToken(ask) {
+  if (!_moralisCanAnswer(ask)) return 0;
+  return _fetchMoralisHistorical(
+    ask.token,
+    ask.blockNumber,
+    ask.ids.moralisChain,
+  );
+}
+
+// ── CoinGecko, through GeckoTerminal (a pool's candles) ─────────────────────
+
+/**
+ * The close of one candle size for each token of a pair still needed.
+ *
+ * GeckoTerminal prices a pool's base token or its quote token, and its
+ * base/quote ordering is NOT guaranteed to match a Uniswap v3 pool's
+ * token0/token1: for some pools they are swapped, which silently gives
+ * each token the other's price. The orientation is looked up once per
+ * pool and kept on disk (./gecko-pool-cache.js); `ask.orientation` gives
+ * it, asked once per lookup however many sizes are read.
+ *
+ * When the orientation cannot be learned (the lookup was refused, timed
+ * out, or named a base token that is neither of the pool's), no price is
+ * taken from the candles at all. Guessing would be right for most pools
+ * and would swap the two prices for the rest, and a historical price is
+ * cached with no expiry, so a wrong one would stand until Re-scan Prices.
+ */
+async function _candlePair(ask, timeframe) {
+  const orientation = await ask.orientation();
+  if (orientation === null) return _NEITHER;
+  const flipped = orientation === "flipped";
+  const close = (side) =>
+    candleCloseAt(
+      ask.poolAddr,
+      ask.ts,
+      side,
+      ask.ids.geckoTerminalNetwork,
+      timeframe,
+    );
+  return {
+    p0: ask.need0 ? await close(flipped ? "quote" : "base") : 0,
+    p1: ask.need1 ? await close(flipped ? "base" : "quote") : 0,
+  };
+}
+
+/**
+ * The close of one candle size for one token, read from the pool
+ * GeckoTerminal ranks best for it, on the side of that pool the token is
+ * on (`getBestPoolForToken`, ./gecko-pool-cache.js). `ask.bestPool` gives
+ * the pool, asked once per lookup.
+ */
+async function _candleToken(ask, timeframe) {
+  const best = await ask.bestPool();
+  if (best === null) return 0;
+  return candleCloseAt(
+    best.pool,
+    ask.ts,
+    best.side,
+    ask.ids.geckoTerminalNetwork,
+    timeframe,
+  );
+}
+
+/** One candle size as a part of a lookup: its name, and how it is asked. */
+function _candlePart(timeframe, what) {
+  return Object.freeze({
+    what,
+    pair: (ask) => _candlePair(ask, timeframe),
+    token: (ask) => _candleToken(ask, timeframe),
+  });
+}
+
+// ── the steps ───────────────────────────────────────────────────────────────
+
+/**
+ * What each ranked service gives a past-price lookup, by the name it is
+ * ranked under (src/lib/price-service-rankings.js). `covers` says whether
+ * the chain's ids name the chain at the service. Each step the service
+ * has something to give at holds `what`, the words a log line names the
+ * answer with, and how the answer is asked for: for a pool's two tokens
+ * (`pair`) and for one token (`token`).
+ */
+const _SERVICES = Object.freeze({
+  coingecko: Object.freeze({
+    covers: (ids) => _covers(ids.geckoTerminalNetwork),
+    atTheMinute: _candlePart(
+      "minute",
+      "GeckoTerminal, the pool's minute candle",
+    ),
+    estimate: _candlePart("hour", "GeckoTerminal, the pool's hour candle"),
+    dayClose: _candlePart(
+      "day",
+      "GeckoTerminal, the pool's day candle, the day's close",
+    ),
+  }),
+  moralis: Object.freeze({
+    covers: (ids) => _covers(ids.moralisChain),
+    atTheMinute: Object.freeze({
+      what: "Moralis, at the block",
+      pair: _moralisPair,
+      token: _moralisToken,
+    }),
+  }),
+});
+
+/**
+ * Every part of a lookup, in the order it is asked: each step in turn,
+ * and within it each service in the operator's order that covers the
+ * chain and has something to give at that step.
+ *
+ * @param {object} ids  The chain's id at each price service.
+ * @returns {Array<{what: string, pair: Function, token: Function}>}
+ */
+function _partsInOrder(ids) {
+  const services = pastPriceOrder()
+    .map((name) => _SERVICES[name])
+    .filter((service) => service.covers(ids));
+  return _STEPS.flatMap((step) =>
+    services
+      .map((service) => service[step])
+      .filter((part) => part !== undefined),
+  );
+}
+
+/** Log which service gave a token's past price, and at which step. */
+function _logAnswer(token, price, what, ts) {
+  log.info(
+    "[price-fetcher] past price of %s at ts=%d → $%s (%s)",
+    formatToken(token),
+    ts,
+    price,
+    what,
+  );
+}
+
+/**
+ * Log each pool token the caller asked a price for and no service gave
+ * one: a token it named, and held no price of.
+ *
+ * @param {object} o   What `historicalPairPrices` was asked.
+ * @param {number} p0  Token0's price found, 0 for none.
+ * @param {number} p1  Token1's price found, 0 for none.
+ */
+function _logUnpriced(o, p0, p1) {
+  const tokens = [
+    [o.t0, o.known0, p0],
+    [o.t1, o.known1, p1],
+  ];
+  for (const [token, known, price] of tokens)
+    if (token && known === null && price === 0)
+      log.warn(
+        "[price-fetcher] no price service gave a past price of %s at ts=%d",
+        formatToken(token),
+        o.ts,
+      );
+}
+
+/**
+ * The USD prices of a pool's two tokens at a past moment.
+ *
+ * A token whose price the caller already holds is not asked for. The
+ * steps are walked until both prices are found; a token no service can
+ * price comes back 0, and the caller decides what that means. On a chain
+ * no service covers, none is asked and nothing is logged.
+ *
+ * @param {object} o
+ * @param {string} o.poolAddr  The pool's address.
+ * @param {number} o.ts        Unix seconds of the moment.
+ * @param {object} o.ids       The chain's id at each price service
+ *   (`priceServices` in chains.json).
+ * @param {string} [o.t0]      Token0's address.
+ * @param {string} [o.t1]      Token1's address.
+ * @param {number} [o.blockNumber]  The moment's block, which Moralis
+ *   prices by; without it Moralis is not asked.
+ * @param {number|null} o.known0  Token0's price when the caller holds
+ *   it, else null.
+ * @param {number|null} o.known1  Token1's price when the caller holds
+ *   it, else null.
+ * @returns {Promise<{price0: number, price1: number}>}
+ */
+async function historicalPairPrices(o) {
+  const ask = {
+    ...o,
+    orientation: _once(async () => {
+      const orientation = await getGeckoPoolOrientation(
+        o.ids.geckoTerminalNetwork,
+        o.poolAddr,
+        o.t0,
+        o.t1,
+      );
+      flushGeckoPoolCache();
+      if (orientation === null)
+        log.warn(
+          "[price-fetcher] GeckoTerminal orientation unknown for pool %s — no historical price from it this time",
+          o.poolAddr,
+        );
+      return orientation;
+    }),
+  };
+  const wanted0 = o.known0 === null;
+  const wanted1 = o.known1 === null;
+  let p0 = o.known0 ?? 0;
+  let p1 = o.known1 ?? 0;
+  const parts = _partsInOrder(o.ids);
+  for (const part of parts) {
+    const need0 = wanted0 && p0 === 0;
+    const need1 = wanted1 && p1 === 0;
+    if (!need0 && !need1) break;
+    const got = await part.pair({ ...ask, need0, need1 });
+    if (need0 && got.p0 > 0) {
+      p0 = got.p0;
+      _logAnswer(o.t0, p0, part.what, o.ts);
+    }
+    if (need1 && got.p1 > 0) {
+      p1 = got.p1;
+      _logAnswer(o.t1, p1, part.what, o.ts);
+    }
+  }
+  if (parts.length > 0) _logUnpriced(o, p0, p1);
+  return { price0: p0, price1: p1 };
+}
+
+/**
+ * One token's USD price at a past moment, with no pool in hand.
+ *
+ * @param {object} o
+ * @param {string} o.token  The token's address.
+ * @param {number} o.ts     Unix seconds of the moment.
+ * @param {object} o.ids    The chain's id at each price service.
+ * @param {number} [o.blockNumber]  The moment's block, which Moralis
+ *   prices by; without it Moralis is not asked.
+ * @returns {Promise<number>} The price, or 0 when no service has one.
+ */
+async function historicalTokenPrice(o) {
+  const ask = {
+    ...o,
+    bestPool: _once(async () => {
+      const best = await getBestPoolForToken(
+        o.ids.geckoTerminalNetwork,
+        o.token,
+      );
+      flushGeckoPoolCache();
+      return best;
+    }),
+  };
+  for (const part of _partsInOrder(o.ids)) {
+    const price = await part.token(ask);
+    if (price > 0) {
+      _logAnswer(o.token, price, part.what, o.ts);
+      return price;
+    }
+  }
+  return 0;
+}
+
+module.exports = {
+  historicalPairPrices,
+  historicalTokenPrice,
+  _fetchMoralisHistorical,
+};

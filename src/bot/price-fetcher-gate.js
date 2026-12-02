@@ -18,7 +18,7 @@
  *
  * The three cache lifetimes come from bot-config.json's `global` section,
  * with the defaults (`readBotConfigDefaults()`) for any it does not set.
- * They are read when `readPriceCacheSettings` is called, never when this
+ * They are read when `readPriceSettings` is called, never when this
  * file is loaded; until then each is its default. The bot's parts call it
  * as they are built (`buildBotParts`, src/bot/bot-interface.js), which
  * each program does as it starts. The server and a tool under util/ pass
@@ -28,6 +28,10 @@
  * make them. The dust-unit-price TTL is derived as `priceTtl * multiplier`;
  * an assertion guards the integer-multiple invariant against future
  * hand-edits.
+ *
+ * The same read hands the `global` section to ./price-order.js, which
+ * takes from it the order the price services are asked in, so the price
+ * library's settings are read from the file once.
  */
 
 "use strict";
@@ -37,12 +41,13 @@ const { readBotConfigDefaults } = require("../lib/bot-config-defaults");
 const { loadConfig } = require("../lib/bot-config-v2");
 const { tellFileProblem } = require("../lib/file-problem");
 const { positionRecordsPath } = require("../lib/util/position-records");
+const { setPriceServiceRankings } = require("./price-order");
 
 let _priceLookupsPaused = false;
 let _allowOverrideCount = 0;
 
 /*-
- *  The three cache lifetimes `readPriceCacheSettings` read from the
+ *  The three cache lifetimes `readPriceSettings` read from the
  *  settings, or null until it is called.
  */
 let _settingsTtls = null;
@@ -86,15 +91,17 @@ function _ttlsFrom(cfg) {
 }
 
 /**
- * Read the price library's three cache lifetimes from bot-config.json's
- * `global` section, for the rest of the run: the price cache's
- * (`priceCacheTtlMs`), the dust-unit price's (that times
+ * Read the price library's settings from bot-config.json's `global`
+ * section: its three cache lifetimes, for the rest of the run, and the
+ * order the price services are asked in. The lifetimes are the price
+ * cache's (`priceCacheTtlMs`), the dust-unit price's (that times
  * `dustUnitPriceCacheMultiplier`) and the one inside a move
  * (`moveCacheTtlMs`). Called as the bot's parts are built
  * (`buildBotParts`, src/bot/bot-interface.js), when each program starts,
  * and by a tool under util/ that needs them.
- * There is no live reload: a change applies at the next start, as with
- * every other global key. A setting that is missing, or a file that
+ * A lifetime has no live reload: a change applies at the next start. The
+ * order is taken again whenever a ranking is saved
+ * (src/bot/settings-save.js). A setting that is missing, or a file that
  * cannot be read, leaves the default.
  *
  * The read is `loadConfig`'s, which copies the settings files over their
@@ -105,7 +112,7 @@ function _ttlsFrom(cfg) {
  * @param {boolean} [skipBackups]  True to make no backup copies, as
  *   `loadConfig` takes it. Default false.
  */
-function readPriceCacheSettings(skipBackups = false) {
+function readPriceSettings(skipBackups = false) {
   let cfg;
   try {
     cfg = loadConfig(undefined, skipBackups).global || {};
@@ -119,6 +126,7 @@ function readPriceCacheSettings(skipBackups = false) {
     cfg = {};
   }
   _settingsTtls = _ttlsFrom(cfg);
+  setPriceServiceRankings(cfg);
 }
 
 /** The lifetimes read from the settings, or the defaults until then. */
@@ -219,7 +227,7 @@ module.exports = {
   isPaused,
   inMove,
   withFreshPricesAllowed,
-  readPriceCacheSettings,
+  readPriceSettings,
   getPriceCacheTtlMs,
   getDustUnitPriceCacheTtlMs,
   getMoveCacheTtlMs,

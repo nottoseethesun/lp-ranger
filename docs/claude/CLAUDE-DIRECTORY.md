@@ -55,7 +55,7 @@ drift: read one as scale, and re-derive it before citing it.
 │   └── user-configurable/        # Tracked dir, gitignored CONTENTS. Operator-specific runtime state.
 │       ├── README.md             #   Tracked. Points operators at the override workflow.
 │       ├── bot-config.json       #   Gitignored. Managed positions and per-position settings; the bot's records are in app-data/position-records.json
-│       ├── bot-config.backup.json#   Gitignored. Automatic snapshot (config-stomp safety net), made by the headless bot's load as it starts and by the server once it holds its port (`backUpSettings`); a util/ tool that reads the price library's settings passes `skipBackups` (`readPriceCacheSettings`), so it never replaces it
+│       ├── bot-config.backup.json#   Gitignored. Automatic snapshot (config-stomp safety net), made by the headless bot's load as it starts and by the server once it holds its port (`backUpSettings`); a util/ tool that reads the price library's settings passes `skipBackups` (`readPriceSettings`), so it never replaces it
 │       ├── wallet.json           #   Gitignored. AES-256-GCM encrypted wallet state
 │       └── api-keys.json         #   Gitignored. AES-256-GCM encrypted third-party API keys (Moralis, Telegram, etc.)
 ├── app-data/                     # Per-install runtime data (gitignored CONTENTS, tarball-excluded).
@@ -143,6 +143,9 @@ drift: read one as scale, and re-derive it before citing it.
 │   ├── config-record-checks.js   # The shape each bot-kept record must have (hodlBaseline, residuals, compoundHistory…), held to it when the startup check reads app-data/position-records.json
 │   ├── server-address.js         # Where the server listens (PORT, HOST): the app and the stop scripts read it one way, the scripts nothing else
 │   ├── price-service-urls.js     # Each price service's base url, from price-services.json, checked at load
+│   ├── price-service-rankings.js # The two rankings of the price services (those that give only a price now; those that give a price now and at a past moment): which services each ranks, and what a ranking must be, a list naming each once; loads nothing
+│   ├── price-service-order.js    # Each ranking in force: the one saved in bot-config.json's global section, else the default in bot-config-defaults.json
+│   ├── price-service-ids.js      # The names a chain's id at each price service is kept under (`priceServices` in chains.json and dust-threshold.json); loads nothing, shared with util/migration
 │   ├── setting-bounds.js         # Reads setting-bounds.json, the range each checked setting must fall in
 │   ├── range-check.js            # The one rule for whether a value is in range; dependency-free, shared with the dashboard
 │   ├── value-kinds.js            # The kinds of value a setting may hold ("a number above 0", "an EIP-55 address"…), each a JSON Schema checked by Ajv (`AJV`, its formats registered here); the settings files' schemas, bot-config.json's and the records check share them
@@ -218,7 +221,12 @@ drift: read one as scale, and re-derive it before citing it.
 │   ├── event-scanner.js          # On-chain rebalance history via Transfer events (lookback: historyLookbackYears)
 │   ├── history-lookback.js       # Where a history scan begins: historyLookbackYears at the chain's blockTimeSec, one answer for every scan
 │   ├── pool-scanner.js           # Consolidated entry point for pool rebalance history scan with per-pool locking
-│   ├── price-fetcher.js          # USD pricing: Moralis → GeckoTerminal → DexScreener (current); Moralis by block → GeckoTerminal OHLCV (historical)
+│   ├── price-fetcher.js          # USD pricing, with its caches: a token's price now, the dust unit's, a pool's two coins at a past moment; asks no price service itself
+│   ├── price-order.js            # The order the running bot asks the price services in, for a price now and for a past price: the operator's two rankings, read at start and again on a save
+│   ├── price-sources-current.js  # The services that give a price now (DexScreener, GeckoTerminal, Moralis) and the one list of them every current-price lookup walks, in the operator's order
+│   ├── price-sources-historical.js # A past price in three steps (the price at the minute, an estimate, the day's close), the services asked in the operator's order within each; for a pool's two coins and for one coin
+│   ├── gecko-candles.js          # One GeckoTerminal candle of one size as of a past moment, used only when it is of the moment's own UTC day
+│   ├── historical-token-price.js # One token's price on a past day, kept by day: for gas, which belongs to no pool
 │   ├── price-overrides.js        # The operator's token price overrides, applied to fetched prices: the panels' rule, which the Activity Log's figures share
 │   ├── held-transaction.js       # Rebuilds a transaction an endpoint answered "already known" from the raw bytes on the error, so the bot waits on it
 │   ├── coin-decimals.js          # A rebalance result's decimals, warning naming the NFT whenever 18 is assumed

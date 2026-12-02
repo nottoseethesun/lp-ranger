@@ -38,23 +38,37 @@ const EV = { raw0: 97870110000n, raw1: 192505560000n };
 const TOK = { d0: 8, d1: 8, p0: 0.00209314, p1: 0.00111662 };
 const POS = { d0: 8, d1: 8, sym0: "HEX", sym1: "eHEX" };
 
-test("renderPrices — prints every source for both tokens", async () => {
-  const px = { cascade: 0.002, moralis: 0.0021, gecko: 0.002, dex: 0.0019 };
+/** A token's prices as `pricesPerSource` gives them, Moralis's as given. */
+const pricesWith = (moralis) => ({
+  cascade: 0.002,
+  sources: [
+    { name: "DexScreener", price: 0.0019 },
+    { name: "GeckoTerminal", price: 0.002 },
+    { name: "Moralis", price: moralis },
+  ],
+});
+
+test("renderPrices — prints every source for both tokens, in the order asked", async () => {
+  const px = pricesWith(0.0021);
   const { out } = await captureConsole(() => renderPrices(POS, px, px));
   const text = out.join("\n");
   assert.match(text, /HEX/);
   assert.match(text, /eHEX/);
-  assert.match(text, /Moralis=/);
-  assert.match(text, /GeckoTerminal=/);
-  assert.match(text, /DexScreener=/);
+  /*- The row lists the sources as they were handed over, which is the
+   *  order the bot asks them in, so the row shows that order. */
+  assert.match(
+    text,
+    /cascade=\S+ {2}DexScreener=\S+ {2}GeckoTerminal=\S+ {2}Moralis=/,
+  );
+  assert.match(text, /in the order shown/);
 });
 
 test("renderPrices — a null Moralis reads as no API key, not $0", async () => {
   /*- Reporting an absent key as $0.00 would look like a price crash. */
-  const px = { cascade: 0.002, moralis: null, gecko: 0.002, dex: 0.0019 };
+  const px = pricesWith(null);
   const { out } = await captureConsole(() => renderPrices(POS, px, px));
   const text = out.join("\n");
-  assert.match(text, /\(no API key\)/);
+  assert.match(text, /Moralis=\(no API key\)/);
   assert.doesNotMatch(text, /Moralis=\$0\.00/);
 });
 

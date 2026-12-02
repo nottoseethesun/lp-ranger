@@ -1046,24 +1046,27 @@ export function buildParamHelp(f) {
           heading: "What it does",
           body:
             "Moralis is a third-party blockchain data provider. With a key " +
-            "stored and switched on, LP Ranger asks it first for token " +
-            "prices, current and historical. Historical prices matter " +
+            "stored and switched on, LP Ranger asks it for the token " +
+            "prices, current and historical, that the price services " +
+            "asked before it do not give. Historical prices matter " +
             "most: when a HODL baseline or deposit auto-detection needs to " +
-            "know what a token was worth at a past date, Moralis provides " +
-            "that price, which makes P&amp;L calculations, Impermanent " +
+            "know what a token was worth at a past date, Moralis has " +
+            "prices older than the 180 days the free services reach, " +
+            "which makes P&amp;L calculations, Impermanent " +
             "Loss, and deposit valuations more accurate.",
         },
         {
           heading: "Is it required?",
           body:
             "<strong>No.</strong> The Moralis key is optional. Without it, " +
-            "LP Ranger asks <strong>GeckoTerminal</strong> (free, no key " +
+            "LP Ranger asks <strong>DexScreener</strong> (free, no key " +
+            "needed, current prices only) and " +
+            "<strong>GeckoTerminal</strong> (free, no key " +
             "needed, rate-limited to 30 calls/min, with historical prices " +
-            "by the day, hour and minute) and then " +
-            "<strong>DexScreener</strong> (current prices only). The " +
-            "trade-off is slower scans, because of that rate limit, and " +
-            "less precise historical valuations, especially for older " +
-            "positions.",
+            "by the day, hour and minute for the past 180 days). The " +
+            "trade-off is that no price older than that can be found, so " +
+            "an older position&rsquo;s historical valuations cannot be " +
+            "worked out.",
         },
         {
           heading: "How to get a key",
@@ -1085,8 +1088,8 @@ export function buildParamHelp(f) {
             "providers, Moralis included, turn overage on by default, so a " +
             "usage spike past your tier&rsquo;s quota (free or paid) is " +
             "billed. With overage off, requests beyond the quota are " +
-            "refused instead, and LP Ranger falls back to GeckoTerminal, " +
-            "so capping the account costs you nothing in functionality. " +
+            "refused instead, and LP Ranger prices with its other " +
+            "services, so capping the account costs you little. " +
             "<strong>Do the same for any other optional third-party api " +
             "key you add to LP Ranger.</strong>",
         },

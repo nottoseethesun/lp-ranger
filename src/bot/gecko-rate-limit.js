@@ -7,7 +7,7 @@
  * GeckoTerminal's free public API enforces ~30 requests per 60-second window
  * across all endpoints (OHLCV, pool info, networks, etc.). This module keeps
  * one list of call times for the process, so every GeckoTerminal call (made
- * by `price-fetcher.js`, `price-sources-current.js` and `gecko-pool-cache.js`)
+ * by `gecko-candles.js`, `price-sources-current.js` and `gecko-pool-cache.js`)
  * counts against one budget, `_MAX_CALLS` (20) per 60 seconds. We
  * deliberately stay below the hard limit to leave headroom for transient bursts.
  *
@@ -17,9 +17,8 @@
  * finds the window full waits for the same oldest call, then all of them go,
  * so concurrent calls can take the window past `_MAX_CALLS`.
  *
- * Lives in its own module to avoid a circular dependency between
- * `price-fetcher.js` and `gecko-pool-cache.js` (both need rate limiting and
- * one already requires the other).
+ * Lives in its own module because three modules make GeckoTerminal calls
+ * and none of them owns the others.
  */
 
 "use strict";
@@ -47,7 +46,7 @@ const _WINDOW_MS = 60_000;
 
 /*- The 429 penalty itself lives in `price-source-backoff.js`, keyed by
  *  source, because BOTH GeckoTerminal callers must share it and neither
- *  owns the other: `price-fetcher.js` fetches OHLCV, `gecko-pool-cache.js`
+ *  owns the other: `gecko-candles.js` fetches OHLCV, `gecko-pool-cache.js`
  *  fetches pool info, and a refusal of either is a refusal of the same
  *  service. This module keeps only the sliding window, which is
  *  GeckoTerminal's own published budget and belongs to GeckoTerminal. */

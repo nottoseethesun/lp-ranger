@@ -105,7 +105,7 @@ async function _fetchPoolInfoOnce(network, poolAddress) {
  *
  * The schedule and the cross-call escalation are NOT kept here. Both
  * belong to `price-source-backoff.js`, because a refusal of this
- * endpoint and a refusal of the OHLCV endpoint in `price-fetcher.js`
+ * endpoint and a refusal of the OHLCV endpoint in `gecko-candles.js`
  * are the same service refusing the same process — a schedule private
  * to either one cannot slow the other, and the thing that needs slowing
  * is every call.
@@ -307,9 +307,10 @@ function _pickBestPool(pools) {
  * cannot produce a wrong number: the pool it names either still has
  * candles, in which case it is still a real market for the token, or it
  * does not, in which case the OHLCV read answers zero. The one caller,
- * src/bot/historical-token-price.js, asks GeckoTerminal last, so it then
- * answers that no source could price the token. The failure mode is a
- * missing price, never a misleading one.
+ * the past-price lookup for one token (src/bot/price-sources-historical.js),
+ * then asks the price services that follow, and answers that none could
+ * price the token when none does. The failure mode is a missing price,
+ * never a misleading one.
  *
  * @param {string} network       GeckoTerminal network identifier.
  * @param {string} tokenAddress  Token contract address.

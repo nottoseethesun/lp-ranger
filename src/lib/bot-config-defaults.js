@@ -42,6 +42,7 @@ const {
 const { assertTimerSec } = require("./timer-bounds");
 const { SETTING_BOUNDS } = require("./setting-bounds");
 const { withinBound, boundText } = require("./range-check");
+const { isRanking } = require("./price-service-rankings");
 
 const _FILENAME = "bot-config-defaults.json";
 
@@ -251,6 +252,14 @@ const _NORMALIZERS = {
    *  so a malformed override cannot silently disable a price source the
    *  operator is paying for. */
   moralisEnabled: (v) => (typeof v === "boolean" ? v : true),
+  /*-
+   *  The two rankings of the price services. A value that does not name
+   *  every service of its group once leaves the shipped ranking standing.
+   */
+  currentOnlyPriceServiceOrder: (v) =>
+    isRanking("currentOnlyPriceServiceOrder", v) ? v : null,
+  currentAndHistoricalPriceServiceOrder: (v) =>
+    isRanking("currentAndHistoricalPriceServiceOrder", v) ? v : null,
   getLogsChunkSize: (v) => _inRange(v, "getLogsChunkSize"),
   /*-
    *  Minimum gap between any two JSON-RPC requests, and how long every

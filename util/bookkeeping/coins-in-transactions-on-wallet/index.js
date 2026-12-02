@@ -99,6 +99,7 @@ const {
   blockchainMismatch,
 } = require("../coins-in-transaction");
 const { PRICE_ADVICE, cachePath, usdPriceOn } = require("../usd-prices");
+const { readPriceSettings } = require("../../../src/bot/price-fetcher-gate");
 const {
   PRICE_CACHE_LOCK_FILE,
   takePriceCacheLock,
@@ -573,9 +574,10 @@ function failureText(error, endpoint) {
 }
 
 /**
- * Parse the arguments, take the lock on the cache of prices, open the
- * Moralis key, find the transactions, write the csv, say where it is, and
- * release the lock; or, asked for `--list-valid-timezones`,
+ * Parse the arguments, take the lock on the cache of prices, read the
+ * order LP Ranger asks its price services in, open the Moralis key, find
+ * the transactions, write the csv, say where it is, and release the
+ * lock; or, asked for `--list-valid-timezones`,
  * print each time zone the report takes on a line of its own and do
  * nothing else.
  *
@@ -627,6 +629,12 @@ async function main(argv = process.argv.slice(2), deps = {}) {
   let release = null;
   try {
     release = takePriceCacheLock(cachePath(PRICE_CACHE_LOCK_FILE));
+    /*-
+     *  The order the price services are asked in, as the operator saved
+     *  it in LP Ranger, so the report prices as the app does. A tool's
+     *  read leaves the app's backups of its settings files alone.
+     */
+    readPriceSettings(true);
     await unlock();
     await writeReport(whole.opts, endpoint, deps);
   } catch (error) {

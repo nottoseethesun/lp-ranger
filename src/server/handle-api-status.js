@@ -55,6 +55,7 @@ function _logFileForDisplay() {
  *   `refusalToChangeWallet`, `refusalToImport`).
  * @param {Function} deps.getLpProviderDisplayName  LP-provider label lookup by (factory, PM).
  * @param {Function} deps.moralisEnabledIn       Whether the stored Moralis key is used, from `global`.
+ * @param {Function} deps.priceServiceRankingsIn  The two rankings of the price services in force, from `global` (src/lib/price-service-order.js).
  * @param {Function} deps.jsonResponse           HTTP JSON responder.
  * @returns {(req, res) => Promise<void>}  The bound route handler.
  */
@@ -68,6 +69,7 @@ function createApiStatusHandler(deps) {
     bot,
     getLpProviderDisplayName,
     moralisEnabledIn,
+    priceServiceRankingsIn,
     jsonResponse,
   } = deps;
   const walletChange = createWalletChangeTracker();
@@ -174,6 +176,8 @@ function createApiStatusHandler(deps) {
         ...diskConfig.global,
         // What the server does with the key, the default included.
         moralisEnabled: moralisEnabledIn(diskConfig.global),
+        // The order the price services are asked in, the defaults included.
+        ...priceServiceRankingsIn(diskConfig.global),
         managedPositions: report.managedPositions,
         startingManagedPositions: report.startingManagedPositions,
         importingWallet: report.importingWallet,

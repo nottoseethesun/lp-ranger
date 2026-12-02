@@ -43,6 +43,8 @@ const { assertTimerSec } = require("./timer-bounds");
 const { cacheTagProblem } = require("./cache-store");
 const { AJV, isText } = require("./value-kinds");
 const { GLOBAL_KEYS, SETTING_POSITION_KEYS } = require("./bot-config-keys");
+const { RANKING_SETTINGS, rankingSchema } = require("./price-service-rankings");
+const { PRICE_SERVICE_ID_KEYS } = require("./price-service-ids");
 const {
   K,
   group,
@@ -106,6 +108,10 @@ function _botConfigDefaults(shipped) {
     boundedReadRetryDelayMs: t("boundedReadRetryDelayMs"),
     checkIntervalSec: t("checkIntervalSec"),
     moralisEnabled: K.bool,
+    // Each ranking of the price services names every service of its group once.
+    ...Object.fromEntries(
+      RANKING_SETTINGS.map((setting) => [setting, rankingSchema(setting)]),
+    ),
     fullRangeRebalanceEnabled: K.bool,
     rangeOverrideEnabled: K.bool,
     throttleDoubling: group(
@@ -199,6 +205,17 @@ function _rpcUrls() {
   };
 }
 
+/**
+ * A chain's id at each price service, "" where the service does not cover
+ * the chain: one group, for a chain (chains.json) and for a reference
+ * token of the dust unit (dust-threshold.json), which names its own chain.
+ */
+function _priceServiceIds() {
+  return group(
+    Object.fromEntries(PRICE_SERVICE_ID_KEYS.map((key) => [key, K.textOrNone])),
+  );
+}
+
 /** One chain's settings; `shipped` is the chain as shipped, if it is. */
 function _chain(shipped) {
   const aggregator = shipped?.aggregator;
@@ -211,11 +228,7 @@ function _chain(shipped) {
     blockTimeSec: K.positive,
     nativeCurrencySymbol: K.text,
     cacheTag: K.text,
-    priceServices: group({
-      dexScreenerChain: K.textOrNone,
-      geckoTerminalNetwork: K.textOrNone,
-      moralisChain: K.textOrNone,
-    }),
+    priceServices: _priceServiceIds(),
     nativeWrappedToken: K.addressOrNone,
     transactionEnvelopeType: {
       enum: ["legacy", "eip1559"],
@@ -345,9 +358,8 @@ function _schemas() {
         group({
           symbol: K.text,
           name: K.text,
-          moralisChain: K.text,
-          dexScreenerChain: K.text,
           address: K.address,
+          priceServices: _priceServiceIds(),
         }),
         "a list of tokens, not empty",
       ),

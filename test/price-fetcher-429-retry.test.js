@@ -3,10 +3,10 @@
  * @description Tests for GeckoTerminal OHLCV 429 handling.
  *
  * GeckoTerminal enforces a server-side rate limit on top of our in-process
- * limiter. A 429 means "retry later", not "no data". Before the fix,
- * `_fetchGeckoOhlcvAtTimeframe` returned 0 on any non-2xx, so 429s were
- * silently treated as "no data" and callers fell through to current-price
- * fallback (skewing lifetime deposit USD).
+ * limiter. A 429 means "retry later", not "no data". Before the fix, the
+ * candle read (`candleCloseAt`, src/bot/gecko-candles.js) returned 0 on
+ * any non-2xx, so 429s were silently treated as "no data" and callers
+ * fell through to current-price fallback (skewing lifetime deposit USD).
  *
  * Fix behavior (tested here):
  *  1. On 429, retry with a bounded backoff schedule.
@@ -25,10 +25,8 @@
 const { describe, it, beforeEach, afterEach } = require("node:test");
 const assert = require("node:assert/strict");
 
-const {
-  _fetchGeckoOhlcvAtTimeframe,
-  _fetchGeckoTerminalOhlcv,
-} = require("../src/bot/price-fetcher");
+const { fetchHistoricalPriceGecko } = require("../src/bot/price-fetcher");
+const { candleCloseAt } = require("../src/bot/gecko-candles");
 const {
   _resetForTest: _resetGeckoRateLimit,
   _getPenaltyUntilMs,
@@ -89,13 +87,7 @@ describe("GeckoTerminal OHLCV 429 retry", () => {
         }),
       };
     };
-    const price = await _fetchGeckoOhlcvAtTimeframe(
-      POOL,
-      TS,
-      "base",
-      "pulsechain",
-      "day",
-    );
+    const price = await candleCloseAt(POOL, TS, "base", "pulsechain", "day");
     assert.strictEqual(price, 0.11, "should return the retry's close price");
     assert.strictEqual(calls, 2, "should fetch twice (original + 1 retry)");
   });
@@ -106,23 +98,33 @@ describe("GeckoTerminal OHLCV 429 retry", () => {
       calls++;
       return { ok: false, status: 429, json: async () => ({}) };
     };
-    const price = await _fetchGeckoOhlcvAtTimeframe(
-      POOL,
-      TS,
-      "base",
-      "pulsechain",
-      "day",
-    );
+    const price = await candleCloseAt(POOL, TS, "base", "pulsechain", "day");
     assert.strictEqual(price, 0, "should return 0 after exhausting retries");
     // 1 initial + 2 retries (delays array has 2 entries) = 3 total.
     assert.strictEqual(calls, 3, "should fetch initial + 2 retries = 3 times");
   });
 
   it("goes on to the hour's candle when the minute request stays refused", async () => {
+    // The pool's two tokens, the first its base token at GeckoTerminal.
+    const TOKEN0 = "0x" + "a".repeat(40);
+    const TOKEN1 = "0x" + "b".repeat(40);
     const asked = [];
-    globalThis.fetch = async (url) => {
-      const timeframe = new URL(url).pathname.split("/").pop();
-      asked.push(timeframe);
+    globalThis.fetch = async (address) => {
+      const url = new URL(address);
+      if (!url.pathname.includes("/ohlcv/"))
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            data: {
+              relationships: {
+                base_token: { data: { id: `pulsechain_${TOKEN0}` } },
+              },
+            },
+          }),
+        };
+      const timeframe = url.pathname.split("/").pop();
+      if (url.searchParams.get("token") === "base") asked.push(timeframe);
       if (timeframe === "minute")
         return { ok: false, status: 429, json: async () => ({}) };
       return {
@@ -133,13 +135,12 @@ describe("GeckoTerminal OHLCV 429 retry", () => {
         }),
       };
     };
-    const price = await _fetchGeckoTerminalOhlcv(
-      POOL,
-      TS,
-      "base",
-      "pulsechain",
-    );
-    assert.strictEqual(price, 9, "the hour's close, rather than no price");
+    const { price0 } = await fetchHistoricalPriceGecko(POOL, TS, {
+      token0Address: TOKEN0,
+      token1Address: TOKEN1,
+      refresh: true,
+    });
+    assert.strictEqual(price0, 9, "the hour's close, rather than no price");
     assert.deepStrictEqual(
       asked,
       ["minute", "minute", "minute", "hour"],
@@ -154,7 +155,7 @@ describe("GeckoTerminal OHLCV 429 retry", () => {
       json: async () => ({}),
     });
     const before = _getPenaltyUntilMs();
-    await _fetchGeckoOhlcvAtTimeframe(POOL, TS, "base", "pulsechain", "day");
+    await candleCloseAt(POOL, TS, "base", "pulsechain", "day");
     const after = _getPenaltyUntilMs();
     assert.ok(
       after > before,
@@ -168,13 +169,7 @@ describe("GeckoTerminal OHLCV 429 retry", () => {
       calls++;
       return { ok: false, status: 500, json: async () => ({}) };
     };
-    const price = await _fetchGeckoOhlcvAtTimeframe(
-      POOL,
-      TS,
-      "base",
-      "pulsechain",
-      "day",
-    );
+    const price = await candleCloseAt(POOL, TS, "base", "pulsechain", "day");
     assert.strictEqual(price, 0);
     assert.strictEqual(calls, 1, "should only fetch once for 5xx");
   });
@@ -189,13 +184,7 @@ describe("GeckoTerminal OHLCV 429 retry", () => {
         json: async () => ({ data: { attributes: { ohlcv_list: [] } } }),
       };
     };
-    const price = await _fetchGeckoOhlcvAtTimeframe(
-      POOL,
-      TS,
-      "base",
-      "pulsechain",
-      "day",
-    );
+    const price = await candleCloseAt(POOL, TS, "base", "pulsechain", "day");
     assert.strictEqual(price, 0);
     assert.strictEqual(
       calls,

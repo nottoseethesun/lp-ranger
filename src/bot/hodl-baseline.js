@@ -8,8 +8,8 @@
  * Impermanent Loss Guard measure the position against at today's prices.
  * The baseline also keeps the mint's date, time and gas, and an entry
  * value: the minted coins at the prices of the mint's block, from the
- * price cache, then Moralis when a key is stored and switched on, then
- * GeckoTerminal, each only where the chain's `priceServices` names it
+ * price cache, then the price services in the operator's order, each
+ * only where the chain's `priceServices` names it
  * (`fetchHistoricalPriceGecko`, src/bot/price-fetcher.js). The entry
  * value is the NFT's dollar value at its mint; the IL/G needs no
  * historical price.
@@ -302,10 +302,9 @@ function _patchMintTimestamp(botState, updateBotState, mintTimestamp) {
  * Set the HODL baseline of the position's current NFT: the coins it was
  * minted with, read from its mint's receipt, and their entry value at the
  * prices of the mint's block (`fetchHistoricalPriceGecko`,
- * src/bot/price-fetcher.js: the price cache, then Moralis when a key is
- * stored and switched on, then GeckoTerminal, each only where the chain's
- * `priceServices` names it). The mint is the NFT's `Transfer` from the
- * zero address.
+ * src/bot/price-fetcher.js: the price cache, then the price services in
+ * the operator's order, each only where the chain's `priceServices` names
+ * it). The mint is the NFT's `Transfer` from the zero address.
  *
  * @param {object} provider   Ethers provider.
  * @param {object} ethersLib  Ethers library (for Contract).

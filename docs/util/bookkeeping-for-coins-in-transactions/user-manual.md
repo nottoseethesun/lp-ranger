@@ -127,8 +127,8 @@ the report needs the key.
 A: For prices older than 180 days. CoinGecko, the free source that needs
 no key, answers only for the last 180 days. Moralis has no such limit,
 and it prices each coin at the very block of the transaction. The
-report asks Moralis first and CoinGecko only where Moralis has no
-price.
+report asks the two in the order LP Ranger asks them, CoinGecko first
+as shipped ([Prices](#prices)).
 
 **Q: Will a Moralis key cost me anything?**
 
@@ -281,13 +281,21 @@ still counts its gas.
 
 ## Prices
 
-Prices come from Moralis, through LP Ranger's own price library, which
-prices a coin at the transaction's block. Where Moralis has no price for
-a coin, CoinGecko gives it: the coin's price at the transaction's time,
-to the minute, where the coin's pool had traded earlier that UTC day.
-Where it had not, CoinGecko gives that hour's closing price, or last
-that day's. PLS is priced through WPLS, its wrapped form, so the gas and
-any PLS sent take WPLS's price.
+Prices come from two price services, CoinGecko and Moralis, through
+LP Ranger's own price library. The library asks them in the order
+LP Ranger asks them, which you can set
+([`currentAndHistoricalPriceServiceOrder`](../../configuration.md#logs-and-price-services));
+as shipped, CoinGecko first. It asks both for the price at the minute of
+the transaction before it takes a coarser one:
+
+1. CoinGecko gives the coin's price at the transaction's time, to the
+   minute, where the coin's pool had traded earlier that UTC day.
+2. Moralis gives the coin's price at the transaction's block.
+3. Where neither has that, CoinGecko gives that hour's closing price,
+   or last that day's.
+
+PLS is priced through WPLS, its wrapped form, so the gas and any PLS
+sent take WPLS's price.
 
 Each coin has one price per UTC day: the first one fetched, which every
 later transaction that day takes. Moralis could give each transaction
@@ -487,9 +495,11 @@ rebalancing), wait for it to finish syncing, use Reload Current
 Position, wait for that to finish, and run the report again.
 
 **The report is slow.** Prices that CoinGecko gives come slowly the
-first time, because CoinGecko answers only a few requests a minute. A
-working Moralis key with quota left makes most prices quick, and a
-later run of the same days takes its prices from what it kept.
+first time, because CoinGecko answers only a few requests a minute, and
+as shipped CoinGecko is asked first. A working Moralis key with quota
+left makes most prices quick once Moralis is asked first
+([Prices](#prices)), and a later run of the same days takes its prices
+from what it kept.
 
 ## Supported Liquidity Pool Managers
 

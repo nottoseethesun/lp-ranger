@@ -453,6 +453,9 @@ const {
   historyTokenId,
 } = require("./server/position-routes");
 const { moralisEnabledIn } = require("./lib/moralis-key");
+const {
+  rankingsIn: priceServiceRankingsIn,
+} = require("./lib/price-service-order");
 const { askPassword: _askPassword } = require("./lib/ask-password");
 const {
   notifyShutdown: _notifyShutdown,
@@ -515,6 +518,7 @@ const _routes = {
     bot: _bot,
     getLpProviderDisplayName,
     moralisEnabledIn,
+    priceServiceRankingsIn,
     jsonResponse,
   }),
   "GET /api/wallet/status": (_, res) =>

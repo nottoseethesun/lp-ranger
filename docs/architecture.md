@@ -325,8 +325,9 @@ rebalance to the next. When a rebalance occurs, the current epoch closes
 For positions with history, LP Ranger reconstructs past epochs by scanning
 on-chain Transfer events up to five years back, identifying the rebalance
 chain (consecutive NFT mints by the same wallet in the same pool), and
-fetching historical token prices from Moralis when a key is stored, else from
-GeckoTerminal's OHLCV API.
+fetching historical token prices from the price services in the
+operator's order: GeckoTerminal's OHLCV API and, when a key is stored,
+Moralis.
 
 Epoch data is cached to disk (`app-data/scan-cache/pnl-epochs-cache.json`) keyed by pool
 identity — not by tokenId — so P&L history survives rebalances (which mint
@@ -635,7 +636,7 @@ Three global keys tune the caching. They are saved in `bot-config.json`'s
 global section, with their defaults in `bot-config-defaults.json`:
 `priceCacheTtlMs` (120000 as shipped), `dustUnitPriceCacheMultiplier` (30)
 and `moveCacheTtlMs` (4000, the cache's life inside a move). Each program
-reads them as it builds the bot (`readPriceCacheSettings`,
+reads them as it builds the bot (`readPriceSettings`,
 `src/bot/price-fetcher-gate.js`, called by `buildBotParts` in
 `src/bot/bot-interface.js`); until then, each is its default. The dust-unit-price TTL is `priceCacheTtlMs × multiplier`, with
 a runtime assertion guarding the integer-multiple invariant.

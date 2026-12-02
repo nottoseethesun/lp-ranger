@@ -606,21 +606,77 @@ polling throughout, and the result survives a restart.
 
 ## USD Pricing
 
-Every USD figure is a token amount times a token price. Current prices
-come from up to three services, tried in priority order behind an
-in-memory cache (two minutes as shipped). Historical prices, a token's
-price at a past block, come from Moralis or GeckoTerminal. Implementation
-lives in [`src/bot/price-fetcher.js`](../src/bot/price-fetcher.js), with the
-services in [`src/bot/price-sources-current.js`](../src/bot/price-sources-current.js).
+Every USD figure is a token amount times a token price. LP Ranger asks
+outside price services for the price: a token's price now, and its price
+at a past moment, such as the block of a deposit. It asks the services in
+an order the operator chooses, and every price lookup in the app and its
+tools follows that one order.
+
+The lookups are in [`src/bot/price-fetcher.js`](../src/bot/price-fetcher.js)
+and [`src/bot/historical-token-price.js`](../src/bot/historical-token-price.js).
+The services, and the order each lookup asks them in, are in two modules:
+[`src/bot/price-sources-current.js`](../src/bot/price-sources-current.js)
+for a price now, and
+[`src/bot/price-sources-historical.js`](../src/bot/price-sources-historical.js)
+for a past price.
+
+### The Order of the Price Services
+
+The order is two settings. Each is a list of services, the first asked
+first:
+
+| Setting | The services it ranks | As shipped |
+| --- | --- | --- |
+| `currentOnlyPriceServiceOrder` | Those that give only a token's price now | `dexscreener` |
+| `currentAndHistoricalPriceServiceOrder` | Those that give its price now and at a past moment | `coingecko`, `moralis` |
+
+- A lookup of a price now asks the first list's services, then the
+  second's.
+- A lookup of a past price asks the second list's services alone, since
+  the first's cannot answer.
+
+Each list names every service of its group once: the order is the
+operator's, the membership is not (`src/lib/price-service-rankings.js`).
+The shipped lists are in `bot-config-defaults.json`. An operator's own
+are saved in `bot-config.json` → `global` by `POST /api/config`, and the
+bot follows a saved list from the next lookup on
+(`src/bot/price-order.js`). A list that repeats or omits a service stops
+startup, and a save of one is refused (http 400). `GET /api/status`
+publishes both lists as the bot applies them.
+
+Whether a service in a list is asked depends on the token's chain and on
+the service's key:
+
+- A service is asked only where it has an id for the token's chain. Each
+  service names chains its own way, so a chain's entry in `chains.json`
+  holds its id at each (`priceServices`), and `""` where the service does
+  not cover the chain.
+- CoinGecko is asked through GeckoTerminal, its api for the pools of
+  decentralized exchanges, which takes no key.
+- Moralis is asked only while a key is stored and switched on in
+  Settings.
+
+No other file asks a price service. A test reads the source of the app
+and its tools and fails the build on one that does
+(`test/price-lookups-one-order.test.js`).
 
 ### Current Prices
 
-`fetchTokenPriceUsd()` tries each source in order and returns the first
-non-zero result. A service the chain's `priceServices` entry in
-`chains.json` gives no id for is not asked.
+`fetchTokenPriceUsd()` asks each service in that order and returns the
+first price above zero, behind an in-memory cache (two minutes as
+shipped). In the shipped order:
 
-1. **Moralis** (primary), asked only when a key is stored and Moralis is
-   switched on in Settings. **The API key is free** (sign up at
+1. **DexScreener**: free, no key needed. It answers a token with every
+   pair the token trades in, whichever side of the pair it is on, and a
+   pair's price is its base token's. So LP Ranger reads only the pairs
+   the token is the base of, and takes the one with the most liquidity
+   (`_fetchDexScreener`, `src/bot/price-sources-current.js`). A token
+   that is the base of no pair has no price from DexScreener, and it
+   drops a token with no LP activity in 24 hours.
+2. **GeckoTerminal** (CoinGecko): free, no key needed, but rate-limited
+   to 30 calls/min (see "Rate limiting" below).
+3. **Moralis**, asked only when a key is stored and Moralis is switched
+   on in Settings. **The API key is free** (sign up at
    <https://moralis.com/>); paste it into the dashboard Settings dialog and
    it's encrypted at rest in `app-config/user-configurable/api-keys.json`. Most reliable for
    meme tokens that the free aggregators drop.
@@ -630,38 +686,52 @@ non-zero result. A service the chain's `priceServices` entry in
    `dev-clean`, or manually deleting `app-data/scan-cache/`), or several fresh wallet
    scans in a row can spend it in one session. Once it is spent, Moralis
    refuses the key until the quota resets, and prices come from the
-   GeckoTerminal and DexScreener fallbacks below, which cover meme tokens
-   less completely. Waiting or a paid plan are the only ways back to
-   Moralis.
+   other services, which cover meme tokens less completely. Waiting or a
+   paid plan are the only ways back to Moralis.
 
    Quota-exhaustion errors are parsed separately from invalid-key errors
    so the dashboard shows an **orange** Moralis indicator while you're
    quota-locked, versus a **deep red** indicator for an invalid or
    unauthorized key.
-2. **GeckoTerminal** — free, no key needed, but rate-limited to 30 calls/min
-   (see "Rate limiting" below).
-3. **DexScreener** — free, no key needed, but drops tokens with no 24h LP
-   activity, which is why it's the last fallback rather than the first.
-   It answers a token with every pair the token trades in, whichever
-   side of the pair it is on, and a pair's price is its base token's. So
-   LP Ranger reads only the pairs the token is the base of, and takes the
-   one with the most liquidity (`_fetchDexScreener`,
-   `src/bot/price-sources-current.js`). A token that is the base of no
-   pair has no price from DexScreener.
 
 ### Historical Prices
 
-A historical lookup resolves a token's USD price at a specific block.
-This is how the HODL baseline, P&L epoch reconstruction, and
-closed-position history are populated. Both services are reached through
-`fetchHistoricalPriceGecko()`, despite its name: Moralis is asked first
-when a key is stored and the caller has a block number, and GeckoTerminal
-answers for any token still at zero.
+A historical lookup resolves a token's USD price at a past moment: the
+block of a mint, a deposit or a compound. This is how the HODL baseline,
+P&L epoch reconstruction, and closed-position history are populated. A
+pool's two tokens are priced through `fetchHistoricalPriceGecko()`,
+which asks every service that gives a past price, whatever its name
+says. One token with no pool in hand, such as the native token gas is
+paid in, is priced through `fetchHistoricalTokenPriceUsd()`.
 
-The historical flow is substantially more complex than current-price
-fetching because GeckoTerminal's OHLCV endpoint requires a **pool address**
-and a **pool-side token identifier** (`base` or `quote`) — which don't
-always match the Uniswap v3 `token0`/`token1` ordering:
+LP Ranger knows the moment of the transaction, so it wants the price at
+that minute, and takes a coarser one only when no service has it. A
+lookup goes in three steps. Within a step it asks the services in the
+operator's order, and stops at the first price above zero:
+
+1. **The price at the minute.** GeckoTerminal gives the close of the
+   pool's minute candle, which is the pool's last trade at or before the
+   moment. Moralis gives the price at the block, when the caller has the
+   block.
+2. **An estimate near the moment**, only when no service has the first:
+   the close of the pool's hour candle.
+3. **The day's closing price**, only when no service has an estimate:
+   the close of the pool's day candle.
+
+An example, with a Moralis key stored and the shipped order. A deposit
+made in a minute the pool traded in is priced from the pool's minute
+candle, and Moralis is not asked. A deposit made before the pool's first
+trade of that day has no minute candle of the day, so Moralis prices it
+at its block, and the hour candle is not read.
+
+Each token of a pair takes the first price found for it, and a token
+that has its price is not asked about again. A token no service prices
+comes back 0, and each caller decides what that means.
+
+Reading a pool's candles takes more than one request, because
+GeckoTerminal's OHLCV endpoint requires a **pool address** and a
+**pool-side token identifier** (`base` or `quote`), which don't always
+match the Uniswap v3 `token0`/`token1` ordering:
 
 - **Pool orientation cache** — on first lookup per pool, a one-shot GET to
   the GeckoTerminal pool-info endpoint records whether the pool's `base`
@@ -675,10 +745,11 @@ always match the Uniswap v3 `token0`/`token1` ordering:
   pool's price as candles of a minute, an hour and a day, each listed
   under the Unix second it starts at. Asked for one candle with
   `before_timestamp` set to a moment, it answers with the newest candle
-  that starts at or before that second. `_fetchGeckoTerminalOhlcv` asks
-  as of the block's own time, the minute's candle first, then the
-  hour's, then the day's, and takes the first that starts on the block's
-  UTC day:
+  that starts at or before that second. Each size is asked as of the
+  block's own time (`candleCloseAt`, `src/bot/gecko-candles.js`), the
+  minute's candle at the first step, the hour's at the second and the
+  day's at the third, and a candle is used only when it starts on the
+  block's UTC day:
   - The minute's candle is the pool's last trade before the block, so a
     pool that had traded that day answers in one request.
   - Where the pool had not yet traded that day, as at a mint made before
@@ -688,7 +759,7 @@ always match the Uniswap v3 `token0`/`token1` ordering:
   - A pool with no trade on that UTC day gives no price.
   - A size GeckoTerminal still refuses after the retries, answers with
     an error status, or that fails on the way is passed over like one
-    that holds no candle, and the next is asked. A coarser price of the
+    that holds no candle, and the lookup goes on. A coarser price of the
     block's own day is taken before none at all, because with none a
     deposit is valued at today's price (`_currentPriceFallback`,
     `src/bot/bot-deposit.js`).
@@ -704,7 +775,8 @@ to re-query historical price APIs for events that have already occurred.
 The free GeckoTerminal API allows 30 calls/min. A centralized sliding-window
 rate limiter (`geckoRateLimit()` in
 [`src/bot/gecko-rate-limit.js`](../src/bot/gecko-rate-limit.js)) is applied to
-**every** GeckoTerminal call and is shared between `price-fetcher.js` and
+**every** GeckoTerminal call and is shared by `gecko-candles.js`,
+`price-sources-current.js` and
 `gecko-pool-cache.js` so all callers (HODL baseline, epoch reconstruction,
 position history, pool-orientation bootstraps) draw from a single budget.
 If the window is full the caller automatically waits until a slot opens.
@@ -1183,8 +1255,12 @@ price scale. Do NOT edit the file in
 
 `fetchDustUnitPriceUsd()` in
 [`src/bot/price-fetcher.js`](../src/bot/price-fetcher.js) walks the
-`priceSourceTokens` list in order. For each token it tries Moralis first,
-then DexScreener. The first non-zero result wins. Results are cached with a
+`priceSourceTokens` list in order. Each token's price is asked as any
+token's is: of the price services in the operator's order (see
+[The Order of the Price Services](#the-order-of-the-price-services)), by
+the ids the token's entry gives for its own chain (`priceServices`),
+which need not be the chain LP Ranger runs on. The first price above
+zero wins. Results are cached with a
 dedicated TTL (`getDustUnitPriceCacheTtlMs`, `src/bot/price-fetcher-gate.js`)
 so repeated `isDust()` calls during a single rebalance don't hammer the
 price APIs.
@@ -1588,12 +1664,12 @@ naming its transaction (`_freshDeposits`, `src/bot/lifetime-hodl.js`).
 So Total Lifetime Deposit prices every deposit at its own block, and a
 scan that builds the list again from the chain, as Reload Current
 Position does, enters the same deposits the count recorded, at the same
-blocks. Reload asks for their prices again, past the cache. With a
-Moralis API key a past block's price comes back the same; without one
-GeckoTerminal answers with the close of a candle of the deposit's own
-UTC day, the minute's where the pool had traded that day (see
-**Historical Prices**, above), so a deposit first priced before that
-candle closed can come back a little different. A list an earlier version
+blocks. Reload asks for their prices again, past the cache. A price
+Moralis gave at the block comes back the same. One read from a
+GeckoTerminal candle of the deposit's own UTC day, the minute's where
+the pool had traded that day (see **Historical Prices**, above), can
+come back a little different when the deposit was first priced before
+that candle closed. A list an earlier version
 saved holds each window it read as one entry at the mint's block,
 naming no transaction; the scan keeps such an entry until the list is
 built again, which the upgrade from 0.9.10 has the first start do (see
@@ -2053,10 +2129,11 @@ blocks before the deposit, with no other deposit after it
 such collect is the owner's own coins, and its figure is 0%. The
 liquidity before the deposit is the running total of the NFT's events.
 The prices are those at the deposit's block, through the historical-price
-cache, which keeps each under its block (`compoundPricesFor`). With a
-Moralis key stored, Moralis prices each coin at that block. Without
-one, or for a coin Moralis has no price for, GeckoTerminal's candle for
-the deposit's moment does. Two compounds on one day are two lookups. A price lookup
+cache, which keeps each under its block (`compoundPricesFor`). The price
+services are asked in the operator's order (see **Historical Prices**):
+GeckoTerminal's minute candle for the deposit's moment and, with a
+Moralis key stored, Moralis at that block. Two compounds on one day are
+two lookups. A price lookup
 that fails, or finds a price for only one coin, gives no figure. The
 entry then keeps the figure it already held, from an earlier rebuild
 (`_chainOrEarlier`), since Re-scan Prices reads past the price cache
@@ -2928,9 +3005,9 @@ What the tool does:
    re-deposit by reusing the production classifier
    (`_filterRebalances` from `src/bot/compounder.js`), so the labels match
    the bot's own bookkeeping.
-5. Prices every event at live USD, printing Moralis, GeckoTerminal,
-   and DexScreener separately alongside the cascade result so a single
-   divergent provider is visible.
+5. Prices every event at live USD, printing each price service the bot
+   asks separately alongside the cascade result, in the order the bot
+   asks them, so a single divergent provider is visible.
 6. Compares against the recorded `compoundHistory` rows when the
    config is present.
 7. Runs hypothesis checks on any gap.
@@ -2991,7 +3068,7 @@ Options:
 | `--usd <amount>` | A reported figure to explain. Runs the hypothesis checks against every in-window event even when no config row is available. |
 | `--days <n>` | Scan window in days (default 30). |
 | `--from-block <n>` | Explicit window start; overrides `--days`. |
-| `--moralis-key <key>` | Include the bot's primary price source. Prefer the `MORALIS_API_KEY` environment variable — a key passed as an argument is visible in shell history and to `ps`. The key is never printed or logged. |
+| `--moralis-key <key>` | Include Moralis among the price sources. Prefer the `MORALIS_API_KEY` environment variable — a key passed as an argument is visible in shell history and to `ps`. The key is never printed or logged. |
 | `--help` | Usage summary. |
 
 Examples:
@@ -3004,7 +3081,7 @@ node util/diagnostic/verify-compound-usd 162980 --usd 240.10
 node util/diagnostic/verify-compound-usd --token-id 162980 \
      --usd 240.10 --days 7
 
-# Include the primary price source:
+# Include Moralis among the price sources:
 MORALIS_API_KEY=… node util/diagnostic/verify-compound-usd 162980
 ```
 
@@ -3013,10 +3090,10 @@ Caveats:
 - Live prices are *today's*. A figure reported days ago is compared
   against current prices, so a genuine market move shows up as a
   modest ratio. Investigate the large ones; a `1.2x` is probably drift.
-- Moralis is the bot's primary source but needs an API key. Without
-  one the tool reports it as unavailable rather than as `$0`.
-  GeckoTerminal and DexScreener are keyless and usually bracket the
-  true price well enough.
+- Moralis is asked only with an API key. Without one the tool reports
+  it as having no key rather than as `$0`. DexScreener and
+  GeckoTerminal are keyless and usually bracket the true price well
+  enough.
 - When the mint predates the scan window the tool says so and
   classifies conservatively: with no in-window mint, no
   `IncreaseLiquidity` is labelled `mint`. Widen with `--days`.
@@ -3125,8 +3202,8 @@ procedure documented in README.md &sect; Update.
 new release, also in Step Six, straight after the copy (`node
 ./util/migration`). Each change a release makes to where a file lives or
 what it holds is one step, a file of its own in a folder named for the
-release it updates from (`from-0.9.9/`, `from-0.9.10/`), run in release
-order from the `STEPS` list in `util/migration/index.js`. Every
+release it updates from (`from-0.9.9/`, `from-0.9.10/`, `from-0.9.12/`),
+run in release order from the `STEPS` list in `util/migration/index.js`. Every
 step prints what it changed and is safe to run again; `--dry-run`
 reports without changing anything. The steps share two modules, beside
 `index.js`: `settings-copies.js` for the operator's copies of the settings files,
@@ -3134,12 +3211,14 @@ which keeps each old file in `tmp/` before changing it, and
 `env-file.js` for `.env`, which keeps each changed line as a comment and
 makes no copy, since the file holds the private key. Like the copy, it
 loads nothing from `node_modules`, since it too runs before `npm ci`:
-Node's built-ins, and two of the app's own modules that load nothing
-themselves (`src/lib/composite-key.js`, `src/lib/bot-config-keys.js`).
+Node's built-ins, and three of the app's own modules that load nothing
+themselves (`src/lib/composite-key.js`, `src/lib/bot-config-keys.js`,
+`src/lib/price-service-ids.js`).
 Its tests are in `util/test/migration.test.js`,
 `util/test/migration-099-settings.test.js`,
-`util/test/migration-from-0.9.10.test.js` and
-`util/test/migration-from-0.9.10-deposit-lists.test.js`.
+`util/test/migration-from-0.9.10.test.js`,
+`util/test/migration-from-0.9.10-deposit-lists.test.js` and
+`util/test/migration-from-0.9.12.test.js`.
 
 #### Cache Utilities
 
@@ -3391,7 +3470,7 @@ One home for each kind of data:
   successful call, unless the caller passes `skipBackups`. The server
   and the bot call it twice as they start: their own load, then the
   price library's read of its three cache lifetimes
-  (`readPriceCacheSettings`, `src/bot/price-fetcher-gate.js`), when the
+  (`readPriceSettings`, `src/bot/price-fetcher-gate.js`), when the
   bot's parts are built (`buildBotParts`, `src/bot/bot-interface.js`),
   never as the library loads. Nothing is saved between the two, so the
   snapshot holds the file as it was before that run saved anything. A tool under
@@ -3790,6 +3869,8 @@ only be changed by editing
 | `rebalanceGasDeferPct` | `0.5` | the JSON file, then restart | A rebalance waits when its gas would cost more than this percent of the position's value |
 | `gasDeferRetrySec` | `3600` | the JSON file, then restart | How long a waiting rebalance waits before the bot looks again, in place of the poll interval |
 | `moralisEnabled` | `true` | the Moralis API Key dialog | Whether the stored Moralis key is used for price lookups. Separate from whether a key exists, so switching it off stops the calls without discarding the key — which is what an operator wants when a quota runs out. The control is disabled when no key is configured. This default, an operator's copy on top, decides until the switch is saved (`moralisEnabledIn`, [`src/lib/moralis-key.js`](../src/lib/moralis-key.js)) |
+| `currentOnlyPriceServiceOrder` | `dexscreener` | `POST /api/config` | The order the price services that give only a token's price now are asked in, as a list naming each once — see [The Order of the Price Services](#the-order-of-the-price-services). Applied from the next price lookup on |
+| `currentAndHistoricalPriceServiceOrder` | `coingecko`, `moralis` | `POST /api/config` | The order the price services that give a token's price now and at a past moment are asked in, as a list naming each once. Applied from the next price lookup on |
 | `priceCacheTtlMs` | `120000` | `POST /api/config` | In-memory token-price cache TTL — see [Idle-Driven Price-Lookup Pause](#idle-driven-price-lookup-pause) |
 | `dustUnitPriceCacheMultiplier` | `30` | `POST /api/config` | Dust-unit-price TTL as a multiple of `priceCacheTtlMs` |
 | `moveCacheTtlMs` | `4000` | `POST /api/config` | Cache TTL for the fresh-price window around a rebalance or compound |

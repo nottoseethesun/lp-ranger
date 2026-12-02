@@ -1,7 +1,12 @@
 /**
  * @file test/price-fetcher.test.js
- * @description Unit tests for the price-fetcher module.
- * Run with: node --test test/price-fetcher.test.js
+ * @description Unit tests for the price-fetcher module: a token's price
+ *   now, with its cache, and the read of one GeckoTerminal candle.
+ *
+ *   No case holds a key, so a price now is asked of the two services
+ *   that need none, in the shipped order: DexScreener, then GeckoTerminal.
+ *   The order itself, and what an operator's ranking does to it, is
+ *   test/price-sources-current.test.js's.
  */
 
 "use strict";
@@ -12,15 +17,15 @@ const assert = require("node:assert/strict");
 const {
   fetchTokenPriceUsd,
   fetchHistoricalPriceGecko,
-  _fetchGeckoTerminalOhlcv,
-  _fetchGeckoOhlcvAtTimeframe,
   _cache,
 } = require("../src/bot/price-fetcher");
+const { candleCloseAt } = require("../src/bot/gecko-candles");
 const { getPriceCacheTtlMs } = require("../src/bot/price-fetcher-gate");
 const { _fetchDexScreener } = require("../src/bot/price-sources-current");
 const {
   _resetForTest: _resetGeckoRateLimit,
 } = require("../src/bot/gecko-rate-limit");
+const { standInForPriceServices } = require("./helpers/price-service-stand-in");
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 
@@ -28,9 +33,9 @@ const TOKEN = "0xAbCdEf0123456789AbCdEf0123456789AbCdEf01";
 // GeckoTerminal's id for the chain these fixtures sit on.
 const NETWORK = "pulsechain";
 
-/** The base token's candle on that network, the call most cases make. */
-const baseOhlcv = (pool, ts) =>
-  _fetchGeckoTerminalOhlcv(pool, ts, "base", NETWORK);
+/** The base token's minute candle on that network, the read most cases make. */
+const baseCandle = (pool, ts) =>
+  candleCloseAt(pool, ts, "base", NETWORK, "minute");
 
 /** Save and restore the real global fetch around every test. */
 let _originalFetch;
@@ -132,50 +137,26 @@ describe("DexScreener success", () => {
   });
 });
 
-// ── GeckoTerminal → DexScreener fallback ─────────────────────────────────────
+// ── DexScreener → GeckoTerminal fallback ─────────────────────────────────────
 
-describe("GeckoTerminal fails, DexScreener succeeds", () => {
-  it("falls through to DexScreener when GeckoTerminal returns no price", async () => {
-    let callCount = 0;
-
-    globalThis.fetch = async (_url, _opts) => {
-      callCount += 1;
-
-      // First call: GeckoTerminal — no token_prices.
-      if (callCount === 1) {
-        return {
-          ok: true,
-          json: async () => ({ data: { attributes: {} } }),
-        };
-      }
-
-      // Second call: DexScreener — valid price.
-      return {
-        ok: true,
-        json: async () => ({
-          pairs: [
-            {
-              chainId: "pulsechain",
-              baseToken: { address: TOKEN },
-              priceUsd: "2.34",
-              liquidity: { usd: 50000 },
-            },
-          ],
-        }),
-      };
-    };
-
+describe("DexScreener has no price, GeckoTerminal has one", () => {
+  it("falls through to GeckoTerminal", async () => {
+    const services = standInForPriceServices({
+      now: { GeckoTerminal: { [TOKEN]: 2.34 } },
+    });
     const price = await fetchTokenPriceUsd(TOKEN);
-
-    assert.strictEqual(price, 2.34, "should fall through to DexScreener");
-    assert.strictEqual(callCount, 2, "should have made two fetch calls");
+    assert.strictEqual(price, 2.34, "should fall through to GeckoTerminal");
+    assert.deepStrictEqual(services.names(), [
+      "DexScreener price now",
+      "GeckoTerminal price now",
+    ]);
   });
 });
 
 // ── Both fail ────────────────────────────────────────────────────────────────
 
 describe("Both fail", () => {
-  it("returns 0 when both GeckoTerminal and DexScreener fail", async () => {
+  it("returns 0 when both DexScreener and GeckoTerminal fail", async () => {
     let callCount = 0;
 
     globalThis.fetch = async () => {
@@ -201,30 +182,18 @@ describe("Both fail", () => {
 
 describe("Cache hit", () => {
   it("second call returns cached value without fetch", async () => {
-    let fetchCallCount = 0;
-
-    globalThis.fetch = async (_url, _opts) => {
-      fetchCallCount += 1;
-      // GeckoTerminal returns a valid price on first call.
-      return {
-        ok: true,
-        json: async () => ({
-          data: {
-            attributes: {
-              token_prices: { [TOKEN.toLowerCase()]: "1.11" },
-            },
-          },
-        }),
-      };
-    };
+    const services = standInForPriceServices({
+      dexScreenerChain: NETWORK,
+      now: { DexScreener: { [TOKEN]: 1.11 } },
+    });
 
     const price1 = await fetchTokenPriceUsd(TOKEN);
     assert.strictEqual(price1, 1.11);
-    assert.strictEqual(fetchCallCount, 1);
+    assert.strictEqual(services.asked.length, 1);
 
     const price2 = await fetchTokenPriceUsd(TOKEN);
     assert.strictEqual(price2, 1.11, "should return cached value");
-    assert.strictEqual(fetchCallCount, 1, "should not have called fetch again");
+    assert.strictEqual(services.asked.length, 1, "should not have asked again");
   });
 
   it("cache key is case-insensitive on token address", async () => {
@@ -249,46 +218,34 @@ describe("Cache hit", () => {
 
 describe("Cache expiry", () => {
   it("after TTL, fetches again", async () => {
-    let fetchCallCount = 0;
-    const prices = ["1.00", "2.00"];
-
-    globalThis.fetch = async () => {
-      const p = prices[fetchCallCount] || "0";
-      fetchCallCount += 1;
-      // GeckoTerminal-shaped response (primary oracle).
-      return {
-        ok: true,
-        json: async () => ({
-          data: {
-            attributes: {
-              token_prices: { [TOKEN.toLowerCase()]: p },
-            },
-          },
-        }),
-      };
-    };
+    const now = { DexScreener: { [TOKEN]: 1 } };
+    const services = standInForPriceServices({
+      dexScreenerChain: NETWORK,
+      now,
+    });
 
     const price1 = await fetchTokenPriceUsd(TOKEN);
     assert.strictEqual(price1, 1.0);
-    assert.strictEqual(fetchCallCount, 1);
+    assert.strictEqual(services.asked.length, 1);
 
     // Manually expire the cache entry by backdating its timestamp.
     const key = `pulsechain-${TOKEN.toLowerCase()}`;
     const entry = _cache.get(key);
     entry.ts = Date.now() - getPriceCacheTtlMs() - 1;
+    now.DexScreener[TOKEN] = 2;
 
     const price2 = await fetchTokenPriceUsd(TOKEN);
     assert.strictEqual(price2, 2.0, "should fetch fresh price after TTL");
-    assert.strictEqual(fetchCallCount, 2, "should have made a second fetch");
+    assert.strictEqual(services.asked.length, 2, "should have asked again");
   });
 });
 
-// ── GeckoTerminal OHLCV ─────────────────────────────────────────────────────
+// ── One GeckoTerminal candle ────────────────────────────────────────────────
 
 const POOL = "0x1234567890abcdef1234567890abcdef12345678";
 const TIMESTAMP = 1700000000;
 
-describe("GeckoTerminal _fetchGeckoTerminalOhlcv", () => {
+describe("GeckoTerminal candleCloseAt", () => {
   it("returns close price from a valid OHLCV candle", async () => {
     globalThis.fetch = mockFetch({
       data: {
@@ -298,14 +255,14 @@ describe("GeckoTerminal _fetchGeckoTerminalOhlcv", () => {
       },
     });
 
-    const price = await baseOhlcv(POOL, TIMESTAMP);
+    const price = await baseCandle(POOL, TIMESTAMP);
     assert.strictEqual(price, 0.11, "should return close price (index 4)");
   });
 
   it("returns 0 on HTTP error", async () => {
     globalThis.fetch = mockFetch({}, 500);
 
-    const price = await baseOhlcv(POOL, TIMESTAMP);
+    const price = await baseCandle(POOL, TIMESTAMP);
     assert.strictEqual(price, 0);
   });
 
@@ -314,21 +271,21 @@ describe("GeckoTerminal _fetchGeckoTerminalOhlcv", () => {
       data: { attributes: { ohlcv_list: [] } },
     });
 
-    const price = await baseOhlcv(POOL, TIMESTAMP);
+    const price = await baseCandle(POOL, TIMESTAMP);
     assert.strictEqual(price, 0);
   });
 
   it("returns 0 when response has no attributes", async () => {
     globalThis.fetch = mockFetch({ data: {} });
 
-    const price = await baseOhlcv(POOL, TIMESTAMP);
+    const price = await baseCandle(POOL, TIMESTAMP);
     assert.strictEqual(price, 0);
   });
 
   it("returns 0 on network error", async () => {
     globalThis.fetch = _mockFetchError("network timeout");
 
-    const price = await baseOhlcv(POOL, TIMESTAMP);
+    const price = await baseCandle(POOL, TIMESTAMP);
     assert.strictEqual(price, 0);
   });
 
@@ -341,41 +298,11 @@ describe("GeckoTerminal _fetchGeckoTerminalOhlcv", () => {
       },
     });
 
-    const price = await baseOhlcv(POOL, TIMESTAMP);
+    const price = await baseCandle(POOL, TIMESTAMP);
     assert.strictEqual(price, 0);
   });
-});
 
-/*-
- *  Two parts of the candle read have files of their own, which also holds
- *  this one under the 500-line limit: the retry on http 429
- *  (test/price-fetcher-429-retry.test.js), and the order the candle sizes
- *  are asked in with the day a candle must be of
- *  (test/price-fetcher-candle-for-moment.test.js).
- */
-
-// ── GeckoTerminal OHLCV timeframes ──────────────────────────────────────────
-
-describe("GeckoTerminal OHLCV timeframes", () => {
-  const POOL = "0xPoolAddress";
-  const TS = 1712000000;
-
-  it("returns 0 when all three timeframes return empty", async () => {
-    let calls = 0;
-    globalThis.fetch = async () => {
-      calls++;
-      return {
-        ok: true,
-        status: 200,
-        json: async () => ({ data: { attributes: { ohlcv_list: [] } } }),
-      };
-    };
-    const price = await baseOhlcv(POOL, TS);
-    assert.strictEqual(price, 0);
-    assert.strictEqual(calls, 3, "should try all 3 timeframes");
-  });
-
-  it("_fetchGeckoOhlcvAtTimeframe honors the requested timeframe in URL", async () => {
+  it("asks for the candle size it is given", async () => {
     let lastUrl = "";
     globalThis.fetch = async (url) => {
       lastUrl = url;
@@ -385,12 +312,20 @@ describe("GeckoTerminal OHLCV timeframes", () => {
         json: async () => ({ data: { attributes: { ohlcv_list: [] } } }),
       };
     };
-    await _fetchGeckoOhlcvAtTimeframe(POOL, TS, "base", "pulsechain", "hour");
+    await candleCloseAt(POOL, TIMESTAMP, "base", NETWORK, "hour");
     assert.ok(lastUrl.includes("/ohlcv/hour"), "should hit hour endpoint");
-    await _fetchGeckoOhlcvAtTimeframe(POOL, TS, "base", "pulsechain", "minute");
+    await candleCloseAt(POOL, TIMESTAMP, "base", NETWORK, "minute");
     assert.ok(lastUrl.includes("/ohlcv/minute"), "should hit minute endpoint");
   });
 });
+
+/*-
+ *  Three parts of the past-price read have files of their own: the retry
+ *  on http 429 (test/price-fetcher-429-retry.test.js), the order the
+ *  candle sizes are asked in with the day a candle must be of
+ *  (test/price-fetcher-candle-for-moment.test.js), and the order among
+ *  the services (test/price-sources-historical.test.js).
+ */
 
 describe("GeckoTerminal fetchHistoricalPriceGecko", () => {
   it("takes no price without the pool's tokens to tell base from quote", async () => {

@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: project
   originSessionId: 35edc9ed-ea8c-4ae2-b7a2-7bb7baface35
-  modified: 2026-12-02T19:06:08.918Z
+  modified: 2026-12-02T20:00:36.480Z
 ---
 
 # Price services in the operator's order (approved plan, 2026-12-02)
@@ -69,10 +69,24 @@ system must "work well for most anyone for free".
 
 ## Stages
 
-1. The api-key tool: built, with its tests and docs (see the hand-off in
-   PROJECT-STATE.md for whether it is committed).
-2. One order everywhere, with the services of today. The rankings' names
-   grow with the services: `dexscreener`; `coingecko`, `moralis`.
+1. The api-key tool: committed, b8ba0c5a.
+2. One order everywhere, with the services of today: committed as the
+   branch's second commit. The rankings' names grow with the services:
+   `dexscreener`; `coingecko`, `moralis`. Choices of mine made in it,
+   the user's to change: a migration step (`util/migration/from-0.9.12/`)
+   writes an operator's copy of `dust-threshold.json` in the new layout,
+   since the existing migration test demands an updated install starts;
+   the bookkeeping report reads the saved order as it starts
+   (`readPriceSettings(true)`); `test/price-fetcher-moralis-block.test.js`
+   went, its cases now in `test/price-sources-historical.test.js`. Where
+   a new service is added: its name in `RANKINGS` and `SERVICE_NAMES`
+   (`src/lib/price-service-rankings.js`), its id key in
+   `src/lib/price-service-ids.js` with the id in `chains.json` and
+   `dust-threshold.json`, its entry in `_CURRENT_SOURCES`
+   (`src/bot/price-sources-current.js`) and, if it gives past prices, in
+   `_SERVICES` (`src/bot/price-sources-historical.js`), its fetcher's
+   name and file in `test/price-lookups-one-order.test.js`, and its
+   answers in `test/helpers/price-service-stand-in.js`.
 3. DefiLlama.
 4. Keys the same way, and the CoinGecko key.
 5. DexTools.

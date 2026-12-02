@@ -4,191 +4,210 @@
  *   day. It exists for gas, which is spent in the chain's native token
  *   and so belongs to no pool in particular.
  *
- *   The two behaviours worth pinning are the ones a caller depends on
- *   and cannot see: that Moralis is preferred and GeckoTerminal only
- *   covers for it, and that a day is looked up once however many callers
- *   ask. The second is the whole reason the module exists rather than a
- *   bare fetch — a chain of a hundred rebalances must not become a
- *   hundred API calls.
+ *   Three behaviours a caller depends on and cannot see are pinned here.
+ *   The price services are asked in the operator's order, the price at
+ *   the minute before any coarser one, as for a pool's two tokens. Where
+ *   a service prices a pool, the token's price is read from the side of
+ *   the pool the token is on. And a day is looked up once however many
+ *   callers ask, which is the whole reason the module exists rather than
+ *   a bare fetch: a chain of a hundred rebalances must not become a
+ *   hundred api calls.
+ *
+ *   A stand-in answers as each service does
+ *   (test/helpers/price-service-stand-in.js). Each case prices a token of
+ *   its own, so no case reads the day another kept. Under `node --test`
+ *   the caches are this process's own (src/lib/scan-cache-dir.js).
  */
 
 "use strict";
 
-const { describe, it, before, after, beforeEach } = require("node:test");
+const { describe, it, beforeEach, afterEach } = require("node:test");
 const assert = require("node:assert/strict");
-const Module = require("module");
 
-const DAY = 1_750_000_000; // a fixed Unix second, so the day key is stable
-const TOKEN = "0xA1077a294dDE1B09bB078844df40758a5D0f9a27";
+const {
+  fetchHistoricalTokenPriceUsd,
+} = require("../src/bot/historical-token-price");
+const {
+  setPriceServiceRankings,
+  _resetPriceOrderForTests,
+} = require("../src/bot/price-order");
+const {
+  _resetForTest: _resetGeckoRateLimit,
+} = require("../src/bot/gecko-rate-limit");
+const { setApiKey, setServiceEnabled } = require("../src/lib/api-key-holder");
+const {
+  standInForPriceServices,
+  candle,
+  at,
+} = require("./helpers/price-service-stand-in");
 
-let fetchHistoricalTokenPriceUsd;
-let calls;
-let _moralisAnswer;
-let _geckoAnswer;
-let _poolAnswer;
+/** The moment most cases ask a price for, and its block. */
+const MOMENT = at("2026-09-02T08:17:30Z");
+const BLOCK = 27_000_000;
 
-/*-
- *  The day cache is held in memory here rather than on disk. The real
- *  one persists, so the first test's answer would be served to every
- *  test after it — and worse, the suite would be writing into the
- *  operator's own price cache. `toUtcDayKey` stays the real one, since
- *  collapsing a timestamp onto its day is exactly what is under test.
- */
-const { toUtcDayKey: _realDayKey } = require("../src/bot/price-cache");
-let _dayCache;
+/** Candles of the moment's day, at each size. */
+const MINUTE = [candle("2026-09-02T08:17:00Z", 0.0000122)];
+const HOUR = [candle("2026-09-02T08:00:00Z", 0.0000125)];
+const DAY = [candle("2026-09-02T00:00:00Z", 0.000013)];
 
-const _origRequire = Module.prototype.require;
+const POOL = "0x" + "c".repeat(40);
 
-before(() => {
-  Module.prototype.require = function (id) {
-    if (id === "./price-cache") {
-      return {
-        toUtcDayKey: _realDayKey,
-        getHistoricalPrice: (network, token, key) => {
-          const v = _dayCache.get(`${network}|${token}|${key}`);
-          return v === undefined ? null : v;
-        },
-        setHistoricalPrice: (network, token, key, price) => {
-          _dayCache.set(`${network}|${token}|${key}`, price);
-        },
-        flushPriceCache: () => {},
-      };
-    }
-    if (id === "./price-fetcher") {
-      return {
-        _fetchMoralisHistorical: async (token, block, network) => {
-          calls.moralis.push({ token, block, network });
-          return _moralisAnswer;
-        },
-        _fetchGeckoTerminalOhlcv: async (pool, ts, side, network) => {
-          calls.gecko.push({ pool, ts, side, network });
-          return _geckoAnswer;
-        },
-      };
-    }
-    if (id === "./gecko-pool-cache") {
-      return {
-        getBestPoolForToken: async () => {
-          calls.poolLookups++;
-          return _poolAnswer;
-        },
-        flushGeckoPoolCache: () => {},
-      };
-    }
-    return _origRequire.apply(this, arguments);
-  };
-  delete require.cache[require.resolve("../src/bot/historical-token-price")];
-  ({
-    fetchHistoricalTokenPriceUsd,
-  } = require("../src/bot/historical-token-price"));
-});
+let services;
+let _case = 0;
+let token;
 
-after(() => {
-  Module.prototype.require = _origRequire;
-  delete require.cache[require.resolve("../src/bot/historical-token-price")];
-});
+/** The pool GeckoTerminal lists first for the case's token. */
+const bestPool = (side = "quote") => ({ [token]: { pool: POOL, side } });
+
+/** The token's price at the moment and its block. */
+const priceAtTheBlock = () =>
+  fetchHistoricalTokenPriceUsd(token, {
+    timestamp: MOMENT,
+    blockNumber: BLOCK,
+  });
+
+/** The requests that ask for a price, leaving out the search for a pool. */
+const priceRequests = () =>
+  services.names().filter((name) => name !== "GeckoTerminal pools of token");
+
+/** Hold a Moralis key, turned on, until `afterEach` drops it. */
+function holdMoralisKey() {
+  setApiKey("moralis", "a-stored-key");
+  setServiceEnabled("moralis", true);
+}
 
 beforeEach(() => {
-  calls = { moralis: [], gecko: [], poolLookups: 0 };
-  _moralisAnswer = 0;
-  _geckoAnswer = 0;
-  _poolAnswer = { pool: "0xPool", side: "quote" };
-  _dayCache = new Map();
+  _case += 1;
+  token = "0x" + String(_case).padStart(40, "0");
+  _resetGeckoRateLimit();
 });
 
-describe("fetchHistoricalTokenPriceUsd — source order", () => {
-  it("prefers Moralis and does not touch GeckoTerminal when it answers", () => {
-    _moralisAnswer = 0.0000117;
-    _geckoAnswer = 999; // would be obvious in the result if it were used
-    return fetchHistoricalTokenPriceUsd(TOKEN, {
-      timestamp: DAY,
-      blockNumber: 27_000_000,
-    }).then((price) => {
-      assert.equal(price, 0.0000117);
-      assert.equal(calls.gecko.length, 0, "GeckoTerminal must not be called");
-      assert.equal(calls.poolLookups, 0, "no pool need be resolved");
+afterEach(() => {
+  services.restore();
+  setApiKey("moralis", null);
+  _resetPriceOrderForTests();
+});
+
+describe("fetchHistoricalTokenPriceUsd — which service, at which step", () => {
+  it("takes the minute candle of the token's pool, and asks for nothing coarser", async () => {
+    holdMoralisKey();
+    services = standInForPriceServices({
+      bestPools: bestPool(),
+      candles: { minute: MINUTE, hour: HOUR, day: DAY },
+      atBlock: { [token]: 0.0000117 },
     });
+    assert.equal(await priceAtTheBlock(), 0.0000122);
+    assert.deepEqual(priceRequests(), ["GeckoTerminal minute candle"]);
   });
 
-  it("falls through to GeckoTerminal when Moralis has nothing", async () => {
-    _moralisAnswer = 0;
-    _geckoAnswer = 0.0000122;
-    const price = await fetchHistoricalTokenPriceUsd(TOKEN, {
-      timestamp: DAY,
-      blockNumber: 27_000_000,
+  it("takes Moralis's price at the block before any hour candle", async () => {
+    holdMoralisKey();
+    services = standInForPriceServices({
+      bestPools: bestPool(),
+      candles: { hour: HOUR, day: DAY },
+      atBlock: { [token]: 0.0000117 },
     });
-    assert.equal(price, 0.0000122);
-    assert.equal(calls.moralis.length, 1, "Moralis is still tried first");
+    assert.equal(await priceAtTheBlock(), 0.0000117);
+    assert.deepEqual(priceRequests(), [
+      "GeckoTerminal minute candle",
+      "Moralis price at block",
+    ]);
   });
 
-  it("reads the side of the pool the token is actually on", async () => {
-    /*-
-     *  The failure this prevents is not a missing price but a wrong one:
-     *  WPLS is the quote token of PLSX/WPLS, so reading `base` returns
-     *  PLSX's price under WPLS's name.
-     */
-    _moralisAnswer = 0;
-    _geckoAnswer = 0.0000122;
-    /*-
-     *  Deliberately `base`, which is NOT the default this file sets up.
-     *  With `quote` on both sides an implementation that hard-coded one
-     *  value, or ignored the resolved side and let the callee default
-     *  apply, would pass and prove nothing.
-     */
-    _poolAnswer = { pool: "0xHexWpls", side: "base" };
-    await fetchHistoricalTokenPriceUsd(TOKEN, { timestamp: DAY });
-    assert.equal(calls.gecko[0].side, "base");
-    assert.equal(calls.gecko[0].pool, "0xHexWpls");
+  it("takes the hour candle, then the day's close, once nothing finer is found", async () => {
+    holdMoralisKey();
+    services = standInForPriceServices({
+      bestPools: bestPool(),
+      candles: { day: DAY },
+    });
+    assert.equal(await priceAtTheBlock(), 0.000013);
+    assert.deepEqual(priceRequests(), [
+      "GeckoTerminal minute candle",
+      "Moralis price at block",
+      "GeckoTerminal hour candle",
+      "GeckoTerminal day candle",
+    ]);
   });
 
-  it("reads the other side when the token sits there instead", async () => {
-    /*-
-     *  The pair to the test above. Together they show the side is
-     *  carried through rather than fixed.
-     */
-    _moralisAnswer = 0;
-    _geckoAnswer = 0.0000122;
-    _poolAnswer = { pool: "0xPlsxWpls", side: "quote" };
-    await fetchHistoricalTokenPriceUsd(TOKEN, { timestamp: DAY });
-    assert.equal(calls.gecko[0].side, "quote");
+  it("asks Moralis first when the operator ranks it first, and CoinGecko not at all", async () => {
+    holdMoralisKey();
+    setPriceServiceRankings({
+      currentAndHistoricalPriceServiceOrder: ["moralis", "coingecko"],
+    });
+    services = standInForPriceServices({
+      bestPools: bestPool(),
+      candles: { minute: MINUTE },
+      atBlock: { [token]: 0.0000117 },
+    });
+    assert.equal(await priceAtTheBlock(), 0.0000117);
+    assert.deepEqual(services.names(), ["Moralis price at block"]);
   });
 
   it("skips Moralis entirely when no block is known", async () => {
     /*-
-     *  Moralis historical is block-addressed. With no block there is
-     *  nothing to ask it, and asking anyway spends a call to be told so.
+     *  Moralis prices by block. With no block there is nothing to ask it,
+     *  and asking anyway spends a call to be told so.
      */
-    _geckoAnswer = 0.5;
-    await fetchHistoricalTokenPriceUsd(TOKEN, { timestamp: DAY });
-    assert.equal(calls.moralis.length, 0);
-    assert.equal(calls.gecko.length, 1);
+    holdMoralisKey();
+    services = standInForPriceServices({
+      bestPools: bestPool(),
+      candles: { hour: HOUR },
+      atBlock: { [token]: 0.0000117 },
+    });
+    const price = await fetchHistoricalTokenPriceUsd(token, {
+      timestamp: MOMENT,
+    });
+    assert.equal(price, 0.0000125);
+    assert.ok(
+      services.asked.every((a) => a.service !== "Moralis"),
+      services.names().join(", "),
+    );
   });
 
   it("answers zero when no source can price the day", async () => {
-    _moralisAnswer = 0;
-    _geckoAnswer = 0;
-    const price = await fetchHistoricalTokenPriceUsd(TOKEN, {
-      timestamp: DAY,
-      blockNumber: 1,
-    });
-    assert.equal(price, 0);
+    holdMoralisKey();
+    services = standInForPriceServices({ bestPools: bestPool() });
+    assert.equal(await priceAtTheBlock(), 0);
   });
 
-  it("answers zero when no pool can be resolved", async () => {
-    _moralisAnswer = 0;
-    _poolAnswer = null;
-    const price = await fetchHistoricalTokenPriceUsd(TOKEN, {
-      timestamp: DAY,
-    });
-    assert.equal(price, 0);
-    assert.equal(calls.gecko.length, 0, "nothing to read a candle from");
+  it("reads no candle when no pool can be found for the token", async () => {
+    services = standInForPriceServices({ candles: { minute: MINUTE } });
+    assert.equal(await priceAtTheBlock(), 0);
+    assert.deepEqual(services.names(), ["GeckoTerminal pools of token"]);
   });
 
-  it("answers zero without calling anything when inputs are missing", async () => {
-    assert.equal(await fetchHistoricalTokenPriceUsd(TOKEN, {}), 0);
-    assert.equal(await fetchHistoricalTokenPriceUsd("", { timestamp: DAY }), 0);
-    assert.equal(calls.moralis.length + calls.gecko.length, 0);
+  it("answers zero without asking anything when inputs are missing", async () => {
+    services = standInForPriceServices({
+      bestPools: bestPool(),
+      candles: { minute: MINUTE },
+    });
+    assert.equal(await fetchHistoricalTokenPriceUsd(token, {}), 0);
+    assert.equal(
+      await fetchHistoricalTokenPriceUsd("", { timestamp: MOMENT }),
+      0,
+    );
+    assert.deepEqual(services.asked, []);
   });
+});
+
+describe("fetchHistoricalTokenPriceUsd — the side of the pool", () => {
+  /*-
+   *  The failure this prevents is not a missing price but a wrong one:
+   *  WPLS is the quote token of PLSX/WPLS, so reading `base` returns
+   *  PLSX's price under WPLS's name. The two cases together show the
+   *  side is carried through, not fixed.
+   */
+  for (const side of ["base", "quote"])
+    it(`reads the ${side} side when the token is the pool's ${side} token`, async () => {
+      services = standInForPriceServices({
+        bestPools: bestPool(side),
+        candles: { minute: MINUTE },
+      });
+      await priceAtTheBlock();
+      const read = services.asked.find((a) => a.what === "minute candle");
+      assert.equal(read.side, side);
+      assert.equal(read.pool, POOL);
+    });
 });
 
 describe("fetchHistoricalTokenPriceUsd — one lookup per day", () => {
@@ -197,30 +216,58 @@ describe("fetchHistoricalTokenPriceUsd — one lookup per day", () => {
      *  The reason this module is not a bare fetch. A hundred-rebalance
      *  chain asks about the same handful of days over and over.
      */
-    _moralisAnswer = 0.0000117;
-    const first = await fetchHistoricalTokenPriceUsd(TOKEN, {
-      timestamp: DAY,
-      blockNumber: 27_000_000,
+    services = standInForPriceServices({
+      bestPools: bestPool(),
+      candles: { minute: MINUTE },
     });
-    const second = await fetchHistoricalTokenPriceUsd(TOKEN, {
-      timestamp: DAY + 3600, // later the same UTC day
-      blockNumber: 27_000_900, // and a different block
+    const first = await priceAtTheBlock();
+    const asked = services.asked.length;
+    const second = await fetchHistoricalTokenPriceUsd(token, {
+      timestamp: MOMENT + 3600, // later the same UTC day
+      blockNumber: BLOCK + 900, // and a different block
     });
-    assert.equal(first, second);
-    assert.equal(calls.moralis.length, 1, "the second ask must not refetch");
+    assert.equal(first, 0.0000122);
+    assert.equal(second, first);
+    assert.equal(
+      services.asked.length,
+      asked,
+      "the second ask must not refetch",
+    );
   });
 
   it("treats a different day as a different question", async () => {
-    _moralisAnswer = 0.0000117;
-    await fetchHistoricalTokenPriceUsd(TOKEN, {
-      timestamp: DAY,
-      blockNumber: 1,
+    services = standInForPriceServices({
+      bestPools: bestPool(),
+      candles: {
+        minute: [...MINUTE, candle("2026-09-05T08:17:00Z", 0.00002)],
+      },
     });
-    await fetchHistoricalTokenPriceUsd(TOKEN, {
-      timestamp: DAY + 86_400 * 3,
-      blockNumber: 2,
+    assert.equal(await priceAtTheBlock(), 0.0000122);
+    const later = await fetchHistoricalTokenPriceUsd(token, {
+      timestamp: MOMENT + 86_400 * 3,
+      blockNumber: BLOCK + 9000,
     });
-    assert.equal(calls.moralis.length, 2);
+    assert.equal(later, 0.00002);
+  });
+
+  it("reads past the kept day when asked to, and keeps what comes back", async () => {
+    services = standInForPriceServices({
+      bestPools: bestPool(),
+      candles: { minute: MINUTE },
+    });
+    await priceAtTheBlock();
+    services.restore();
+    services = standInForPriceServices({
+      bestPools: bestPool(),
+      candles: { minute: [candle("2026-09-02T08:17:00Z", 0.00005)] },
+    });
+    const again = await fetchHistoricalTokenPriceUsd(token, {
+      timestamp: MOMENT,
+      blockNumber: BLOCK,
+      refresh: true,
+    });
+    assert.equal(again, 0.00005);
+    assert.equal(await priceAtTheBlock(), 0.00005);
   });
 
   it("does not cache a failed lookup", async () => {
@@ -228,17 +275,13 @@ describe("fetchHistoricalTokenPriceUsd — one lookup per day", () => {
      *  A zero is the absence of an answer, not an answer of zero.
      *  Caching it would make one bad day permanent.
      */
-    _moralisAnswer = 0;
-    _geckoAnswer = 0;
-    await fetchHistoricalTokenPriceUsd(TOKEN, {
-      timestamp: DAY,
-      blockNumber: 1,
+    services = standInForPriceServices({ bestPools: bestPool() });
+    assert.equal(await priceAtTheBlock(), 0);
+    services.restore();
+    services = standInForPriceServices({
+      bestPools: bestPool(),
+      candles: { minute: MINUTE },
     });
-    _moralisAnswer = 0.0000117;
-    const retry = await fetchHistoricalTokenPriceUsd(TOKEN, {
-      timestamp: DAY,
-      blockNumber: 1,
-    });
-    assert.equal(retry, 0.0000117, "a retry must be able to succeed");
+    assert.equal(await priceAtTheBlock(), 0.0000122, "a retry must succeed");
   });
 });

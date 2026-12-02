@@ -33,6 +33,8 @@ const sendTx = require("./send-transaction");
 const { composeRpcUrls } = require("../lib/rpc-url-list");
 const { setServiceEnabled } = require("../lib/api-key-holder");
 const { moralisEnabledIn } = require("../lib/moralis-key");
+const { RANKING_SETTINGS } = require("../lib/price-service-rankings");
+const { setPriceServiceRankings } = require("./price-order");
 const {
   getOrCreatePositionConfig,
   saveConfig,
@@ -247,6 +249,13 @@ function createSettingsSave(deps) {
      */
     if (gPatch.moralisEnabled !== undefined)
       setServiceEnabled("moralis", moralisEnabledIn(diskConfig.global));
+    /*-
+     *  The same for the order the price services are asked in: the next
+     *  price lookup follows a saved ranking, and a cleared one the
+     *  default.
+     */
+    if (RANKING_SETTINGS.some((setting) => gPatch[setting] !== undefined))
+      setPriceServiceRankings(diskConfig.global);
     // The same for the rpc list: rebuild the providers now.
     if (gPatch.rpcUrls !== undefined) _applyRpcUrls(gPatch.rpcUrls);
   }

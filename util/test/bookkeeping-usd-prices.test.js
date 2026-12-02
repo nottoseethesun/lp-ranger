@@ -64,7 +64,7 @@ test("utcDay names the UTC day of a moment", () => {
   assert.equal(utcDay(Date.UTC(2026, 9, 19, 23, 59, 59) / 1000), "2026-10-19");
 });
 
-test("usdPriceOn asks the library by coin, moment and block, so Moralis is asked first", async () => {
+test("usdPriceOn asks the library by coin, moment and block, so Moralis can be asked", async () => {
   const asked = [];
   const price = await usdPriceOn(COIN, MOMENT, async (coin, opts) => {
     asked.push([coin, opts]);
@@ -110,7 +110,7 @@ test("usdPriceOn marks a lookup that throws as the price oracle's failure", asyn
 test("the advice names both oracles asked and suggests another", () => {
   assert.match(
     PRICE_ADVICE,
-    /Moralis and then CoinGecko through GeckoTerminal/,
+    /CoinGecko through GeckoTerminal and Moralis, in the order LP Ranger asks them, and no other\./,
   );
   assert.match(PRICE_ADVICE, /Consider trying a different price oracle/);
   assert.match(PRICE_ADVICE, /an older day's price must come from Moralis/);

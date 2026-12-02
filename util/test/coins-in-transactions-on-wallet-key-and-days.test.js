@@ -3,10 +3,11 @@
 /**
  * @file util/test/coins-in-transactions-on-wallet-key-and-days.test.js
  * @description
- * Tests for three things the wallet bookkeeping report settles before it
+ * Tests for four things the wallet bookkeeping report settles before it
  * reads the chain (`util/bookkeeping/coins-in-transactions-on-wallet/`):
  * the lock on the cache of prices, which one run holds at a time; the
- * Moralis key, opened by a stand-in so no case prompts; and the last
+ * order the price services are asked in, read from LP Ranger's settings;
+ * the Moralis key, opened by a stand-in so no case prompts; and the last
  * whole day, which cuts a range that reaches past it and refuses one with
  * no whole day. The run and its stand-ins are in `_wallet-report-run.js`;
  * each case names the moment the run happens, or takes its fixed one. No
@@ -22,8 +23,17 @@ const path = require("path");
 const { cachePath } = require("../bookkeeping/usd-prices");
 const { PRICE_CACHE_LOCK_FILE } = require("../bookkeeping/price-cache-lock");
 const { run, csvOf, readCsv, wroteCsv } = require("./_wallet-report-run");
+const { botConfigPath } = require("../../src/lib/bot-config-v2");
+const { readBotConfigDefaults } = require("../../src/lib/bot-config-defaults");
+const {
+  pastPriceOrder,
+  _resetPriceOrderForTests,
+} = require("../../src/bot/price-order");
 
 const LOCK = cachePath(PRICE_CACHE_LOCK_FILE);
+
+/** The ranking a past price is asked by, as the settings name it. */
+const ORDER = "currentAndHistoricalPriceServiceOrder";
 
 test("a run holds the lock on the cache of prices while it runs, and releases it", async () => {
   let holder = null;
@@ -77,6 +87,35 @@ test("a run cut short while the key is asked for exits 1", async () => {
   });
   assert.equal(during, 1);
   assert.equal(exitCode, 0, "and 0 once the csv is written");
+});
+
+test("a run asks the price services in the order saved in LP Ranger's settings", async () => {
+  /*-
+   *  The settings file is the test process's own (bot-config-v2's test
+   *  folder under `node --test`). The order is read before the key is
+   *  asked for, so the stand-in that opens the key sees it applied.
+   */
+  const saved = [...readBotConfigDefaults()[ORDER]].reverse();
+  const settings = botConfigPath();
+  fs.mkdirSync(path.dirname(settings), { recursive: true });
+  fs.writeFileSync(
+    settings,
+    JSON.stringify({ global: { [ORDER]: saved }, positions: {} }),
+  );
+  try {
+    let applied = null;
+    const { exitCode } = await run([], {
+      unlock: async () => {
+        applied = pastPriceOrder();
+      },
+    });
+    assert.equal(exitCode, 0);
+    assert.notDeepEqual(saved, readBotConfigDefaults()[ORDER]);
+    assert.deepEqual(applied, saved);
+  } finally {
+    fs.rmSync(settings, { force: true });
+    _resetPriceOrderForTests();
+  }
 });
 
 test("the run stops when the Moralis key cannot be opened, reading nothing", async () => {

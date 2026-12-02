@@ -2,16 +2,25 @@
  * @file src/bot/price-sources-current.js
  * @module priceSourcesCurrent
  * @description
- * The services that answer a token's CURRENT USD price — Moralis,
- * GeckoTerminal and DexScreener — and the order the price cascade asks
- * them in, `currentPriceSources`. Split out of `price-fetcher.js`, which
- * keeps the cache, the cascade's entry point and the historical lookups,
- * to hold that file under the 500-line cap.
+ * The services that answer a token's CURRENT USD price, and the list of
+ * them a lookup walks, `currentPriceSources`: DexScreener, CoinGecko
+ * (asked through GeckoTerminal, its api for the pools of decentralized
+ * exchanges, which needs no key) and Moralis.
+ *
+ * The order is the operator's. `currentPriceSources` takes it from
+ * ./price-order.js: the services that give only a price now, in their
+ * ranking, then the services that give a price now and at a past moment,
+ * in theirs. Every lookup of a current price is built on this one list:
+ * a token's (`fetchTokenPriceUsd`) and the dust unit's
+ * (`fetchDustUnitPriceUsd`), both in ./price-fetcher.js, and the compare
+ * tool's (util/diagnostic/verify-compound-usd). None has an order of its
+ * own.
  *
  * Each fetcher takes the service's own id for the token's chain, because
- * each service names chains its own way. For the active chain those ids
- * come from its chains.json entry (`priceServices`), where "" means the
- * service does not cover the chain.
+ * each service names chains its own way. The ids come as one set
+ * (`priceServices`): the active chain's from its chains.json entry, the
+ * dust unit's reference tokens' from dust-threshold.json. "" means the
+ * service does not cover the chain, and it is then left out of the list.
  */
 
 "use strict";
@@ -20,6 +29,7 @@ const { log } = require("../lib/log");
 const { getApiKey, isServiceEnabled } = require("../lib/api-key-holder");
 const { geckoRateLimit } = require("./gecko-rate-limit");
 const { formatToken: _formatToken } = require("./price-source-cascade");
+const { currentPriceOrder } = require("./price-order");
 const {
   DEXSCREENER_API,
   GECKO_TERMINAL_API,
@@ -176,17 +186,12 @@ async function _fetchGeckoTerminalCurrent(tokenAddress, network) {
  * Requires a decrypted Moralis API key in api-key-holder.
  *
  * @param {string} tokenAddress - ERC-20 contract address.
- * @param {string} chain - Moralis's hex id for the token's chain; "" for a
- *   chain Moralis does not cover, which answers 0 without asking. The
- *   app's cascades leave Moralis out for such a chain, but
- *   util/diagnostic/verify-compound-usd asks every source it has a key
- *   for.
+ * @param {string} chain - Moralis's hex id for the token's chain.
  * @returns {Promise<number>} USD price (0 if unavailable).
  */
 async function _fetchMoralisCurrent(tokenAddress, chain) {
   const apiKey = _moralisKey();
   if (!apiKey) return 0;
-  if (chain === "") return 0;
   const url =
     `${MORALIS_API}/erc20` +
     `/${tokenAddress}/price?chain=${chain}&include=percent_change`;
@@ -213,36 +218,67 @@ async function _fetchMoralisCurrent(tokenAddress, chain) {
 // ── the cascade's order ──────────────────────────────────────────────────────
 
 /**
- * The sources for a token's current price, in the app's order, leaving out
- * any service the chain's entry says does not cover it. Left out rather
- * than asked and answered with 0, which the cascade would log as a miss —
- * as it would a service that had been asked.
+ * Whether a set of ids names the chain at a service: its id there is a
+ * text that is not empty.
+ *
+ * @param {*} id  The service's id for the chain.
+ * @returns {boolean}
+ */
+function _covers(id) {
+  return typeof id === "string" && id !== "";
+}
+
+/**
+ * How each ranked service is asked for a token's price now, by the name
+ * it is ranked under (src/lib/price-service-rankings.js): given the token
+ * and the chain's ids, the sources it adds to the list. A service that
+ * does not cover the chain adds none, and so does Moralis while no key is
+ * stored and switched on.
+ * @type {Readonly<Object<string, (token: string, ids: object) => Array<{name: string, fn: Function}>>>}
+ */
+const _CURRENT_SOURCES = Object.freeze({
+  dexscreener: (token, ids) =>
+    _covers(ids.dexScreenerChain)
+      ? [
+          {
+            name: "DexScreener",
+            fn: () => _fetchDexScreener(token, ids.dexScreenerChain),
+          },
+        ]
+      : [],
+  coingecko: (token, ids) =>
+    _covers(ids.geckoTerminalNetwork)
+      ? [
+          {
+            name: "GeckoTerminal",
+            fn: () =>
+              _fetchGeckoTerminalCurrent(token, ids.geckoTerminalNetwork),
+          },
+        ]
+      : [],
+  moralis: (token, ids) =>
+    _covers(ids.moralisChain)
+      ? _moralisSource(() => _fetchMoralisCurrent(token, ids.moralisChain))
+      : [],
+});
+
+/**
+ * The sources for a token's current price, in the operator's order
+ * (`currentPriceOrder`, ./price-order.js), leaving out any service that
+ * does not cover the token's chain. Left out rather than asked and
+ * answered with 0, which the cascade would log as a miss, as it would a
+ * service that had been asked.
  *
  * @param {string} tokenAddress  ERC-20 contract address.
  * @param {{dexScreenerChain: string, geckoTerminalNetwork: string,
- *   moralisChain: string}} services  The chain's `priceServices`.
+ *   moralisChain: string}} services  The ids of the token's chain at each
+ *   service (`priceServices`).
  * @returns {Array<{name: string, fn: Function}>}
  */
 function currentPriceSources(tokenAddress, services) {
-  const sources = [];
-  if (services.moralisChain !== "") {
-    const moralis = _moralisSource(() =>
-      _fetchMoralisCurrent(tokenAddress, services.moralisChain),
-    );
-    sources.push(...moralis);
-  }
-  if (services.geckoTerminalNetwork !== "")
-    sources.push({
-      name: "GeckoTerminal",
-      fn: () =>
-        _fetchGeckoTerminalCurrent(tokenAddress, services.geckoTerminalNetwork),
-    });
-  if (services.dexScreenerChain !== "")
-    sources.push({
-      name: "DexScreener",
-      fn: () => _fetchDexScreener(tokenAddress, services.dexScreenerChain),
-    });
-  return sources;
+  return currentPriceOrder().flatMap((service) =>
+    _CURRENT_SOURCES[service](tokenAddress, services),
+  );
 }
 
 module.exports = {

@@ -10,14 +10,15 @@
  * Step Six copies are the old release's, so each such change is a step
  * here, in the order the releases made them, and each says what it
  * changed. Each step is a file in a folder named for the release it
- * updates from (`from-0.9.9/`, `from-0.9.10/`); what steps share is in
- * this folder (`settings-copies.js`, `env-file.js`). Every step is safe
- * to run again: one that finds nothing left to change says nothing.
+ * updates from (`from-0.9.9/`, `from-0.9.10/`, `from-0.9.12/`); what
+ * steps share is in this folder (`settings-copies.js`, `env-file.js`).
+ * Every step is safe to run again: one that finds nothing left to change
+ * says nothing.
  *
- * Needs no installed package: Node's built-ins, and two of LP Ranger's
+ * Needs no installed package: Node's built-ins, and three of LP Ranger's
  * modules that require nothing (src/lib/bot-config-keys.js,
- * src/lib/composite-key.js), so it works before `npm ci` has installed
- * anything, as Step Six's copy does.
+ * src/lib/composite-key.js, src/lib/price-service-ids.js), so it works
+ * before `npm ci` has installed anything, as Step Six's copy does.
  *
  * The CLI is self-documenting — run with `--help` for the full
  * reference.
@@ -39,6 +40,9 @@ const {
   dropOldGentleStopInterval,
 } = require("./from-0.9.10/drop-old-gentle-stop-interval");
 const { dropOldDepositLists } = require("./from-0.9.10/drop-old-deposit-lists");
+const {
+  groupDustPriceServiceIds,
+} = require("./from-0.9.12/group-dust-price-service-ids");
 
 /** The steps, in the order the releases made their changes. */
 const STEPS = Object.freeze([
@@ -74,6 +78,11 @@ const STEPS = Object.freeze([
     title:
       "A deposit list that priced each rebalance's deposits at that rebalance's day, or counted coins the wallet paid with as money put in a second time, comes out, with the Total Lifetime Deposit priced from it, for the first start to build and price again",
     run: dropOldDepositLists,
+  },
+  {
+    title:
+      "Each reference token of the dust threshold, in a copy of dust-threshold.json, takes a priceServices group for its ids at the price services",
+    run: groupDustPriceServiceIds,
   },
 ]);
 

@@ -3,7 +3,7 @@
  * @module priceSourceBackoff
  * @description
  * One 429 backoff for the price sources, which only GeckoTerminal's two
- * callers use: its OHLCV fetch (src/bot/price-fetcher.js) and its pool
+ * callers use: its OHLCV fetch (src/bot/gecko-candles.js) and its pool
  * lookup (src/bot/gecko-pool-cache.js), whose rate limiter
  * (src/bot/gecko-rate-limit.js) waits out the penalty.
  *

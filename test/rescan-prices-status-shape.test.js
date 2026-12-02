@@ -26,6 +26,9 @@ const assert = require("node:assert/strict");
 const { createApiStatusHandler } = require("./_bot-route-adapters");
 const { primaryRouteLabel } = require("../src/bot/rebalancer-swap");
 const { moralisEnabledIn } = require("../src/lib/moralis-key");
+const {
+  rankingsIn: priceServiceRankingsIn,
+} = require("../src/lib/price-service-order");
 const config = require("../src/lib/config");
 const APP_RUNTIME = require("../app-config/app-defaults-for-user-configurable/app-runtime.json");
 
@@ -56,6 +59,7 @@ async function realStatusBody() {
     managedKeys: () => [],
     primaryRouteLabel,
     moralisEnabledIn,
+    priceServiceRankingsIn,
     jsonResponse: (_res, _code, b) => {
       body = b;
     },
