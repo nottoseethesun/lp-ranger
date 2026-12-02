@@ -1305,7 +1305,6 @@ documenting why the deviation is intentional. Current exceptions:
 | `scripts/cache-bust.js` | 51 | `security/detect-non-literal-regexp` | `layer` is one of three hard-coded string literals |
 | `scripts/check-report-parse.js` | 283 | `security/detect-unsafe-regex` | Input is deterministic TAP v14 from `node --test` |
 | `scripts/import-wallet.js` | 96 | `security/detect-possible-timing-attacks` | Comparing two user-entered password strings for confirmation, not verifying a secret |
-| `util/bookkeeping/moralis-key.js` | 190 | `security/detect-possible-timing-attacks` | Comparing two strings the user typed, to confirm one, not verifying a secret |
 
 Whole files are never excluded from linting. Every exception is a
 single `eslint-disable-next-line` comment. It sits on the exact line

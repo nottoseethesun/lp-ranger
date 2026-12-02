@@ -2,7 +2,10 @@
 name: feedback_util_subdir_per_utility
 description: "A util/ tool of two or more files is a directory with index.js; it writes only app-data/util/<tool>/; it uses the core settings only (chains, endpoints, keys); its docs are in docs/util/<folder>/"
 metadata:
+  node_type: memory
   type: feedback
+  originSessionId: 35edc9ed-ea8c-4ae2-b7a2-7bb7baface35
+  modified: 2026-12-02T23:09:58.167Z
 ---
 
 # util/ tools
@@ -67,7 +70,11 @@ read a saved Moralis key that the user has saved previously (e.g., using
 the app or the utility - they must work from the same single source of
 truth)", then "yes, fix to have a single source of truth". My first
 design kept a second, separately encrypted copy in
-`app-data/util/bookkeeping/`. Related: [[feedback_where_data_lives]],
+`app-data/util/bookkeeping/`. Since 2026-12-02 the bookkeeping report
+only reads the store (`util/bookkeeping/saved-keys.js`): it opens the
+CoinGecko and Moralis keys where saved and saves none, and `npm run
+api-keys` (`util/dev/api-keys/`) and the dashboard save them, in that
+one store. Related: [[feedback_where_data_lives]],
 [[feedback_never_cache_in_config]].
 
 ## util tools use core settings only
@@ -79,7 +86,12 @@ behaves, such as the dashboard's Moralis on/off switch.
 
 **Why:** the user, 2026-10-21, when I suggested the bookkeeping report
 honor the Moralis on/off setting: "no, the utility doesn't use app
-preferences, only core settings."
+preferences, only core settings." Kept on 2026-12-02, when the report
+came to open every saved key through `openPriceServiceKeys`, which
+applies the switches: the report switches each key it opened back on.
+The order the price services are asked in is not such a preference:
+the user's rule that day was one order for every lookup, the tools'
+included ([[feedback_price_service_order]]).
 
 **How to apply:** when a tool reads configuration through the app's
 resolvers, take what is needed to reach the chain and the services

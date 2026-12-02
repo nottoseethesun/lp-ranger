@@ -20,7 +20,7 @@ option of each is in [`commands.md`](commands.md).
 4. [Reading the CSV](#reading-the-csv)
 5. [Which Transactions a Report Lists](#which-transactions-a-report-lists)
 6. [Prices](#prices)
-7. [The Moralis Key](#the-moralis-key)
+7. [Api Keys](#api-keys)
 8. [Time Zones and the Last Whole Day](#time-zones-and-the-last-whole-day)
 9. [Looking Up One Transaction](#looking-up-one-transaction)
 10. [One Run at a Time](#one-run-at-a-time)
@@ -39,7 +39,8 @@ option of each is in [`commands.md`](commands.md).
         --start-date 2026-10-01 --end-date 2026-10-31 --time-zone America/Chicago
    ```
 
-   Type LP Ranger's wallet password when asked. The last line printed
+   If the report asks for a password, type LP Ranger's wallet password,
+   or press Enter alone ([Api Keys](#api-keys)). The last line printed
    names the csv.
 3. Or read one transaction:
 
@@ -67,10 +68,10 @@ through a first report.
    User Manual, "Rebalancing or Compounding Outside LP Ranger"). Reload
    Current Position works only on a position LP Ranger manages, once it
    has finished syncing.
-3. Have a Moralis api key. The report needs one, and the free tier is
-   enough. Save it in LP Ranger (the gear icon at top right → Moralis
-   API Key), or enter it when the report first asks for it.
-   [The Moralis Key](#the-moralis-key) explains why.
+3. Decide whether to save an api key. The report needs none. A
+   CoinGecko or a Moralis key, saved in LP Ranger, makes a first report
+   quicker and reaches days more than 180 days back for more coins.
+   [Api Keys](#api-keys) says what each adds and how to save one.
 4. Open a terminal in LP Ranger's folder.
 5. Run the report, with your wallet's address, the first and last days
    you want, and your time zone:
@@ -80,14 +81,17 @@ through a first report.
         --start-date 2026-10-01 --end-date 2026-10-31 --time-zone America/Chicago
    ```
 
-6. At the prompt, type LP Ranger's wallet password and press Enter.
-   Nothing shows as you type; that is on purpose.
+6. With a CoinGecko or a Moralis key saved, the report asks for a
+   password. Type LP Ranger's wallet password and press Enter. Nothing
+   shows as you type; that is on purpose. To run with no key, press
+   Enter alone. With neither key saved, the report asks nothing.
 7. Wait. The report prints a line as it starts, and one for each
    rebalance or compound as it finishes it. A day with eight rebalances
    and compounds takes about 40 seconds to read from the chain. Prices
-   that CoinGecko gives take longer the first time: priced by CoinGecko
-   alone, that day took about seven minutes more. A later run of the
-   same days is quicker, since the report keeps the prices it fetched.
+   that CoinGecko gives with no key take longer the first time: priced
+   by CoinGecko alone, that day took about seven minutes more. A later
+   run of the same days is quicker, since the report keeps the prices
+   it fetched.
 8. Open the csv. The report's last line names it, in
    `app-data/util/bookkeeping/`. Any spreadsheet program opens it.
 
@@ -105,38 +109,38 @@ A few things to know before you start:
 
 **Q: Does the report send any transactions, or spend gas?**
 
-A: No. It reads the blockchain, asks CoinGecko, DefiLlama and Moralis
-for prices, and writes a csv file. It has no way to send a transaction.
+A: No. It reads the blockchain, asks the price services for prices, and
+writes a csv file. It has no way to send a transaction.
 
 **Q: Can I run it while LP Ranger is running?**
 
 A: Yes. It asks the blockchain no faster than LP Ranger does, and it
-writes nothing of LP Ranger's. The one exception is a Moralis key you
-type into the report, which it saves where LP Ranger keeps its key. So
-while the report is asking for a new key, don't save a key or password
-in LP Ranger; the report reminds you.
+writes nothing of LP Ranger's.
 
 **Q: Does the report need my wallet's private key?**
 
-A: No. It never opens your wallet. It asks for the wallet's password
-only because LP Ranger encrypts the Moralis key with that password, and
-the report needs the key.
+A: No. It never opens your wallet. With an api key saved, it asks for
+the wallet's password, only because LP Ranger encrypts its api keys
+with that password. The password opens the keys and nothing else.
 
-**Q: Why does the report need a Moralis key?**
+**Q: Does the report need an api key?**
 
-A: For prices older than 180 days of a coin DefiLlama does not cover.
-CoinGecko, a free source that needs no key, answers only for the last
-180 days. DefiLlama, also free, reaches further back, but not for every
-coin. Moralis has no such limit, and it prices each coin at the very
-block of the transaction. The report asks the three in the order
-LP Ranger asks them, CoinGecko first as shipped ([Prices](#prices)).
+A: No. With none saved it prices with two free services: CoinGecko,
+which with no key answers only for the last 180 days, and DefiLlama,
+which reaches further back, but not for every coin. A key adds to
+that. With a CoinGecko key, CoinGecko takes more requests a minute, so
+a first report is quicker, and it prices a coin it lists on days older
+than 180 days. With a Moralis key, Moralis is asked too, and it prices
+a coin at the very block of the transaction. The report asks the
+services in the order LP Ranger asks them, CoinGecko first as shipped
+([Prices](#prices)).
 
-**Q: Will a Moralis key cost me anything?**
+**Q: Will an api key cost me anything?**
 
-A: Not on the free tier, which is enough. As LP Ranger's User Manual
-advises, open your Moralis account settings and turn off overage or
-pay-as-you-go, whatever tier you are on, so you are never charged for
-going past it.
+A: Not CoinGecko's Demo key, nor a key of Moralis's free tier. As
+LP Ranger's User Manual advises, open the service's account settings
+and turn off overage or pay-as-you-go wherever it is offered, whatever
+plan you are on, so you are never charged for going past it.
 
 **Q: Why does my report end a day earlier than I asked?**
 
@@ -183,7 +187,7 @@ fetched, which every later transaction that day takes. See
 
 A: No. One report runs at a time, and a second one stops at once,
 saying which run holds the lock. Running two would save little anyway:
-CoinGecko limits requests by IP address and Moralis by key, not by run.
+a price service limits requests by IP address or by key, not by run.
 
 **Q: Where are my reports kept? Will `npm run clean` delete them?**
 
@@ -194,9 +198,10 @@ run again with the same wallet, days and time zone replaces the file.
 **Q: Does the report send my data anywhere?**
 
 A: Only what it needs to ask. Your blockchain endpoint is asked for your
-wallet's transactions, blocks and events. CoinGecko, DefiLlama and
-Moralis are asked for coins' prices on given days, and Moralis receives
-your key.
+wallet's transactions, blocks and events. The price services are asked
+for coins' prices on given days: CoinGecko and DefiLlama, and Moralis
+when its key is saved. A service whose key the run uses receives that
+key.
 Nothing else leaves your computer.
 
 **Q: How do I record transactions the report does not list?**
@@ -284,8 +289,10 @@ still counts its gas.
 ## Prices
 
 Prices come from three price services, CoinGecko, DefiLlama and
-Moralis, through LP Ranger's own price library. The library asks them
-in the order LP Ranger asks them, which you can set
+Moralis, through LP Ranger's own price library. Moralis is asked only
+when its api key is saved ([Api Keys](#api-keys)). The library asks
+them in the order LP Ranger asks them, which you set in LP Ranger's
+dashboard, under Settings → Price Services
 ([`currentAndHistoricalPriceServiceOrder`](../../configuration.md#logs-and-price-services));
 as shipped, CoinGecko, then DefiLlama, then Moralis. It asks each for
 the price at the minute of the transaction before it takes a coarser
@@ -297,10 +304,16 @@ one from any:
    transaction's time. It records a coin's price every few minutes to
    every few hours, so it seldom has one that close.
 3. Moralis gives the coin's price at the transaction's block.
-4. Where none has that, CoinGecko gives that hour's closing price, or
-   DefiLlama a price it recorded within six hours of the transaction's
-   time.
+4. Where none has that, CoinGecko gives that hour's closing price. With
+   a CoinGecko key, it also gives its own hourly price of a coin it
+   lists, when that is within half an hour of the transaction's time.
+   DefiLlama gives a price it recorded within six hours of that time.
 5. Last, CoinGecko gives that day's closing price.
+
+The minute, the half hour and the six hours are as shipped. Three
+settings of `price-services.json` set them: `defiLlama.atTheMinuteSec`,
+`coinGecko.listedPriceWithinSec` and `defiLlama.estimateWithinSec`
+([Logs and price services](../../configuration.md#logs-and-price-services)).
 
 PLS is priced through WPLS, its wrapped form, so the gas and any PLS
 sent take WPLS's price.
@@ -310,60 +323,85 @@ later transaction that day takes. Moralis could give each transaction
 the price at its own block. The report keeps prices by day instead, as
 LP Ranger does, so a day's transactions cost one request per coin.
 
-CoinGecko's free service has two limits. It reaches back only 180 days,
-so an older day's prices must come from DefiLlama, for the coins it
-covers, or from Moralis. It also answers only a
-few requests a minute. When it refuses a request for asking too often,
-the report waits and asks again, up to three times, after 10, 30 and 60
-seconds; this is why prices CoinGecko gives take minutes the first
-time. A request still refused after that gets no answer, and a coin
-left with no price stops the run.
+With no key, CoinGecko is asked through its free service, GeckoTerminal,
+which has two limits. It reaches back only 180 days, so an older day's
+prices must come from DefiLlama, for the coins it covers, or from a
+service whose key is saved. It also answers only a few requests a
+minute. When it refuses a request for asking too often, the report
+waits and asks again, as shipped up to three times, after 10, 30 and 60
+seconds (`backoff.retryDelaysMs` in `price-services.json`); this is why
+prices CoinGecko gives take minutes the first time. A request still
+refused after that gets no answer, and a coin left with no price stops
+the run.
 
 Each price is kept as it arrives. A later run asks only for the coins
 and days not yet kept, even after a run that stopped. These prices are
 the report's own: LP Ranger keeps its own prices apart, and the report
 never changes them.
 
-## The Moralis Key
+## Api Keys
 
-The report uses LP Ranger's own Moralis key: one key, kept in one place.
-A key you saved in LP Ranger serves the report, and a key you give the
-report serves LP Ranger from the next time its wallet is unlocked.
-LP Ranger keeps the key encrypted with your wallet's password, in a file
-that never leaves your computer.
+An api key is a secret a price service gives you, which identifies you
+to it. The report needs none. Two keys add to what it can price, and
+each is LP Ranger's own, kept in one place: a key you saved in LP Ranger
+serves the report. LP Ranger keeps each key encrypted with your
+wallet's password, in a file that never leaves your computer.
 
-**Each run** asks:
+| Key | What the report gains |
+| --- | --- |
+| CoinGecko | CoinGecko takes more requests a minute, so a first report is quicker. For a coin it lists, it also gives an hourly price on days older than 180 days: a year back with its free Demo key, two years on its Basic plan |
+| Moralis | Moralis is asked, which it is not without a key. It prices a coin at the block of the transaction, as far back as the blockchain goes |
+
+A DexTools key is no part of a report: DexTools gives a coin's price
+now, and none on a past day.
+
+**To save a key**, use LP Ranger's dashboard (the gear icon at top
+right → Price Services) or, in a terminal, `npm run api-keys`
+([its manual](../api-keys/user-manual.md)). The report saves no key.
+
+**With neither key saved**, the report asks nothing, and says:
 
 ```text
-Password for the Moralis api key (LP Ranger's wallet password):
+No CoinGecko or Moralis api key is saved, so the report prices with the price services that need none: CoinGecko, through GeckoTerminal, which reaches back 180 days, and DefiLlama, for the coins it covers. To price an older day of a coin DefiLlama does not cover, save a key with `npm run api-keys`, or the dashboard's Settings → Price Services.
 ```
 
-Type LP Ranger's wallet password. Nothing shows as you type. The report
-never opens your wallet; the password only opens the key. The report
-then asks Moralis whether the key still works, before it prices
-anything. A key whose free quota is used up still runs: CoinGecko
-prices each coin until the quota resets, for the last 180 days only.
-
-**The first time**, with no key saved, the report says so and warns:
+**With a key saved**, each run asks:
 
 ```text
-Don't save a key or password in LP Ranger while this runs.
+LP Ranger's wallet password, to open the saved CoinGecko and Moralis api keys (Enter alone runs with no key):
 ```
 
-It then asks for the key, and for the password twice, the second time
-as "That password again:". Type the password LP Ranger's wallet unlocks
-with: LP Ranger cannot open a key saved under any other. The report saves
-the key only if Moralis takes it, and says where. It never changes the
-password itself.
+The prompt names the keys that are saved. Type LP Ranger's wallet
+password. Nothing shows as you type. The report never opens your
+wallet; the password only opens the keys. To run with no key, press
+Enter alone, with nothing typed: the report says so, and prices as it
+does with no key saved.
 
-**To change the key**, save the new one in LP Ranger: the gear icon →
-Moralis API Key.
+The report then asks each service about its key, once, before it prices
+anything. It prints a line for anything but a key the service takes,
+and goes on:
+
+- A key its service refuses is left out of the run. Save a new one to
+  use that service's key again.
+- A key that is out of calls for now stays. Its service refuses it
+  until it has calls again, and the other services answer meanwhile.
+- A service that does not answer the check is asked again as the
+  report prices.
+
+The report uses each key it opens, whatever its **Use … Key** switch in
+the dashboard says. The switch is a setting of LP Ranger itself, and
+the report reads none of those.
+
+**A password that opens none of the saved keys** stops the run. Run it
+again with LP Ranger's wallet password, or press Enter alone to run
+with no key.
 
 **After clearing the wallet** and importing it again under a new
-password, the key is still encrypted with the old one, as LP Ranger's
-Clear Wallet dialog warns. The report then cannot open it with the new
-password. Save the key again in LP Ranger, which encrypts it with the
-new password, then run the report again.
+password, a key saved before is still encrypted with the old one, as
+LP Ranger's Clear Wallet dialog warns. The new password does not open
+it. When it opens another key, the report says which key stayed closed
+and goes on with what it opened. Save the key again in LP Ranger, which
+encrypts it with the new password.
 
 ## Time Zones and the Last Whole Day
 
@@ -449,44 +487,49 @@ try. Each message, as it begins, is below with what to do.
 `Another run of the report holds the cache of prices…` — Another report
 is running. See [One Run at a Time](#one-run-at-a-time).
 
-`Could not open the Moralis api key LP Ranger keeps in …` — The
-password did not open the key. Run again and type LP Ranger's wallet
-password. If that is what you typed, the key was saved before you
-imported your wallet again under a new password: save the key again in
-LP Ranger, then run again.
-
-`Moralis refused the api key saved in …` — Moralis no longer takes your
-key. Save a new one in LP Ranger (the gear icon → Moralis API Key), then
-run again.
-
-`Moralis refused the api key, so it was not saved.` — The key you typed
-is not one Moralis takes. Run again, and enter the key exactly as
-Moralis shows it.
-
-`Moralis did not answer the check of the api key…` — Moralis could not
-be reached. Try again later.
-
-`The two passwords differ, so the key was not saved.` — Run again, and
-type the same password twice.
-
-`No Moralis api key was entered, so none was saved.` — Run again, and
-enter the key exactly as Moralis shows it.
-
-`No password was entered, so the key was not saved.` — Run again, and
-type LP Ranger's wallet password.
+`That password did not open the saved … api key…, which LP Ranger keeps in …`
+— The password opened none of the saved keys, and the report stopped.
+Run again and type LP Ranger's wallet password, or press Enter alone at
+the prompt to run with no key. If that is the password you typed, the
+keys were saved before you imported your wallet again under a new
+password: save each again in LP Ranger.
 
 `Nothing was typed: the prompt closed first.` — The report could not
 ask you anything: Ctrl+D was pressed, or it ran with no terminal to type
 into, as when a script or a service starts it. Run it again in a
-terminal window, and type each answer when it asks.
+terminal window, and type the password when it asks.
 
-`None of CoinGecko (GeckoTerminal), DefiLlama and Moralis gave a USD price for …`
-— No source gave a price for that coin on that day, and the report
-writes no csv without every price. CoinGecko reaches back only 180
-days, and DefiLlama does not cover every coin, so for an older day the
-price may have to come from Moralis: check that
-your key works and has quota left. CoinGecko may also have kept
+`No price oracle gave a USD price for …` — No price service gave a
+price for that coin on that day, and the report writes no csv without
+every price. With no key, CoinGecko reaches back only 180 days, and
+DefiLlama does not cover every coin, so for an older day the price may
+have to come from a service whose key is saved: CoinGecko, for a coin
+it lists, or Moralis ([Api Keys](#api-keys)). With a key saved, check
+that the report opened it and that its service takes it: the report
+says at its start when it does not. CoinGecko may also have kept
 refusing the report for asking too often: try again later.
+
+These lines stop nothing. The report prints each and goes on:
+
+`That password did not open the saved … api key…, so the report goes on with what it opened.`
+— The password opened another key and not this one, which was saved
+before you imported your wallet again under a new password. Save it
+again in LP Ranger.
+
+`… refused its api key saved in …` — The service no longer takes your
+key, and the report prices without it. Save a new one in LP Ranger (the
+gear icon → Price Services), or with `npm run api-keys`.
+
+`… takes its api key, but the key is out of calls for now…` — Your plan
+with that service has no calls left for now. The other services answer
+until it has.
+
+`… did not answer the check of its api key…` — The service could not be
+reached as the report started. The report asks it again as it prices.
+
+`… is not asked on this blockchain, so its api key is not used.` —
+LP Ranger's settings give that service no name for the blockchain the
+report reads, so the service is not asked about it.
 
 `https://… failed: …` — Your blockchain endpoint failed, or had no
 record of a transaction it should hold. Run again with `--rpc-endpoint`
@@ -504,12 +547,13 @@ Make sure LP Ranger manages the position (Manage starts its automatic
 rebalancing), wait for it to finish syncing, use Reload Current
 Position, wait for that to finish, and run the report again.
 
-**The report is slow.** Prices that CoinGecko gives come slowly the
-first time, because CoinGecko answers only a few requests a minute, and
-as shipped CoinGecko is asked first. A working Moralis key with quota
-left makes most prices quick once Moralis is asked first
-([Prices](#prices)), and a later run of the same days takes its prices
-from what it kept.
+**The report is slow.** Prices that CoinGecko gives with no key come
+slowly the first time, because its free service answers only a few
+requests a minute, and as shipped CoinGecko is asked first. A CoinGecko
+key makes them quicker, since CoinGecko then takes more requests a
+minute. So does a working Moralis key with calls left, once Moralis is
+asked first ([Prices](#prices)). A later run of the same days takes its
+prices from what it kept.
 
 ## Supported Liquidity Pool Managers
 

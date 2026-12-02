@@ -7,9 +7,9 @@
  * reads the chain (`util/bookkeeping/coins-in-transactions-on-wallet/`):
  * the lock on the cache of prices, which one run holds at a time; the
  * order the price services are asked in, read from LP Ranger's settings;
- * the Moralis key, opened by a stand-in so no case prompts; and the last
- * whole day, which cuts a range that reaches past it and refuses one with
- * no whole day. The run and its stand-ins are in `_wallet-report-run.js`;
+ * the saved api keys, opened by a stand-in so no case prompts; and the
+ * last whole day, which cuts a range that reaches past it and refuses
+ * one with no whole day. The run and its stand-ins are in `_wallet-report-run.js`;
  * each case names the moment the run happens, or takes its fixed one. No
  * case reads the install's own `app-data/` or reaches the network: the
  * lock is in the test process's own cache folder.
@@ -22,6 +22,7 @@ const path = require("path");
 
 const { cachePath } = require("../bookkeeping/usd-prices");
 const { PRICE_CACHE_LOCK_FILE } = require("../bookkeeping/price-cache-lock");
+const { openSavedKeys, noKeyNote } = require("../bookkeeping/saved-keys");
 const { run, csvOf, readCsv, wroteCsv } = require("./_wallet-report-run");
 const { botConfigPath } = require("../../src/lib/bot-config-v2");
 const { readBotConfigDefaults } = require("../../src/lib/bot-config-defaults");
@@ -43,11 +44,11 @@ test("a run holds the lock on the cache of prices while it runs, and releases it
     },
   });
   assert.equal(exitCode, 0);
-  assert.equal(holder.pid, process.pid, "held from before the key is asked");
+  assert.equal(holder.pid, process.pid, "held from before the keys are opened");
   assert.equal(fs.existsSync(LOCK), false);
 });
 
-test("a run stops while another run holds the lock, asking for no key", async () => {
+test("a run stops while another run holds the lock, asking for no password", async () => {
   const other = { pid: 4242, takenAt: "2026-10-21T14:02:11.000Z" };
   fs.mkdirSync(path.dirname(LOCK), { recursive: true });
   fs.writeFileSync(LOCK, JSON.stringify(other));
@@ -78,7 +79,7 @@ test("a run stops while another run holds the lock, asking for no key", async ()
   }
 });
 
-test("a run cut short while the key is asked for exits 1", async () => {
+test("a run cut short while the password is asked for exits 1", async () => {
   let during = null;
   const { exitCode } = await run([], {
     unlock: async () => {
@@ -92,8 +93,8 @@ test("a run cut short while the key is asked for exits 1", async () => {
 test("a run asks the price services in the order saved in LP Ranger's settings", async () => {
   /*-
    *  The settings file is the test process's own (bot-config-v2's test
-   *  folder under `node --test`). The order is read before the key is
-   *  asked for, so the stand-in that opens the key sees it applied.
+   *  folder under `node --test`). The order is read before the keys are
+   *  opened, so the stand-in that opens them sees it applied.
    */
   const saved = [...readBotConfigDefaults()[ORDER]].reverse();
   const settings = botConfigPath();
@@ -118,9 +119,9 @@ test("a run asks the price services in the order saved in LP Ranger's settings",
   }
 });
 
-test("the run stops when the Moralis key cannot be opened, reading nothing", async () => {
+test("the run stops when the password opens none of the saved keys, reading nothing", async () => {
   const unlock = async () => {
-    throw Object.assign(new Error("Moralis refused the api key."), {
+    throw Object.assign(new Error("That password opened no key."), {
       keyRefused: true,
     });
   };
@@ -128,8 +129,27 @@ test("the run stops when the Moralis key cannot be opened, reading nothing", asy
   assert.equal(exitCode, 1);
   assert.equal(wroteCsv(dir), false);
   assert.equal(chain.asked.receipts, 0);
-  assert.equal(err.at(-1), "Moralis refused the api key.");
+  assert.equal(err.at(-1), "That password opened no key.");
   assert.equal(fs.existsSync(LOCK), false, "the lock is released");
+});
+
+test("a run with no api key saved asks for no password, says so, and writes its csv", async () => {
+  /*-
+   *  The report's own key step, not a stand-in: the key store is the
+   *  test process's own file, which holds no key, so the step asks
+   *  nothing. Only its prompt is replaced, by one that fails the case:
+   *  the real one would wait on the terminal for ever.
+   */
+  const ask = async () => {
+    throw new Error("a password was asked for");
+  };
+  const { out, exitCode, dir } = await run([], {
+    unlock: () => openSavedKeys({ ask }),
+  });
+  assert.equal(exitCode, 0);
+  assert.equal(wroteCsv(dir), true);
+  const note = noKeyNote();
+  assert.ok(out.includes(note), out.join("\n"));
 });
 
 test("a range reaching past the last whole day is cut there", async () => {
@@ -171,7 +191,7 @@ test("a range in a zone west of Greenwich waits for its last hour's UTC day", as
   );
 });
 
-test("a range with no whole day writes nothing, and asks for no key", async () => {
+test("a range with no whole day writes nothing, and asks for no password", async () => {
   let asked = false;
   const { err, exitCode, dir, chain } = await run([], {
     nowMs: Date.UTC(2026, 9, 19, 23),

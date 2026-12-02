@@ -166,6 +166,11 @@ the dashboard, at the `--unlock-at-terminal` prompt, with
 `WALLET_PASSWORD`, or as the headless bot starts with a password. A key
 saved while LP Ranger runs is read at its next unlock or restart.
 
+The bookkeeping report, a tool in `util/bookkeeping/` that writes a csv
+of a wallet's rebalances and compounds, opens the CoinGecko and the
+Moralis key too, at a password prompt of its own each time it runs
+([its manual](../bookkeeping-for-coins-in-transactions/user-manual.md#api-keys)).
+
 ## Trying a Keyed Api
 
 A developer changing how LP Ranger asks a price service needs to see

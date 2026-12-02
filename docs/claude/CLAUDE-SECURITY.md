@@ -298,24 +298,25 @@ it (docs/security.md § In-Memory Handling). The
 encrypted `app-config/user-configurable/wallet.json` and
 `app-config/user-configurable/api-keys.json` files are both gitignored.
 
-The bookkeeping report (`util/bookkeeping/moralis-key.js`) uses the
-app's own Moralis key, through the same store (`src/lib/api-key-store.js`),
-so there is one key in one place. It never unlocks the wallet: the
-wallet file is read, still encrypted, as the report loads
-`src/lib/config.js`, and nothing in the report uses it. It asks for the
-wallet's password only because the app encrypts every api
-key with it, through a terminal prompt that shows nothing of what is
-typed (`src/lib/ask-password.js`, shared with `--unlock-at-terminal`, src/bot.js and
-scripts/import-wallet.js), never as an argument, which shell history and
-`ps` would keep; the password is kept nowhere, and the plain key only in
-memory for the run. With no key saved, it asks for one and saves it there,
-encrypted with the wallet's password typed twice. That password is not
-checked against the wallet's, since a check would mean decrypting the
-wallet's private key with it, which the report never does. A test
-(`util/test/bookkeeping-moralis-key.test.js`) asks `git check-ignore`
-whether `app-config/user-configurable/api-keys.json` is ignored, so a
-change to `.gitignore` that would let it reach the remote fails the
-build.
+The bookkeeping report (`util/bookkeeping/saved-keys.js`) needs no api
+key. Where the app has a CoinGecko or a Moralis key saved, the report
+opens it through the same store (`src/lib/api-key-store.js`) and the
+same function the server and the headless bot open their keys with
+(`openPriceServiceKeys`), so each key is in one place. It saves no key.
+It never unlocks the wallet: the wallet file is read, still encrypted,
+as the report loads `src/lib/config.js`, and nothing in the report uses
+it. It asks for the wallet's password only because the app encrypts
+every api key with it, through a terminal prompt that shows nothing of
+what is typed (`src/lib/ask-password.js`, shared with
+`--unlock-at-terminal`, src/bot.js and scripts/import-wallet.js), never
+as an argument, which shell history and `ps` would keep; the password
+is kept nowhere, and the plain keys only in memory for the run. Enter
+alone, with nothing typed, leaves the keys closed, and the run prices
+with no key. A test (`util/test/bookkeeping-saved-keys.test.js`) holds
+that nothing a run prints carries a key or the password, and asks
+`git check-ignore` whether
+`app-config/user-configurable/api-keys.json` is ignored, so a change to
+`.gitignore` that would let it reach the remote fails the build.
 
 ### Wallet password persistence
 

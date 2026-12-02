@@ -3503,9 +3503,10 @@ Their settings are LP Ranger's own, read through `src/lib/config.js`, so
 `.env` and the operator's settings files apply to them as to the app.
 They fail over to no other rpc endpoint, and for prices ask the
 services LP Ranger asks for a past price, in its order: CoinGecko,
-DefiLlama and Moralis, and no fourth. They write only under
-`app-data/util/bookkeeping/`, except a Moralis key typed into the
-report, which goes into the app's own key store.
+DefiLlama and, with its key, Moralis, and no fourth. The report needs
+no api key. Where LP Ranger has a CoinGecko or a Moralis key saved, it
+opens it with the wallet's password, typed at a prompt, and saves none.
+They write only under `app-data/util/bookkeeping/`.
 
 #### Developer Utilities
 
@@ -3586,9 +3587,8 @@ One home for each kind of data:
 - **`app-data/util/bookkeeping/`** — the csv reports the bookkeeping
   tools in `util/bookkeeping/` write, one per wallet, range of days and
   time zone, and in `scan-cache/` the prices they fetched. The
-  bookkeeping tools write nothing else, with one exception: when no Moralis
-  api key is saved, the report saves the one typed in the app's own store
-  in `app-config/`, since the app and the report share one key
+  bookkeeping tools write nothing else: the report reads the api keys
+  the app keeps in `app-config/`, and saves none
   ([Bookkeeping Utilities](#bookkeeping-utilities)).
 - **`tmp/`** — only what is disposable, such as the server's PID file.
 

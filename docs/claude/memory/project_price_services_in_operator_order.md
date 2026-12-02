@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: project
   originSessionId: 35edc9ed-ea8c-4ae2-b7a2-7bb7baface35
-  modified: 2026-12-02T22:44:32.313Z
+  modified: 2026-12-02T23:10:10.033Z
 ---
 
 # Price services in the operator's order (approved plan, 2026-12-02)
@@ -150,7 +150,32 @@ system must "work well for most anyone for free".
    `priceServices`). Two notes this work made wrong are gone:
    `project_price_source_priority.md` and
    `project_moralis_setup_flow.md`.
-7. The bookkeeping report.
+7. The bookkeeping report: committed as the branch's eighth commit. It
+   needs no key (`util/bookkeeping/saved-keys.js`, in place of
+   `moralis-key.js`): with neither a CoinGecko nor a Moralis key saved
+   it asks nothing and prices with the free services; with one saved it
+   asks for the wallet's password and opens the keys through
+   `openPriceServiceKeys`; it saves none. Choices of mine made in it,
+   the user's to change: **Enter alone at the password prompt runs with
+   no key**, so a saved key that cannot be opened, or whose password is
+   not to hand, never locks an operator out of a report that needs no
+   key (no flag was added for it); a password that opens none of the
+   saved keys stops the run, and one that opens some goes on with
+   those; **a key its service refuses no longer stops the run**: it is
+   switched off in memory and the run goes on, where the old Moralis
+   step stopped (my reasoning: no key is needed now, and an install
+   with a saved key its service has stopped taking, as the user's
+   Moralis key may be, would otherwise never get a report); a
+   key out of calls and a service that does not answer its check are
+   said and the run goes on; a DexTools key is no part of a run; the
+   message for a coin with no price names no service ("No price oracle
+   gave a USD price for …"), since Moralis is asked only with a key.
+   **Kept, the user's ruling of 2026-10-21:** the report uses each key
+   it opens whatever its switch says
+   ([[feedback_util_subdir_per_utility]]). A fix that came with it: on
+   a chain with no Moralis id (the testnet) the old step called
+   Moralis's "unsupported" answer a refusal; the new one says the key
+   is not used on that blockchain.
 
 **How to apply:** continue at the first stage not committed. Each stage
 ends on `npm run check` under Node 24 and Node 26 and one commit. A live

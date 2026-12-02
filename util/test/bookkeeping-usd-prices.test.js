@@ -82,8 +82,8 @@ test("usdPriceOn refuses an answer that is not a price, naming the coin, block a
         assert.equal(error.priceUnavailable, true);
         assert.equal(
           error.message,
-          "None of CoinGecko (GeckoTerminal), DefiLlama and Moralis gave a " +
-            `USD price for ${COIN} at block ${BLOCK}, on 2026-10-19 (UTC)`,
+          `No price oracle gave a USD price for ${COIN} at block ${BLOCK}, ` +
+            "on 2026-10-19 (UTC)",
         );
         return true;
       },
@@ -107,14 +107,16 @@ test("usdPriceOn marks a lookup that throws as the price oracle's failure", asyn
   );
 });
 
-test("the advice names every oracle asked and suggests another", () => {
-  assert.match(
+test("the advice names every oracle asked, says which need a key, and how to save one", () => {
+  assert.equal(
     PRICE_ADVICE,
-    /CoinGecko through GeckoTerminal, DefiLlama and Moralis, in the order LP Ranger asks them, and no other\./,
-  );
-  assert.match(PRICE_ADVICE, /Consider trying a different price oracle/);
-  assert.match(
-    PRICE_ADVICE,
-    /an older day's price must come from DefiLlama or Moralis/,
+    "This tool asks three price oracles, CoinGecko, DefiLlama and, with " +
+      "its key saved, Moralis, in the order LP Ranger asks them, and no " +
+      "other. Consider trying a different price oracle, or these again " +
+      "later. With no key, CoinGecko reaches back only 180 days, so an " +
+      "older day's price must come from DefiLlama, or from a service whose " +
+      "key is saved: CoinGecko, for a coin it lists, or Moralis. Save a key " +
+      "with `npm run api-keys`, or in the dashboard's Settings → Price " +
+      "Services.",
   );
 });

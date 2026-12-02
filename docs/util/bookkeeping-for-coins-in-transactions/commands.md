@@ -33,7 +33,7 @@ using them. This file covers how to drive them.
 
 The tools are not npm scripts. Run each with `node`, from LP Ranger's
 folder: from there they find LP Ranger's configuration, its records in
-`app-data/`, and the file its Moralis key is kept in.
+`app-data/`, and the file its api keys are kept in.
 
 ```sh
 node util/bookkeeping/coins-in-transaction.js <transaction hash> --wallet <wallet address>
@@ -60,8 +60,8 @@ node util/bookkeeping/coins-in-transactions-on-wallet --help
 The one-transaction tool's reference names each field of the json
 object it prints. The report's names the time zones it takes, the
 configuration it reads, each column of the csv, where its prices come
-from and the key they need, the last whole day, which transactions it
-lists, and what stops a run. Each tool renders its help from the same
+from and the api keys it opens when any is saved, the last whole day,
+which transactions it lists, and what stops a run. Each tool renders its help from the same
 declaration it parses its options with, so the help and the tables
 below describe the same options.
 
@@ -72,7 +72,7 @@ below describe the same options.
 | Command | Options | Description | Example |
 | ------- | ------- | ----------- | ------- |
 | `coins-in-transaction.js` | `<hash>`, `--wallet`, `--blockchain`, `--rpc-endpoint`, `--position-manager`, `--help`/`-h` | Prints, as json, what one transaction moved for a wallet: its kind, the position manager's liquidity events, a drain's fees, the wallet's coin transfers and approvals, and the gas paid. Reads one receipt; writes nothing and sends nothing. | `node util/bookkeeping/coins-in-transaction.js <hash> --wallet <address>` · `node util/bookkeeping/coins-in-transaction.js <hash> --wallet <address> > transaction.json` |
-| `coins-in-transactions-on-wallet` | `--wallet`, `--start-date`, `--end-date`, `--time-zone`, `--list-valid-timezones`, `--blockchain`, `--rpc-endpoint`, `--position-manager`, `--help`/`-h` | Writes a csv of every transaction of a wallet's rebalances and compounds in a range of days, one row per transaction, with the coins it moved and the gas it paid, each with its value in USD. Asks for the Moralis key's password first. Sends nothing. | `node util/bookkeeping/coins-in-transactions-on-wallet --wallet <address> --start-date 2026-10-01 --end-date 2026-10-31 --time-zone America/Chicago` · `node util/bookkeeping/coins-in-transactions-on-wallet --list-valid-timezones` |
+| `coins-in-transactions-on-wallet` | `--wallet`, `--start-date`, `--end-date`, `--time-zone`, `--list-valid-timezones`, `--blockchain`, `--rpc-endpoint`, `--position-manager`, `--help`/`-h` | Writes a csv of every transaction of a wallet's rebalances and compounds in a range of days, one row per transaction, with the coins it moved and the gas it paid, each with its value in USD. With a CoinGecko or a Moralis api key saved in LP Ranger, asks for the wallet's password first, to open it. Sends nothing. | `node util/bookkeeping/coins-in-transactions-on-wallet --wallet <address> --start-date 2026-10-01 --end-date 2026-10-31 --time-zone America/Chicago` · `node util/bookkeeping/coins-in-transactions-on-wallet --list-valid-timezones` |
 
 ---
 
@@ -119,7 +119,7 @@ date after the end date is refused too.
 | Status | `coins-in-transaction.js` | `coins-in-transactions-on-wallet` |
 | ------ | ------------------------- | --------------------------------- |
 | 0 | The receipt was read and printed, or the help was | The csv was written, or the time zones or the help were printed |
-| 1 | An argument was refused, there was no receipt (the transaction is not mined yet, or not on this blockchain), or the endpoint failed | An argument was refused, or no csv was written: no day of the range is whole yet, another run holds the lock, the key could not be had, the endpoint failed, a coin had no price, or the password prompt was left with Ctrl+C or no answer |
+| 1 | An argument was refused, there was no receipt (the transaction is not mined yet, or not on this blockchain), or the endpoint failed | An argument was refused, or no csv was written: no day of the range is whole yet, another run holds the lock, the password opened none of the saved keys, the endpoint failed, a coin had no price, or the password prompt was left with Ctrl+C or no answer |
 | 128 and the signal's number | Stopped by a signal, as a shell reports it: 130 for Ctrl+C | The same, once past the prompt; a run holding the lock releases it first |
 
 A script can rely on 0 alone: any other status means no csv was written.
@@ -185,11 +185,13 @@ in place.
 
 ### The Password Prompt
 
-The report asks for the Moralis key's password, which is LP Ranger's
-wallet password, at a prompt that shows nothing as it is typed. The
-password is never an option, since shell history and `ps` would keep
-it. Each prompt and answer is in
-[The Moralis Key](user-manual.md#the-moralis-key).
+The report needs no api key. Where LP Ranger has a CoinGecko or a
+Moralis key saved, the report asks for the password that opens it,
+which is LP Ranger's wallet password, at a prompt that shows nothing as
+it is typed. Enter alone, with nothing typed, runs with no key. With
+neither key saved, the report asks nothing. The password is never an
+option, since shell history and `ps` would keep it. The prompt, and
+what each answer leads to, are in [Api Keys](user-manual.md#api-keys).
 
 ### One Run at a Time
 
