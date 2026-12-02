@@ -112,6 +112,7 @@ const MARKDOWN_TARGETS = [
   "docs/claude/CLAUDE-ENGLISH-AUDIT.md",
   "docs/architecture.md",
   "docs/util/bookkeeping-for-coins-in-transactions/*.md",
+  "docs/util/api-keys/*.md",
   "docs/configuration.md",
   "docs/engineering.md",
   "docs/npm-project-commands.md",

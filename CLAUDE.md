@@ -11,6 +11,7 @@ Best practices: [docs/claude/CLAUDE-BEST-PRACTICES.md](docs/claude/CLAUDE-BEST-P
 Testing: [docs/claude/CLAUDE-TESTING.md](docs/claude/CLAUDE-TESTING.md)
 Every npm command, its flags and an example: [docs/npm-project-commands.md](docs/npm-project-commands.md)
 The bookkeeping tools in `util/bookkeeping/`, with their own user manual, commands and engineering reference: [docs/util/bookkeeping-for-coins-in-transactions/](docs/util/bookkeeping-for-coins-in-transactions/engineering.md)
+The api-key tool in `util/dev/api-keys/` (`npm run api-keys`), which saves the price services' keys and lets a developer try a keyed api without holding the key: [docs/util/api-keys/](docs/util/api-keys/engineering.md)
 Disclosure editing: [docs/claude/CLAUDE-DISCLOSURES.md](docs/claude/CLAUDE-DISCLOSURES.md)
 Auditing the English of docs, help and JSDoc, the user's hand-off: [docs/claude/CLAUDE-ENGLISH-AUDIT.md](docs/claude/CLAUDE-ENGLISH-AUDIT.md)
 Accumulated context — decisions, user preferences, open items: [docs/claude/memory/MEMORY.md](docs/claude/memory/MEMORY.md)
@@ -64,7 +65,7 @@ lp-ranger/
 ├── app-config/                   # Settings only: shipped defaults (app-defaults-for-user-configurable/, DO NOT EDIT) and the operator's own (user-configurable/)
 ├── app-data/                     # Per-install runtime data (gitignored): the rebalance log, position records, scan-cache/, the util/ tools' reports
 ├── scripts/                      # Build, check and operator scripts
-├── util/                         # Stand-alone tools: bookkeeping, diagnostics, migration
+├── util/                         # Stand-alone tools: bookkeeping, diagnostics, migration, and dev/ for a developer's own (the api-key tool)
 ├── test/                         # node:test suites; util/test/ holds the tools' tests
 ├── eslint-rules/, stylelint-rules/  # The custom lint rules
 ├── docs/                         # engineering.md, architecture.md and the other references; docs/claude/ holds these notes

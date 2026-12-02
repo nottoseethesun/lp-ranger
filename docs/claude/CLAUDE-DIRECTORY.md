@@ -64,6 +64,7 @@ drift: read one as scale, and re-derive it before citing it.
 │   ├── pool-daily-counts.json    #   Gitignored. Each pool's rebalances today (UTC), saved at every rebalance and taken back at a start beside the log's counts, the larger kept (src/bot/pool-daily-counts-file.js)
 │   ├── position-records.json     #   Gitignored. Each position's records: HODL baseline, compounds, gas, deposit, residuals (src/lib/util/position-records.js)
 │   ├── scan-cache/               #   Gitignored. The scan caches (src/lib/scan-cache-dir.js): rebuilt from the chain if deleted, at about an hour per position
+│   ├── util/dev/api-keys/        #   Gitignored. session.json: how to reach the api-key tool's running forwarder (util/dev/api-keys, npm run api-keys): its port and access word, no key
 │   └── util/bookkeeping/         #   Gitignored. The csv reports util/bookkeeping/coins-in-transactions-on-wallet writes, and in scan-cache/ the prices it fetched, with the lock one run holds while it prices (util/bookkeeping/price-cache-lock.js); the app never reads them, and npm run clean keeps them. Its Moralis key is the app's own, in api-keys.json
 ├── eslint-rules/
 │   └── no-separate-contract-calls.js  # Custom rule: require multicall for atomic EVM method pairs

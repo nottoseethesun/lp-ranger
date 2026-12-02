@@ -37,6 +37,7 @@ For the review guide that governs how security changes are made, see
 - [Authentication & Key Management](#authentication--key-management)
   - [Encryption at Rest](#encryption-at-rest)
   - [In-Memory Handling](#in-memory-handling)
+  - [The Api-Key Tool](#the-api-key-tool)
   - [Secret Scanning](#secret-scanning)
   - [Gitignore Enforcement](#gitignore-enforcement)
 - [Cryptographic Primitives](#cryptographic-primitives)
@@ -556,6 +557,43 @@ String literals ("Loading private key...") are allowed because they
 cannot leak a real value. The rule ships via `eslint-security.config.js`
 and runs under `npm run audit:security`.
 
+### The Api-Key Tool
+
+`npm run api-keys` (`util/dev/api-keys/`) is this repo's command-line
+tool for the api keys of the price services: it saves a key from a
+terminal, and its `serve` command lets a developer, or a program working
+for one, try a service's api with a saved key. Both handle secrets, so
+each is bounded:
+
+- **Typed, never passed or read from the environment.** A key and the
+  password are typed at a prompt that shows nothing of what is typed.
+  Neither is a command-line argument, which shell history would keep.
+  The key store the tool calls can take the password from the
+  environment variable `API_KEYS_PASSWORD`; the tool hands it an empty
+  environment, since the keys' password is the wallet's and a variable
+  in a terminal's environment can be read by every program started from
+  that terminal.
+- **The wallet is never opened.** The tool reads and writes only
+  `api-keys.json`. A password is checked against the keys already saved
+  there, not against the wallet.
+- **A key is saved only once its service takes it**, encrypted as the
+  dashboard saves one.
+- **`serve` holds the keys, and hands none out.** It opens the saved
+  keys into its own memory and forwards a request to a service with the
+  key added in a header. The program that asks receives the service's
+  answer, never the key. The forwarder listens on `127.0.0.1` alone;
+  sends on only a read (`GET`); sends only to the four addresses it
+  knows, and only below each; follows no redirect; and requires an
+  access word, made as it starts and written to a session file only its
+  owner may read, so a web page open in a browser on the same machine
+  cannot use it. It ends after 30 minutes with no request, or the time
+  `--idle-minutes` gives, and the keys go with the process.
+- **No key or password is printed or logged.** The tool's tests hold it
+  to that (`util/test/dev-api-keys-*.test.js`).
+
+How it is built is in
+[the tool's engineering reference](util/api-keys/engineering.md).
+
 ### Secret Scanning
 
 - **`secretlint`** (`npm run audit:secrets`) scans the files
@@ -1060,6 +1098,15 @@ Vulnerabilities and Exposures advisory) in a popular package is
 discovered and patched far faster than one in a one-off module. The
 `"dependencies"` block in `package.json` is intentionally
 small so the review surface stays tractable.
+
+One dependency does not come from npm: `crypto-price-fetchers`, the
+owner's own repository of code his projects share, installed from
+GitHub. LP Ranger takes its key store from it, the module that asks
+for, checks, encrypts and reads api keys in LP Ranger's own key format,
+which the api-key tool calls (see
+[The Api-Key Tool](#the-api-key-tool)). `package.json` names the
+repository's `main` branch, and the lockfile records the commit that
+was installed, so `npm ci` installs that commit and no newer one.
 
 When a transitive dependency has a known issue, the first response is
 to **delete `package-lock.json` and regenerate it** (`npm install`).

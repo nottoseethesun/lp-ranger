@@ -76,6 +76,7 @@ Durable knowledge **not derivable from the code**: the rules for HOW to work (`f
 - [checking work](feedback_verify_before_claiming.md) — Falsifying check first; trace to the screen and every writer; audit before the gate, list what was checked; grep comment symbols; prove reverts applied; check what's running
 - [check state before explaining design](feedback_check_state_before_explaining_design.md) — "Why X?" → check PROJECT-STATE before calling X deliberate
 - [check history before changing a design](feedback_check_history_before_changing_a_design.md) — Read the commit a test pins; a user's design waits for their word
+- [browser pages go to web Claude](feedback_browser_pages_go_to_web_claude.md) — A page needing a browser: paste a task into Claude in the web browser, read its report from Drive; never look for `voltaire` from a terminal
 
 ## Engineering, code, UI & docs rules
 - **[NEVER PUT CACHE DATA IN A CONFIGURATION FILE](feedback_never_cache_in_config.md) — ABSOLUTE: `app-config/` holds only operator choices; caches and records go in `app-data/`.**
@@ -97,7 +98,9 @@ Durable knowledge **not derivable from the code**: the rules for HOW to work (`f
 - [caches](feedback_minimize_caching.md) — No new caching layers, reuse resolvers; key generically (e.g. by pool) so all positions share; every key leads with the chain (`cacheKey`)
 - [never hard-code a chain](feedback_never_hard_code_a_chain.md) — Chain facts live in chains.json, no fallbacks
 - [module self-announcement](feedback_module_self_announcement.md) — A module announces itself from its own start, never its load
-- [Moralis first](feedback_moralis_first.md) — Moralis is primary for historical prices when a key exists
+- [price service order](feedback_price_service_order.md) — Every price lookup follows the operator's two rankings; no lookup has an order of its own
+- [price at the minute first](feedback_price_at_the_minute_first.md) — A past price is the price at the minute; candles and estimates only when no service has it
+- [re-use crypto-price-fetchers](feedback_reuse_crypto_price_fetchers.md) — Key handling and price clients: look in the user's shared repository first
 - [multiline comment style](feedback_multiline_comment_style.md) — `/*-` alone, text, `*/` alone; never stacked `//`
 - [JSDoc style](feedback_jsdoc_style.md) — One flowing argument: what, how, how it integrates
 - [never compact code](feedback_never_compact_code.md) — Extract a file; don't compress to fit max-lines

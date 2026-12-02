@@ -70,6 +70,7 @@ sequence.
     - [Update Utilities](#update-utilities)
     - [Cache Utilities](#cache-utilities)
     - [Bookkeeping Utilities](#bookkeeping-utilities) → [`util/bookkeeping-for-coins-in-transactions/`](util/bookkeeping-for-coins-in-transactions/engineering.md)
+    - [Developer Utilities](#developer-utilities) → [`util/api-keys/`](util/api-keys/engineering.md)
 - [The app-config Directory](#the-app-config-directory)
 - [Bot Config Defaults](#bot-config-defaults)
 - [Security](#security) → [`docs/security.md`](security.md)
@@ -3221,6 +3222,25 @@ then CoinGecko, and no third service. They write only under
 `app-data/util/bookkeeping/`, except a Moralis key typed into the
 report, which goes into the app's own key store.
 
+#### Developer Utilities
+
+`util/dev/` holds tools for someone changing LP Ranger's code. It has
+one, the api-key tool (`util/dev/api-keys/`, run as `npm run api-keys`):
+this repo's command-line tool for the api keys of the price services
+LP Ranger asks, DexTools, CoinGecko and Moralis. It lists and saves the
+keys in the app's own key file, and it forwards a developer's requests
+to a service with a saved key added, so the developer sees the service's
+answer and never the key. Its documentation is in `docs/util/api-keys/`:
+
+| You want to | Go to |
+| ----------- | ----- |
+| Save a key, or try a keyed api | [User Manual](util/api-keys/user-manual.md) |
+| See each command's arguments and exit status | [Commands](util/api-keys/commands.md) |
+| Know how the tool is built, and what its forwarder refuses | [Engineering Reference](util/api-keys/engineering.md) |
+
+It writes only the app's key file and its own session file,
+`app-data/util/dev/api-keys/session.json`.
+
 ---
 
 ## The app-config Directory
@@ -5696,6 +5716,9 @@ well-vetted:
 - **Config** — `dotenv`.
 - **Validation** — `validator` (the rpc url check).
 - **Command lines** — `commander` (the `util/` tools' arguments).
+- **Api keys** — `crypto-price-fetchers`, the owner's own repository of
+  code his projects share, installed from GitHub: the key store the
+  api-key tool calls (`util/dev/api-keys/`).
 - **Formatting** — `numbro` (dashboard USD figures) and
   `telegram-escape` (Telegram's MarkdownV2).
 - **Client-side routing** — `navigo` (~5 KB).
@@ -5723,6 +5746,13 @@ v3) pins the exact resolved graph that was tested at each commit.
 run installs the exact tree recorded in the lockfile. That's why the
 three security-audit jobs, the pages build, and every matrix test job
 begin with `- run: npm ci`.
+
+One dependency is not an npm release: `crypto-price-fetchers` is named
+in `package.json` by its GitHub repository and its `main` branch. The
+lockfile records the commit that was installed, so `npm ci` installs
+that commit, fetched from GitHub over https, however far `main` has
+moved since. A newer commit comes in only when the lockfile is
+regenerated, or `npm update crypto-price-fetchers` is run.
 
 **Lockfile regeneration is mandatory during development:** The
 lockfile exists so every developer and CI run shares an identical
@@ -5925,6 +5955,13 @@ Philosophy section above:
   startup (`src/lib/value-kinds.js`).
 - `async-mutex` — rebalance lock.
 - `commander` — argument parsing and `--help` for the `util/` tools.
+- `crypto-price-fetchers` — the owner's repository of shared code, the
+  one dependency installed from GitHub and not from npm
+  (`github:nottoseethesun/crypto-price-fetchers#main`). Its key store
+  (`crypto-price-fetchers/api-key-store`) asks for, checks, encrypts and
+  reads api keys in LP Ranger's own key format; the api-key tool calls
+  it. It brings `@noble/hashes`, `lodash`, `zod` and a `commander` of
+  its own.
 - `csrf` — CSRF token generation/verification (pillarjs).
 - `dotenv` — `.env` file loading.
 - `ethers` — EVM math, address checksumming, transaction signing.
