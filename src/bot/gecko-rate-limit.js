@@ -8,14 +8,18 @@
  * across all endpoints (OHLCV, pool info, networks, etc.). This module keeps
  * one list of call times for the process, so every GeckoTerminal call (made
  * by `gecko-candles.js`, `price-sources-current.js` and `gecko-pool-cache.js`)
- * counts against one budget, `_MAX_CALLS` (20) per 60 seconds. We
- * deliberately stay below the hard limit to leave headroom for transient bursts.
+ * counts against one budget: `geckoTerminal.callsPerMinute` in
+ * price-services.json, 20 as shipped, per 60 seconds. It is deliberately
+ * below the hard limit, to leave headroom for transient bursts and for a
+ * restart, which empties this count while GeckoTerminal still holds the last
+ * minute of calls from the process before.
  *
  * The limiter uses a sliding window: it tracks the timestamps of the last N
- * calls and waits until the oldest one falls outside the 60-second window
- * before allowing a new call to proceed. It is not a queue: every call that
- * finds the window full waits for the same oldest call, then all of them go,
- * so concurrent calls can take the window past `_MAX_CALLS`.
+ * calls and waits until the oldest one falls outside the 60-second window,
+ * and `rateWindow.slackMs` longer, before allowing a new call to proceed. It
+ * is not a queue: every call that finds the window full waits for the same
+ * oldest call, then all of them go, so concurrent calls can take the window
+ * past the budget.
  *
  * Lives in its own module because three modules make GeckoTerminal calls
  * and none of them owns the others.
@@ -31,6 +35,7 @@
 "use strict";
 
 const { log } = require("../lib/log");
+const { priceServiceNumber } = require("../lib/price-service-settings");
 const {
   penaltyWaitMs,
   note429,
@@ -40,15 +45,7 @@ const {
 /** @type {number[]} Timestamps (ms) of recent GeckoTerminal API calls. */
 const _callTimes = [];
 
-/**
- * Max calls per window — leave generous margin below the 30/min hard limit.
- * The lower budget (was 25) protects against cross-restart bursts: a restart
- * clears our in-process counter but GeckoTerminal still sees the last minute
- * of calls from the previous process.
- */
-const _MAX_CALLS = 20;
-
-/** Sliding window length in milliseconds (60 seconds). */
+/** Sliding window length in milliseconds: the minute a budget is counted over. */
 const _WINDOW_MS = 60_000;
 
 /*- The 429 penalty itself lives in `price-source-backoff.js`, keyed by
@@ -78,7 +75,12 @@ async function geckoRateLimit() {
     );
     await new Promise((r) => setTimeout(r, penalty));
   }
-  await _waitForRoom(_callTimes, _MAX_CALLS, now, "window");
+  await _waitForRoom(
+    _callTimes,
+    priceServiceNumber("geckoTerminal.callsPerMinute"),
+    now,
+    "window",
+  );
   _callTimes.push(Date.now());
 }
 
@@ -90,7 +92,9 @@ function _dropExpired(callTimes, now) {
 }
 
 /**
- * Wait until a full window's oldest call leaves it.
+ * Wait until a full window's oldest call leaves it, and the slack of
+ * `rateWindow.slackMs` in price-services.json longer, so that call has
+ * surely left the service's own count too.
  *
  * @param {number[]} callTimes  The window's call times, oldest first.
  * @param {number} maxCalls     The most calls the window may hold.
@@ -99,7 +103,8 @@ function _dropExpired(callTimes, now) {
  */
 async function _waitForRoom(callTimes, maxCalls, now, what) {
   if (callTimes.length < maxCalls) return;
-  const waitMs = callTimes[0] + _WINDOW_MS - now + 200;
+  const slackMs = priceServiceNumber("rateWindow.slackMs");
+  const waitMs = callTimes[0] + _WINDOW_MS - now + slackMs;
   log.info(
     `[gecko-rate-limit] waiting ${Math.ceil(waitMs / 1000)}s (${what} full: ${callTimes.length}/${maxCalls})`,
   );
@@ -165,6 +170,5 @@ module.exports = {
   noteGecko429,
   _getPenaltyUntilMs,
   _resetForTest,
-  _MAX_CALLS,
   _WINDOW_MS,
 };

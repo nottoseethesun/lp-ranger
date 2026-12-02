@@ -45,7 +45,7 @@ drift: read one as scale, and re-derive it before citing it.
 │   │   ├── evm-rpc-response-codes.json  # Error-classifier substring lists
 │   │   ├── logging.json          #     Log-to-file always-on toggle + path, error-log path
 │   │   ├── lp-providers.json    #     LP-provider metadata keyed by <poolFactory>_<positionManager>
-│   │   ├── price-services.json   #     Base url of each price service's api (DexTools, DexScreener, GeckoTerminal, CoinGecko by key type, DefiLlama, Moralis), and the figures a service is asked by (the pace of each DexTools plan and of each type of CoinGecko key; how long a request to DexTools is given; how far from a past moment a price may be)
+│   │   ├── price-services.json   #     Base url of each price service's api (DexTools, DexScreener, GeckoTerminal, CoinGecko by key type, DefiLlama, Moralis), and every figure a service is asked by (GeckoTerminal's calls a minute, the pace of each DexTools plan and of each type of CoinGecko key; how long a request to DexTools is given; the retry delays and the longest wait after a refusal; how far from a past moment a price may be)
 │   │   ├── setting-bounds.json   #     The range each checked setting must fall in; never overridden
 │   │   ├── ui-defaults_layout.json  #  Dashboard layout settings (dialog height), built into its CSS
 │   │   ├── ui-defaults_non-layout_for-server-down-scenario.json  # The two dashboard settings needed while the server is unreachable; built into the page, never overridden
@@ -146,7 +146,7 @@ drift: read one as scale, and re-derive it before citing it.
 │   ├── price-service-rankings.js # The two rankings of the price services (those that give only a price now; those that give a price now and at a past moment): which services each ranks, and what a ranking must be, a list naming each once; loads nothing
 │   ├── price-service-order.js    # Each ranking in force: the one saved in bot-config.json's global section, else the default in bot-config-defaults.json
 │   ├── price-service-ids.js      # The names a chain's id at each price service is kept under (`priceServices` in chains.json and dust-threshold.json); loads nothing, shared with util/migration
-│   ├── price-service-settings.js # A number price-services.json holds for a price service (`priceServiceNumber`), read when a request needs it and held to its range in setting-bounds.json
+│   ├── price-service-settings.js # A number, or a list of them, that price-services.json holds for the price services (`priceServiceNumber`, `priceServiceNumbers`), read when a request needs it and held to its range in setting-bounds.json
 │   ├── price-service-keys.js     # The price services' api keys: which services take one, each key's switch (the saved choice, else the default), the one function that opens the saved keys (`openPriceServiceKeys`, called by the server at the unlock and by the headless bot), and each service's check of its key
 │   ├── coingecko-key.js          # The CoinGecko key: its two types (demo, paid), the address, header and pace of each, how a new key's type is found, and CoinGecko's answer about the key held
 │   ├── dextools-key.js           # The DexTools key: its four plans and the pace of each, how a key's plan is found and held in memory, the turn every request to DexTools is sent in (`inDexToolsTurn`), and DexTools's answer about the key held
@@ -234,7 +234,7 @@ drift: read one as scale, and re-derive it before citing it.
 │   ├── gecko-candles.js          # One candle of a pool, of one size, as of a past moment, from CoinGecko; used only when it is of the moment's own UTC day
 │   ├── coingecko-request.js      # One request to CoinGecko, sent the one way: with the operator's key at CoinGecko's own api, at the key's pace, or with no key at GeckoTerminal; a request the key is refused for is sent again without it, and a refusal that is the request's is answered as it comes
 │   ├── coingecko-listed-history.js # A listed coin's own hourly price nearest a past moment, from CoinGecko, asked only with a key: an estimate, taken when no service has the price at the minute
-│   ├── price-key-rest.js         # The rest a price service's api key takes after its service refuses it (http 401, 403, 429): ten seconds, doubling with each refusal in a row to two minutes; the key to send a request with, or none while it rests
+│   ├── price-key-rest.js         # The rest a price service's api key takes after its service refuses it (http 401, 403, 429): the backoff's first delay, doubling with each refusal in a row to its cap, ten seconds and two minutes as shipped; the key to send a request with, or none while it rests
 │   ├── defillama-prices.js       # DefiLlama's price of a coin now, with when its record is of, and the record it holds nearest a past moment; how far a record may be from the moment (price-services.json)
 │   ├── historical-token-price.js # One token's price on a past day, kept by day: for gas, which belongs to no pool
 │   ├── price-overrides.js        # The operator's token price overrides, applied to fetched prices: the panels' rule, which the Activity Log's figures share

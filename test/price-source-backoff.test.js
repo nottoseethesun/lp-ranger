@@ -29,11 +29,14 @@ const {
   retryOn429,
   penaltyWaitMs,
   note429,
+  noteRefusal,
   noteOk,
   _setDelays,
+  _getDelays,
   _resetForTest,
-  _MAX_PENALTY_MS,
 } = backoff;
+const SHIPPED =
+  require("../app-config/app-defaults-for-user-configurable/price-services.json").backoff;
 
 beforeEach(() => {
   _resetForTest();
@@ -111,8 +114,12 @@ describe("the penalty escalates across calls", () => {
   it("is capped, so the process recovers by itself", () => {
     for (let i = 0; i < 40; i++) note429("gecko", 10_000);
     assert.ok(
-      penaltyWaitMs("gecko") <= _MAX_PENALTY_MS,
+      penaltyWaitMs("gecko") <= SHIPPED.maxPenaltyMs,
       "an uncapped penalty would strand the rebuild until a restart",
+    );
+    assert.ok(
+      penaltyWaitMs("gecko") > SHIPPED.maxPenaltyMs - 1000,
+      "and it reaches the cap the settings give",
     );
   });
 
@@ -161,6 +168,43 @@ describe("sources do not penalise each other", () => {
       fetchOnce: async () => ({ status: 429 }),
     });
     assert.equal(penaltyWaitMs("moralis"), 0);
+  });
+});
+
+describe("the schedule and the cap are settings, not figures in the code", () => {
+  /*-
+   *  price-services.json → backoff holds both. Every other case here
+   *  runs on a schedule of a millisecond, put in place by `_setDelays`;
+   *  these put the configured one back with `null`.
+   */
+  it("retries on the delays the settings give, in their order", () => {
+    _setDelays(null);
+    assert.deepEqual(_getDelays(), SHIPPED.retryDelaysMs);
+    assert.deepEqual(SHIPPED.retryDelaysMs, [10000, 30000, 60000]);
+  });
+
+  it("rests a refusal with no retry for the first of those delays, doubling to the cap", () => {
+    _setDelays(null);
+    const [first] = SHIPPED.retryDelaysMs;
+    const rests = [];
+    for (let i = 0; i < 6; i++) rests.push(noteRefusal("key:some-service"));
+    const expected = [1, 2, 4, 8, 16, 32].map((times) =>
+      Math.min(first * times, SHIPPED.maxPenaltyMs),
+    );
+    rests.forEach((rest, i) =>
+      assert.ok(
+        rest <= expected[i] && rest > expected[i] - 1000,
+        `refusal ${i + 1}: ${rest} ms, of ${expected[i]}`,
+      ),
+    );
+    assert.equal(SHIPPED.maxPenaltyMs, 120000, "two minutes as shipped");
+  });
+
+  it("follows a schedule a test puts in its place, until it is taken away", () => {
+    _setDelays([7]);
+    assert.deepEqual(_getDelays(), [7]);
+    _setDelays(null);
+    assert.deepEqual(_getDelays(), SHIPPED.retryDelaysMs);
   });
 });
 

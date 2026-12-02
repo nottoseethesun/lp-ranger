@@ -33,29 +33,56 @@
  * State is keyed by SOURCE. GeckoTerminal refusing says nothing about
  * Moralis, and making one source's bad minute slow another would throw
  * away the fallback that exists to cover it.
+ *
+ * The schedule of delays and the ceiling of the penalty are settings:
+ * `backoff.retryDelaysMs` and `backoff.maxPenaltyMs` in
+ * price-services.json, each read when a refusal is met.
  */
 
 "use strict";
 
 const { log } = require("../lib/log");
+const {
+  priceServiceNumber,
+  priceServiceNumbers,
+} = require("../lib/price-service-settings");
+
+/*-
+ *  A retry schedule a test has put in place of the configured one, so it
+ *  need not wait ten seconds; null, which is every path but a test,
+ *  means the configured schedule. The same seam as the rpc endpoints'
+ *  backoff has (`_setDelaysForTests`, ./bot-provider.js).
+ */
+let _delaysOverrideMs = null;
 
 /**
- * Delays (ms) between retries of a single refused call.
+ * The delays (ms) between retries of a single refused call:
+ * `backoff.retryDelaysMs` in price-services.json, read when a refusal
+ * is met. As shipped, ten seconds first, since three did not drain a
+ * service's burst counter once across the run that produced these
+ * numbers, and a minute last, which outlasts a free-tier window: about
+ * 100 seconds per call at worst, paid only while the service is
+ * genuinely refusing.
  *
- * Ten seconds first: three did not drain the burst counter once across
- * the run that produced these numbers. A minute last, which outlasts a
- * free-tier window. Worst case ~100s per call, paid only while the
- * service is genuinely refusing.
- * @type {number[]}
+ * @returns {number[]}
  */
-let _delaysMs = [10_000, 30_000, 60_000];
+function _delays() {
+  return _delaysOverrideMs === null
+    ? priceServiceNumbers("backoff.retryDelaysMs")
+    : _delaysOverrideMs;
+}
 
 /**
- * Ceiling on the escalating cross-call penalty (ms). Two minutes: long
- * enough to outlast a free-tier lockout, short enough that a rebuild
- * resumes on its own rather than needing a restart.
+ * The ceiling on the escalating cross-call penalty (ms):
+ * `backoff.maxPenaltyMs` in price-services.json. As shipped, two
+ * minutes: long enough to outlast a free-tier lockout, short enough that
+ * a rebuild resumes on its own rather than needing a restart.
+ *
+ * @returns {number}
  */
-const _MAX_PENALTY_MS = 120_000;
+function _maxPenaltyMs() {
+  return priceServiceNumber("backoff.maxPenaltyMs");
+}
 
 /** Per-source `{ streak, penaltyUntilMs }`. @type {Map<string, object>} */
 const _state = new Map();
@@ -115,7 +142,7 @@ function note429(source, baseMs) {
    *  unlucky"; the streak answers "the service is refusing us", which
    *  is a different question and needs a different number. */
   const escalated = Math.max(0, baseMs) * 2 ** (s.streak - 1);
-  const until = Date.now() + Math.min(escalated, _MAX_PENALTY_MS);
+  const until = Date.now() + Math.min(escalated, _maxPenaltyMs());
   if (until > s.penaltyUntilMs) s.penaltyUntilMs = until;
 }
 
@@ -130,7 +157,7 @@ function note429(source, baseMs) {
  * @returns {number} How long the penalty now stands, in ms.
  */
 function noteRefusal(source) {
-  note429(source, _delaysMs[0]);
+  note429(source, _delays()[0]);
   return penaltyWaitMs(source);
 }
 
@@ -171,16 +198,17 @@ function noteOk(source) {
  * @returns {Promise<{status: number}>} The final response.
  */
 async function retryOn429({ source, label, fetchOnce }) {
+  const delays = _delays();
   let res = await fetchOnce();
-  for (let i = 0; res.status === 429 && i < _delaysMs.length; i++) {
-    const delay = _delaysMs[i];
+  for (let i = 0; res.status === 429 && i < delays.length; i++) {
+    const delay = delays[i];
     note429(source, delay);
     log.warn(
       "[price-backoff] %s %s 429 — retry %d/%d in %ds",
       source,
       label,
       i + 1,
-      _delaysMs.length,
+      delays.length,
       Math.round(delay / 1000),
     );
     await new Promise((r) => setTimeout(r, delay));
@@ -191,20 +219,25 @@ async function retryOn429({ source, label, fetchOnce }) {
       "[price-backoff] %s %s still refusing after %d retries — giving up",
       source,
       label,
-      _delaysMs.length,
+      delays.length,
     );
   else noteOk(source);
   return res;
 }
 
-/** Override the retry schedule (tests only). */
+/**
+ * Put a retry schedule in place of the configured one (tests only).
+ *
+ * @param {number[]|null} delays  The schedule, or null for the
+ *   configured one again.
+ */
 function _setDelays(delays) {
-  _delaysMs = delays;
+  _delaysOverrideMs = delays;
 }
 
 /** The current schedule (tests / diagnostics). */
 function _getDelays() {
-  return [..._delaysMs];
+  return [..._delays()];
 }
 
 /** Reset all per-source state (tests only). */
@@ -222,5 +255,4 @@ module.exports = {
   _setDelays,
   _getDelays,
   _resetForTest,
-  _MAX_PENALTY_MS,
 };

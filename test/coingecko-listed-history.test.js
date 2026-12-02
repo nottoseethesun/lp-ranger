@@ -81,8 +81,8 @@ describe("a listed coin's hourly price near a past moment", () => {
         what: "listed coin's hourly prices",
         platform: "someplatform",
         address: COIN.toLowerCase(),
-        from: MOMENT - 2 * WITHIN,
-        to: MOMENT + 2 * WITHIN,
+        from: MOMENT - WITHIN,
+        to: MOMENT + WITHIN,
       },
     ]);
   });

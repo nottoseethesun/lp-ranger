@@ -33,8 +33,10 @@ const {
 const { usableKey } = require("../src/bot/price-key-rest");
 const {
   _resetForTest: _resetGeckoRateLimit,
-  _MAX_CALLS,
 } = require("../src/bot/gecko-rate-limit");
+const _MAX_CALLS =
+  require("../app-config/app-defaults-for-user-configurable/price-services.json")
+    .geckoTerminal.callsPerMinute;
 const { coinGeckoKeyApi } = require("../src/lib/coingecko-key");
 const { GECKO_TERMINAL_API } = require("../src/lib/price-service-urls");
 const { setApiKey, setServiceEnabled } = require("../src/lib/api-key-holder");

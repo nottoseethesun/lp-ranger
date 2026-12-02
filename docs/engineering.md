@@ -724,7 +724,10 @@ at a past moment (see [Historical Prices](#historical-prices)).
   when it does not take the key, and with 429 when the key has had too
   many requests. The key is then left unused for ten seconds, and for
   twice as long after each further refusal in a row, two minutes at most
-  ([`src/bot/price-key-rest.js`](../src/bot/price-key-rest.js)). The
+  ([`src/bot/price-key-rest.js`](../src/bot/price-key-rest.js)). The ten
+  seconds are the first of `backoff.retryDelaysMs` in
+  `price-services.json`, and the two minutes are `backoff.maxPenaltyMs`
+  (see [Rate Limiting](#rate-limiting)). The
   lookup goes on with the other services meanwhile. The first answer
   that is not a refusal ends the rest. A request CoinGecko refuses the
   key for is sent again without the key at once, to GeckoTerminal, so
@@ -741,8 +744,8 @@ at a past moment (see [Historical Prices](#historical-prices)).
   given `dexTools.requestTimeoutSec` to answer, 30 seconds as shipped.
   After one that fails or gets no answer in that time, DexTools is not
   asked for ten seconds, and for twice as long after each further
-  failure in a row, two minutes at most. A request whose turn comes while DexTools or
-  its key rests is not sent
+  failure in a row, two minutes at most, by the same two settings. A
+  request whose turn comes while DexTools or its key rests is not sent
   ([`src/bot/dextools-prices.js`](../src/bot/dextools-prices.js)).
 - **The state of each key** is what `GET /api/api-keys/status` answers,
   one word for each service: `none`, `locked`, `disabled`, `valid`,
@@ -929,9 +932,21 @@ rate limiter (`geckoRateLimit()` in
 [`src/bot/coingecko-request.js`](../src/bot/coingecko-request.js)), which
 `gecko-candles.js`, `price-sources-current.js` and `gecko-pool-cache.js`
 all call. So all callers (HODL baseline, epoch reconstruction,
-position history, pool-orientation bootstraps) draw from a single budget
-of 20 calls a minute, kept under GeckoTerminal's 30.
-If the window is full the caller automatically waits until a slot opens.
+position history, pool-orientation bootstraps) draw from a single budget:
+`geckoTerminal.callsPerMinute` in `price-services.json`, 20 as shipped,
+kept under GeckoTerminal's 30.
+If the window is full the caller automatically waits until a slot opens:
+until the oldest call in the window is a minute old, and
+`rateWindow.slackMs` longer, 200 ms as shipped.
+
+A price service refuses with http 429 when it has had enough. A request
+that is retried then waits each of `backoff.retryDelaysMs` in turn, 10,
+30 and 60 seconds as shipped, and is given up after the last. Every
+other call to that service waits too, for a time that doubles with each
+refusal in a row, up to `backoff.maxPenaltyMs`, two minutes as shipped
+([`src/bot/price-source-backoff.js`](../src/bot/price-source-backoff.js)).
+A refused api key, and DexTools after a request it does not answer, rest
+by the same figures. None of them is written in code.
 
 A request made with a CoinGecko key is counted against the key at
 CoinGecko, not against GeckoTerminal's public budget. So those requests

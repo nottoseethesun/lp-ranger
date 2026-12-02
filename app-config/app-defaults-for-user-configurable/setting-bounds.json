@@ -133,7 +133,18 @@
     "autoSpacingFloorSec": { "min": 1, "max": 86400, "integer": true }
   },
   "geckoTerminal": {
+    "_comment": "callsPerMinute: GeckoTerminal allows about 30 requests a minute with no key, so no more than that.",
+    "callsPerMinute": { "min": 1, "max": 30, "integer": true },
     "topPoolsConsidered": { "min": 1, "integer": true }
+  },
+  "backoff": {
+    "_comment": "The same ranges as the rpc endpoints' backoff (rpcRetryOn429DelaysMs, rpcMax429PenaltyMs): a wait of at least a millisecond, and ten minutes at most.",
+    "retryDelaysMs": { "min": 1, "max": 600000, "integer": true },
+    "maxPenaltyMs": { "min": 0, "max": 600000, "integer": true }
+  },
+  "rateWindow": {
+    "_comment": "slackMs: from none to five seconds, past which a full minute's wait would be noticeably longer than the minute.",
+    "slackMs": { "min": 0, "max": 5000, "integer": true }
   },
   "coinGecko": {
     "_comment": "callsPerMinute: a Demo key is allowed 100 requests a minute, and the largest paid plan 1000. listedPriceWithinSec: CoinGecko's hourly prices are an hour apart, so the nearest is within half an hour of any moment; past an hour the price is another hour's.",

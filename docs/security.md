@@ -238,7 +238,9 @@ second and so many at one time (`dexTools.plans`,
 service refuses (http 401, 403 or 429) is left unused for ten seconds,
 and for twice as long after each further refusal in a row, two minutes
 at most ([`src/bot/price-key-rest.js`](../src/bot/price-key-rest.js)),
-so a refused key is not sent again with every lookup.
+so a refused key is not sent again with every lookup. Each of these
+figures is a setting in `price-services.json`: GeckoTerminal's budget is
+`geckoTerminal.callsPerMinute`, and the rest's times are `backoff`.
 There is no inbound rate limit on the dashboard's own HTTP endpoints —
 the localhost-only binding makes one unnecessary.
 

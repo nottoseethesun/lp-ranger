@@ -399,7 +399,10 @@ function _schemas() {
       }),
       geckoTerminal: group({
         baseUrl: K.baseUrl,
-        ...rangedEach(["topPoolsConsidered"], "geckoTerminal."),
+        ...rangedEach(
+          ["callsPerMinute", "topPoolsConsidered"],
+          "geckoTerminal.",
+        ),
       }),
       coinGecko: group({
         demo: group({
@@ -417,6 +420,18 @@ function _schemas() {
         ...rangedEach(["atTheMinuteSec", "estimateWithinSec"], "defiLlama."),
       }),
       moralis: group({ baseUrl: K.baseUrl }),
+      /*-
+       *  The first delay is also how long a refused key rests, so the
+       *  list holds at least one. Each delay is held to the range alone.
+       */
+      backoff: group({
+        retryDelaysMs: listOf(
+          ranged("backoff.retryDelaysMs"),
+          "a list of at least one delay in milliseconds",
+        ),
+        ...rangedEach(["maxPenaltyMs"], "backoff."),
+      }),
+      rateWindow: group(rangedEach(["slackMs"], "rateWindow.")),
     }),
     "setting-labels.json": named(group({ label: K.text, unit: K.textOrNone }), {
       enum: [...GLOBAL_KEYS, ...SETTING_POSITION_KEYS],

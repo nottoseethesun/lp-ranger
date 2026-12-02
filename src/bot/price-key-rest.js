@@ -15,9 +15,10 @@
  * against the key all the same. So one rule holds for every key:
  *
  * - A refused key rests: it is left unused for a time that doubles with
- *   each refusal in a row, from ten seconds up to two minutes
- *   (./price-source-backoff.js keeps the count, as it does for the
- *   services themselves).
+ *   each refusal in a row, from the backoff's first delay up to its
+ *   cap, ten seconds and two minutes as shipped (`backoff` in
+ *   price-services.json; ./price-source-backoff.js keeps the count, as
+ *   it does for the services themselves).
  * - While a key rests, the lookup goes on without it: `usableKey` gives
  *   none, as when no key is stored or its switch is off, and the next
  *   service in the operator's order answers.
