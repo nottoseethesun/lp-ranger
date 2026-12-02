@@ -17,8 +17,9 @@
  * There being no log yet is no error: it reads as empty, and the first
  * rebalance creates it. Any other failure to read or write it is told as
  * every file failure is (src/lib/file-problem.js), which stops LP Ranger
- * (src/lib/stop-on-file-problem.js), in the log and the Telegram alert
- * for other errors. The words say whether reading or writing failed, why
+ * (src/lib/stop-on-file-problem.js): in the log, and in the Telegram
+ * alert for other errors where the server holds the Telegram keys and
+ * has that alert on. The words say whether reading or writing failed, why
  * (from the error: its permissions, a full disk, content that is not a
  * log LP Ranger writes) and what to do about that, then restarting LP
  * Ranger and reloading the position, and should the app still not work,

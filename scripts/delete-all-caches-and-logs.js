@@ -99,6 +99,8 @@ USAGE
                                                 nothing is under way.
   npm run delete-all-caches-and-logs -- --help  Show this text.
 
+Anything else is refused before anything is stopped or deleted.
+
 It deletes every blockchain scan cache, the figures LP Ranger worked out
 from the blockchain for each position, the rebalance log, and the
 diagnostic and error logs. Your wallet, keys and settings are kept.
@@ -109,8 +111,7 @@ server, npm run build-and-start -- --delete-all-caches-and-logs deletes
 the same, then builds and starts the server.
 
 LP Ranger rebuilds its caches from the blockchain as it runs, which can
-take several hours. Anything else is refused before anything is stopped
-or deleted.
+take several hours.
 `.trim();
 
 /*- How the operator starts LP Ranger again, when nothing starts after. */
@@ -294,10 +295,10 @@ function _afterwards(running, serverStartsAfter) {
 function _endWords(serverStartsAfter) {
   if (serverStartsAfter)
     return {
-      didNotStart: ", and LP Ranger did not start",
+      didNotStart: ", and the server did not start",
       leftOver:
-        "then run npm run build-and-start again. LP Ranger did not start.",
-      done: "LP Ranger starts now, and rebuilds its caches from the blockchain as it runs.",
+        "then run npm run build-and-start again. The server did not start.",
+      done: "The server starts now, and rebuilds LP Ranger's caches from the blockchain as it runs.",
     };
   return {
     didNotStart: "",
@@ -365,7 +366,7 @@ function _cannotTell(unknown, say) {
  * @param {(pid: number, say: Function) => Promise<boolean>} stopServer
  * @param {(pid: number, say: Function) => Promise<boolean>} stopBot
  * @param {string} didNotStart  What a failure adds about the start that
- *   follows: ", and LP Ranger did not start" from build-and-start, else
+ *   follows: ", and the server did not start" from build-and-start, else
  *   nothing.
  * @returns {Promise<boolean>}  Whether each has exited.
  */

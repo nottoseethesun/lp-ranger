@@ -64,17 +64,42 @@ function _moralisSource(fn) {
 // ── DexScreener ──────────────────────────────────────────────────────────────
 
 /**
+ * Whether a DexScreener pair prices a token: the pair is on the chain
+ * asked for, and the token is its base. DexScreener lists a token's pairs
+ * whichever side of each it is on, and a pair's `priceUsd` is its base
+ * token's price, so a pair the token is the quote of holds the other
+ * coin's price. A pair that names no base token cannot be told apart from
+ * one, and is left out with it.
+ *
+ * @param {object} pair - One pair of DexScreener's answer.
+ * @param {string} chain - DexScreener's id for the token's chain.
+ * @param {string} tokenAddress - The token whose price is asked for.
+ * @returns {boolean}
+ */
+function _pricesToken(pair, chain, tokenAddress) {
+  if (pair?.chainId !== chain) return false;
+  const base = pair?.baseToken?.address;
+  return (
+    typeof base === "string" &&
+    base.toLowerCase() === tokenAddress.toLowerCase()
+  );
+}
+
+/**
  * Fetch USD price for a token from the DexScreener API.
  *
- * Filters the returned pairs to those on the requested chain and selects the
- * pair with the highest USD liquidity.
+ * Of the returned pairs, reads only those on the requested chain that the
+ * token is the base of (`_pricesToken`), and takes the price of the one
+ * with the highest USD liquidity. A pair the token is the quote of is
+ * passed over for the next rather than inverted into the token's price.
  *
  * @param {string} tokenAddress - ERC-20 contract address.
  * @param {string} chain - DexScreener's id for the token's chain, which
  *   the pairs are filtered to.
  * @returns {Promise<number>} USD price; 0 when the service answers an error
- *   status or has no pair on the chain. A network or parse failure rejects,
- *   and the cascade (`tryPriceSources`) catches and logs it.
+ *   status or has no pair on the chain that the token is the base of. A
+ *   network or parse failure rejects, and the cascade (`tryPriceSources`)
+ *   catches and logs it.
  */
 async function _fetchDexScreener(tokenAddress, chain) {
   const url = `${DEXSCREENER_API}/latest/dex/tokens/${tokenAddress}`;
@@ -95,15 +120,15 @@ async function _fetchDexScreener(tokenAddress, chain) {
     return 0;
   }
 
-  // Filter to the requested chain.
-  const chainPairs = pairs.filter((p) => p.chainId === chain);
+  // Keep the pairs on the requested chain that price this token.
+  const ownPairs = pairs.filter((p) => _pricesToken(p, chain, tokenAddress));
 
-  if (chainPairs.length === 0) {
+  if (ownPairs.length === 0) {
     return 0;
   }
 
   // Select the pair with the highest USD liquidity.
-  const best = chainPairs.reduce((a, b) => {
+  const best = ownPairs.reduce((a, b) => {
     const liqA = Number(a?.liquidity?.usd ?? 0);
     const liqB = Number(b?.liquidity?.usd ?? 0);
     return liqB > liqA ? b : a;

@@ -160,7 +160,7 @@ Moralis key typed into the report is saved in the app's own key store.
 | `src/lib/config.js` | The chain, its contracts and coins, and the endpoint list |
 | `src/lib/load-merged-defaults.js` | `chains.json` with the operator's copy over it, which `--blockchain` is checked against |
 | `src/lib/bot-config-defaults.js` | The pace of requests and the span of a log search |
-| `src/bot/historical-token-price.js` | A price: Moralis's at a block, else GeckoTerminal's close for the UTC day |
+| `src/bot/historical-token-price.js` | A price: Moralis's at a block, else GeckoTerminal's at the block's time |
 | `src/bot/price-cache.js`, `src/bot/gecko-pool-cache.js`, `src/lib/shared-json-file.js` | The price library's two caches, and how a cache file is written |
 | `src/lib/scan-cache-dir.js` | Where those caches go under `node --test` |
 | `src/lib/api-key-store.js`, `src/lib/api-key-holder.js` | The saved Moralis key, and the plain key in memory |
@@ -756,8 +756,9 @@ means for a report, back-to-back ranges included, is in
 `fetchHistoricalTokenPriceUsd` (`src/bot/historical-token-price.js`), the
 lookup the app uses to price gas on a past day. It passes the
 transaction's block, so the library asks Moralis first, for the price at
-that block, and GeckoTerminal for the UTC day's close where Moralis has
-none. The chain's own coin is priced through its wrapped form
+that block, and where Moralis has none GeckoTerminal, for the price at
+the block's time: the finest candle of that UTC day, the day's close
+last. The chain's own coin is priced through its wrapped form
 (`nativeWrappedToken` in `chains.json`). A lookup that finds no price
 throws, with `priceUnavailable` set: a price of zero would value the
 coins at nothing. Which price a row gets, and each source's limits, are
@@ -882,7 +883,7 @@ ignores the dashboard's Moralis on/off switch, for one.
 | Setting | Where it is set | What the tools do with it |
 | --- | --- | --- |
 | The blockchain | `CHAIN_NAME` in `.env`, else `defaults.chain` in `app-runtime.json`; `--blockchain` | Read one chain: its id, contracts and coins |
-| The endpoint | The endpoint list: those added in the dashboard (Bot Settings → Network → Add RPC), then `chains.json` → `rpc.urls`, whose first three `RPC_URL`, `RPC_URL_FALLBACK` and `RPC_URL_FALLBACK_2` in `.env` replace; `--rpc-endpoint` | Ask the first, and no other |
+| The endpoint | The endpoint list: those added in the dashboard (Bot Settings → Network → Add RPC), then `chains.json` → `rpc.urls`, in which `RPC_URL` in `.env` replaces the first entry, `RPC_URL_FALLBACK` the second and `RPC_URL_FALLBACK_2` the third; `--rpc-endpoint` | Ask the first, and no other |
 | The position manager | `chains.json` → `contracts.positionManager`; `--position-manager` | Count its events and its NFTs |
 | The chain's wrapped coin | `chains.json` → `nativeWrappedToken` | Price the chain's own coin, for gas and value sent |
 | The chain's coin symbol | `chains.json` → `nativeCurrencySymbol` | Name the gas and value columns |

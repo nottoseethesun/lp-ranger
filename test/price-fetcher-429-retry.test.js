@@ -12,6 +12,9 @@
  *  1. On 429, retry with a bounded backoff schedule.
  *  2. On 429, signal the shared gecko-rate-limit so later callers cool down.
  *  3. Do NOT retry 2xx/empty or 4xx/5xx — only 429.
+ *  4. A candle size still refused after the retries is passed over like
+ *     one that holds no candle, and the next size is asked: a coarser
+ *     price of the same day is taken before none at all.
  *
  * Split into its own file so price-fetcher.test.js stays under the 500-line
  * cap.
@@ -22,7 +25,10 @@
 const { describe, it, beforeEach, afterEach } = require("node:test");
 const assert = require("node:assert/strict");
 
-const { _fetchGeckoOhlcvAtTimeframe } = require("../src/bot/price-fetcher");
+const {
+  _fetchGeckoOhlcvAtTimeframe,
+  _fetchGeckoTerminalOhlcv,
+} = require("../src/bot/price-fetcher");
 const {
   _resetForTest: _resetGeckoRateLimit,
   _getPenaltyUntilMs,
@@ -110,6 +116,35 @@ describe("GeckoTerminal OHLCV 429 retry", () => {
     assert.strictEqual(price, 0, "should return 0 after exhausting retries");
     // 1 initial + 2 retries (delays array has 2 entries) = 3 total.
     assert.strictEqual(calls, 3, "should fetch initial + 2 retries = 3 times");
+  });
+
+  it("goes on to the hour's candle when the minute request stays refused", async () => {
+    const asked = [];
+    globalThis.fetch = async (url) => {
+      const timeframe = new URL(url).pathname.split("/").pop();
+      asked.push(timeframe);
+      if (timeframe === "minute")
+        return { ok: false, status: 429, json: async () => ({}) };
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          data: { attributes: { ohlcv_list: [[TS, 9, 9, 9, 9, 1]] } },
+        }),
+      };
+    };
+    const price = await _fetchGeckoTerminalOhlcv(
+      POOL,
+      TS,
+      "base",
+      "pulsechain",
+    );
+    assert.strictEqual(price, 9, "the hour's close, rather than no price");
+    assert.deepStrictEqual(
+      asked,
+      ["minute", "minute", "minute", "hour"],
+      "the minute candle is asked for and retried, then the hour's",
+    );
   });
 
   it("signals noteGecko429() to push the shared limiter window forward", async () => {

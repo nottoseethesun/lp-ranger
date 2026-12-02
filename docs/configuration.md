@@ -706,8 +706,8 @@ the real code nested, which is not actionable as raised.
 ### Why pacing is global
 
 Rate limits are published per IP, not per endpoint object or per scan. This
-process may hold three providers and run a history scan while the bot polls, all
-from one address. `src/bot/rpc-request-manager.js` is therefore a single FIFO queue
+process may hold a provider for each endpoint in its list and run a history
+scan while the bot polls, all from one address. `src/bot/rpc-request-manager.js` is therefore a single FIFO queue
 for the whole process: every request enqueues and is released one at a time on a
 fixed schedule.
 

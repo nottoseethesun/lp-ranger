@@ -50,7 +50,8 @@ for the dashboard bundle, by design.
 
 **History in CLAUDE.md.** Technical docs describe how the system works,
 not how it came to work that way: the incident belongs in a commit
-message or a memory file. Four CLAUDE.md passages recount one:
+message or a memory file. Four passages of CLAUDE.md and its
+architecture files (`docs/claude/CLAUDE-ARCHITECTURE-*.md`) recount one:
 
 - the `TX_SPEEDUP_SEC` row of the key-config table, on three copies of
   a rule that gave three answers;
@@ -90,9 +91,9 @@ Each kind is separate work, and none needs the others.
 - **Re-exports:** point every importer, tests included, at the owning
   module, then drop the re-export. The one in `config.js` touches the
   most files.
-- **CLAUDE.md:** keep each passage's reason and drop the incident:
-  state the invariant, what breaks without it, and where it is
-  enforced.
+- **CLAUDE.md and its architecture files:** keep each passage's reason
+  and drop the incident: state the invariant, what breaks without it,
+  and where it is enforced.
 - **Truthy checks:** write each as an explicit check, one file at a
   time.
 

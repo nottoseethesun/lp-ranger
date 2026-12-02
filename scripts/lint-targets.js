@@ -103,6 +103,8 @@ const SECRET_TARGETS = [
 const MARKDOWN_TARGETS = [
   "README.md",
   "CLAUDE.md",
+  "docs/claude/CLAUDE-ARCHITECTURE-*.md",
+  "docs/claude/CLAUDE-DIRECTORY.md",
   "docs/claude/CLAUDE-SECURITY.md",
   "docs/claude/CLAUDE-BEST-PRACTICES.md",
   "docs/claude/CLAUDE-TESTING.md",

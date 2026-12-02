@@ -298,6 +298,7 @@ describe("epoch-cache", () => {
      */
     const {
       setCachedLifetimeHodl,
+      setCachedFreshDeposits,
       clearCacheEntry,
     } = require("../src/bot/epoch-cache");
     const { handleFileProblemsWith } = require("../src/lib/file-problem");
@@ -324,6 +325,13 @@ describe("epoch-cache", () => {
         liveEpoch: null,
       });
       setCachedLifetimeHodl(pool, { amount0: 1, amount1: 2 });
+      // The save a rebalance's or a compound's own deposit count makes.
+      setCachedFreshDeposits(pool, {
+        raw0: "1",
+        raw1: "2",
+        lastBlock: 3,
+        deposits: [],
+      });
       clearCacheEntry(pool);
       assert.equal(
         fs.readFileSync(_isolatedPath, "utf8"),

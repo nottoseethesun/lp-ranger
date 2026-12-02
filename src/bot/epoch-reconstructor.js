@@ -164,9 +164,9 @@ function _cacheKeyFromState(botState) {
 /**
  * When an epoch's gas was spent, for pricing it.
  *
- * An epoch's gas is priced at its close: the date for GeckoTerminal,
- * whose historical candles are per-day, and the block for Moralis,
- * which is exact. The gas is the figure the rebalance log recorded for
+ * An epoch's gas is priced at its close: the time for GeckoTerminal,
+ * whose historical candles are read as of a moment, and the block for
+ * Moralis, which is exact. The gas is the figure the rebalance log recorded for
  * the rebalance that closed it or, when the log has none, the gas of
  * the NFT's mint and close transactions, read from their receipts
  * (src/bot/position-history.js). A record with no close date, or one

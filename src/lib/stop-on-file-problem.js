@@ -32,7 +32,7 @@ const { log } = require("./log");
 /*- What the log and the alert add to the failure's own words. */
 const STOPPING =
   "LP Ranger is stopping: a rebalance or compound under way finishes, " +
-  "then it exits. Start it again once the file can be read and written.";
+  "then it exits. Start it again once you have put the file right.";
 
 /**
  * Run one step of the stop, logging a failure of it, so the stop goes on.

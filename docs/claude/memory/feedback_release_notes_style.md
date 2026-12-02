@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: feedback
   originSessionId: fbb9ad2b-bfb6-4113-a2f4-fcb15a7900da
-  modified: 2026-10-01T16:41:31.710Z
+  modified: 2026-12-01T23:41:03.424Z
 ---
 
 # Writing release notes
@@ -171,6 +171,59 @@ The same edit changed "one carrying text Telegram would not parse" to
 "one **alert** carrying text…". A bare "one" after a plural noun reads
 as a count, not a referent — name the thing
 ([[feedback_distinct_terms_for_distinct_things]]).
+
+## 10. Two sections, each with a word budget
+
+Added 2026-12-01, drafting the release after 0.9.11. The user's ask, in
+full: *"Create the Release Notes listing the improvements, divided into
+Overview (less than 100 words) and Technical (less than 200 words)."*
+
+The draft delivered:
+
+- **Overview**, 89 words: a one-line summary, then five one-line
+  improvements in operator terms, then an **Updating** bullet with what
+  an operator must do (Node 24 or later; the `.env` line to remove).
+- **Technical**, 188 words: ten bullets, each with its category label
+  (rule 3), the last the test count.
+- The PR list after both, outside the budgets, as every shipped release
+  has it. The title, the quote and the header stay the user's.
+
+Count the words twice, once with the list dashes left out and once with
+them in, and keep both counts under the budget. Then the count holds
+however the user counts.
+
+My reading, not the user's words: this shape and these budgets are the
+default for the next draft, in place of section 7's hundred-word target,
+until the user says otherwise.
+
+**What the user changed before publishing** (0.9.12's published notes
+against the draft, compared 2026-12-01). From Overview on, two wordings
+changed; every other word shipped as drafted.
+
+- **The summary line says what the point is, for the end user.** Mine
+  listed the areas touched: "Fixes and safeguards for the wallet, the
+  start-up and LP Ranger's files." The user's: "Fixes and safeguards to
+  avoid having to restart and re-sync the app." The user, the same day:
+  *"notice how I summarized the changes for the end-user: I told them
+  what the point was, to avoid having to restart and resync the app.
+  That makes sense to a human."* How to apply (my reading): before
+  writing the line, ask what the release spares the person running the
+  app, or gives them, and say that. The parts of the app that changed
+  are not the point (rule 2).
+- **A new first Technical bullet,** with no label: "Major code clean-up
+  to ensure clean Separation of Concerns between Server and Bot." My
+  draft had that work second from last, as "Architecture: the server
+  reaches the bot through one small interface", which the user kept
+  too. My reading: the release's largest engineering change leads
+  Technical, in plain words.
+- **The update steps went into the header as well.** The user ended the
+  header's "Updating an existing install?" paragraph with "Also for this
+  version only: Now needs Node 24 or later. Also, remove
+  `RPC_URL=https://rpc-pulsechain.g4mm4.io` from your `.env`, since that
+  endpoint has shut down.", and kept the Overview's Updating bullet.
+- With the new bullet, Technical was 201 words. My reading: the budget
+  is for my draft, so leave about fifteen words of room in each section
+  for what the user adds.
 
 ## Also
 

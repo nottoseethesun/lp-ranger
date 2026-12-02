@@ -1180,8 +1180,9 @@ the same held stop from the signal SIGUSR2, sent to the PID in
 `tmp/lp-ranger-bot.pid`; Ctrl+C and SIGTERM are its force-stop. Only
 the account it runs as, or root, can signal it, so its stop opens
 nothing to the network. A file LP Ranger cannot read or write stops it
-the same held way, save that no scan is waited for
-(`src/lib/stop-on-file-problem.js`). See
+the same held way, with two differences: the server stops answering at
+once, refusing every request while it keeps its port, and no scan is
+waited for (`src/lib/stop-on-file-problem.js`). See
 [Stopping a Running Install](npm-project-commands.md#stopping-a-running-install).
 
 ## Code Review Controls

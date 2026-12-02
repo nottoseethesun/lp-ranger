@@ -102,10 +102,13 @@ function readLpProviders() {
     return out;
   } catch (err) {
     const msg = err instanceof Error ? err.message : "unknown error";
+    /*- The error itself, not a copy of its message: the loader's error
+     *  wraps the one it met (`cause`), which is what says whether the
+     *  file is missing or is not valid JSON. */
     tellFileProblem({
       doing: "read",
       file: err.path ?? _FILENAME,
-      err: { message: msg, code: err.code },
+      err: err instanceof Error ? err : { message: msg },
       missingIsNormal: false,
     });
     log.warn("[lp-providers] Falling back to empty map: %s", msg);

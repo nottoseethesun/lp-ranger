@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: feedback
   originSessionId: 5204a00a-4efb-4764-869d-4cdadbf354e2
-  modified: 2026-10-04T04:47:26.298Z
+  modified: 2026-12-02T04:37:42.848Z
 ---
 
 A fix that stops recording a wrong value has two halves, and the second
@@ -41,6 +41,18 @@ correctly and unrelated to gas.
 4. **Write the test for the value you did not write.** "Keeps the saved
    figure when this read fails" is the assertion that catches this class;
    asserting only that the new path returns null does not.
+
+**Again on 2026-12-01, caught before it was committed.** To keep a
+GeckoTerminal day's close a last resort, I made a failed request for the
+minute's candle end the lookup with no price, so that a later read could
+still have the finer one. The caller that values a deposit reads "no
+price" as "use today's price" (`_currentPriceFallback`,
+src/bot/bot-deposit.js), a worse figure than the coarser candle I was
+withholding, and the one the 429 retry had been added to prevent. I had
+changed the shared lookup before tracing what each caller does with a 0.
+Undone within the hour: a candle size that fails is passed over for the
+next. Point 2 above is the check: before a shared lookup starts
+returning nothing, read every caller's branch for nothing.
 
 Related: [[feedback_dont_persist_a_correction]],
 [[feedback_never_clear_to_force_a_recompute]],

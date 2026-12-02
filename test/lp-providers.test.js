@@ -197,6 +197,43 @@ describe("lp-providers.readLpProviders", () => {
     const { readLpProviders } = require("../src/lib/lp-providers");
     assert.deepEqual(readLpProviders(), {});
   });
+
+  /**
+   * What is told of the file, as a program's stop is handed it
+   * (src/lib/file-problem.js), when the list is read.
+   * @returns {string[]}  The words of each failure told.
+   */
+  function toldOfTheFile() {
+    const { handleFileProblemsWith } = require("../src/lib/file-problem");
+    const told = [];
+    handleFileProblemsWith((words) => told.push(words));
+    try {
+      require("../src/lib/lp-providers").readLpProviders();
+    } finally {
+      handleFileProblemsWith(null);
+    }
+    return told;
+  }
+
+  it("tells a malformed file as JSON that is not valid, with what to do about that", () => {
+    fs.writeFileSync(_FILE, "{ not valid json");
+    const told = toldOfTheFile();
+    assert.equal(told.length, 1);
+    assert.match(
+      told[0],
+      /^LP Ranger could not read .*lp-providers\.json: it is not valid JSON \(.+\)\.\n\nCorrect the file, or restore it from a backup\./,
+    );
+  });
+
+  it("tells a missing file as not there, since LP Ranger ships it", () => {
+    fs.unlinkSync(_FILE);
+    const told = toldOfTheFile();
+    assert.equal(told.length, 1);
+    assert.match(
+      told[0],
+      /^LP Ranger could not read .*lp-providers\.json: it is not there\.\n\nRestore the file\.$/,
+    );
+  });
 });
 
 describe("lp-providers.getLpProvider", () => {

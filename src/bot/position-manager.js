@@ -387,10 +387,12 @@ function createPositionManager(opts) {
    * its first check ends, so its start is waited for and the loop it
    * records is stopped then. Only the positions held when the call came
    * are marked stopped: one whose start begins during the wait keeps its
-   * loop, and with it the record that the loop runs. The server's held
-   * stop (`npm run gentle-stop`), its signal handler (Ctrl+C, `npm stop`)
-   * and the headless bot's shutdown use it. The held stop lets a move
-   * under way finish; the other two exit within `shutdown.exitTimeoutMs`,
+   * loop, and with it the record that the loop runs. Three kinds of stop
+   * use it, in the server and in the headless bot alike: the held stop
+   * (the server's `npm run gentle-stop`, the headless bot's SIGUSR2), the
+   * stop on a file failure (src/lib/stop-on-file-problem.js) and the
+   * signal handler (Ctrl+C, `npm stop`). The first two let a move under
+   * way finish; the signal handler exits within `shutdown.exitTimeoutMs`,
    * whether or not it has.
    * @returns {Promise<void>}
    */

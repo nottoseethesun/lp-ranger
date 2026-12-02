@@ -60,10 +60,14 @@ beforeEach(() => {
    */
   globalThis.fetch = async (url) => {
     requests.push(url);
-    if (url.includes("/ohlcv/"))
+    if (url.includes("/ohlcv/")) {
+      /*- A candle that starts at the moment asked for, as GeckoTerminal
+       *  answers when the pool traded in that minute. */
+      const asked = Number(new URL(url).searchParams.get("before_timestamp"));
       return answer(200, {
-        data: { attributes: { ohlcv_list: [[0, 1, 1, 1, 7, 1]] } },
+        data: { attributes: { ohlcv_list: [[asked, 1, 1, 1, 7, 1]] } },
       });
+    }
     return poolInfo();
   };
 });

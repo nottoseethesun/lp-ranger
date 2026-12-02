@@ -4,14 +4,14 @@ Durable knowledge **not derivable from the code**: the rules for HOW to work (`f
 
 **State and open items: [PROJECT-STATE.md](PROJECT-STATE.md)**, not auto-loaded. Open it before a status report, audit, release or burn-in write-up, or a change to an area it covers. New `project_*`/`reference_*` pointers go there; `feedback_*` here.
 
-**Resume point:** the hand-off at the top of [PROJECT-STATE.md](PROJECT-STATE.md) ("Resume here", 2026-11-28, for Tuesday evening, 2026-12-01). Open it first when picking up.
+**Resume point:** the hand-off at the top of [PROJECT-STATE.md](PROJECT-STATE.md) ("Resume here", 2026-12-02). Open it first when picking up.
 
-`CLAUDE.md` covers architecture; `private/` is machine-local, `archive/` resolved history. New here? Read [renamed lp ranger](project_renamed_lp_ranger.md) first.
+`CLAUDE.md` is the project summary and lists the architecture decisions; their detail is in `docs/claude/CLAUDE-ARCHITECTURE-*.md`, read before work in an area. `private/` is machine-local, `archive/` resolved history. New here? Read [renamed lp ranger](project_renamed_lp_ranger.md) first.
 
 ## Workflow, git, CI & testing
 - [always build](feedback_always_build.md) — Edited src/client/web/? Run `npm run build`
 - [branching](feedback_branching.md) — Never push to main: branch + PR, ONE branch at a time
-- [check before push](feedback_check_before_push.md) — Full local check before every push; not again for code that just passed
+- [check before push](feedback_check_before_push.md) — Full local check before every push; not again for code that just passed; again when the pass is from an earlier day
 - [check both Node versions](feedback_check_both_node_versions.md) — Run the gate under Node 26 too; CI runs 24 and 26
 - [ci protocol](feedback_ci_protocol.md) — "Full c.i." = all eight steps, the local merge check and the PR merge included
 - [full repo grep](feedback_full_repo_grep.md) — Renames and pattern audits grep the WHOLE repo
@@ -36,7 +36,7 @@ Durable knowledge **not derivable from the code**: the rules for HOW to work (`f
 - [tag format, no v](project_tag_format_no_v.md) — Strict semver tags, no `v`
 
 ## How to work with the user
-- [bug only if current stack breaks](feedback_bug_only_if_current_stack_breaks.md) — Not a bug if only a hypothetical stack fails
+- [bug only if current stack breaks](feedback_bug_only_if_current_stack_breaks.md) — Not a bug if only a hypothetical stack fails; a guard against a very unlikely scenario is a feature, never led with as a bug
 - [burn-in probe](feedback_burn_in_probe.md) — Ask "anything felt off, even small?"
 - [chat, don't AskUserQuestion](feedback_chat_dont_askuserquestion.md) — Open-ended discussion wants plain chat
 - [don't modify tested code before commit](feedback_dont_modify_tested_code_before_commit.md) — User tested it → commit exactly that
@@ -58,12 +58,12 @@ Durable knowledge **not derivable from the code**: the rules for HOW to work (`f
 - [don't chase downstream symptoms](feedback_dont_chase_downstream_symptoms.md) — A symptom mid-fix is information, not a work order
 - [don't invent a requirement](feedback_dont_invent_a_requirement.md) — A guard protecting a guard means step one was wrong
 - [don't force a placement](feedback_dont_force_a_placement.md) — A suggested place needing new machinery is likely wrong; check its premise first
-- [explaining to the user](feedback_general_to_specific.md) — Operator terms first; define terms, no coined names, scenarios step by step and true to the app (one password); no internal constants; badge/dialog terms
+- [explaining to the user](feedback_general_to_specific.md) — Operator terms first; define terms, no coined names, scenarios step by step and true to the app (one password); no internal constants; badge/dialog terms; a worked example with real times for how a service answers
 - [prose style](feedback_prose_style.md) — Short sentences, no slop words, lowercase tech initials
 - [audit English by the hand-off](feedback_audit_english_by_the_handoff.md) — Docs, help and JSDoc audits follow docs/claude/CLAUDE-ENGLISH-AUDIT.md
 - [word budget keeps every step](feedback_word_budget_keeps_every_step.md) — Cut points, never steps
 - [distinct terms for distinct things](feedback_distinct_terms_for_distinct_things.md) — One word per entity; the user's names; no coined metaphors
-- [release notes style](feedback_release_notes_style.md) — Old West gunslinger + one-line summary; consequences, not changes
+- [release notes style](feedback_release_notes_style.md) — Old West gunslinger + a one-line summary saying the point for the end user; Overview under 100 words, Technical under 200; consequences, not changes
 - [revert means code](feedback_revert_means_code.md) — "Revert" = repo edits only, never the plan
 - [take up minor cleanups](feedback_take_up_minor_cleanups.md) — Take up small cleanups seen in review, not during audits
 - [try before commit](feedback_try_before_commit.md) — Browser-observable changes wait for sign-off
@@ -79,7 +79,7 @@ Durable knowledge **not derivable from the code**: the rules for HOW to work (`f
 
 ## Engineering, code, UI & docs rules
 - **[NEVER PUT CACHE DATA IN A CONFIGURATION FILE](feedback_never_cache_in_config.md) — ABSOLUTE: `app-config/` holds only operator choices; caches and records go in `app-data/`.**
-- [ask what withholding costs](feedback_ask_what_withholding_costs.md) — A withheld key in a wholesale-replaced container is a deletion
+- [ask what withholding costs](feedback_ask_what_withholding_costs.md) — A withheld key in a wholesale-replaced container is a deletion; before a shared lookup returns nothing, read every caller's branch for nothing
 - [audit program state](feedback_audit_program_state.md) — Audit for needless state; derive from what exists
 - [basic fix first](feedback_basic_fix_first.md) — Look for a one-line or reordering fix first
 - [handle failures in the shared layer](feedback_handle_failures_in_the_shared_layer.md) — A shared reader/writer handles its own failures, for every caller; plain words

@@ -14,12 +14,14 @@
  *
  *   1. **Moralis**, by block. Token-addressed, so it needs no pool. This
  *      is the preferred source and the only one that is exact to the
- *      moment rather than to the day.
- *   2. **GeckoTerminal** OHLCV, by day. Its historical endpoint is
- *      per-pool, so `getBestPoolForToken` resolves one first — and
- *      resolves which side of it the token sits on, which matters: read
- *      the wrong side of PLSX/WPLS and you get PLSX's price wearing
- *      WPLS's label.
+ *      block.
+ *   2. **GeckoTerminal** OHLCV, by the moment: the finest candle of the
+ *      moment's own UTC day, the minute's where the pool had traded that
+ *      day, the day's close last (`_fetchGeckoTerminalOhlcv`,
+ *      src/bot/price-fetcher.js). Its historical endpoint is per-pool, so
+ *      `getBestPoolForToken` resolves one first — and resolves which side
+ *      of it the token sits on, which matters: read the wrong side of
+ *      PLSX/WPLS and you get PLSX's price wearing WPLS's label.
  *
  * DexScreener is deliberately absent. It serves current prices only and
  * has no historical endpoint, so it cannot answer this question at all.
@@ -28,10 +30,10 @@
  * entries never expire, and the day is the right granularity for what
  * this is used for: a hundred-odd rebalances spread over months collapse
  * to one lookup per day that saw activity, instead of one per event. The
- * cost is that two events on the same day are priced identically even
- * when Moralis could have separated them by block — which is the trade
- * the caller wants, since the alternative is hundreds of API calls to
- * move a gas figure by a fraction of a cent.
+ * cost is that two events on the same day are priced identically, at the
+ * first one's moment, even when either source could have separated them
+ * — which is the trade the caller wants, since the alternative is
+ * hundreds of API calls to move a gas figure by a fraction of a cent.
  *
  * A failed lookup answers `0`, and each caller decides what that means.
  * For a closed period's gas (`pastGasCostUsd`, src/bot/bot-pnl-updater.js),
@@ -72,12 +74,14 @@ async function _viaGecko(tokenAddress, timestamp, network) {
 
 /**
  * A token's USD price on the active chain, on the UTC day containing
- * `timestamp`. Each service is asked by its own id for the chain, from
+ * `timestamp`: the price at that moment, unless the day already has one
+ * kept. Each service is asked by its own id for the chain, from
  * chains.json (`priceServices`).
  *
  * @param {string} tokenAddress      Token contract address.
  * @param {object} opts
- * @param {number} opts.timestamp    Unix seconds within the target day.
+ * @param {number} opts.timestamp    Unix seconds of the moment, which
+ *   names the day too.
  * @param {number} [opts.blockNumber] Block for the Moralis leg. Without
  *   it Moralis is skipped and GeckoTerminal answers alone.
  * @param {boolean} [opts.refresh]   Read past the cache and overwrite it.
