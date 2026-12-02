@@ -92,10 +92,21 @@ const _BY_CODE = Object.freeze({
   },
 });
 
-/*- What to do about a file whose text is not what LP Ranger reads. */
+/*- A write whose file is "not there": Node gives a write that code when
+ *  a folder on the file's path is missing, since a write makes the file
+ *  itself. */
+const _FOLDER_MISSING = Object.freeze({
+  cause: "a folder on its path is not there",
+  fix: "Restore the folder.",
+});
+
+/*- What to do about a file whose text is not what LP Ranger reads. A
+ *  cache is named by its folder, so that no other file, the position
+ *  records say, is taken for one and deleted. */
 const _CORRECT_IT =
-  "Correct the file, delete it if it is a cache (LP Ranger rebuilds a " +
-  "cache), or restore it from a backup.";
+  "Correct the file, or restore it from a backup. If it is a cache, a " +
+  "file in app-data/scan-cache/, you can delete it instead: LP Ranger " +
+  "rebuilds a cache.";
 
 /**
  * What went wrong and what to do, from the error itself: a file error's
@@ -104,12 +115,15 @@ const _CORRECT_IT =
  * caller marks `invalidContent`. Any other error is told as Node words it.
  * An error that wraps the one met, as the shipped-defaults loader's does
  * (src/lib/load-merged-defaults.js), is told by the one it wraps
- * (`cause`), one level down.
+ * (`cause`), one level down. The one code told by what LP Ranger was
+ * doing is ENOENT: for a write it names a missing folder, not the file.
  * @param {{message: string, code?: string, name?: string,
  *   invalidContent?: boolean, cause?: *}} wrapper
+ * @param {string} doing  What LP Ranger could not do, as
+ *   `tellFileProblem` takes it.
  * @returns {{cause: string, fix: string}}
  */
-function _causeOf(wrapper) {
+function _causeOf(wrapper, doing) {
   const err = wrapper.cause instanceof Error ? wrapper.cause : wrapper;
   if (err.name === "SyntaxError")
     return { cause: `it is not valid JSON (${err.message})`, fix: _CORRECT_IT };
@@ -118,6 +132,7 @@ function _causeOf(wrapper) {
       cause: `it is not what LP Ranger writes there (${err.message})`,
       fix: _CORRECT_IT,
     };
+  if (err.code === "ENOENT" && doing === "write to") return _FOLDER_MISSING;
   const known = _BY_CODE[err.code];
   if (known !== undefined) return known;
   return { cause: err.message, fix: "Check the file and the disk." };
@@ -164,7 +179,7 @@ function tellFileProblem({
   missingIsNormal = true,
 }) {
   if (_isNoFailure(doing, err, missingIsNormal)) return null;
-  const { cause, fix } = _causeOf(err);
+  const { cause, fix } = _causeOf(err, doing);
   const words = [
     `LP Ranger could not ${doing} ${what}: ${cause}.`,
     fix + (then.length > 0 ? " Then:" : ""),

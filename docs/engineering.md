@@ -641,6 +641,12 @@ non-zero result. A service the chain's `priceServices` entry in
    (see "Rate limiting" below).
 3. **DexScreener** — free, no key needed, but drops tokens with no 24h LP
    activity, which is why it's the last fallback rather than the first.
+   It answers a token with every pair the token trades in, whichever
+   side of the pair it is on, and a pair's price is its base token's. So
+   LP Ranger reads only the pairs the token is the base of, and takes the
+   one with the most liquidity (`_fetchDexScreener`,
+   `src/bot/price-sources-current.js`). A token that is the base of no
+   pair has no price from DexScreener.
 
 ### Historical Prices
 
@@ -664,11 +670,29 @@ always match the Uniswap v3 `token0`/`token1` ordering:
 - **Block-time cache** — block number → Unix timestamp lookups are cached
   in `app-data/scan-cache/block-time-cache.json` so historical API calls use the correct
   timestamps without re-querying the RPC for every position.
-- **Cascading OHLCV fallback** — `_fetchGeckoTerminalOhlcv` requests a day
-  candle first; if none exists (e.g. pool inception, low volume), it
-  cascades to hour, then minute. Each attempt uses **end-of-UTC-day** as
-  the `before_timestamp` so the cascade finds any candle anywhere in the
-  block's day.
+- **The finest candle of the moment's day** — GeckoTerminal keeps a
+  pool's price as candles of a minute, an hour and a day, each listed
+  under the Unix second it starts at. Asked for one candle with
+  `before_timestamp` set to a moment, it answers with the newest candle
+  that starts at or before that second. `_fetchGeckoTerminalOhlcv` asks
+  as of the block's own time, the minute's candle first, then the
+  hour's, then the day's, and takes the first that starts on the block's
+  UTC day:
+  - The minute's candle is the pool's last trade before the block, so a
+    pool that had traded that day answers in one request.
+  - Where the pool had not yet traded that day, as at a mint made before
+    its first swap, the minute's candle is an earlier day's and is not
+    used. The hour's candle, and then the day's, also hold the trades
+    that came after the block. The day's close is the last resort.
+  - A pool with no trade on that UTC day gives no price.
+  - A size GeckoTerminal still refuses after the retries, answers with
+    an error status, or that fails on the way is passed over like one
+    that holds no candle, and the next is asked. A coarser price of the
+    block's own day is taken before none at all, because with none a
+    deposit is valued at today's price (`_currentPriceFallback`,
+    `src/bot/bot-deposit.js`).
+
+  All three sizes reach back the same 180 days on the free api.
 
 Historical USD values (token prices, exit/entry amounts) are recorded in
 `rebalance_log.json` at rebalance time so subsequent P&L lookups don't need
@@ -1565,9 +1589,10 @@ scan that builds the list again from the chain, as Reload Current
 Position does, enters the same deposits the count recorded, at the same
 blocks. Reload asks for their prices again, past the cache. With a
 Moralis API key a past block's price comes back the same; without one
-GeckoTerminal answers with the closing price of the deposit's UTC day,
-so a deposit first priced during its own day can come back a little
-different (see the README's Nice to Have's). A list an earlier version
+GeckoTerminal answers with the close of a candle of the deposit's own
+UTC day, the minute's where the pool had traded that day (see
+**Historical Prices**, above), so a deposit first priced before that
+candle closed can come back a little different. A list an earlier version
 saved holds each window it read as one entry at the mint's block,
 naming no transaction; the scan keeps such an entry until the list is
 built again, which the upgrade from 0.9.10 has the first start do (see
@@ -2030,7 +2055,7 @@ The prices are those at the deposit's block, through the historical-price
 cache, which keeps each under its block (`compoundPricesFor`). With a
 Moralis key stored, Moralis prices each coin at that block. Without
 one, or for a coin Moralis has no price for, GeckoTerminal's candle for
-the day does. Two compounds on one day are two lookups. A price lookup
+the deposit's moment does. Two compounds on one day are two lookups. A price lookup
 that fails, or finds a price for only one coin, gives no figure. The
 entry then keeps the figure it already held, from an earlier rebuild
 (`_chainOrEarlier`), since Re-scan Prices reads past the price cache
@@ -2519,10 +2544,11 @@ Two deliberate failure choices:
 `manualBaseUrl` plus an entry's `manualAnchor` is also where
 [`src/bot/il-guard.js`](../src/bot/il-guard.js) builds the deep link its Telegram
 alert carries, so the anchor exists in exactly one place. That read is
-guarded: an unguarded read of `src/lib/shared-help-content.json` would
-let a malformed help file take `bot-cycle` down with it and stop the bot
-from starting at all. A missing or broken file degrades to an alert without a
-link.
+in a try of its own. A missing or malformed
+`src/lib/shared-help-content.json` is told as every file failure is
+(`src/lib/file-problem.js`), which stops LP Ranger once a rebalance or
+compound under way has finished; an alert sent meanwhile carries no
+link. Left uncaught, the same error would take `bot-cycle` down at once.
 
 ### Figures the help quotes
 
@@ -3006,7 +3032,7 @@ directly.
 
 ```bash
 node util/diagnostic/check-rpc-health.js
-node util/diagnostic/check-rpc-health.js --rpc-endpoint https://rpc.pulsechain.com
+node util/diagnostic/check-rpc-health.js --rpc-endpoint https://rpc.pulsechain.box
 ```
 
 The default is `https://rpc.pulsechain.com`, the first endpoint in
@@ -3441,7 +3467,9 @@ One home for each kind of data:
   written in place, not through a copy, which would cost a large log
   time and disk wear (the user's ruling, 2026-11-27): so a write a full
   disk cuts short leaves part of it, which no later read parses, and LP
-  Ranger then stops again as it starts; the third step's command removes
+  Ranger then stops again as it starts; the command the log's third step
+  gives, `npm run build-and-start -- --delete-all-caches-and-logs`
+  (`npm run delete-all-caches-and-logs` for the headless bot), removes
   it. A write never throws, so a rebalance's record-keeping finishes
   while LP Ranger stops, and a log that could not be read is never
   written over. Its
@@ -3468,7 +3496,8 @@ One home for each kind of data:
   file from an earlier day counts nothing. Small, it is replaced whole
   through a copy, so a write cut short leaves the last counts whole; a
   failed save is told as every file failure is, which stops LP Ranger.
-  `npm run clean` deletes it; both delete-all commands keep it. Under
+  `npm run clean` deletes it; `npm run delete-all-caches-and-logs` and
+  `npm run build-and-start -- --delete-all-caches-and-logs` keep it. Under
   `node --test` it is a file in the test process's own temp folder.
 
 ### File Failures
@@ -3536,18 +3565,22 @@ built, the server once made. Until a stop is handed in, as in a tool or
 a test, a failure is logged alone. Until the process exits, the place
 that met the failure carries on without the file: a cache reads as
 empty, a write is not thrown, a settings reader goes on with its
-fallback, and a rebalance's record-keeping finishes. A file LP Ranger
-reads and then writes back whole, the rebalance log and the P&L epoch
-cache, is never written after a read of it failed, so a save while LP
-Ranger stops cannot write over what could not be read.
+fallback, and a rebalance's record-keeping finishes. Two of the files LP
+Ranger reads and then writes back whole, the rebalance log and the P&L
+epoch cache, are never written after a read of them failed, so a save
+while LP Ranger stops cannot write over what could not be read. The
+other caches written whole (historical prices, block times, token
+symbols and the like) have no such guard: a save made while LP Ranger
+stops replaces the file with what the process holds, and what is lost is
+rebuilt from the blockchain and the price services.
 
 The diagnostic log stops writing to its file at its own first failure
 (`src/lib/log-file.js`), before telling it, so that failure's log line,
 and every line after it, reach the terminal alone and the telling cannot
 loop. A write racing the exit (`EBADF`) is no failure. One read tells
 nothing: `readGlobalSetting` (`src/lib/bot-config-v2.js`) as
-`src/lib/config.js` loads, where the startup check, right after, refuses
-a file it cannot read; the same read for `GET /api/rpc-endpoints`, while
+`src/lib/config.js` loads. The startup check runs before that load, and
+refuses a file it cannot read; the same read for `GET /api/rpc-endpoints`, while
 the server runs, tells. A wallet.json a save cut short left empty beside
 a whole copy is no failure either: the copy recovers it
 (`src/lib/wallet-manager.js`); with no copy to recover from, it is told.
@@ -4155,9 +4188,15 @@ What happens when the process starts, in order:
    prints the usage text (its shared options and environment from
    [`src/lib/cli-help.js`](../src/lib/cli-help.js)) and the process
    exits with status 0 — nothing below runs.
-2. **The log file opens and every setting is checked.**
+2. **The stop on a file failure is set, the log file opens and every
+   setting is checked.** Before the first file is read, the stop that a
+   file failure starts is handed to `handleFileProblemsWith`
+   (`createStopOnFileProblem`,
+   [`src/lib/stop-on-file-problem.js`](../src/lib/stop-on-file-problem.js);
+   see [File Failures](#file-failures)), so from here on a file LP Ranger
+   cannot read or write stops the process. Then
    `bootLogFile()` ([`src/lib/boot-log-file.js`](../src/lib/boot-log-file.js))
-   opens the log file when one is asked for, then
+   opens the log file when one is asked for, and
    `refuseToStartOnBadSettings()`
    ([`src/lib/settings-check.js`](../src/lib/settings-check.js)) names
    every setting that is wrong and stops the process if there is one.

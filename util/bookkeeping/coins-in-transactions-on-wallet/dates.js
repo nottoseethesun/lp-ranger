@@ -207,7 +207,8 @@ function previousDay(date) {
 /**
  * The moment a day in a time zone becomes whole: the first UTC midnight
  * at or after its end. A price is kept for a UTC day, and a UTC day's
- * closing price is known only once that day has ended. So a day in a zone
+ * closing price, the last price CoinGecko falls back to, is known only
+ * once that day has ended. So a day in a zone
  * west of Greenwich, whose last hours fall on the next UTC day, waits for
  * that UTC day to end too.
  * @param {string} date  YYYY-MM-DD.

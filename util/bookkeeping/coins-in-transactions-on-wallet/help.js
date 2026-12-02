@@ -65,11 +65,13 @@ The csv:
 Prices:
   From Moralis, at the transaction's block, with LP Ranger's own price
   library. Where Moralis has no price, from CoinGecko through
-  GeckoTerminal: the closing price of the transaction's UTC day. The
-  chain's own coin is priced through its wrapped form. Each coin has one
-  price per UTC day: the first one fetched, which every later transaction
-  that day takes. GeckoTerminal's free api reaches back only 180 days, so
-  an older day's prices come from Moralis. Each price is kept in
+  GeckoTerminal: the price at the transaction's time, to the minute,
+  where the coin's pool had traded earlier that UTC day; otherwise that
+  hour's closing price, or last that day's. The chain's own coin is
+  priced through its wrapped form. Each coin has one price per UTC day:
+  the first one fetched, which every later transaction that day takes.
+  GeckoTerminal's free api reaches back only 180 days, so an older day's
+  prices come from Moralis. Each price is kept in
   app-data/util/bookkeeping/scan-cache/ as it arrives. A later run, or one
   after a run that stopped, asks only for the coins and days not yet kept.
 
@@ -89,12 +91,12 @@ The Moralis api key:
 
 The last whole day:
   The run ends at the last whole day. A day is whole once it has ended, and
-  so has the UTC day of its last hour: a UTC day's closing price is known
-  only once that day ends. West of Greenwich, a day's last hours fall on
-  the next UTC day, so a day in America/Chicago is whole at 7 pm the next
-  day (6 pm in winter). A range reaching past the last whole day is cut
-  there, with a line saying when the next day becomes whole. A range with
-  no whole day writes nothing.
+  so has the UTC day of its last hour: a UTC day's closing price, the last
+  price CoinGecko falls back to, is known only once that day ends. West of
+  Greenwich, a day's last hours fall on the next UTC day, so a day in
+  America/Chicago is whole at 7 pm the next day (6 pm in winter). A range
+  reaching past the last whole day is cut there, with a line saying when
+  the next day becomes whole. A range with no whole day writes nothing.
 
 Which transactions:
   Every rebalance and compound app-data/ records for the wallet, from the

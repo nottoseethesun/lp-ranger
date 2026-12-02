@@ -100,7 +100,7 @@ function _key(blockchain, tokenAddress, utcDateTime) {
 
 /**
  * Convert a Unix-seconds timestamp to a UTC date string (YYYY-MM-DDT00:00).
- * Daily OHLCV close prices use T00:00 (UTC midnight).
+ * A price kept for a whole UTC day is keyed at T00:00 (UTC midnight).
  * @param {number} unixSeconds Unix timestamp in seconds.
  * @returns {string} UTC datetime string.
  */
@@ -122,7 +122,7 @@ function getHistoricalPrice(blockchain, tokenAddress, utcDateTime) {
   const k = _key(blockchain, tokenAddress, utcDateTime);
   const entry = _cache[k];
   if (entry) return entry.priceUsd;
-  // If date-only (no 'T'), try daily close at T00:00
+  // If date-only (no 'T'), try the day's own key, at T00:00
   if (!utcDateTime.includes("T")) {
     const dayK = _key(blockchain, tokenAddress, utcDateTime + "T00:00");
     const dayEntry = _cache[dayK];

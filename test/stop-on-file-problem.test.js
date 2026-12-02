@@ -168,6 +168,11 @@ describe("each program's stop at a file failure, as wired", () => {
       /http\.createServer\(handleRequest\);\s*_stopParts\.server = server;/,
     );
     assert.match(src, /_stopParts\.alert = notifyFileProblemBeforeExit;/);
+    // Nothing new starts once the stop has begun: the bot is marked stopping.
+    assert.match(
+      src,
+      /markStopping: \(\) => \{\s*if \(_stopParts\.bot !== null\) _stopParts\.bot\.markStopping\(\);\s*\},/,
+    );
   });
 
   it("the headless bot: before its first file, sending no alert, waiting for its positions, its single loop's start included", () => {
@@ -188,20 +193,38 @@ describe("each program's stop at a file failure, as wired", () => {
       /stopPositions = async \(\) => \{\s*const started = await starting;\s*await Promise\.all\(\[started\.stop\(\), bot\.stopAll\(\)\]\);\s*\};/,
     );
     assert.match(src, /const starting = startBotLoop\(\{/);
-  });
-
-  it("the Telegram sender: its failure to start is caught, and only its code logged", () => {
     /*-
-     *  With no 'error' listener a sender that cannot start throws, the
-     *  server's guard exits at once and logs the error, the Telegram bot
-     *  token in its arguments.
+     *  The stop is given the start to wait for before the bot waits for
+     *  it itself: that wait holds the first check and scan, which can
+     *  take hours, and a file failure met meanwhile must find the stop
+     *  that sees the loop.
      */
-    const src = source(
-      path.join("server", "telegram-notifications", "server-shutdown.js"),
-    );
+    const givenTheStart = src.indexOf("stopPositions = async () => {");
+    const botWaits = src.indexOf("const handle = await starting;");
+    assert.ok(givenTheStart > 0, "the stop is given the loop's start");
+    assert.ok(botWaits > 0, "the bot waits for the loop's start");
+    assert.ok(givenTheStart < botWaits, "the stop first, then the wait");
+    // Nothing new starts once the stop has begun: the bot is marked stopping.
     assert.match(
       src,
-      /child\.on\("error", \(err\) =>\s*log\.warn\("\[server\] The Telegram sender did not start: %s", err\.code\),?\s*\);/,
+      /markStopping: \(\) => \{\s*if \(_stopParts\.bot !== null\) _stopParts\.bot\.markStopping\(\);\s*\},/,
+    );
+  });
+
+  it("the headless bot's gentle stop: handed whatever stops the positions at that moment, and marking the bot stopping", () => {
+    const src = source("bot.js");
+    /*-
+     *  The gentle stop, SIGUSR2, is handed a function that asks
+     *  `stopPositions` afresh, never the function that name holds at
+     *  that line. Single-position mode replaces it further down, with
+     *  one that waits for its loop's start; handed the first, the stop
+     *  would not wait for that loop, and a rebalance in its first check
+     *  would be cut short.
+     */
+    assert.match(src, /handTheBotToItsStop\(bot, \(\) => stopPositions\(\)\);/);
+    assert.match(
+      src,
+      /heldStop = createStopWhenAllClear\(\{\s*markStopping: \(\) => bot\.markStopping\(\),\s*notifyShutdown: \(\) => \{\},\s*stopAll: stopPositions,/,
     );
   });
 });

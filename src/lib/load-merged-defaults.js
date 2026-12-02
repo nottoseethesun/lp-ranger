@@ -19,10 +19,13 @@
  * The shipped defaults file is REQUIRED — a missing or malformed
  * defaults file throws because that means the install is broken.  The
  * user override is OPTIONAL — its absence is the normal case (the user
- * accepts every default).  A malformed user file logs a warning here and
- * falls back to the shipped defaults, so a script such as `npm stop`
- * still runs; the server and the bot refuse to start on it before they
- * read anything (src/lib/settings-check.js).
+ * accepts every default).  A user file that cannot be read, or is not
+ * valid JSON, is told as every file failure is (src/lib/file-problem.js),
+ * and this read answers with the shipped defaults.  In the server or the
+ * headless bot the telling stops LP Ranger; a script such as `npm stop`
+ * sets no stop, so it logs the failure and still runs.  The server and
+ * the bot refuse to start on such a file before they read anything
+ * (src/lib/settings-check.js).
  *
  * Each file is read once and the parsed result is kept for the life of
  * the process, frozen all the way down.  Every file loaded here is

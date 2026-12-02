@@ -44,10 +44,11 @@ and the server never sees it.
 
 ## Getting Help on Any Command
 
-The server, the headless bot, the commands that start them, and the five
-commands that delete or stop something (`npm run clean`, `npm stop`,
-`npm run clear-blockchain-scan-cache`, `npm run reset-wallet` and
-`npm run delete-all-caches-and-logs`) take `--help` (or `-h`). Each
+The server, the headless bot, the commands that start them, and five
+commands that delete or stop something take `--help` (or `-h`):
+`npm run clean` (with `npm run dev-clean` and `npm run clean:log`, which
+run the same script), `npm stop`, `npm run clear-blockchain-scan-cache`,
+`npm run reset-wallet` and `npm run delete-all-caches-and-logs`. Each
 prints its flag list and exits without starting anything:
 
 ```sh
@@ -81,9 +82,8 @@ settings aside.
 The text comes from `src/server/server-cli-help.js` (the server's and
 build-and-start's) and `src/bot/bot-cli-help.js` (the headless bot's),
 which share the options and environment in `src/lib/cli-help.js`, so the
-help output and the tables below describe the same flags. The five
-commands that delete or stop something print their own, each from its
-script in `scripts/`.
+help output and the tables below describe the same flags. Those five
+commands print their own, each from its script in `scripts/`.
 
 ---
 

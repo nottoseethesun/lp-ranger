@@ -25,14 +25,17 @@
  * csv.js makes it a row. `../usd-prices.js`, which wraps LP Ranger's own
  * price library, prices each coin the row shows and the chain's own coin
  * for the gas. Moralis prices a coin at the transaction's block; where it
- * has no price, CoinGecko, through GeckoTerminal, gives the UTC day's
- * closing price. The library keeps one price per coin per UTC day. The
+ * has no price, CoinGecko, through GeckoTerminal, gives the price at the
+ * transaction's time, to the minute where the coin's pool had traded
+ * earlier that UTC day, and otherwise that hour's closing price or last
+ * that day's. The library keeps one price per coin per UTC day. The
  * Moralis key is opened with a password before the run reads anything
  * (`../moralis-key.js`).
  *
  * The run ends at the last whole day: the last day that ended before the
  * current UTC day began, along with the UTC day of its last hour. A UTC
- * day's closing price is known only once that day ends. A range reaching
+ * day's closing price, the last price CoinGecko falls back to, is known
+ * only once that day ends. A range reaching
  * past the last whole day is cut there, and one with no whole day writes
  * nothing.
  *

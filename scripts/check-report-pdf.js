@@ -3,53 +3,30 @@
  * @description
  * Render the unified check report as a PDF using pdfmake. Consumes the
  * already-parsed results object produced by check-report.js and writes
- * test/report-artifacts/report.pdf. Roboto TTFs ship with pdfmake under
- * node_modules/pdfmake/build/fonts/Roboto/.
+ * test/report-artifacts/report.pdf, in the Roboto fonts pdfmake ships
+ * together with a font definition for them (`pdfmake/fonts/Roboto`).
  */
 
 "use strict";
 
-const fs = require("fs");
-const path = require("path");
 const pdfmake = require("pdfmake");
-
-const _FONT_DIR = path.join(
-  __dirname,
-  "..",
-  "node_modules",
-  "pdfmake",
-  "build",
-  "fonts",
-  "Roboto",
-);
+const Roboto = require("pdfmake/fonts/Roboto");
 
 /**
- * Register Roboto with the pdfmake singleton. pdfmake 0.3.x reads the font
- * files via its virtual-fs layer — we copy them in by name so the declaration
- * `Roboto: { normal: 'Roboto-Regular.ttf', ... }` works.
+ * Register Roboto with the pdfmake singleton, by the font definition the
+ * library ships: each style's own font file, named by its path, which
+ * pdfmake reads from disk as it draws. This is the way pdfmake documents
+ * for Node, and it rests on no part of the library's inner file layer.
+ *
+ * The two access policies say what else a document may read: no url, and
+ * no file on this machine other than those fonts. The report embeds
+ * neither, and pdfmake warns on every document drawn while a policy is
+ * left unset.
  */
 function _setupFonts() {
-  const files = {
-    "Roboto-Regular.ttf": "Roboto-Regular.ttf",
-    "Roboto-Medium.ttf": "Roboto-Medium.ttf",
-    "Roboto-Italic.ttf": "Roboto-Italic.ttf",
-    "Roboto-MediumItalic.ttf": "Roboto-MediumItalic.ttf",
-  };
-  for (const [key, file] of Object.entries(files)) {
-    pdfmake.virtualfs.writeFileSync(
-      key,
-      fs.readFileSync(path.join(_FONT_DIR, file)),
-    );
-  }
-  pdfmake.setFonts({
-    Roboto: {
-      normal: "Roboto-Regular.ttf",
-      bold: "Roboto-Medium.ttf",
-      italics: "Roboto-Italic.ttf",
-      bolditalics: "Roboto-MediumItalic.ttf",
-    },
-  });
-  // Silence the "no URL access policy" warning — we never embed URLs.
+  pdfmake.setFonts(Roboto);
+  const fontFiles = new Set(Object.values(Roboto.Roboto));
+  pdfmake.setLocalAccessPolicy((file) => fontFiles.has(file));
   pdfmake.setUrlAccessPolicy(() => false);
 }
 

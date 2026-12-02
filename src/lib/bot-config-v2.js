@@ -547,8 +547,9 @@ function migratePositionKey(cfg, oldKey, newKey) {
  * Deliberately NOT `loadConfig`: this runs during module initialisation
  * of `src/lib/config.js`, on every import including every test, so there
  * it must not log, must not warn, and must not throw: any problem reading
- * the file means "not set", and the startup check, which runs right after,
- * refuses a file that cannot be read or is not valid JSON. A caller that
+ * the file means "not set". The server and the headless bot run the
+ * startup check before they load `src/lib/config.js`, and it refuses a
+ * file that cannot be read or is not valid JSON. A caller that
  * reads while LP Ranger runs passes `tell`, so a file gone bad since is
  * told as every file failure is (src/lib/file-problem.js), which stops LP
  * Ranger; an empty file is not valid JSON then.

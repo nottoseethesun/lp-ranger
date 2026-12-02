@@ -109,9 +109,11 @@ function notifyFileProblemBeforeExit(words, detail, send = _sendDetached) {
  * outlives this process's exit.
  * @param {string} text  Escaped for MarkdownV2.
  * @param {string} plain  The same words unescaped, for the fallback.
+ * @param {typeof spawn} [start]  What starts the sender's process:
+ *   `child_process.spawn` unless a test stands in for it.
  */
-function _sendDetached(text, plain) {
-  const child = spawn(
+function _sendDetached(text, plain, start = spawn) {
+  const child = start(
     process.execPath,
     [_SEND_SCRIPT, telegram.getBotToken(), telegram.getChatId(), text, plain],
     { detached: true, stdio: "ignore" },
@@ -134,4 +136,5 @@ module.exports = {
   notifyFileProblemBeforeExit,
   buildShutdownMessage,
   _SEND_SCRIPT,
+  _sendDetached,
 };

@@ -26,13 +26,16 @@
  * replaced whole is written in full each time either way, so the copy
  * adds no writing to the disk.
  * A whole-file write still drops what another process wrote since this
- * one read the file. So a writer merges first: it reads the file as it is
- * at that moment (`readJsonObject`), lays its own entries over it, and
- * writes the result (`replaceJsonFile`). The read and the rename are two
- * steps: an entry another process writes after this one's read and
- * before its rename is dropped from the file. A writer that lays all of
- * its entries over the file, not only its newest, puts them back with its
- * next write.
+ * one read the file. So the two price caches, the files two processes
+ * can write at once, merge first (src/bot/price-cache.js,
+ * src/bot/gecko-pool-cache.js): each reads the file as it is at that
+ * moment (`readJsonObject`), lays its own entries over it, and writes the
+ * result (`replaceJsonFile`). The read and the rename are two steps: an
+ * entry another process writes after this one's read and before its
+ * rename is dropped from the file. A writer that lays all of its entries
+ * over the file, not only its newest, puts them back with its next write.
+ * Every other file here is written by one process at a time, and is
+ * replaced with what that process holds, with no merge.
  */
 
 "use strict";

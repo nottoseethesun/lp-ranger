@@ -1,0 +1,316 @@
+# LP Ranger: directory structure
+
+Part of the project summary, [CLAUDE.md](../../CLAUDE.md), which keeps only the
+top-level layout. Every file is listed here with what it holds. File counts
+drift: read one as scale, and re-derive it before citing it.
+
+```text
+9mm-manager/
+├── .env.example                  # All config keys with defaults and comments
+├── .github/workflows/ci.yml      # CI: lint → test (Node 24/26 matrix)
+├── .github/pages-site.yml       # Declarative spec for the GitHub Pages site; read by scripts/build-pages-site.js
+├── eslint.config.js              # ESLint v10 flat config, complexity ≤17, max-lines ≤500
+├── package.json                  # Scripts: start, dev, bot, stop, lint, lint:fix, test, test:coverage, test:watch, check
+├── src/server.js                 # http server + bot auto-start; its header describes the http surface (the engineering reference is docs/engineering.md)
+├── src/bot.js                    # Headless bot wrapper (no dashboard UI)
+├── src/telegram-send.js          # One-shot Telegram sender: the server starts it, detached, at shutdown and at a file failure, so the alert outlives the server's exit
+├── scripts/check.js              # Combined lint + test + coverage check
+├── scripts/check-openapi-sync.js # Gate (npm run lint + npm run check): docs/openapi.json still matches the routes and config keys the server actually exposes
+├── scripts/check-unused-src-modules.js # Gate (npm run lint + npm run check): every module under src/ is loaded by some part of the app, a madge walk from its entry points with the tests left out
+├── scripts/build-manual-content.js # Renders src/lib/shared-help-content.json into the User Manual's marked regions (single-sources help copy shared with the circle-i dialogs)
+├── scripts/copy-fonts.js         # Copies self-hosted WOFF2 fonts from node_modules to src/client/web/fonts/
+├── scripts/lint-svg.js           # Strict XML + no-id-attributes validator for src/client/web/icons/*.svg (see docs/engineering.md § SVG Assets)
+├── scripts/inline-svgs.js        # Build-time inliner: composes src/client/web/dist/index.html by replacing `data-svg=…` placeholders with `ui-*.svg` contents
+├── scripts/build-ui-tokens.js    # Build-time JSON→CSS bridge: writes src/client/web/css/ui-tokens.css (custom properties only) from ui-defaults_layout.json
+├── scripts/build-bundles.js      # esbuild: one bundle per page, the dashboard's (dist/bundle.js) and the User Manual's (dist/manual-figures.js), then cache-bust.js and inline-svgs.js; --watch (build:watch) runs both after each rebuild
+├── scripts/cache-bust.js         # Stamps the build's time on every script and stylesheet the src/client/web/*.html pages load: the server lets a browser keep anything but HTML for a year
+├── scripts/delete-all-caches-and-logs.js # npm run delete-all-caches-and-logs, starting nothing after (the way when you run the headless bot), and what npm run build-and-start -- --delete-all-caches-and-logs runs first, as a process of its own (it loads .env, which build-and-start must not), passing --server-starts-after: every scan cache, the chain-derived position figures, the rebalance, diagnostic and error logs, once the operator types YES and a running LP Ranger has stopped (the server as npm run gentle-stop stops it, then a headless bot by SIGUSR2, each once nothing is under way); the flag, that argument and the exit status in scripts/_delete-all-flag.js
+├── scripts/stop.js               # npm stop: SIGTERM to the PID in tmp/lp-ranger.pid, lsof-by-port fallback (force-stop: exits within 3 s, cutting off a rebalance under way)
+├── scripts/gentle-stop.js        # npm run gentle-stop: asks the server to stop once nothing is under way (POST /api/stop-when-all-clear), every two seconds printing what it still waits for
+├── scripts/reset-wallet.js       # Delete wallet file + scrub WALLET_PASSWORD from .env
+├── scripts/import-wallet.js      # CLI wallet import (creates app-config/user-configurable/wallet.json without browser)
+├── scripts/api-doc.js            # Scalar API reference server (npm run api-doc → :5556)
+├── scripts/build-pages-site.js  # Assembles the GitHub Pages site (gallery + help + disclosure); shared by pages.yml and show-gallery
+├── scripts/show-gallery.js       # npm run show-gallery → local Pages-accurate Screenshot Gallery preview (:5557)
+├── scripts/wipe-settings.js      # Back up user settings to tmp/.settings-backup/ (fresh-install sim)
+├── scripts/restore-settings.js   # Restore settings backed up by wipe-settings.js
+├── README.md                     # Concise — refers to docs/engineering.md for details
+├── app-config/                   # The app's settings and the operator's choices, the wallet and keys included; the bot's records and caches are in app-data/ (see "The app-config Directory" in docs/engineering.md for the rules)
+│   ├── app-defaults-for-user-configurable/  # Tracked, shipped defaults (overwritten on tarball upgrade — DO NOT EDIT)
+│   │   ├── README.md             #     do-not-edit warning + override instructions
+│   │   ├── chains.json           #     Per-blockchain tunables (aggregator url, cancel gas, wait timeout, quote time limit, retry count)
+│   │   ├── bot-config-defaults.json  # Bot Settings defaults + lowGasThresholds / residualCleanup groups
+│   │   ├── csrf.json             #     CSRF token TTL + refresh cadence
+│   │   ├── dust-threshold.json   #     Inflation-resistant dust threshold + price-source tokens
+│   │   ├── evm-rpc-response-codes.json  # Error-classifier substring lists
+│   │   ├── logging.json          #     Log-to-file always-on toggle + path, error-log path
+│   │   ├── lp-providers.json    #     LP-provider metadata keyed by <poolFactory>_<positionManager>
+│   │   ├── price-services.json   #     Base url of each price service's api (DexScreener, GeckoTerminal, Moralis)
+│   │   ├── setting-bounds.json   #     The range each checked setting must fall in; never overridden
+│   │   ├── ui-defaults_layout.json  #  Dashboard layout settings (dialog height), built into its CSS
+│   │   ├── ui-defaults_non-layout_for-server-down-scenario.json  # The two dashboard settings needed while the server is unreachable; built into the page, never overridden
+│   │   ├── ui-defaults_non-layout_for-server-up-scenario.json    # Every other dashboard setting, sent by the server (GET /api/ui-defaults), override applied, ranged
+│   │   │                         #     The three: docs/engineering.md § "The Dashboard's Three Settings Files"
+│   │   └── api-keys.example.json #     Tracked format template for the encrypted api-keys.json
+│   └── user-configurable/        # Tracked dir, gitignored CONTENTS. Operator-specific runtime state.
+│       ├── README.md             #   Tracked. Points operators at the override workflow.
+│       ├── bot-config.json       #   Gitignored. Managed positions and per-position settings; the bot's records are in app-data/position-records.json
+│       ├── bot-config.backup.json#   Gitignored. Automatic snapshot (config-stomp safety net), made by the headless bot's load as it starts and by the server once it holds its port (`backUpSettings`); a util/ tool that reads the price library's settings passes `skipBackups` (`readPriceCacheSettings`), so it never replaces it
+│       ├── wallet.json           #   Gitignored. AES-256-GCM encrypted wallet state
+│       └── api-keys.json         #   Gitignored. AES-256-GCM encrypted third-party API keys (Moralis, Telegram, etc.)
+├── app-data/                     # Per-install runtime data (gitignored CONTENTS, tarball-excluded).
+│   ├── README.md                 #   Tracked. Points operators at where runtime data lives.
+│   ├── rebalance_log.json        #   Gitignored. JSON array of historical rebalance events.
+│   ├── pool-daily-counts.json    #   Gitignored. Each pool's rebalances today (UTC), saved at every rebalance and taken back at a start beside the log's counts, the larger kept (src/bot/pool-daily-counts-file.js)
+│   ├── position-records.json     #   Gitignored. Each position's records: HODL baseline, compounds, gas, deposit, residuals (src/lib/util/position-records.js)
+│   ├── scan-cache/               #   Gitignored. The scan caches (src/lib/scan-cache-dir.js): rebuilt from the chain if deleted, at about an hour per position
+│   └── util/bookkeeping/         #   Gitignored. The csv reports util/bookkeeping/coins-in-transactions-on-wallet writes, and in scan-cache/ the prices it fetched, with the lock one run holds while it prices (util/bookkeeping/price-cache-lock.js); the app never reads them, and npm run clean keeps them. Its Moralis key is the app's own, in api-keys.json
+├── eslint-rules/
+│   └── no-separate-contract-calls.js  # Custom rule: require multicall for atomic EVM method pairs
+├── stylelint-rules/
+│   └── no-linebreak-after-escape.js  # Custom rule: reject a CSS escape stranded at a line end (see docs/engineering.md § "CSS Class-Name Escapes")
+├── src/client/web/               # The web client: its pages at the top, with css/, images/, js/, icons/, media/ and the self-hosted fonts beside them; the server serves this folder
+│   ├── index.html                # Dashboard HTML (no inline JS or CSS)
+│   ├── fonts/                    # WOFF2 font files (gitignored, copied from node_modules)
+│   ├── icons/                    # All dashboard SVG icons — act-*.svg loaded via <img>, ui-*.svg inlined into dist/index.html at build time by scripts/inline-svgs.js. Validated by scripts/lint-svg.js. See docs/engineering.md § "SVG Assets"
+│   ├── dist/bundle.js            # esbuild output (gitignored, built from dashboard-init.js)
+│   ├── dist/manual-figures.js    # esbuild output (gitignored, built from dashboard-manual-figures.js) for the User Manual
+│   ├── css/                      # The stylesheets the pages load, each named by its path here
+│   │   ├── style.css             # Core dashboard styles (extracted from index.html)
+│   │   ├── 9mm-pos-mgr.css       # Semantic utility classes, all prefixed `9mm-pos-mgr-`
+│   │   ├── fonts.css             # Self-hosted @font-face declarations (Space Mono + Urbanist)
+│   │   └── ui-tokens.css         # GENERATED (gitignored) — :root custom properties from ui-defaults_layout.json; e.g. --dialog-max-h
+│   ├── images/                   # The images the pages and stylesheets use: the favicon, the logos, the drifting clouds, the Lone Star and the Mission Control crest; a chain's `logo` setting names a file here
+│   └── js/                       # The dashboard's browser modules, bundled by esbuild into dist/bundle.js from js/dashboard-init.js, and the User Manual's script from js/dashboard-manual-figures.js
+│       ├── dashboard-help-figures.js # This install's help figures, asked of GET /api/help-figures at startup; fills index.html's data-figure spans when they land
+│       ├── dashboard-ask-server.js # Asks the server a startup question until it answers (the chain, the dashboard settings, the help figures)
+│       ├── dashboard-figure-elements.js # Writes help figures into data-figure elements; shared by the dashboard and the served manual
+│       ├── dashboard-manual-figures.js # Bundled into dist/manual-figures.js, which the served User Manual loads to refill its figures with the install's own; the Pages copy drops it
+│       ├── dashboard-chain-storage.js # The browser's per-chain localStorage copies; reads and writes nothing until the server names the chain
+│       ├── dashboard-ui-settings.js # Dashboard settings the server sends (GET /api/ui-defaults), asked for after the chain, before polling; read only through uiSetting(key)
+│       ├── ethers-adapter.js     # ES module adapter: re-exports ethers from npm
+│       ├── dashboard-helpers.js  # Shared utilities: g(), act(), fmtMs(), fmtDateTime(), fmtCountdown(), botConfig
+│       ├── dashboard-activity-figures.js # The Current and Historical figures under each Rebalance and Compound entry in the Activity Log, and the record of the entries the log shows, so none is drawn twice
+│       ├── dashboard-wallet.js   # Wallet state, known-wallet registry, on-chain activity check
+│       ├── dashboard-wallet-import.js # Wallet import flows (seed, private key), key reveal modal, wallet clear
+│       ├── dashboard-wallet-change.js # Reloads a tab left on a wallet another tab replaced, at the start address, once the import has finished
+│       ├── dashboard-unlock-button.js # The one writer of the Unlock Wallet button: locked (enabled), unlocked or no wallet (disabled), its tooltip saying which
+│       ├── dashboard-import-buttons.js # The one writer of whether Wallet Setup's Import Wallet buttons may be used, from each status answer's `importWalletRefusal`, through their fieldsets
+│       ├── dashboard-start-refusal.js # The LP Ranger cannot start dialog, shown once from a status answer's `startRefusal`, closing the Unlock dialog
+│       ├── dashboard-app-notices.js # The ids of the notices about the app rather than a position, in one place: the code showing each and the stale-figures guard read them
+│       ├── dashboard-positions.js # Position activation, browser modal, shared _activateCore helper
+│       ├── dashboard-position-dialogs.js # The dialogs that belong to the position on screen; closed when another comes on screen
+│       ├── dashboard-manage-check.js # Asks GET /api/is-position-managed on every position switch; the Manage button stays disabled until it answers
+│       ├── dashboard-manage-refusal.js # The words for a Manage or re-open the server refuses under the one-position-per-pool rule: who holds the pool, what to do
+│       ├── dashboard-positions-store.js # In-browser position store with localStorage persistence, rendering
+│       ├── dashboard-unmanaged.js # One-shot detail fetch for unmanaged LP positions
+│       ├── dashboard-throttle.js # Trigger config, throttle state/UI
+│       ├── dashboard-answer-position.js # Whether a server answer names the position on screen; answers for another stay off it
+│       ├── dashboard-stale-data.js # Whether the figures on screen may still be another position's; dashes them and disables the page until the server answers
+│       ├── dashboard-rebalance-confirm.js # Manual-rebalance IL confirmation modal (replaces the deleted Rebalance-with-Range modal)
+│       ├── dashboard-range-override.js # Bot Settings → Range "No Override" toggle: mode badge + sole owner of `disabled` across the section
+│       ├── dashboard-compound.js # Compound button handlers, auto-compound toggle, threshold save; the Compound Now dialog that waits for a scan
+│       ├── dashboard-scan-wait.js # A dialog waiting for its position's scan to end: the server's words beside a spinner, the confirm button back once a status answer says it has
+│       ├── dashboard-data.js     # Polls /api/status, updates position stats, bot status, resetHistoryFlag
+│       ├── dashboard-config-inputs.js # Bot Settings input population + the shipped-defaults cache (split from dashboard-data.js at the 500-line cap)
+│       ├── dashboard-data-events.js # Per-position event log scanner: fires Activity entries + success sounds
+│       ├── dashboard-data-status.js # Bot status display, alerts, modals, position context helpers
+│       ├── dashboard-data-kpi.js # KPI calculation and display (price, range, fees, P&L)
+│       ├── dashboard-data-range.js # Position range visual rendering (bar, handles, price marker)
+│       ├── dashboard-data-deposit.js # Deposit, realized gains, and shared localStorage helpers
+│       ├── dashboard-history.js  # Per-day P&L table (11/page) with its In/Out column, Rebalance Events (8/page, 5-year lookback)
+│       ├── dashboard-router.js   # Client-side URL routing (Navigo pushState): /pulsechain/:wallet/:contract/:tokenId
+│       ├── dashboard-events.js   # DOM event wiring: clicks, pagination, copy icons
+│       ├── dashboard-events-manage.js # Privacy toggle, pool details modal, manage-position toggle
+│       ├── dashboard-il-debug.js # IL/G debug popover: shows calculation inputs for current and lifetime IL
+│       ├── dashboard-price-override.js # Manual token price override for positions where auto-detection fails
+│       ├── dashboard-closed-pos.js # Closed-position history view: fetches and displays P&L for drained NFTs
+│       ├── dashboard-sounds.js   # UI sound effects with master toggle (Settings) + localStorage persistence
+│       ├── dashboard-token-logos.js # Token logos left of token names (Pool line, atop Position Stats), from the chain's token list (chains.json → tokenList.url, read once per page load); a transparent placeholder where there is none
+│       ├── dashboard-lp-providers.js # Client mirror of src/lib/lp-providers.js: fetched map; a position's provider from its own position manager and the chain
+│       ├── dashboard-all-positions-stats.js # "All Stats" header button + the All Positions Stats sortable-table modal (Lifetime P&L / Profit / IL/G)
+│       └── dashboard-init.js     # Bootstrap: populate wallets, start router, data polling, intervals
+├── src/lib/                      # What two or more of the bot, the server and the client use, or a util/ tool beside one of them: the settings and their checks, logging, generic infrastructure, and the formulas the web client bundles; anything in it only one of the three uses is in that one's folder; new code runs nothing when loaded, while config.js and other older settings readers still read their files as they load (changed one case at a time, when asked); the entry points sit beside it in src/
+│   ├── shared-help-content.json  # Canonical copy for help shown in BOTH the circle-i dialog and the User Manual — edit here, never in either; configured numbers are {{figure:name}} tokens; the bot reads it too (the Impermanent Loss Guard's alert)
+│   ├── bot-config-v2.js          # V2 config: load/save app-config/user-configurable/bot-config.json (global + per-position), each position's records merged in from the records file
+│   ├── test-temp-folders.js      # Temp folders a test process makes (its stand-in config and scan-cache folders included): removed when it exits; npm run check removes any a stopped run left
+│   ├── composite-key.js          # Parse a position's composite key; dependency-free, shared with the util/ tools
+│   ├── plain-object.js           # Whether a value is a plain object; dependency-free, shared with the dashboard
+│   ├── migrate-app-config.js     # One-time migration of legacy root config files into app-config/
+│   ├── config.js                 # SINGLE SOURCE OF TRUTH for all config — reads .env
+│   ├── cli-help.js               # The options and environment both entry points' --help text shares
+│   ├── config-record-checks.js   # The shape each bot-kept record must have (hodlBaseline, residuals, compoundHistory…), held to it when the startup check reads app-data/position-records.json
+│   ├── server-address.js         # Where the server listens (PORT, HOST): the app and the stop scripts read it one way, the scripts nothing else
+│   ├── price-service-urls.js     # Each price service's base url, from price-services.json, checked at load
+│   ├── setting-bounds.js         # Reads setting-bounds.json, the range each checked setting must fall in
+│   ├── range-check.js            # The one rule for whether a value is in range; dependency-free, shared with the dashboard
+│   ├── value-kinds.js            # The kinds of value a setting may hold ("a number above 0", "an EIP-55 address"…), each a JSON Schema checked by Ajv (`AJV`, its formats registered here); the settings files' schemas, bot-config.json's and the records check share them
+│   ├── settings-check.js         # Every problem with an install's settings at once (JSON files + operator copies, .env, bot-config.json); the server and bot refuse to start on any; the validate-config-values-with-any-user-overrides diagnostic lists them
+│   ├── settings-file-rules.js    # Each JSON settings file's JSON Schema, naming every key it takes and refusing any other; the values that must agree; the shipped-values test and the settings check share it
+│   ├── settings-schema-parts.js  # The pieces those schemas are built from (groups, ranges from setting-bounds.json, timers, kinds), and the words a refusal uses, bot-config.json's included
+│   ├── env-settings.js           # Every .env variable the app reads, its rule, and `readEnv`, the way the app reads each of them but three, which are read as their modules load (see "Every setting is checked before the app starts"); which `.env` file is read (`envFilePath`, none under `node --test`) and `loadEnvFile`; and taking a variable away: `unsetEnv` in memory, `removeEnvFileSettings` from a `.env` file by dotenv's own rule (Clear Wallet, `npm run reset-wallet`)
+│   ├── bot-config-checks.js      # bot-config.json's JSON Schema, built from each setting's schema a save is held to (src/lib/config-bounds.js); the records file's check
+│   ├── help-figures.js           # Every configured number and name the help quotes (the chain and its aggregator included), from values the caller resolves; dependency-free, used by the server, the dashboard and the manual build
+│   ├── aggregator-in-use.js      # Whether a chain has an aggregator (its url's base is non-empty), and its name; the one rule the swap, the routing badge and the help share
+│   ├── ui-defaults.js            # Dashboard settings the server sends (GET /api/ui-defaults): server-up file + override, each held to its rule; read once and kept, the startup check having refused a value outside its rule; the server and the bot's wait for the dashboard read them
+│   ├── cache-store.js            # JSON file-based disk cache with TTL, scoped filenames (blockchain/contract/wallet)
+│   ├── scan-cache-dir.js         # Where every scan cache lives: app-data/scan-cache/, or under node --test a folder of the test process's own
+│   ├── key-store.js              # AES-256-GCM encrypted private key storage (PBKDF2-SHA512)
+│   ├── wallet-manager.js         # Wallet import/clear + encrypted disk persistence
+│   ├── lp-providers.js           # LP-provider composite-key lookup (poolFactory + positionManager → displayName + supportedChains); replaces the deleted src/lib/nft-providers.js
+│   ├── file-problem.js           # The one place a caught file failure is told: the log ([files]), then the handler each program hands it as it starts, its stop; every failure told; a missing file no failure of a read, copy or delete unless it must be there
+│   ├── stop-on-file-problem.js   # How a program stops at a file it cannot read or write: the alert (the server's, when it holds the Telegram keys and the Other Error alert is on), the server closed to requests first (its port kept until the exit), then each position stopped once its check has ended (a move under way finishes, no scan waited for), then exit 1; each program hands in its steps
+│   ├── bigint-json.js            # How a BigInt is written into JSON: as its decimal text, every digit kept; the rebalance log and the server's answers
+│   ├── moralis-key.js            # The stored Moralis key: whether it is used (the saved switch, else the default), and whether Moralis takes it; util/bookkeeping checks it too
+│   ├── pid-file.js               # Each program's PID file (the server's tmp/lp-ranger.pid, the headless bot's tmp/lp-ranger-bot.pid): written as it starts, removed whenever the process exits; read by npm stop, gentle-stop and npm run delete-all-caches-and-logs (and build-and-start's --delete-all-caches-and-logs)
+│   ├── stop-when-all-clear.js    # The held stop, starting nothing new until each move and scan under way has finished: the server's from POST /api/stop-when-all-clear, the headless bot's from SIGUSR2; each program hands in its own steps
+│   ├── shared-json-file.js       # A JSON file read as an object and replaced whole through a folder fs.mkdtempSync makes beside it: the price caches (which a util/ tool writes too), the P&L epoch cache, the scan caches cache-store.js keeps, the block-time cache, the token symbols, the NFT mint dates, the pool creation blocks, the LP position list, today's rebalance counts
+│   └── util/                     # Shared helpers the util/ tools read the app's data through as well
+│       └── position-records.js   # The records file, app-data/position-records.json: what the bot worked out or logged per position, kept apart from the settings; the settings load and the startup check read it, and four util/diagnostic tools
+├── src/server/                   # The server's own modules, loaded by src/server.js: its routes and answers, CSRF and CORS, idle tracking, its version banner, its own Telegram parts (server-cli-help.js is loaded by npm run build-and-start too, and csrf-refusals.js is bundled by the dashboard); it reaches the bot only through src/bot/bot-interface.js; new code runs nothing when loaded, older code that does (the CSRF secret among it) is changed one case at a time, when asked
+│   ├── wallet-change.js          # Tells every dashboard when the server's wallet was replaced (`walletJustChanged` in GET /api/status), so a tab on the old wallet reloads
+│   ├── wallet-clear.js           # DELETE /api/wallet: Clear Wallet removes the wallet and its key (PRIVATE_KEY and WALLET_PASSWORD included, in memory and in .env) and halts every position, answering at once; refused (409) while the server, having refused to start, waits to exit, while a wallet import or the start-up runs, a rebalance or compound is under way or a position is starting, or an unlock, a Reveal Key or the launch's key step uses the wallet (src/server/wallet-in-use.js); `clearWalletRefusal` in GET /api/status
+│   ├── csrf-refusals.js          # Each reason the server refuses a CSRF token; dependency-free, so the dashboard bundles the same list and retries each refusal once with a fresh token
+│   ├── server-routes.js          # Route handler functions extracted from server.js
+│   ├── position-state-routes.js  # GET /api/is-position-managed: yes/no from the state the status poll reports
+│   ├── resolved-settings.js      # Settings an install runs on (shipped → override → .env): GET /api/bot-config-defaults and GET /api/help-figures
+│   ├── build-info.js             # The version banner the server logs at startup: from build-info.json, which npm run build writes beside it (gitignored), else from git
+│   ├── bot-result.js             # The one place a bot result's reason becomes an HTTP status (invalid 400, missing 404, refused 409, unavailable 503, failed 500); the answer keeps the bot's fields
+│   ├── position-routes.js        # The routes about positions (Manage, Stop Managing, the re-open check, Rebalance Now, Compound Now, the wallet scan, Reload, Re-scan Prices, details, lifetime, history): read the request, ask the bot, answer
+│   ├── moralis-key-status.js     # The server's checks of the stored Moralis key: GET /api/api-keys/status for the key dialog, and the check logged once the wallet unlock has decrypted it
+│   ├── dex-detail-page-url-generator.js # The Pool Details dialog's Dex Detail Page link, and the LP-provider map GET /api/lp-providers serves with each entry's link attached
+│   ├── server-cli-help.js        # The server's --help text, and build-and-start's
+│   └── telegram-notifications/   # The Telegram settings routes, the shutdown alert and the alert for a file failure; the Telegram modules the bot shares are in src/lib/telegram-notifications/
+├── src/bot/                      # The bot's own modules: the engine (positions, rebalances, compounds, scans, P&L, the transaction and rpc pipeline, price lookups) and its interface, bot-interface.js, the one module the server loads and the one way both programs build the bot; new code runs nothing when loaded, older code that does (bot-banner.js announcing the bot on first require, among it) is changed one case at a time, when asked
+│   ├── bot-loop.js               # Shared bot logic: startBotLoop, provider/signer setup, epoch cache restore
+│   ├── bot-cycle.js              # Poll cycle, execution gates, config reload, private key resolution
+│   ├── bot-cycle-gates.js        # The gates an automatic rebalance passes, in order; the Impermanent Loss Guard on fresh prices while lookups are paused
+│   ├── price-moved-stop.js       # A rebalance the price outran before its mint: the position held for the owner at once, one message for the dashboard's yellow dialog and the Telegram alert
+│   ├── bot-pnl-updater.js        # P&L snapshot computation (extracted from bot-loop for line-count)
+│   ├── bot-recorder.js           # Epoch closing, history scanning, rebalance recording, HODL baseline
+│   ├── rebalance-log.js          # Every read and write the bot and the server make of the rebalance log (the bookkeeping report in util/ reads it itself); no log yet is no error, any other failure is told as every file failure is (src/lib/file-problem.js), which stops LP Ranger, with the log's own three steps; never throws on a write, never writes over a log it could not read
+│   ├── pool-daily-counts-file.js # Each pool's rebalances today, saved to app-data/pool-daily-counts.json at every rebalance and taken back at a start, so a restart counts a rebalance the rebalance log lost
+│   ├── bot-rebalance-figures.js  # End of a scan pass: finishes the Rebalance entries whose Activity Log figures wait on the deposits, into the event cache
+│   ├── shared-chain-read.js      # Whether a scan pass prepares one read of the chain's NFT events for reconstruction, the lifetime scan and the waiting Rebalance figures to share
+│   ├── rebalance-activity-figures.js # A Rebalance entry's figures: the coins before and after its swaps, a waiting deposit set aside, its impermanent loss or gain
+│   ├── bot-provider.js           # RPC provider with automatic fallback and fee data patching
+│   ├── pm-abi.js                 # Single source of truth for the NonfungiblePositionManager ABI
+│   ├── position-manager.js       # Multi-position orchestrator: start/stop per position; records a position before its first poll; halts every position at once for a Clear or an import (`haltAll`), and names the positions still starting (`startingKeys`)
+│   ├── app-phase.js              # Whether the app is starting its saved positions (with progress), importing a wallet, or stopping for good; every start, each request that would start one, and each that would take a key (an unlock, the launch's key step) asks; and whether an import holds every rebalance and compound (`movesHeld`), which each move asks right before it starts
+│   ├── rebalance-lock.js         # Async mutex (via async-mutex) for nonce-safe TX serialization
+│   ├── compounder.js             # Compound execution: collect fees → increaseLiquidity + historical detection
+│   ├── compound-collect.js       # A compound's collect: what it brought in, from its own transaction's Collect event, capped at the wallet's rise
+│   ├── compound-fees-on-chain.js # The fees a compound's deposit put back, worked out from the chain for a compound whose record names none: its collect, its swap's receipt, its deposit; a rebuild of the compound list keeps them on the entry
+│   ├── swap-exchange.js          # What one swap transaction moved between the wallet and the market, from its receipt's Transfer logs; dependency-free
+│   ├── current-lp-deposit.js     # What the Current panel's Initial Deposit for This LP adds to the NFT's minted coins: the wallet's coins its compounds took in beyond their fees, each at its compound's prices (recorded, else at its block, else today's, flagged), and the liquidity other wallets added to it, at the prices the deposit list gave it
+│   ├── compound-activity-figures.js # A Compound entry's figures: the fees collected and their share of the position; what a rebuild of the compound list keeps
+│   ├── compounded-coins.js       # What a compound counts as Fees Compounded: the fees its deposit put back, from the wallet's readings, never coins the wallet already held; those other coins, which the Current IL/G counts with the minted coins; and the fees it left in the wallet, the Current panel's Fees Left Over; pure
+│   ├── nft-move-rules.js         # Which NFT event began a move: a rebalance's drain, a compound's collect; dependency-free, shared with util/bookkeeping
+│   ├── rebalancer.js             # Core rebalance: remove liquidity → SDK ratio swap → mint (V3-only guard)
+│   ├── rebalancer-aggregator.js  # Aggregator swap path (Watergun Aggregator on PulseChain) with cancel-and-requote + revert retry
+│   ├── rebalancer-swap.js        # Swap orchestration: aggregator (primary) → V3 router (fallback)
+│   ├── rebalancer-pools.js       # ABIs, constants, helpers, pool state, and liquidity removal
+│   ├── manage-request-check.js   # What a Manage request must carry before anything starts (tokenId, own position manager, wallet, key)
+│   ├── open-in-pool.js           # Whether the wallet holds an open position in a pool (last scan, confirmed on chain): a re-open there is refused
+│   ├── scan-state.js             # Whether a scan is running on a position (`isAscanRunningOnThisPosition`), whether a coin move is under way on it (`isAcoinMoveUnderWayOnThisPosition`), and whether a scan may start (`isItOkayToStartAscan`): no move starts during a scan, no scan starts and no Reload or Re-scan Prices is taken until every move is cleared; dependency-free
+│   ├── scan-refusal.js           # The words the server refuses a Rebalance Now, a Compound Now or a re-open retry with while a scan runs on the position; dependency-free
+│   ├── event-scanner.js          # On-chain rebalance history via Transfer events (lookback: historyLookbackYears)
+│   ├── history-lookback.js       # Where a history scan begins: historyLookbackYears at the chain's blockTimeSec, one answer for every scan
+│   ├── pool-scanner.js           # Consolidated entry point for pool rebalance history scan with per-pool locking
+│   ├── price-fetcher.js          # USD pricing: Moralis → GeckoTerminal → DexScreener (current); Moralis by block → GeckoTerminal OHLCV (historical)
+│   ├── price-overrides.js        # The operator's token price overrides, applied to fetched prices: the panels' rule, which the Activity Log's figures share
+│   ├── held-transaction.js       # Rebuilds a transaction an endpoint answered "already known" from the raw bytes on the error, so the bot waits on it
+│   ├── coin-decimals.js          # A rebalance result's decimals, warning naming the NFT whenever 18 is assumed
+│   ├── hodl-baseline.js          # HODL baseline init: deposited amounts from IncreaseLiquidity + GeckoTerminal for deposit auto-detect
+│   ├── wallet-deposits.js        # The wallet's deposits of a pool's two coins in a block window, one per transaction; shared by the Lifetime scan and the deposit count
+│   ├── deposit-count.js          # Counts the owner's deposits as they arrive: a rebalance's and a compound's first step, and on a poll's wallet rise
+│   ├── counted-deposits.js       # What the deposit count's records add to the Lifetime figures and a Rebalance entry's figures, in coins; pure
+│   ├── deposit-attribution.js    # How much of each deposit to the wallet each running position counts when two or more hold the coin: while it waits, the Wallet Residual's share; a rebalance takes it all, a compound its proportional part; a pure replay in block order
+│   ├── deposit-attribution-inputs.js # The running positions' deposits and moves for that replay, read from their bot states, and what it changes in a position's Lifetime figures and a Rebalance entry's set-aside
+│   ├── wallet-coin-share.js      # A running position's part of the wallet's balance of a coin, the Wallet Residual (Pool) credit: the amount of the coin in its NFT out of the amount in the NFTs of every running position whose pool contains it, its own at this check, the others' as each saved it; by value when no NFT contains any; pure
+│   ├── shared-coin-wake.js       # When a running position finishes its first check or stops, each other running position whose pool contains one of its coins checks again at once (the wake-up Rebalance Now uses)
+│   ├── il-calculator.js          # Consolidated IL/G math: calcIlMultiplier, estimateLiveValue, computeHodlIL
+│   ├── il-guard.js               # Impermanent Loss Guard: read-only pre-drain gate that rejects a rebalance when the position's IL/G against holding its NFT's minted coins is too deep
+│   ├── position-drained.js       # Whether a position holds no liquidity (`isThisPositionDrained`), over the liquidity the poll reads from the chain: the Guard stands aside, and the drained-position checks ask it; dependency-free
+│   ├── epoch-reconstructor.js    # Reconstructs historical P&L epochs from on-chain rebalance chain
+│   ├── epoch-cache.js            # Disk cache for P&L epochs, keyed by pool identity (blockchain.contract.wallet.token0.token1.fee)
+│   ├── throttle.js               # Timing enforcement: min interval, daily cap, doubling mode
+│   ├── pnl-tracker.js            # Per-epoch and cumulative P&L accounting
+│   ├── range-math.js             # Uniswap v3 tick/price math utilities (nearestUsableTick via @uniswap/v3-sdk, tick containment guard)
+│   ├── range-override.js         # Sole decider of whether a position's saved Range settings apply (the "No Override" toggle); read by bot-cycle-opts + build-status-positions
+│   ├── position-detector.js      # Auto-detect NFT vs ERC-20; enumerate up to 300 NFTs
+│   ├── lp-position-cache.js      # Disk cache for LP position scan results, scoped by blockchain/contract/wallet
+│   ├── residual-tracker.js       # Per-pool wallet residual tracking (tokens left after rebalance)
+│   ├── spent-gas.js              # Gas an attempt paid, carried as `gasCostWei` on its result or error; records a failed move's in the open period
+│   ├── position-history-apply.js # What a closed NFT's history takes from the rebalance log and scanned events, before any chain read
+│   ├── position-history.js       # Historical data lookup for closed NFT positions (rebalance log, events, prices)
+│   ├── position-details.js       # One-shot position detail computation for unmanaged positions with full lifetime P&L
+│   ├── bot-private-key.js        # The bot's signing key: PRIVATE_KEY, else the encrypted wallet, unlocked by WALLET_PASSWORD or a prompt
+│   ├── bot-interface.js          # The bot's interface, the one bot module the server loads: createBot builds the bot for both programs (its parts from buildBotParts: rpc providers, price-cache lifetimes, rebalance lock, position manager with today's per-pool counts) and returns its operations, the key it signs with taken through setPrivateKey, each refusal a reason, never an HTTP status
+│   ├── position-states.js        # Each running position's bot state in memory: made, patched by its loop, its records saved, its key moved by a rebalance's new NFT; and the status report's positions map
+│   ├── position-lifecycle.js     # Manage (start a position's loop, or re-open a closed one), Stop Managing, the re-open check and the managed list
+│   ├── stop-managing.js          # Stop Managing: stop the loop, take the position off the next launch's list, turn its auto-compound off
+│   ├── can-reopen.js             # The re-open check: the wallet's two coins against the dust threshold, read with a bounded retry
+│   ├── auto-start.js             # The start-up: the positions saved as managed, started one at a time once the wallet unlocks, one active position per pool, a closed one taken off the list at once; the server and the headless bot both use it
+│   ├── manual-moves.js           # Rebalance Now and Compound Now: the request for a move, made by the position's next poll, woken at once
+│   ├── position-views.js         # An unmanaged position's details and lifetime figures, and a closed position's history, read from the chain
+│   ├── wallet-scan.js            # The wallet scan: the LP positions a wallet holds, from the LP position cache or the chain, their symbols, and the scan's progress
+│   ├── reload-position.js        # Reload Current Position: wipe what the chain gave the position, then start its scan from the pool's creation
+│   ├── rescan-prices.js          # Re-scan Prices: re-value every stored dollar figure at fresh prices, from coins it re-reads
+│   ├── settings-save.js          # A settings save (POST /api/config): every refusal before the first change, then global keys, then the named position's
+│   ├── status-report.js          # The bot's report of itself for GET /api/status: positions, gas, the wallet scan's progress, the route label, the managed list, the start-up's progress, whether a wallet import is under way, each pool's rebalances today, its wait for the dashboard
+│   ├── managed-positions.js      # The positions listed as managed: those the manager holds, then those saved as running whose loop has not started
+│   ├── under-way.js              # What is under way per position (a move, a scan), and the wait until no scan runs, for the held stop (the server's, and the headless bot's on SIGUSR2); why a Clear or an import is refused at once while a move is under way or a position is starting
+│   ├── dashboard-has-polled.js   # How long the bot gives the dashboard to see a change (its poll interval × pollsBeforeAssumedSeen): the wait before a failed re-open's retire, before a one-shot signal clears, and before a server that refused to start exits
+│   ├── position-answer-tag.js    # The fields naming the position an answer is about (positionKey, livePositionKey)
+│   ├── logger.js                 # The bot's log helpers: an NFT's emoji id (emojiId), a short address (abbrAddr), the full context an entry-point line carries (logCtx); src/lib/log.js does the coloring
+│   └── bot-cli-help.js           # The headless bot's --help text
+└── test/
+    ├── bot-loop.test.js
+    ├── bot-loop-pnl.test.js         # IL/PnL override, throttleState, gas deferral, pnlSnapshot, OOR timeout
+    ├── bot-config-v2.test.js        # V2 config: load, save, migrate v1→v2, composite keys
+    ├── hodl-baseline.test.js
+    ├── config.test.js
+    ├── rebalancer.test.js
+    ├── rebalancer-mint.test.js      # mintPosition, balance-diff swapIfNeeded, _ensureAllowance, executeRebalance
+    ├── rebalancer-failures.test.js   # Failure-mode tests: reverts, partial failures, malformed data
+    ├── rebalancer-integration.test.js # Stateful simulation: balance tracking across remove→swap→mint
+    ├── event-scanner.test.js
+    ├── price-fetcher.test.js
+    ├── throttle.test.js
+    ├── pnl-tracker.test.js
+    ├── range-math.test.js
+    ├── range-math-fuzz.test.js       # Property-based fuzz tests (500 iterations × 10 properties)
+    ├── il-calculator.test.js
+    ├── position-detector.test.js
+    ├── position-manager.test.js     # Multi-position orchestrator: start/stop, dedup guard, key migration
+    ├── position-rangeW.test.js
+    ├── server.test.js
+    ├── server-routes.test.js        # Route handler functions
+    ├── server-positions.test.js
+    ├── server-scan.test.js          # LP position scan handlers
+    ├── server-spa-fallback.test.js   # SPA catch-all: extensionless paths → index.html, file extensions → 404
+    ├── bot.test.js
+    ├── cache-store.test.js
+    ├── lp-position-cache.test.js
+    ├── disclaimer.test.js
+    ├── fund-safety.test.js
+    ├── key-store.test.js
+    ├── key-migration.test.js        # Composite key migration on rebalance → new tokenId
+    ├── rebalance-lock.test.js       # Async mutex: FIFO ordering, pending count, serialization
+    ├── residual-tracker.test.js      # Per-pool residual tracking, capping, serialization
+    ├── gitignore.test.js             # Ensures .gitignore covers sensitive files (wallet.json, .env, etc.)
+    ├── wallet-manager.test.js        # Wallet import/clear + encrypted disk persistence
+    ├── token-symbols.test.js         # Guards against contract addresses leaking into display names
+    ├── closed-position-history.test.js # Closed position data fetch + rendering
+    ├── epoch-reconstructor.test.js   # Historical P&L epoch reconstruction from chain events
+    ├── compounder.test.js           # Compound execution mocks, config keys, atomic write, P&L math
+    ├── compound-cycle.test.js       # pollCycle compound gates, config defaults, P&L integration
+    ├── compound-coverage.test.js    # Force/auto-compound trigger paths, state persistence, residuals
+    ├── eslint-rules/
+    │   └── no-separate-contract-calls.test.js  # RuleTester cases for the custom multicall rule
+    └── stylelint-rules/
+        └── no-linebreak-after-escape.test.js   # Broken/safe escape cases + a sweep of the checked-in CSS
+├── .stylelintrc.json                 # stylelint config (extends stylelint-config-standard)
+└── tmp/                              # Disposable (gitignored): the server's and the headless bot's PID files, scratch output
+```

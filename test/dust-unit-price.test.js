@@ -16,6 +16,26 @@ const {
 
 let _origFetch;
 
+// The two tokens dust-threshold.json reads gold's price from, in its order.
+const ALPHA = "0x45804880De22913dAFE09f4980848ECE6EcbAf78";
+const SECOND = "0x68749665FF8D2d112Fa859AA293F07A622782F38";
+
+/**
+ * One Ethereum pair as DexScreener lists it, with `token` as its base
+ * token: the one the pair's price is of.
+ * @param {string} token  The base token's address.
+ * @param {string} priceUsd  Its USD price.
+ * @returns {object}
+ */
+function pairOf(token, priceUsd) {
+  return {
+    chainId: "ethereum",
+    baseToken: { address: token },
+    priceUsd,
+    liquidity: { usd: 1e6 },
+  };
+}
+
 /** Build a mock fetch that responds per-URL via a lookup map. */
 function urlFetch(map) {
   return async (url) => {
@@ -48,15 +68,7 @@ describe("fetchDustUnitPriceUsd", () => {
     globalThis.fetch = urlFetch([
       [
         /dexscreener.*0x45804880De22913dAFE09f4980848ECE6EcbAf78/i,
-        {
-          pairs: [
-            {
-              chainId: "ethereum",
-              priceUsd: "4800.00",
-              liquidity: { usd: 1e6 },
-            },
-          ],
-        },
+        { pairs: [pairOf(ALPHA, "4800.00")] },
       ],
     ]);
     const price = await fetchDustUnitPriceUsd();
@@ -69,15 +81,7 @@ describe("fetchDustUnitPriceUsd", () => {
       [/0x45804880De22913dAFE09f4980848ECE6EcbAf78/i, { pairs: [] }],
       [
         /0x68749665FF8D2d112Fa859AA293F07A622782F38/i,
-        {
-          pairs: [
-            {
-              chainId: "ethereum",
-              priceUsd: "4801.50",
-              liquidity: { usd: 1e6 },
-            },
-          ],
-        },
+        { pairs: [pairOf(SECOND, "4801.50")] },
       ],
     ]);
     const price = await fetchDustUnitPriceUsd();
@@ -102,15 +106,7 @@ describe("fetchDustUnitPriceUsd", () => {
         return {
           ok: true,
           status: 200,
-          json: async () => ({
-            pairs: [
-              {
-                chainId: "ethereum",
-                priceUsd: "4800",
-                liquidity: { usd: 1e6 },
-              },
-            ],
-          }),
+          json: async () => ({ pairs: [pairOf(ALPHA, "4800")] }),
         };
       }
       return { ok: false, status: 404, json: async () => ({}) };

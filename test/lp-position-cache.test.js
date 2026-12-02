@@ -110,6 +110,36 @@ describe("lp-position-cache — save/load", () => {
     assert.strictEqual(cached.lastBlock, 26100000);
   });
 
+  it("saves a position's big integers as their digits, telling no file failure", () => {
+    /*-
+     *  A wallet scan hands the save each position as it read it from the
+     *  chain, its liquidity a BigInt, which JSON does not take. Written
+     *  with no replacer the save throws, the throw is told as a file
+     *  failure, and that stops LP Ranger at every full wallet scan.
+     */
+    const { handleFileProblemsWith } = require("../src/lib/file-problem");
+    const told = [];
+    handleFileProblemsWith((words) => told.push(words));
+    try {
+      saveLpPositionCache(
+        WALLET,
+        [{ tokenId: "100", liquidity: 123456789012345678901234567890n }],
+        26100000,
+        { blockchain: CHAIN, fsModule: mockFs },
+      );
+    } finally {
+      handleFileProblemsWith(null);
+    }
+    assert.deepStrictEqual(told, [], "the save told no failure");
+    const cached = loadLpPositionCache(WALLET, {
+      blockchain: CHAIN,
+      fsModule: mockFs,
+    });
+    assert.deepStrictEqual(cached.positions, [
+      { tokenId: "100", liquidity: "123456789012345678901234567890" },
+    ]);
+  });
+
   it("returns null when no cache exists", () => {
     assert.strictEqual(
       loadLpPositionCache(WALLET, { blockchain: CHAIN, fsModule: mockFs }),

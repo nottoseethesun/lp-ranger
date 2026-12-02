@@ -241,7 +241,7 @@ describe("deleting all of LP Ranger's caches and logs", () => {
     nothingDeleted();
     assert.match(
       said.at(-1),
-      /Could not stop the LP Ranger server \(PID 11\)\. Nothing was deleted, and LP Ranger did not start\./,
+      /Could not stop the LP Ranger server \(PID 11\)\. Nothing was deleted, and the server did not start\./,
     );
   });
 
@@ -317,7 +317,7 @@ describe("deleting all of LP Ranger's caches and logs", () => {
     const { outcome, said } = await runWith("YES", { serverStartsAfter: true });
     assert.equal(outcome, "failed");
     assert.match(said.at(-1), /Could not delete: logs\/error\.log\./);
-    assert.match(said.at(-1), /LP Ranger did not start\./);
+    assert.match(said.at(-1), /The server did not start\./);
   });
 
   it("run alone, names a file it could not delete, and says how to start LP Ranger again", async () => {
@@ -431,12 +431,12 @@ describe("what follows the deletion", () => {
     assert.doesNotMatch(warning, /npm run delete-all-caches-and-logs/);
   });
 
-  it("run by build-and-start, ends saying LP Ranger starts now", async () => {
+  it("run by build-and-start, ends saying the server starts now", async () => {
     const { outcome, said } = await runWith("YES", { serverStartsAfter: true });
     assert.equal(outcome, "deleted");
     assert.equal(
       said.at(-1),
-      "[delete-all] Deleted all of LP Ranger's caches and logs. LP Ranger starts now, and rebuilds its caches from the blockchain as it runs.",
+      "[delete-all] Deleted all of LP Ranger's caches and logs. The server starts now, and rebuilds LP Ranger's caches from the blockchain as it runs.",
     );
   });
 

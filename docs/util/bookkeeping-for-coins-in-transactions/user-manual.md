@@ -283,9 +283,11 @@ still counts its gas.
 
 Prices come from Moralis, through LP Ranger's own price library, which
 prices a coin at the transaction's block. Where Moralis has no price for
-a coin, CoinGecko gives it: the coin's closing price on the
-transaction's UTC day. PLS is priced through WPLS, its wrapped form, so
-the gas and any PLS sent take WPLS's price.
+a coin, CoinGecko gives it: the coin's price at the transaction's time,
+to the minute, where the coin's pool had traded earlier that UTC day.
+Where it had not, CoinGecko gives that hour's closing price, or last
+that day's. PLS is priced through WPLS, its wrapped form, so the gas and
+any PLS sent take WPLS's price.
 
 Each coin has one price per UTC day: the first one fetched, which every
 later transaction that day takes. Moralis could give each transaction
@@ -363,7 +365,8 @@ both in your time zone and in UTC.
 
 The report ends at the **last whole day**. A day is whole once it has
 ended, and so has the UTC day of its last hour, because CoinGecko's
-closing price for a UTC day is known only once that day ends:
+closing price for a UTC day, the last price it falls back to, is known
+only once that day ends:
 
 - In UTC, yesterday is whole.
 - West of Greenwich, a day's last hours fall on the next UTC day. So a

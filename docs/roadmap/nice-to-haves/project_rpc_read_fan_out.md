@@ -83,7 +83,7 @@ one complains, there is no design question left to have.
 
 ## Why this is not the first lever to reach for
 
-It triples throughput while leaving the waste in place. The request
+It doubles throughput while leaving the waste in place. The request
 *count* is the actual cost driver, and
 [Merge Per-Topic Log Queries Into One Call Per Chunk](project_merge_per_topic_log_queries.md)
 cuts it to between a half and a third, for a change contained to three

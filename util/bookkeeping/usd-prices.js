@@ -15,11 +15,12 @@
  * pricing the coin at the transaction's block, as far back as the chain
  * goes. This module passes the block, and `./moralis-key.js` has put the
  * key in memory before the run prices anything. Where Moralis has no
- * price, CoinGecko answers, through GeckoTerminal: the closing price of
- * the UTC day the block falls in, and only for the last 180 days. The
- * library keeps one price per coin per UTC day, the first it was given,
- * so each later transaction that day takes that price. No rpc endpoint
- * is asked.
+ * price, CoinGecko answers, through GeckoTerminal, and only for the last
+ * 180 days: the price at the block's time, to the minute, where the
+ * coin's pool had traded earlier that UTC day; otherwise that hour's
+ * closing price, or last that day's. The library keeps one price per
+ * coin per UTC day, the first it was given, so each later transaction
+ * that day takes that price. No rpc endpoint is asked.
  *
  * The library keeps what it fetches on disk, in two cache files, and
  * reads their paths as it loads. This module points both at the
@@ -94,7 +95,7 @@ function utcDay(timestamp) {
 
 /**
  * A coin's USD price for a transaction: Moralis's at its block, or
- * CoinGecko's for its UTC day.
+ * CoinGecko's at its block's time.
  *
  * @param {string} coin  The coin's address.
  * @param {{timestamp: number, blockNumber: number}} moment  The block's

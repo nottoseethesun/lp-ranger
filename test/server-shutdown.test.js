@@ -16,7 +16,9 @@
  * hyphen or an exclamation mark in it.
  *
  * The same goes for the sender it starts: a path that names no file
- * fails just as quietly, so the last test holds where the sender is.
+ * fails just as quietly, so one test holds where the sender is, and
+ * another what is logged of a sender that cannot start: its error's
+ * code, and none of its arguments, the Telegram keys among them.
  */
 
 "use strict";
@@ -25,13 +27,17 @@ const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
+const { EventEmitter } = require("node:events");
+const { format } = require("node:util");
 
 const {
   buildShutdownMessage,
   notifyFileProblemBeforeExit,
   _SEND_SCRIPT,
+  _sendDetached,
 } = require("../src/server/telegram-notifications/server-shutdown");
 const telegram = require("../src/lib/telegram-notifications/telegram");
+const { _setSinkForTests } = require("../src/lib/log");
 const { assertValidMarkdownV2 } = require("./helpers/markdown-v2");
 
 describe("server-shutdown — the message Telegram receives", () => {
@@ -89,6 +95,60 @@ describe("server-shutdown — the sender it starts", () => {
       path.join(__dirname, "..", "src", "telegram-send.js"),
     );
     assert.ok(fs.existsSync(_SEND_SCRIPT), _SEND_SCRIPT);
+  });
+
+  it("logs only the error's code when the sender cannot start, never its arguments", () => {
+    /*-
+     *  A sender that cannot start (no file handle left, no node binary)
+     *  answers with an 'error' event. With no listener that event throws,
+     *  the server's guard exits at once, cutting short a rebalance under
+     *  way, and logs the error, whose arguments hold the Telegram bot
+     *  token and chat id.
+     *
+     *  TEST-ONLY: the Telegram keys are set in memory and put back in the
+     *  `finally`; what starts the sender is a stand-in, so no process is
+     *  started and nothing leaves the machine.
+     */
+    const TOKEN = "123456:secret-bot-token";
+    const CHAT = "424242";
+    const started = [];
+    const child = new EventEmitter();
+    child.unref = () => started.push("unref");
+    const start = (command, args, options) => {
+      started.push({ command, args, options });
+      return child;
+    };
+    const logged = [];
+    // Each line as the console would print it, its `%s` filled in.
+    const keep = (...parts) => logged.push(format(...parts));
+    const restoreLog = _setSinkForTests({ log: keep, warn: keep, error: keep });
+    telegram.setBotToken(TOKEN);
+    telegram.setChatId(CHAT);
+    try {
+      _sendDetached("escaped words", "plain words", start);
+      assert.deepEqual(started[0], {
+        command: process.execPath,
+        args: [_SEND_SCRIPT, TOKEN, CHAT, "escaped words", "plain words"],
+        options: { detached: true, stdio: "ignore" },
+      });
+      assert.equal(started[1], "unref", "the server does not wait for it");
+      // As Node reports a process that could not be started.
+      child.emit(
+        "error",
+        Object.assign(new Error(`spawn node ENOENT ${TOKEN} ${CHAT}`), {
+          code: "ENOENT",
+          spawnargs: started[0].args,
+        }),
+      );
+    } finally {
+      telegram.setBotToken(null);
+      telegram.setChatId(null);
+      restoreLog();
+    }
+    assert.equal(logged.length, 1, "one line, and no throw");
+    assert.match(logged[0], /The Telegram sender did not start: ENOENT/);
+    assert.ok(!logged[0].includes(TOKEN), "the bot token is not logged");
+    assert.ok(!logged[0].includes(CHAT), "the chat id is not logged");
   });
 });
 

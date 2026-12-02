@@ -6,8 +6,9 @@
  *   before it does anything: `--help` (or `-h`) prints its help and stops,
  *   and an argument it does not take is refused, with exit status 2, so a
  *   mistyped one never sets it to work. Used by scripts/reset-wallet.js,
- *   scripts/stop.js and scripts/clear-blockchain-scan-cache.js;
- *   scripts/clean.js reads its own in the same way. The leading underscore
+ *   scripts/stop.js, scripts/clear-blockchain-scan-cache.js and
+ *   scripts/delete-all-caches-and-logs.js; scripts/clean.js reads its own
+ *   in the same way. The leading underscore
  *   marks a helper, not a command.
  */
 

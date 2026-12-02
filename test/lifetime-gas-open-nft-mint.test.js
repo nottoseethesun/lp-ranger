@@ -23,6 +23,7 @@
 
 const { describe, it, beforeEach, afterEach } = require("node:test");
 const assert = require("node:assert/strict");
+const config = require("../src/lib/config");
 const { overridePnlWithRealValues } = require("../src/bot/bot-pnl-updater");
 const { _resetForTest } = require("../src/bot/gecko-rate-limit");
 
@@ -66,7 +67,9 @@ describe("Lifetime Gas counts the open NFT's mint", () => {
     _origFetch = globalThis.fetch;
     _resetForTest();
     /*- Every price source answers with this one native price, so
-     *  whichever the cascade reaches, the arithmetic is the same. */
+     *  whichever the cascade reaches, the arithmetic is the same. The
+     *  pair names the native coin's wrapped form as its base token, the
+     *  one a DexScreener pair's price is of. */
     globalThis.fetch = async () => ({
       ok: true,
       status: 200,
@@ -75,6 +78,7 @@ describe("Lifetime Gas counts the open NFT's mint", () => {
           {
             priceUsd: String(NATIVE_PRICE),
             chainId: "pulsechain",
+            baseToken: { address: config.CHAIN.nativeWrappedToken },
             liquidity: { usd: 1_000_000 },
           },
         ],
