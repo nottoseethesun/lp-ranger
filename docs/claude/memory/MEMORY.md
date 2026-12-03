@@ -41,7 +41,7 @@ Durable knowledge **not derivable from the code**: the rules for HOW to work (`f
 - [chat, don't AskUserQuestion](feedback_chat_dont_askuserquestion.md) — Open-ended discussion wants plain chat
 - [don't modify tested code before commit](feedback_dont_modify_tested_code_before_commit.md) — User tested it → commit exactly that
 - [scope: only what was asked](feedback_fix_only_what_was_asked.md) — "Fix X" changes only X; hardening = no refactor; one thing at a time; yes/no means yes/no
-- [flag operational side effects](feedback_flag_operational_side_effects.md) — Flag restarts; never say hard-reload
+- [flag operational side effects](feedback_flag_operational_side_effects.md) — Flag restarts; never say hard-reload; a second copy shares the port and the browser's stored data
 - [nice-to-haves are not bugs](feedback_nice_to_haves_not_bugs.md) — Such lists need a "not bugs" note
 - [filing a nice-to-have](feedback_filing_a_nice_to_have.md) — File it: page, README row, pointer; operator terms, no investigating
 - [no finding without a failure](feedback_no_finding_without_a_failure.md) — Can't say what breaks? Not a finding

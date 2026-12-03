@@ -2452,6 +2452,14 @@ tbody tr.live-row{background:rgb(0 229 255 / 2%);}
 }
 .wv-confirm-check span{line-height:1.5;}
 
+/* A check that cannot be ticked yet reads as unavailable, not as a box
+   that ignores clicks. Left to the browser, it is a flat grey square
+   beside a label at full brightness, under the pointer cursor. */
+.wv-confirm-check:has(input:disabled){
+  opacity:0.55;
+  cursor:not-allowed;
+}
+
 ::-webkit-scrollbar{
   width:6px;
   height:6px;

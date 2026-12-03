@@ -27,6 +27,8 @@ const {
   mock,
 } = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
 const { indexHtmlDocument } = require("./helpers/index-html");
 const { learnActiveChain } = require("./helpers/active-chain");
 
@@ -165,6 +167,32 @@ describe("Re-scan Prices dialog", () => {
     daily.dispatchEvent(new window.Event("change"));
     assert.equal(win.disabled, true, "unusable again");
     assert.equal(win.checked, false, "and no longer ticked");
+  });
+
+  it("shows the window as unavailable while it cannot be ticked", () => {
+    /*-
+     *  Left to the browser, a disabled checkbox is a flat grey square
+     *  beside a label at full brightness, under the pointer cursor: it
+     *  reads as a box that ignores clicks. The row dims and takes the
+     *  not-allowed cursor. Read from the stylesheet, since a jsdom page
+     *  does not compute the cascade.
+     */
+    dialog.openRescanPricesDialog(
+      () => statusWith({ status: "running" }),
+      SYNCED,
+    );
+    const row = overlay().querySelector("#rescanLimitRecent").closest("label");
+    assert.ok(row.classList.contains("wv-confirm-check"), "the row's class");
+    const css = fs.readFileSync(
+      path.join(__dirname, "..", "src", "client", "web", "css", "style.css"),
+      "utf8",
+    );
+    const rule = /\.wv-confirm-check:has\(input:disabled\)\s*\{([^}]*)\}/.exec(
+      css,
+    );
+    assert.notEqual(rule, null, "a rule for a row whose box is disabled");
+    assert.match(rule[1], /opacity\s*:\s*0?\.55/);
+    assert.match(rule[1], /cursor\s*:\s*not-allowed/);
   });
 
   it("sends the key, and does not opt in unless asked", async () => {
