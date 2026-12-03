@@ -186,7 +186,19 @@ async function _verifyOwnership(ethersLib, provider, pmAddr, tokenId, signer) {
   log.info("[rebalance] Step 2 done: owner=%s signer=%s", owner, signer);
 }
 
-/** Remove liquidity or use wallet balances if already drained. */
+/**
+ * Remove the NFT's liquidity, or read the wallet when the NFT is already
+ * empty.
+ *
+ * An NFT an earlier attempt drained has nothing left to remove, so the
+ * amounts handed back for it are the wallet's whole balance of the two
+ * coins, which is what the rebalance then works with. They are not what
+ * the NFT gave back: the step that records the rebalance puts that in
+ * from the chain (src/bot/earlier-drain.js).
+ *
+ * @returns {Promise<object>}  `amount0`, `amount1`, `walletBefore`, and
+ *   `txHash`, null when nothing was drained.
+ */
 async function _removeLiquidityStep(signer, ethersLib, provider, opts) {
   const { positionManagerAddress, position, signerAddress } = opts;
   log.info("[rebalance] Step 3: reading on-chain liquidity…");
@@ -385,12 +397,22 @@ function _mergeSwapSources(primary, corrective) {
  * had before its swaps and after them, and the one before the drain caps
  * the deposit set aside from them (src/bot/rebalance-activity-figures.js).
  *
- * @param {object} removed  The removal step's result, with `walletBefore`.
+ * A rebalance that found the NFT already empty drained nothing itself:
+ * its removal step sent no transaction (`txHash` null) and read the
+ * wallet in place of a drain. Its reading after that step is then also
+ * kept as `atStart`, the wallet as the rebalance began. That reading is
+ * how the step that records the rebalance knows to look for the drain an
+ * earlier attempt, or the owner, made (src/bot/earlier-drain.js).
+ *
+ * @param {object} removed  The removal step's result, with `walletBefore`,
+ *   and `txHash` null when it drained nothing.
  * @param {object} [readings]  `afterDrain` and `beforeMint`, each a pair
  *   of amounts in each token's smallest unit.
  * @param {object} poolState  For each token's decimals.
  * @returns {{beforeDrain: object|null, afterDrain: object|null,
- *   beforeMint: object|null}}  Each a coin pair, or null when missing.
+ *   beforeMint: object|null, atStart?: object|null}}  Each a coin pair, or
+ *   null when missing; `atStart` only for a rebalance that drained
+ *   nothing.
  */
 function _walletReadings(removed, readings, poolState) {
   const coins = (r) =>
@@ -402,11 +424,13 @@ function _walletReadings(removed, readings, poolState) {
           poolState.decimals0,
           poolState.decimals1,
         );
-  return {
+  const out = {
     beforeDrain: coins(removed.walletBefore),
     afterDrain: coins(readings?.afterDrain),
     beforeMint: coins(readings?.beforeMint),
   };
+  if (removed.txHash === null) out.atStart = coins(readings?.afterDrain);
+  return out;
 }
 
 /**

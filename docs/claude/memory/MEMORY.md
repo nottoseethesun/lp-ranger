@@ -4,7 +4,7 @@ Durable knowledge **not derivable from the code**: the rules for HOW to work (`f
 
 **State and open items: [PROJECT-STATE.md](PROJECT-STATE.md)**, not auto-loaded. Open it before a status report, audit, release or burn-in write-up, or a change to an area it covers. New `project_*`/`reference_*` pointers go there; `feedback_*` here.
 
-**Resume point:** the hand-off at the top of [PROJECT-STATE.md](PROJECT-STATE.md) ("Resume here", 2026-12-02). Open it first when picking up.
+**Resume point:** the hand-off at the top of [PROJECT-STATE.md](PROJECT-STATE.md) ("Resume here", 2026-12-03). Open it first when picking up.
 
 `CLAUDE.md` is the project summary and lists the architecture decisions; their detail is in `docs/claude/CLAUDE-ARCHITECTURE-*.md`, read before work in an area. `private/` is machine-local, `archive/` resolved history. New here? Read [renamed lp ranger](project_renamed_lp_ranger.md) first.
 
@@ -18,7 +18,7 @@ Durable knowledge **not derivable from the code**: the rules for HOW to work (`f
 - [git workflow](feedback_git_workflow.md) — No push/merge/rebase/delete-branch/release without OK
 - [never revert cache-bust stamps](feedback_never_revert_cache_bust_stamps.md) — The `?v=` stamp IS the invalidation; ship it
 - [never stash to compare](feedback_never_stash_to_compare.md) — Never `git stash`; read another ref with `git show` or `git diff`
-- [no separate checkout](feedback_no_separate_checkout.md) — Never change the workflow on my own; no worktree or second copy unless asked
+- [no separate checkout](feedback_no_separate_checkout.md) — Never change the workflow on my own; no worktree or second copy unless asked; the c.i. runs only from the main copy, also while a clone exists
 - [never pattern-kill](feedback_never_pattern_kill.md) — pkill -f kills the caller; kill by port
 - [no flaky push](feedback_no_flaky_push.md) — Fix flaky tests before CI sees them
 - [tests use a free port](feedback_tests_use_a_free_port.md) — A listening test takes `freePort()`, never a fixed port; don't ask
@@ -73,7 +73,7 @@ Durable knowledge **not derivable from the code**: the rules for HOW to work (`f
 - [instrument before inferring](feedback_instrument_before_inferring.md) — Two wrong models = add logging, stop guessing
 - [grep before writing](feedback_grep_before_writing.md) — Grep existing usage before coding to a shape or API
 - [tests](feedback_always_test_a_regression.md) — User-visible contract first; prove each fails without its fix; write with the code; the exact entry point; no cheaper proxy
-- [checking work](feedback_verify_before_claiming.md) — Falsifying check first; trace to the screen and every writer; audit before the gate, list what was checked; grep comment symbols; prove reverts applied; check what's running
+- [checking work](feedback_verify_before_claiming.md) — Falsifying check first; trace to the screen and every writer; audit before the gate, list what was checked; grep comment symbols; prove reverts applied; check what's running; review a real case before a fix's plan goes up
 - [check state before explaining design](feedback_check_state_before_explaining_design.md) — "Why X?" → check PROJECT-STATE before calling X deliberate
 - [check history before changing a design](feedback_check_history_before_changing_a_design.md) — Read the commit a test pins; a user's design waits for their word
 - [browser pages go to web Claude](feedback_browser_pages_go_to_web_claude.md) — A page needing a browser: paste a task into Claude in the web browser, read its report from Drive; never look for `voltaire` from a terminal

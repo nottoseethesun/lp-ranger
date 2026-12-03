@@ -321,6 +321,9 @@ pipeline, then releases it for the next position.
 P&L is tracked per position across "epochs" — each epoch spans from one
 rebalance to the next. When a rebalance occurs, the current epoch closes
 (recording exit value, fees earned, gas spent) and a new epoch opens.
+The exit value is what the old NFT gave back. For a rebalance that finds
+the NFT already empty, after an earlier attempt drained it and stopped,
+that is what the NFT's final `Collect` brought out, read from the chain.
 
 For positions with history, LP Ranger reconstructs past epochs by scanning
 on-chain Transfer events up to five years back, identifying the rebalance

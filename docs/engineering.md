@@ -345,6 +345,26 @@ therefore a transaction nonce. Every transaction is watched, sped up if
 it stalls, and cancelled if it stays stuck, so a pending transaction
 cannot block the bot indefinitely.
 
+**A rebalance that finds the NFT already empty.** An earlier attempt may
+have drained the position and stopped before its mint: the price moved
+after a swap, or a swap or the mint failed. The coins then wait in the
+wallet and the NFT holds nothing. The rebalance that later goes through,
+whether the bot's own retry, a Rebalance Now or Manage on the closed
+position, drains nothing and works with the wallet's whole balance of
+the two coins, as every rebalance does. What it records as collected is
+not that balance but what the NFT gave back at its drain. As soon as it
+has minted, it reads the old NFT's `Collect` and `DecreaseLiquidity`
+history from the chain and takes the NFT's final `Collect`
+(`applyEarlierDrain`, `src/bot/earlier-drain.js`), the event a rebuilt
+period takes its exit value from (`finalCollectOf`,
+`src/bot/position-history-scan-helpers.js`). So the closing period's exit
+value, the rebalance log's entry and the wallet-leftover record leave
+out whatever else the wallet held and whatever the earlier attempt's
+swaps did. The read runs under the rebalance lock and never stops the
+rebalance. When it fails, the wallet's balance is recorded as before and
+the log says so; Re-scan Prices then works the exit value out again from
+the chain.
+
 Afterwards the new NFT takes over the position's residuals and P&L
 history, and gets a HODL baseline of its own, the coins it was minted
 with (`updateHodlBaseline`); a rescan is flagged so the new mint is

@@ -1,8 +1,11 @@
 ---
 name: feedback_verify_before_claiming
-description: "Run the falsifying check before any claim; follow a value to the screen and a condition to every writer; audit against the rules and for state and sequence before the gate; grep every symbol a comment names; prove a verification revert applied; check what is running before rediagnosing"
+description: Run the falsifying check before any claim; follow a value to the screen and a condition to every writer; audit against the rules and for state and sequence before the gate; grep every symbol a comment names; prove a verification revert applied; check what is running before rediagnosing
 metadata:
+  node_type: memory
   type: feedback
+  originSessionId: 35edc9ed-ea8c-4ae2-b7a2-7bb7baface35
+  modified: 2026-12-03T08:00:44.862Z
 ---
 
 # Checking work before claiming it
@@ -359,3 +362,33 @@ diagnoses.  The user called it "hazardous to my app code" — correct.
 4. Every extra fix layered under a wrong diagnosis is real code the
    user must now carry.  When a wrong-diagnosis layer is discovered,
    explicitly re-justify it on its own merits or propose removing it.
+
+## Review a real case before a plan for a fix goes up (2026-12-03)
+
+A plan for a fix to something the user saw happen is checked against one
+case that happened, before it is put up: the install's own records of
+it, and the chain's. With no case in hand, ask the user for one.
+
+**Why:** the user described a misbehaviour (the Activity Log's figures
+for a rebalance made from a position already emptied), and I drew the
+plan up from the code alone, writing "What you saw on screen. I worked
+from the code." They answered: "If it's not too much trouble, I think it
+would be best to review an actual case of this that happened", and named
+one. The review took a few read-only calls and changed three things. It
+gave the plan real figures (0% shown where -2% was true). It showed a
+claim of mine to be wrong in direction: I had said a figure was "too
+high", and in the case it was too low. And it found a second defect the
+code reading had not: this install's event cache held no record of that
+rebalance at all.
+
+**How to apply:** read-only throughout: the install's records in
+`app-data/`, and the chain through the public endpoint with a plain
+script that loads none of the app's modules and sends nothing. Put the
+case's figures in the plan and say which claim they test. This
+repository is public: a real case's NFT ids, transaction, balances and
+dollar figures go in `private/`, never in a tracked note, a test, a
+commit message or a pull request (I had put them in all of the first
+three before I checked, and took them out before committing). The tests
+get a made-up case of the same shape, with placeholder ids. Related:
+[[feedback_instrument_before_inferring]],
+[[feedback_never_test_against_production]].

@@ -43,6 +43,9 @@ const INC_TOPIC =
  * @param {number} opts.decimals0        Token0 decimals.
  * @param {number} opts.decimals1        Token1 decimals.
  * @param {number} opts.fee              Fee tier.
+ * @param {boolean} [opts.alreadyDrained]  The NFT holds no liquidity and
+ *   its coins are already in the wallet, as an earlier attempt that
+ *   stopped after its drain leaves them.
  */
 function createSimulation(opts) {
   const {
@@ -52,6 +55,7 @@ function createSimulation(opts) {
     decimals0 = 18,
     decimals1 = 18,
     fee: _fee = 3000,
+    alreadyDrained = false,
   } = opts;
 
   const Q96 = BigInt("0x1000000000000000000000000");
@@ -61,15 +65,21 @@ function createSimulation(opts) {
   const sqrtPriceX96 = BigInt(Math.floor(sqrtPrice * Number(Q96)));
   const tick = BigInt(Math.floor(Math.log(adjustedPrice) / Math.log(1.0001)));
 
-  // Wallet balances (start at 0, get credited on collect)
-  const balances = { [ADDR.token0]: 0n, [ADDR.token1]: 0n };
+  /*-
+   *  Wallet balances: none until the collect credits the position's
+   *  coins, or those coins from the start when the NFT is already drained.
+   */
+  const balances = {
+    [ADDR.token0]: alreadyDrained ? positionAmount0 : 0n,
+    [ADDR.token1]: alreadyDrained ? positionAmount1 : 0n,
+  };
   let nextTokenId = 100n;
   const invariantChecks = [];
 
   // Position tokens (in the NFT, not yet in wallet)
   let positionTokens = {
-    amount0: positionAmount0,
-    amount1: positionAmount1,
+    amount0: alreadyDrained ? 0n : positionAmount0,
+    amount1: alreadyDrained ? 0n : positionAmount1,
   };
 
   /*
@@ -116,7 +126,7 @@ function createSimulation(opts) {
     [ADDR.pm]: {
       ownerOf: async () => ADDR.signer,
       positions: async () => ({
-        liquidity: 10000n,
+        liquidity: alreadyDrained ? 0n : 10000n,
         tokensOwed0: 0n,
         tokensOwed1: 0n,
       }),

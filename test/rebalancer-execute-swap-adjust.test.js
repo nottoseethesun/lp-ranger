@@ -303,6 +303,27 @@ describe("rebalance result — the wallet's three readings", () => {
       beforeMint: null,
     });
   });
+
+  it("also keeps the wallet as it began, for a removal that drained nothing", () => {
+    /*-
+     *  The NFT was already empty, so the removal step read the wallet and
+     *  sent no transaction: `_walletBalances` answers `txHash: null`.
+     */
+    const wallet = { amount0: 11n * E18, amount1: 2_000_000n };
+    const r = build(
+      { ...wallet, txHash: null, walletBefore: wallet },
+      {
+        afterDrain: wallet,
+        beforeMint: { amount0: 6n * E18, amount1: 7_500_000n },
+      },
+    );
+    assert.deepEqual(r.walletReadings, {
+      beforeDrain: { amount0: 11, amount1: 2 },
+      afterDrain: { amount0: 11, amount1: 2 },
+      beforeMint: { amount0: 6, amount1: 7.5 },
+      atStart: { amount0: 11, amount1: 2 },
+    });
+  });
 });
 
 describe("new range — the existing width, with no offset given", () => {

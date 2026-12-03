@@ -70,6 +70,24 @@ function _usableHistory(entry) {
 }
 
 /**
+ * An NFT's final Collect: what it gave back when it was emptied.
+ *
+ * A closed NFT's exit value is the coins this event brought out, priced
+ * at the close. A rebuilt period takes them from here
+ * (`_supplementExitFromChain`, src/bot/position-history.js), and so does a
+ * rebalance that found its NFT already empty (src/bot/earlier-drain.js),
+ * so the figure recorded live and one rebuilt from the chain agree.
+ *
+ * @param {{collectEvents: object[]}} history  One NFT's history, in chain
+ *   order, as `scanCollectAndDrain` and `scanChainCollectAndDrain` give it.
+ * @returns {object|undefined}  The event, or undefined when the history
+ *   holds no Collect.
+ */
+function finalCollectOf(history) {
+  return history.collectEvents[history.collectEvents.length - 1];
+}
+
+/**
  * The Collect/DecreaseLiquidity histories of some NFTs, taken out of a
  * whole-chain read, in the shape `scanChainCollectAndDrain` returns.
  *
@@ -229,5 +247,6 @@ module.exports = {
   scanCollectAndDrain,
   scanChainCollectAndDrain,
   collectAndDrainOf,
+  finalCollectOf,
   resolveScanFromBlock,
 };

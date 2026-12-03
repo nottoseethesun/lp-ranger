@@ -1,19 +1,26 @@
 ---
 name: project_price_services_in_operator_order
-description: "In flight on branch price-services-in-operator-order: price services asked in the operator's two rankings, DefiLlama and DexTools added, a CoinGecko key, the api-key tool; the approved plan's decisions and stage status"
+description: "Merged to main in PR #242 on 2026-12-03 (branch price-services-in-operator-order): price services asked in the operator's two rankings, DefiLlama and DexTools added, a CoinGecko key, the api-key tool; the approved plan's decisions and how each stage went"
 metadata:
   node_type: memory
   type: project
   originSessionId: 35edc9ed-ea8c-4ae2-b7a2-7bb7baface35
-  modified: 2026-12-03T02:04:02.446Z
+  modified: 2026-12-03T06:12:18.310Z
 ---
 
 # Price services in the operator's order (approved plan, 2026-12-02)
 
+**Merged to `main` in PR #242 (merge commit 9a6944df) on 2026-12-03, at
+the user's word, after their test of it on the dev instance and of the
+first set-up from scratch in a fresh clone ("Ok this branch works
+great.").** The hand-off in [PROJECT-STATE.md](PROJECT-STATE.md) has the
+c.i. as it ran.
+
 Branch `price-services-in-operator-order`, cut from `main` at dc33203d on
 2026-12-02. The user approved the plan that day and said: "just go ahead
 and implement the Plan (you have my permission). Go until all checks pass
-and then push to branch." No pull request and no merge without their word.
+and then push to branch." No pull request and no merge without their word,
+which came on 2026-12-03.
 The plan file itself is outside the repo
 (`~/.claude/plans/ticklish-yawning-duckling-of-35edc9ed-ea8c-4ae2-b7a2-7bb7baface35.md`);
 what it decides is below.

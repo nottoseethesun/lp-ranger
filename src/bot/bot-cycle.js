@@ -31,6 +31,7 @@ const { isThisPositionDrained } = require("./position-drained");
 const { getPoolState } = require("./rebalancer-pools");
 const { executeRebalance, enrichResultUsd } = require("./rebalancer");
 const { figuresAtCreation } = require("./rebalance-activity-figures");
+const { applyEarlierDrain } = require("./earlier-drain");
 const { getTokenSymbol } = require("../lib/token-symbol-cache");
 const { notify } = require("../lib/telegram-notifications/telegram");
 const { readBotConfigDefaults } = require("../lib/bot-config-defaults");
@@ -180,6 +181,14 @@ async function _handleRebalanceSuccess(deps, result, state, throttle, pos) {
       !!deps._poolKey,
     );
   }
+  /*-
+   *  A rebalance that found the NFT already empty reports the wallet as
+   *  what it collected. What the NFT gave back at its drain goes in
+   *  first, so the dollar values and every record below are worked out
+   *  from it (src/bot/earlier-drain.js).
+   */
+  const ctx = _rebalanceCtx(deps, pos);
+  await applyEarlierDrain(result, { events: deps._rebalanceEvents, ctx });
   try {
     await enrichResultUsd(
       result,
@@ -210,7 +219,7 @@ async function _handleRebalanceSuccess(deps, result, state, throttle, pos) {
   appendLog(result);
   log.info(
     "[rebalance] %s: Rebalance OK — new tokenId: #%s %s",
-    _rebalanceCtx(deps, pos),
+    ctx,
     String(result.newTokenId),
     emojiId(String(result.newTokenId)),
   );
