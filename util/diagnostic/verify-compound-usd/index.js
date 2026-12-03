@@ -61,9 +61,12 @@
  *      rebalance re-deposit by reusing the production classifier
  *      (`_filterRebalances` from `src/bot/compounder.js`) so the labels
  *      match what the bot itself would conclude.
- *   5. Prices every event at live USD, and prints each price source
- *      (Moralis, GeckoTerminal, DexScreener) separately alongside the
- *      cascade result, so a single divergent source is visible.
+ *   5. Prices every event at live USD, and prints each price source the
+ *      bot asks separately alongside the cascade result, so a single
+ *      divergent source is visible.  The sources and their order are the
+ *      bot's own (`currentPriceSources`,
+ *      src/bot/price-sources-current.js): the operator's two rankings of
+ *      the price services.
  *   6. Compares against the recorded `compoundHistory` rows when the
  *      config is present: recorded `usdValue`, recorded `price0` /
  *      `price1`, versus live.
@@ -134,11 +137,13 @@
  *     compared against current prices, so a genuine market move shows
  *     up as a modest ratio.  Ratios worth investigating are the large
  *     ones; a 1.2× is probably just drift.
- *   - Moralis is the bot's primary source but needs an API key.
- *     Without one the tool reports it as unavailable rather than as
- *     `$0` — pass `--moralis-key` or set `MORALIS_API_KEY` to include
- *     it.  GeckoTerminal and DexScreener are keyless and are usually
- *     enough to bracket the true price.
+ *   - Moralis is asked only with an API key.  Without one the tool
+ *     reports it as having no key rather than as `$0` — pass
+ *     `--moralis-key` or set `MORALIS_API_KEY` to include it.
+ *     DexScreener, GeckoTerminal and DefiLlama are keyless and are
+ *     usually enough to bracket the true price.
+ *   - DexTools is not asked.  It answers only with a key, and the tool
+ *     takes none for it.
  *   - When the mint predates the scan window the tool says so and
  *     classifies conservatively: with no in-window mint, no
  *     `IncreaseLiquidity` is labelled `mint`.
@@ -160,8 +165,8 @@
  *                       no config row is available.
  *   --days <n>          Scan window in days (default 30).
  *   --from-block <n>    Explicit window start; overrides --days.
- *   --moralis-key <key> Moralis API key, to include the bot's primary
- *                       price source.  Prefer MORALIS_API_KEY, in the
+ *   --moralis-key <key> Moralis API key, to include Moralis among the
+ *                       price sources.  Prefer MORALIS_API_KEY, in the
  *                       environment or `.env` — a key passed as an
  *                       argument is visible in shell history and to
  *                       `ps`.  The key is never printed or logged.
@@ -175,7 +180,7 @@
  *   node util/diagnostic/verify-compound-usd --token-id 162980 \
  *        --usd 240.10 --days 7
  *
- *   # Include the primary price source:
+ *   # Include Moralis among the price sources:
  *   MORALIS_API_KEY=… node util/diagnostic/verify-compound-usd 162980
  *
  * Tip: run `inspect-pool.js` first to list configured composite keys
@@ -207,12 +212,11 @@ const { setApiKey } = require("../../../src/lib/api-key-holder");
 const { readEnv } = require("../../../src/lib/env-settings");
 const { fetchTokenPriceUsd } = require("../../../src/bot/price-fetcher");
 const {
-  readPriceCacheSettings,
+  readPriceSettings,
+  getPriceCacheTtlMs,
 } = require("../../../src/bot/price-fetcher-gate");
 const {
-  _fetchMoralisCurrent,
-  _fetchGeckoTerminalCurrent,
-  _fetchDexScreener,
+  currentPriceSources,
 } = require("../../../src/bot/price-sources-current");
 const { parseLogs: _parseLogs } = require("../../../src/bot/nft-event-parse");
 const { topicForTokenId } = require("../../../src/bot/nft-token-topic");
@@ -300,7 +304,7 @@ function buildProgram() {
     .option("--from-block <n>", "explicit window start", parseNumber)
     .option(
       "--moralis-key <key>",
-      "include the bot's primary price source; prefer MORALIS_API_KEY, " +
+      "include Moralis among the price sources; prefer MORALIS_API_KEY, " +
         "in the environment or .env, since an argument is visible to ps",
     )
     .addHelpText(
@@ -458,29 +462,48 @@ async function scanEvents(provider, tokenId, fromBlock, toBlock) {
   };
 }
 
+/** One source's price, or 0 when it fails to answer. */
+async function _priceOrZero(fn) {
+  try {
+    return await fn();
+  } catch {
+    return 0;
+  }
+}
+
 /**
- * Fetch a token's live USD price from the cascade and from each source
- * individually, so a single divergent provider is visible.
+ * Fetch a token's live USD price from the cascade and from each of the
+ * cascade's sources on its own, so a single divergent provider is
+ * visible.  The sources are the ones the bot asks, in the order it asks
+ * them (`currentPriceSources`, src/bot/price-sources-current.js), each by
+ * its own id for the active chain (chains.json).  A service whose price
+ * is older than the bot keeps a current price shows `$0`, as it gives
+ * the bot no price now.
+ *
+ * Moralis is among them only with a key.  With none it is listed with no
+ * price (`null`), which the report prints as having no key, not as `$0`.
  *
  * @param {string} token  ERC-20 address.
- * @param {boolean} moralisKeyPresent  Whether a key was supplied.
- * @returns {Promise<{cascade: number, moralis: number|null,
- *   gecko: number, dex: number}>}
+ * @param {boolean} moralisKeyPresent  Whether a Moralis key was supplied.
+ * @returns {Promise<{cascade: number,
+ *   sources: Array<{name: string, price: number|null}>}>}  The sources in
+ *   the order asked.
  */
 async function pricesPerSource(token, moralisKeyPresent) {
-  // Each service by its own id for the active chain (chains.json).
-  const services = config.CHAIN.priceServices;
   const cascade = await fetchTokenPriceUsd(token);
-  const [moralis, gecko, dex] = await Promise.all([
-    moralisKeyPresent
-      ? _fetchMoralisCurrent(token, services.moralisChain)
-      : Promise.resolve(null),
-    _fetchGeckoTerminalCurrent(token, services.geckoTerminalNetwork).catch(
-      () => 0,
-    ),
-    _fetchDexScreener(token, services.dexScreenerChain).catch(() => 0),
-  ]);
-  return { cascade, moralis, gecko, dex };
+  const asked = currentPriceSources(
+    token,
+    config.CHAIN.priceServices,
+    getPriceCacheTtlMs(),
+  );
+  const sources = await Promise.all(
+    asked.map(async ({ name, fn }) => ({
+      name,
+      price: await _priceOrZero(fn),
+    })),
+  );
+  if (!moralisKeyPresent) sources.push({ name: "Moralis", price: null });
+  return { cascade, sources };
 }
 
 // ── rendering ───────────────────────────────────────────────────────────────
@@ -562,7 +585,7 @@ async function main(argv = process.argv.slice(2)) {
    *  The price cache's lifetimes, as LP Ranger's settings give them. A
    *  tool's read leaves the app's backups of its settings files alone.
    */
-  readPriceCacheSettings(true);
+  readPriceSettings(true);
 
   console.log("=".repeat(96));
   console.log(`verify-compound-usd: ${key || "NFT #" + tokenId}`);

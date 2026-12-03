@@ -1039,56 +1039,100 @@ export function buildParamHelp(f) {
 
     // ── Contracts & Network ────────────────────────────────────────────────
 
-    moralisKey: {
-      title: "Moralis API Key",
+    priceServices: {
+      title: "Price Services",
       sections: [
         {
-          heading: "What it does",
+          heading: "What they are",
           body:
-            "Moralis is a third-party blockchain data provider. With a key " +
-            "stored and switched on, LP Ranger asks it first for token " +
-            "prices, current and historical. Historical prices matter " +
-            "most: when a HODL baseline or deposit auto-detection needs to " +
-            "know what a token was worth at a past date, Moralis provides " +
-            "that price, which makes P&amp;L calculations, Impermanent " +
-            "Loss, and deposit valuations more accurate.",
+            "LP Ranger turns token amounts into dollars with prices from " +
+            "outside price services. It asks them one after another, in " +
+            "an order you choose here, and takes the first price it is " +
+            "given. Five services are asked: <strong>DexTools</strong>, " +
+            "<strong>DexScreener</strong>, <strong>CoinGecko</strong>, " +
+            "<strong>DefiLlama</strong> and <strong>Moralis</strong>.",
         },
         {
-          heading: "Is it required?",
+          heading: "The two rankings",
           body:
-            "<strong>No.</strong> The Moralis key is optional. Without it, " +
-            "LP Ranger asks <strong>GeckoTerminal</strong> (free, no key " +
-            "needed, rate-limited to 30 calls/min, with historical prices " +
-            "by the day, hour and minute) and then " +
-            "<strong>DexScreener</strong> (current prices only). The " +
-            "trade-off is slower scans, because of that rate limit, and " +
-            "less precise historical valuations, especially for older " +
-            "positions.",
+            "<strong>Current-only Price Services</strong> give a " +
+            "token&rsquo;s price now and nothing older: DexTools and " +
+            "DexScreener. <strong>Current and Historical Price " +
+            "Services</strong> give a price now and a price at a past " +
+            "moment: CoinGecko, DefiLlama and Moralis. For a price now, " +
+            "LP Ranger asks the first ranking in its order, then the " +
+            "second in its order. For a past price, such as a " +
+            "token&rsquo;s worth at the block of a deposit, it asks the " +
+            "second ranking alone. Each drop-down is one place in a " +
+            "ranking. Choosing a service for a place swaps it with the " +
+            "service that stood there. Nothing is saved until you click " +
+            "<strong>Save</strong>.",
         },
         {
-          heading: "How to get a key",
+          heading: "Which services need a key",
           body:
-            'Sign up at <a href="https://moralis.com/" target="_blank" ' +
-            'rel="noopener noreferrer">moralis.com</a> (free tier ' +
-            "available). Copy your API key from the Moralis dashboard and " +
-            "paste it into <strong>Settings &rarr; Moralis API Key</strong>. " +
-            "The key is encrypted with your wallet password " +
-            "and stored locally &mdash; it is never sent anywhere except " +
-            "to the Moralis API itself.",
+            "<strong>DexScreener</strong> and <strong>DefiLlama</strong> " +
+            "take no key. <strong>CoinGecko</strong> answers with no " +
+            "key, through its free GeckoTerminal service, which allows " +
+            "few requests a minute and reaches back 180 days. With a " +
+            "CoinGecko key it allows more requests a minute, which " +
+            "shortens the first scan of a position&rsquo;s history. " +
+            "<strong>DexTools</strong> and <strong>Moralis</strong> " +
+            "answer only with a key, so each is passed over until its " +
+            "key is saved. With no key at all, LP Ranger still prices " +
+            "every token the free services cover.",
+        },
+        {
+          heading: "Prices older than 180 days",
+          body:
+            "CoinGecko&rsquo;s free service gives no price older than " +
+            "180 days. For an older moment, <strong>DefiLlama</strong> " +
+            "prices many tokens with no key, <strong>CoinGecko</strong> " +
+            "with a key prices the tokens it lists, and " +
+            "<strong>Moralis</strong> with a key prices a token at the " +
+            "very block of the transaction. A token none of them covers " +
+            "has no price that old, and the figures that need one cannot " +
+            "be worked out.",
+        },
+        {
+          heading: "The keys and their switches",
+          body:
+            "Paste a key into its field and click <strong>Save</strong>. " +
+            "LP Ranger asks the service about the key and says in the " +
+            "Activity Log whether the service took it. A key is " +
+            "encrypted with your wallet password and stored on the " +
+            "LP Ranger server, and is sent only to its own service. " +
+            "Each key has a <strong>Use &hellip; Key</strong> switch, " +
+            "which stops LP Ranger from using the key without deleting " +
+            "it. That is useful when a plan&rsquo;s calls for the month " +
+            "have run out. A key its service refuses is left unused for " +
+            "a short while. DexTools and Moralis are not asked " +
+            "meanwhile, CoinGecko is asked with no key, and prices come " +
+            "from the other services.",
+        },
+        {
+          heading: "The dot beside the menu item",
+          body:
+            "The dot beside <strong>Price Services</strong> in the " +
+            "Settings menu is <strong>red</strong> when a key in use is " +
+            "refused, <strong>orange</strong> when one is out of calls " +
+            "for now, and <strong>green</strong> when every key in use " +
+            "is valid. A key whose service could not be asked about it " +
+            "just now gives the dot no colour: nothing was learned of " +
+            "the key. Hover over the dot to read each key&rsquo;s " +
+            "state.",
         },
         {
           heading: "Avoiding overage charges",
           body:
-            "<strong>&#9888; Strongly recommended:</strong> after creating " +
-            "your Moralis account, <strong>disable overage / " +
-            "pay-as-you-go billing</strong> in its settings. Most paid api " +
-            "providers, Moralis included, turn overage on by default, so a " +
-            "usage spike past your tier&rsquo;s quota (free or paid) is " +
-            "billed. With overage off, requests beyond the quota are " +
-            "refused instead, and LP Ranger falls back to GeckoTerminal, " +
-            "so capping the account costs you nothing in functionality. " +
-            "<strong>Do the same for any other optional third-party api " +
-            "key you add to LP Ranger.</strong>",
+            "<strong>&#9888; Strongly recommended:</strong> in each " +
+            "service&rsquo;s account settings, <strong>disable overage / " +
+            "pay-as-you-go billing</strong> where your plan has it. Most " +
+            "paid api providers turn overage on by default, so a usage " +
+            "spike past your plan&rsquo;s quota is billed. With overage " +
+            "off, requests beyond the quota are refused instead, and " +
+            "LP Ranger takes its prices from its other price services, " +
+            "so capping the account costs you little.",
         },
       ],
     },

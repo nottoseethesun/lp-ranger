@@ -7,7 +7,7 @@
  * (`util/bookkeeping/usd-prices.js`): where it points the library's caches
  * before the library loads, and how it turns the library's answer into a
  * price or a stop. Every lookup goes to a stand-in for the library, so no
- * case asks Moralis or CoinGecko.
+ * case asks a price service.
  */
 
 const { test } = require("node:test");
@@ -64,7 +64,7 @@ test("utcDay names the UTC day of a moment", () => {
   assert.equal(utcDay(Date.UTC(2026, 9, 19, 23, 59, 59) / 1000), "2026-10-19");
 });
 
-test("usdPriceOn asks the library by coin, moment and block, so Moralis is asked first", async () => {
+test("usdPriceOn asks the library by coin, moment and block, so Moralis can be asked", async () => {
   const asked = [];
   const price = await usdPriceOn(COIN, MOMENT, async (coin, opts) => {
     asked.push([coin, opts]);
@@ -82,8 +82,8 @@ test("usdPriceOn refuses an answer that is not a price, naming the coin, block a
         assert.equal(error.priceUnavailable, true);
         assert.equal(
           error.message,
-          "Neither Moralis nor CoinGecko (GeckoTerminal) gave a USD price " +
-            `for ${COIN} at block ${BLOCK}, on 2026-10-19 (UTC)`,
+          `No price oracle gave a USD price for ${COIN} at block ${BLOCK}, ` +
+            "on 2026-10-19 (UTC)",
         );
         return true;
       },
@@ -107,11 +107,16 @@ test("usdPriceOn marks a lookup that throws as the price oracle's failure", asyn
   );
 });
 
-test("the advice names both oracles asked and suggests another", () => {
-  assert.match(
+test("the advice names every oracle asked, says which need a key, and how to save one", () => {
+  assert.equal(
     PRICE_ADVICE,
-    /Moralis and then CoinGecko through GeckoTerminal/,
+    "This tool asks three price oracles, CoinGecko, DefiLlama and, with " +
+      "its key saved, Moralis, in the order LP Ranger asks them, and no " +
+      "other. Consider trying a different price oracle, or these again " +
+      "later. With no key, CoinGecko reaches back only 180 days, so an " +
+      "older day's price must come from DefiLlama, or from a service whose " +
+      "key is saved: CoinGecko, for a coin it lists, or Moralis. Save a key " +
+      "with `npm run api-keys`, or in the dashboard's Settings → Price " +
+      "Services.",
   );
-  assert.match(PRICE_ADVICE, /Consider trying a different price oracle/);
-  assert.match(PRICE_ADVICE, /an older day's price must come from Moralis/);
 });

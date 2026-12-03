@@ -119,6 +119,10 @@ const { createBot } = require("./bot/bot-interface");
 const { startBotLoop } = require("./bot/bot-loop");
 const { resetErrorLog } = require("./lib/error-log");
 const { resolvePrivateKey } = require("./bot/bot-private-key");
+const {
+  openPriceServiceKeys,
+  checkPriceServiceKeys,
+} = require("./lib/price-service-keys");
 const walletManager = require("./lib/wallet-manager");
 const { loadConfig, managedKeys } = require("./lib/bot-config-v2");
 const { createPerPositionBotState } = require("./bot/position-states");
@@ -163,8 +167,13 @@ async function main() {
   const dryRun = config.DRY_RUN;
   if (!dryRun) config.assertLiveModeReady();
 
+  // The password that opened the wallet, when the key came from one.
+  let walletPassword = null;
   const privateKey = await resolvePrivateKey({
     askPassword: _askPassword,
+    onWalletPassword: (password) => {
+      walletPassword = password;
+    },
   });
   if (!privateKey && !dryRun) {
     log.error(
@@ -180,6 +189,21 @@ async function main() {
   }
 
   const diskConfig = loadConfig();
+  /*-
+   *  The price services' api keys are saved with the wallet's password,
+   *  so they are opened with it here, as the server opens them at its
+   *  unlock, and the two programs price with the same keys. Opened before
+   *  the bot is built, so its first price lookup has them. A bot started
+   *  with PRIVATE_KEY has no password, and prices with no key. Each
+   *  service is then asked about its key, which is not waited for.
+   */
+  if (walletPassword !== null) {
+    const opened = await openPriceServiceKeys({
+      password: walletPassword,
+      globalCfg: diskConfig.global,
+    });
+    checkPriceServiceKeys(opened);
+  }
   /*-
    *  The wallet whose saved positions the start-up starts: the signer's,
    *  or any wallet's in a dry run with no key, whose signer is a random

@@ -11,6 +11,7 @@
 "use strict";
 
 const { ethers } = require("ethers");
+const { Mutex } = require("async-mutex");
 const { log } = require("../lib/log");
 const config = require("../lib/config");
 const {
@@ -20,16 +21,11 @@ const {
   setBeforeEnvFile,
 } = require("../lib/env-settings");
 const {
-  saveEncryptedKey,
-  loadEncryptedKey,
-  hasEncryptedKey,
-} = require("../lib/api-key-store");
-const { setApiKey, setServiceEnabled } = require("../lib/api-key-holder");
-const { moralisEnabledIn, pingMoralis } = require("../lib/moralis-key");
-const {
-  handleApiKeyStatus,
-  validateMoralisKey,
-} = require("./moralis-key-status");
+  openPriceServiceKeys,
+  checkPriceServiceKeys,
+} = require("../lib/price-service-keys");
+const { handleApiKeyStatus } = require("./api-key-status");
+const { saveApiKey } = require("./api-key-save");
 const {
   createTelegramHandlers,
 } = require("./telegram-notifications/server-telegram");
@@ -48,7 +44,7 @@ const _STALE_REVEAL =
  * @param {object} deps
  * @param {object} deps.bot  The bot's interface (src/bot/bot-interface.js).
  * @param {object} deps.diskConfig  The loaded bot-config.json: Telegram's
- *   settings and the Moralis switch are read from it.
+ *   settings and the switch of each price service's key are read from it.
  * @param {object} deps.walletManager
  * @param {{begin: Function, end: Function}} deps.walletInUse  Marks the
  *   wallet in use while the launch's key step or a Reveal Key decrypt runs
@@ -91,6 +87,16 @@ function createRouteHandlers(deps) {
    *  launch's key step or an import, and forgotten by an import or a
    *  Clear. */
   let _sessionPassword = null;
+
+  /*-
+   *  One at a time: the opening of the price services' keys, at an
+   *  unlock, a launch or an import, and the save of one. Opening a key
+   *  reads its entry, then takes a moment to decrypt it. A save let in
+   *  between would write and hold its new key first, and the opener
+   *  would then hold the key it had read, the one just replaced, until
+   *  the next unlock.
+   */
+  const _keysLock = new Mutex();
 
   /**
    * Forget the session's wallet password, as a Clear does
@@ -180,10 +186,10 @@ function createRouteHandlers(deps) {
       const { privateKey } = await walletManager.revealWallet(body.password);
       /*-
        *  The api keys before the key, as at a launch or an unlock, so the
-       *  new wallet's start-up finds Telegram and Moralis set up, unless
-       *  their decrypt fails, which is logged and the import goes on. Until
-       *  its start-up has finished, the import refuses a Manage, an unlock,
-       *  a Clear and any other start-up.
+       *  new wallet's start-up finds Telegram and the price services' keys
+       *  set up, unless their decrypt fails, which is logged and the
+       *  import goes on. Until its start-up has finished, the import
+       *  refuses a Manage, an unlock, a Clear and any other start-up.
        */
       await _decryptApiKeys(body.password).catch((err) =>
         log.warn("[server] api key decrypt failed: %s", err.message),
@@ -488,7 +494,7 @@ function createRouteHandlers(deps) {
       if (_keyStepStandsAside()) return null;
     } else {
       log.info(
-        "[server] Wallet key loaded from PRIVATE_KEY. The stored Telegram and Moralis keys, if any, are not decrypted this session, since a PRIVATE_KEY brings no wallet password. To have them, start without PRIVATE_KEY, with the wallet imported, and unlock it in the dashboard, at the --unlock-at-terminal prompt or with WALLET_PASSWORD.",
+        "[server] Wallet key loaded from PRIVATE_KEY. The stored Telegram keys and the price services' api keys, if any, are not decrypted this session, since a PRIVATE_KEY brings no wallet password. To have them, start without PRIVATE_KEY, with the wallet imported, and unlock it in the dashboard, at the --unlock-at-terminal prompt or with WALLET_PASSWORD.",
       );
     }
     bot.setPrivateKey(pk);
@@ -528,31 +534,29 @@ function createRouteHandlers(deps) {
     }
   }
 
-  /** Encrypt and save a third-party API key. */
+  /**
+   * Encrypt and save a price service's api key (src/server/api-key-save.js),
+   * with the password sent or, with none sent, the wallet's password the
+   * server holds since the unlock.
+   */
   async function _handleApiKeySave(req, res) {
     const body = await readJsonBody(req);
-    const pw = body.password || _sessionPassword;
-    if (!body.service || !body.key || !pw)
-      return jsonResponse(res, 400, {
-        ok: false,
-        error: "service, key, and password are required",
-      });
-    try {
-      await saveEncryptedKey(body.service, body.key, pw);
-      setApiKey(body.service, body.key);
-      log.info("[server] API key saved for %s — validating…", body.service);
-      if (body.service === "moralis") {
-        const status = await pingMoralis();
-        log.info("[server] Moralis key post-save status: %s", status);
-      }
-      jsonResponse(res, 200, { ok: true });
-    } catch (err) {
-      log.error("[server] API key save error:", err.message);
-      jsonResponse(res, 500, { ok: false, error: err.message });
-    }
+    /*-
+     *  In its turn with the opening of the keys (`_keysLock`): a save
+     *  that landed while a key was being decrypted would be followed by
+     *  the opener holding the key it had read before the save.
+     */
+    const saved = await _keysLock.runExclusive(() =>
+      saveApiKey({
+        service: body.service,
+        key: body.key,
+        password: body.password || _sessionPassword,
+      }),
+    );
+    jsonResponse(res, saved.status, saved.body);
   }
 
-  /** Route wrapper — delegates to src/server/moralis-key-status.js. */
+  /** Route wrapper — delegates to src/server/api-key-status.js. */
   async function _handleApiKeyStatus(_, res) {
     return handleApiKeyStatus(_, res, jsonResponse);
   }
@@ -566,13 +570,16 @@ function createRouteHandlers(deps) {
   });
 
   /**
-   * Decrypt the stored api keys, Telegram's and Moralis's, with the
-   * wallet's password. It settles once every one is decrypted or has
-   * failed, each failure logged, so a caller that waits for it, as the
-   * launch, the unlock and the import do before the bot takes the key,
-   * starts no position until Telegram and Moralis are set up or their
-   * decrypt has failed (the user's ruling, 2026-11-25: "In finance,
-   * reliability is more important than responsiveness").
+   * Decrypt the stored api keys, Telegram's and the price services',
+   * with the wallet's password. It settles once every one is decrypted
+   * or has failed, each failure logged, so a caller that waits for it,
+   * as the launch, the unlock and the import do before the bot takes the
+   * key, starts no position until Telegram and the price services' keys
+   * are set up or their decrypt has failed (the user's ruling,
+   * 2026-11-25: "In finance, reliability is more important than
+   * responsiveness"). The price services' keys are opened as every
+   * program opens them (`openPriceServiceKeys`,
+   * src/lib/price-service-keys.js).
    * @param {string} password  The wallet's password.
    * @returns {Promise<void>}
    */
@@ -581,22 +588,16 @@ function createRouteHandlers(deps) {
     await _tgHandlers.decryptTelegramKeys(password).catch((err) => {
       log.warn("[server] Failed to decrypt the Telegram keys: %s", err.message);
     });
-    for (const svc of ["moralis"]) {
-      if (!hasEncryptedKey(svc)) continue;
-      try {
-        const key = await loadEncryptedKey(svc, password);
-        setApiKey(svc, key);
-        log.info("[server] Decrypted API key: %s", svc);
-      } catch (err) {
-        log.warn("[server] Failed to decrypt %s key: %s", svc, err.message);
-      }
-    }
-    /*- Honour the saved toggle as soon as the key is in memory, so an
-     *  operator who turned Moralis off does not get one round of calls
-     *  on the next unlock before the setting is noticed. */
-    setServiceEnabled("moralis", moralisEnabledIn(diskConfig.global));
-    // Validate Moralis key after decryption
-    validateMoralisKey();
+    // In its turn with a save of a key (`_keysLock`).
+    const opened = await _keysLock.runExclusive(() =>
+      openPriceServiceKeys({ password, globalCfg: diskConfig.global }),
+    );
+    /*-
+     *  Each service is asked about its key, and a refused one is logged.
+     *  Not waited for: a price service that is slow to answer must not
+     *  hold up the launch.
+     */
+    checkPriceServiceKeys(opened);
   }
 
   return {

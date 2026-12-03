@@ -70,6 +70,7 @@ sequence.
     - [Update Utilities](#update-utilities)
     - [Cache Utilities](#cache-utilities)
     - [Bookkeeping Utilities](#bookkeeping-utilities) → [`util/bookkeeping-for-coins-in-transactions/`](util/bookkeeping-for-coins-in-transactions/engineering.md)
+    - [Developer Utilities](#developer-utilities) → [`util/api-keys/`](util/api-keys/engineering.md)
 - [The app-config Directory](#the-app-config-directory)
 - [Bot Config Defaults](#bot-config-defaults)
 - [Security](#security) → [`docs/security.md`](security.md)
@@ -365,8 +366,8 @@ wallet password configured (`WALLET_PASSWORD` in `.env`, or one typed at
 the terminal when started with `--unlock-at-terminal`) it unlocks immediately;
 otherwise it waits for the browser unlock and continues from there.
 Either way, every decrypt finishes before anything starts: with the same
-password it decrypts the stored api keys (Telegram, Moralis) before the
-bot takes the key, so no position starts until that decrypt has ended,
+password it decrypts the stored api keys (Telegram's and the price
+services') before the bot takes the key, so no position starts until that decrypt has ended,
 and no alert the start-up sends is lost to one still under way. A failed
 api-key decrypt is logged and the start goes on. A wallet import keeps
 the same order.
@@ -605,22 +606,237 @@ polling throughout, and the result survives a restart.
 
 ## USD Pricing
 
-Every USD figure is a token amount times a token price. Current prices
-come from up to three services, tried in priority order behind an
-in-memory cache (two minutes as shipped). Historical prices, a token's
-price at a past block, come from Moralis or GeckoTerminal. Implementation
-lives in [`src/bot/price-fetcher.js`](../src/bot/price-fetcher.js), with the
-services in [`src/bot/price-sources-current.js`](../src/bot/price-sources-current.js).
+Every USD figure is a token amount times a token price. LP Ranger asks
+outside price services for the price: a token's price now, and its price
+at a past moment, such as the block of a deposit. It asks the services in
+an order the operator chooses, and every price lookup in the app and its
+tools follows that one order.
+
+The lookups are in [`src/bot/price-fetcher.js`](../src/bot/price-fetcher.js)
+and [`src/bot/historical-token-price.js`](../src/bot/historical-token-price.js).
+The services, and the order each lookup asks them in, are in two modules:
+[`src/bot/price-sources-current.js`](../src/bot/price-sources-current.js)
+for a price now, and
+[`src/bot/price-sources-historical.js`](../src/bot/price-sources-historical.js)
+for a past price.
+
+### The Order of the Price Services
+
+The order is two settings. Each is a list of services, the first asked
+first:
+
+| Setting | The services it ranks | As shipped |
+| --- | --- | --- |
+| `currentOnlyPriceServiceOrder` | Those that give only a token's price now | `dextools`, `dexscreener` |
+| `currentAndHistoricalPriceServiceOrder` | Those that give its price now and at a past moment | `coingecko`, `defillama`, `moralis` |
+
+- A lookup of a price now asks the first list's services, then the
+  second's.
+- A lookup of a past price asks the second list's services alone, since
+  the first's cannot answer.
+
+Each list names every service of its group once: the order is the
+operator's, the membership is not (`src/lib/price-service-rankings.js`).
+The shipped lists are in `bot-config-defaults.json`. An operator chooses
+their own in the dashboard, in Settings → Price Services, which saves
+them in `bot-config.json` → `global` (`POST /api/config`). The bot
+follows a saved list from the next lookup on
+(`src/bot/price-order.js`). A list that repeats or omits a service stops
+startup, and a save of one is refused (http 400). `GET /api/status`
+publishes both lists as the bot applies them, and the dialog builds its
+drop-downs from that answer: the page holds no copy of the services or
+their order (`src/client/web/js/dashboard-price-services.js`).
+
+Whether a service in a list is asked depends on the token's chain and on
+the service's key:
+
+- A service is asked only where it has an id for the token's chain. Each
+  service names chains its own way, so a chain's entry in `chains.json`
+  holds its id at each (`priceServices`), and `""` where the service does
+  not cover the chain.
+- DexTools is asked only while a key is stored and switched on, at the
+  pace of the key's plan (`src/bot/dextools-prices.js`).
+- CoinGecko is asked with no key through GeckoTerminal, its public api
+  for the pools of decentralized exchanges. With the operator's api key
+  stored and switched on, the same requests go to CoinGecko's own api,
+  which allows more of them a minute.
+- DefiLlama takes no key. It keeps a coin's price as records taken from
+  time to time, minutes to hours apart, and each answer says when its
+  record is of. LP Ranger decides from that what the record counts as
+  (`src/bot/defillama-prices.js`); the next two sections say how.
+- Moralis is asked only while a key is stored and switched on, in the
+  dashboard's Price Services dialog (Settings → Price Services).
+- A key its service has just refused is left unused for a time, as
+  [The Price Services' Api Keys](#the-price-services-api-keys) says.
+
+No other file asks a price service for a price. The checks of an api key
+ask a service too, and so does the api-key tool's forwarder, and neither
+answer is used as a price. A test reads the source of the app and its
+tools and fails the build on a file that names a service's address, a
+function that asks one, or a function that gives the order, unless the
+test lists that file with its reason
+(`test/price-lookups-one-order.test.js`).
+
+### The Price Services' Api Keys
+
+Three price services take an api key. DexTools and Moralis answer only
+with one. CoinGecko answers without one, through GeckoTerminal. With one
+it allows more requests a minute, and it gives a listed coin's own price
+at a past moment (see [Historical Prices](#historical-prices)).
+
+- **Where a key is kept.** Encrypted with the wallet's password in
+  `app-config/user-configurable/api-keys.json`
+  ([`src/lib/api-key-store.js`](../src/lib/api-key-store.js)), and held
+  in memory once opened
+  ([`src/lib/api-key-holder.js`](../src/lib/api-key-holder.js)). The
+  dashboard's Price Services dialog saves any of the three, and so does
+  `npm run api-keys` ([its manual](util/api-keys/user-manual.md)).
+  The first set-up runs the same dialog: the wallet's set-up dialog
+  opens it from a button on each of its tabs. No wallet exists then, so
+  the server has no password to encrypt a key with. The dialog keeps
+  what is entered and sends it once the wallet is confirmed, each key
+  with the wallet's new password (`flushPendingPriceServices`,
+  [`src/client/web/js/dashboard-price-services.js`](../src/client/web/js/dashboard-price-services.js)).
+  `POST /api/api-keys` takes a key for any of the three, and refuses one
+  for any other service. A save answers once the key is written and
+  held: a 500 is a failure to write, and no service is asked about the
+  key after the save.
+- **A CoinGecko key's type.** CoinGecko gives a free Demo key and the
+  keys of its paid plans. It takes each at an address and in a header of
+  its own, and refuses a key sent to the other type's address. So the
+  type is saved beside the key, in plain text: `coingeckoKeyType`, `demo`
+  or `paid`. On a save through the server, CoinGecko is asked about the
+  key as a Demo key and then as a paid plan's (`coinGeckoKeyTypeOf`,
+  [`src/server/api-key-save.js`](../src/server/api-key-save.js)), each at
+  LP Ranger's own address for that type (`askCoinGeckoAbout`,
+  [`src/lib/coingecko-key.js`](../src/lib/coingecko-key.js)). A key it
+  refuses as each is not saved. A type CoinGecko cannot be asked about
+  is passed over for the next, so a paid plan's key is still found
+  while CoinGecko's public api does not answer. When no type takes the
+  key and one could not be asked about, the save answers 502 and asks
+  for another try. Each type's address and pace are `coinGecko.demo` and
+  `coinGecko.paid` in `price-services.json`.
+- **A DexTools key's plan.** A DexTools key belongs to one of four
+  plans: Trial, Standard, Advanced or Pro. Each plan is asked at an
+  address of its own, the plan's name a part of it, and a key sent to
+  another plan's address is refused. The key file keeps no plan, so
+  LP Ranger finds it: it asks each plan's address about the key in turn,
+  about a second apart, and the one that takes the key is the key's plan
+  (`dexToolsPlanOf`,
+  [`src/lib/dextools-key.js`](../src/lib/dextools-key.js)). The plan is
+  held in memory with the key and found again after a restart: when the
+  keys are opened, or at the first price lookup that needs it. A save
+  through the server finds the plan first, and a key every plan's
+  address refuses is not saved. When the plan held stops taking the key,
+  as after a change of plan, the next check of the key finds the plan
+  again.
+- **Each key's switch.** `coingeckoEnabled`, `dextoolsEnabled` and
+  `moralisEnabled` in `bot-config.json` → `global` say whether a stored
+  key is used. A switch that is off means no request with that key.
+- **One function opens the saved keys**: `openPriceServiceKeys`
+  ([`src/lib/price-service-keys.js`](../src/lib/price-service-keys.js)).
+  The server calls it at the wallet's unlock. The headless bot calls it
+  when it unlocks the wallet with a password. So both price with the
+  same keys. It applies every key's switch before it holds the first
+  key, so a key switched off is never used, and it reads a key and its
+  type from one read of the file. Each service is then asked about its
+  key once (`checkPriceServiceKeys`), and the log names a key its
+  service refuses. A headless bot run with `PRIVATE_KEY` has no
+  password, so it opens no key and prices with the services that need
+  none.
+- **The server opens and saves the keys one at a time.** An unlock that
+  opens the keys and a `POST /api/api-keys` that saves one each wait
+  for the other to finish (`_keysLock`,
+  [`src/server/server-routes.js`](../src/server/server-routes.js)).
+  Otherwise an opening that read a key's entry before a save replaced
+  it would hold the replaced key after the save.
+- **A check of a key.** CoinGecko and Moralis are given
+  `keyChecks.timeoutSec` to answer a check, 15 seconds as shipped, and
+  DexTools `dexTools.requestTimeoutSec`. A key is called refused only
+  for an answer that refuses it: http 400, 401 or 403. A service that
+  cannot be reached, gives no answer in time, or answers with a failure
+  of its own says nothing of the key, and the check throws.
+- **No keyed request follows a redirect.** Each is sent with
+  `redirect: "error"`: a redirect to another host would carry the key's
+  header there.
+- **A refused key rests.** A service refuses a key with http 401 or 403
+  when it does not take the key, and with 429 when the key has had too
+  many requests. CoinGecko also refuses one with http 400 and a code of
+  its own for the key (`_codeIsTheKeys`,
+  [`src/bot/coingecko-request.js`](../src/bot/coingecko-request.js)).
+  The key is then left unused for ten seconds, and for
+  twice as long after each further refusal in a row, two minutes at most
+  ([`src/bot/price-key-rest.js`](../src/bot/price-key-rest.js)). The ten
+  seconds are the first of `backoff.retryDelaysMs` in
+  `price-services.json`, and the two minutes are `backoff.maxPenaltyMs`
+  (see [Rate Limiting](#rate-limiting)). The
+  lookup goes on with the other services meanwhile. The first answer
+  that is not a refusal ends the rest. A request CoinGecko refuses the
+  key for is sent again without the key at once, to GeckoTerminal, so
+  the refusal costs no price.
+- **Three refusals from CoinGecko are the request's, not the key's.**
+  The key's plan does not include the request, the moment asked about
+  is older than the plan's history, or a parameter of the request is
+  wrong. Each is answered as "no price here", with no rest and no
+  second request (`_refusalIsTheRequests`,
+  [`src/bot/coingecko-request.js`](../src/bot/coingecko-request.js)).
+- **A request DexTools does not answer rests DexTools itself.** DexTools
+  requests wait their turn one behind another (see
+  [Rate Limiting](#rate-limiting)), so each lookup in line would
+  otherwise wait out an unanswered request of its own. A request is
+  given `dexTools.requestTimeoutSec` to answer, 30 seconds as shipped.
+  After one that fails or gets no answer in that time, DexTools is not
+  asked for ten seconds, and for twice as long after each further
+  failure in a row, two minutes at most, by the same two settings. A
+  request whose turn comes while DexTools or its key rests is not sent
+  ([`src/bot/dextools-prices.js`](../src/bot/dextools-prices.js)).
+- **The state of each key** is what `GET /api/api-keys/status` answers,
+  one word for each service: `none`, `locked`, `disabled`, `valid`,
+  `invalid`, `quota`, `unsupported` where the active chain leaves the
+  key unused, or `unanswered` when the service could not be asked about
+  the key. The dialog shows an unanswered key with no colour and no
+  warning, since nothing was learned of it
+  ([`src/server/api-key-status.js`](../src/server/api-key-status.js)).
+
+A key is sent in a header, never in a url, and no log line holds one.
 
 ### Current Prices
 
-`fetchTokenPriceUsd()` tries each source in order and returns the first
-non-zero result. A service the chain's `priceServices` entry in
-`chains.json` gives no id for is not asked.
+`fetchTokenPriceUsd()` asks each service in that order and returns the
+first price above zero, behind an in-memory cache (two minutes as
+shipped). In the shipped order:
 
-1. **Moralis** (primary), asked only when a key is stored and Moralis is
-   switched on in Settings. **The API key is free** (sign up at
-   <https://moralis.com/>); paste it into the dashboard Settings dialog and
+1. **DexTools**, asked only when a key is stored and switched on. It
+   gives a token's price by the token's contract address
+   (`dexToolsCurrent`, `src/bot/dextools-prices.js`). Its Trial plan
+   allows 100,000 calls a month. Current prices take about 290 calls a
+   day for each token while the dashboard is watched, so Trial covers
+   about eleven tokens watched around the clock. Past a plan's calls
+   DexTools refuses the key, the key rests, and the next service
+   answers.
+2. **DexScreener**: free, no key needed. It answers a token with every
+   pair the token trades in, whichever side of the pair it is on, and a
+   pair's price is its base token's. So LP Ranger reads only the pairs
+   the token is the base of, and takes the one with the most liquidity
+   (`_fetchDexScreener`, `src/bot/price-sources-current.js`). A token
+   that is the base of no pair has no price from DexScreener, and it
+   drops a token with no LP activity in 24 hours.
+3. **CoinGecko**: with no key, through GeckoTerminal, which is free and
+   rate-limited to 30 calls/min (see "Rate limiting" below). With the
+   operator's key, the same request goes to CoinGecko's own api, at the
+   key's pace.
+4. **DefiLlama**: free, no key needed. Its price counts as a price now
+   only while its record is no older than LP Ranger itself keeps a
+   current price: two minutes for a token as shipped (`priceCacheTtlMs`),
+   an hour for the dust unit, and four seconds inside a rebalance or
+   compound (`moveCacheTtlMs`). An older one is passed over for the next
+   service, and a log line says how old it is. Measured on 2026-12-02,
+   its records of PulseChain coins were nine minutes to 2.4 hours old,
+   and those of the gold tokens on Ethereum under a minute, so as shipped
+   it serves the dust unit and seldom a PulseChain token.
+5. **Moralis**, asked only when a key is stored and its switch is on in
+   the dashboard's Price Services dialog. **The API key is free** (sign
+   up at <https://moralis.com/>); paste it into that dialog and
    it's encrypted at rest in `app-config/user-configurable/api-keys.json`. Most reliable for
    meme tokens that the free aggregators drop.
 
@@ -629,38 +845,90 @@ non-zero result. A service the chain's `priceServices` entry in
    `dev-clean`, or manually deleting `app-data/scan-cache/`), or several fresh wallet
    scans in a row can spend it in one session. Once it is spent, Moralis
    refuses the key until the quota resets, and prices come from the
-   GeckoTerminal and DexScreener fallbacks below, which cover meme tokens
-   less completely. Waiting or a paid plan are the only ways back to
-   Moralis.
+   other services, which cover meme tokens less completely. Waiting or a
+   paid plan are the only ways back to Moralis.
 
-   Quota-exhaustion errors are parsed separately from invalid-key errors
-   so the dashboard shows an **orange** Moralis indicator while you're
-   quota-locked, versus a **deep red** indicator for an invalid or
-   unauthorized key.
-2. **GeckoTerminal** — free, no key needed, but rate-limited to 30 calls/min
-   (see "Rate limiting" below).
-3. **DexScreener** — free, no key needed, but drops tokens with no 24h LP
-   activity, which is why it's the last fallback rather than the first.
-   It answers a token with every pair the token trades in, whichever
-   side of the pair it is on, and a pair's price is its base token's. So
-   LP Ranger reads only the pairs the token is the base of, and takes the
-   one with the most liquidity (`_fetchDexScreener`,
-   `src/bot/price-sources-current.js`). A token that is the base of no
-   pair has no price from DexScreener.
+   Quota-exhaustion errors are parsed separately from invalid-key errors,
+   so the dot beside the dashboard's Price Services menu item is
+   **orange** while a key in use is out of calls, and **deep red** for a
+   key its service refuses. One dot covers the three keys: red comes
+   before orange and orange before green, and the dot's title says each
+   key's state.
 
 ### Historical Prices
 
-A historical lookup resolves a token's USD price at a specific block.
-This is how the HODL baseline, P&L epoch reconstruction, and
-closed-position history are populated. Both services are reached through
-`fetchHistoricalPriceGecko()`, despite its name: Moralis is asked first
-when a key is stored and the caller has a block number, and GeckoTerminal
-answers for any token still at zero.
+A historical lookup resolves a token's USD price at a past moment: the
+block of a mint, a deposit or a compound. This is how the HODL baseline,
+P&L epoch reconstruction, and closed-position history are populated. A
+pool's two tokens are priced through `fetchHistoricalPriceGecko()`,
+which asks every service that gives a past price, whatever its name
+says. One token with no pool in hand, such as the native token gas is
+paid in, is priced through `fetchHistoricalTokenPriceUsd()`.
 
-The historical flow is substantially more complex than current-price
-fetching because GeckoTerminal's OHLCV endpoint requires a **pool address**
-and a **pool-side token identifier** (`base` or `quote`) — which don't
-always match the Uniswap v3 `token0`/`token1` ordering:
+LP Ranger knows the moment of the transaction, so it wants the price at
+that minute, and takes a coarser one only when no service has it. A
+lookup goes in three steps. Within a step it asks the services in the
+operator's order, and stops at the first price above zero:
+
+1. **The price at the minute.** CoinGecko gives the close of the pool's
+   minute candle, which is the pool's last trade at or before the
+   moment. DefiLlama gives the price record it holds nearest the moment,
+   when that record is within a minute of it. Moralis gives the price at
+   the block, when the caller has the block.
+2. **An estimate near the moment**, only when no service has the first.
+   CoinGecko gives the close of the pool's hour candle. Then, with a
+   key, it gives the hourly price it keeps of a coin it lists, when one
+   is within half an hour of the moment. DefiLlama gives the same
+   record, when it is within six hours of the moment.
+3. **The day's closing price**, only when no service has an estimate:
+   the close of the pool's day candle.
+
+A pool's candles are the same from GeckoTerminal, asked with no key, and
+from CoinGecko's own api, asked with one.
+
+An example, with a Moralis key stored and the shipped order. A deposit
+made in a minute the pool traded in is priced from the pool's minute
+candle, and no other service is asked. A deposit made before the pool's
+first trade of that day has no minute candle of the day. DefiLlama's
+nearest record is 13 minutes from the deposit, so it is no price at the
+minute, and Moralis prices the deposit at its block. With no Moralis
+key, the pool's hour candle prices it, or where the pool has none,
+DefiLlama's record of 13 minutes away.
+
+DefiLlama is asked once for a lookup: one request names every token it
+is to price, and its answer serves both of its steps. The minute and
+the six hours are `defiLlama.atTheMinuteSec` and
+`defiLlama.estimateWithinSec` in `price-services.json`. Measured on
+2026-12-02 over ten PulseChain coins at four past moments each, its
+record was a median 13 minutes from the moment, 100 minutes at worst,
+and its price a median 0.56% from GeckoTerminal's minute candle. Its
+history reaches back to 2023 for the main PulseChain coins, well past
+GeckoTerminal's 180 days, and it priced 19 of 22 coins tried.
+
+CoinGecko keeps a price of its own for each coin it lists, worked out
+across the coin's markets, one figure each hour. It gives that price by
+the coin's contract address (`listedCoinPriceNear`,
+[`src/bot/coingecko-listed-history.js`](../src/bot/coingecko-listed-history.js)).
+It reaches further back than a pool's candles: two years on the Basic
+plan, where the candles reach six months. LP Ranger asks for it only
+with a CoinGecko key, since without one CoinGecko refuses after about
+six such requests a minute. It asks only for a chain CoinGecko has a
+platform id for (`priceServices.coinGeckoPlatform`). It takes the hourly
+price nearest the moment, when that is no farther from the moment than
+`coinGecko.listedPriceWithinSec` in `price-services.json` allows, half
+an hour as shipped. Measured on 2026-12-02 for WPLS at four past
+moments, the hourly price 37 minutes before the moment was 1.3% to 5.4%
+from the pool's minute candle. A coin CoinGecko does not list has no
+price here: of fourteen PulseChain coins tried, eleven are listed.
+
+Each token of a pair takes the first price found for it, and a token
+that has its price is not asked about again. A token no service prices
+comes back 0, and each caller decides what that means.
+
+Reading a pool's candles takes more than one request, because
+GeckoTerminal's OHLCV endpoint requires a **pool address** and a
+**pool-side token identifier** (`base` or `quote`), which don't always
+match the Uniswap v3 `token0`/`token1` ordering:
 
 - **Pool orientation cache** — on first lookup per pool, a one-shot GET to
   the GeckoTerminal pool-info endpoint records whether the pool's `base`
@@ -674,10 +942,11 @@ always match the Uniswap v3 `token0`/`token1` ordering:
   pool's price as candles of a minute, an hour and a day, each listed
   under the Unix second it starts at. Asked for one candle with
   `before_timestamp` set to a moment, it answers with the newest candle
-  that starts at or before that second. `_fetchGeckoTerminalOhlcv` asks
-  as of the block's own time, the minute's candle first, then the
-  hour's, then the day's, and takes the first that starts on the block's
-  UTC day:
+  that starts at or before that second. Each size is asked as of the
+  block's own time (`candleCloseAt`, `src/bot/gecko-candles.js`), the
+  minute's candle at the first step, the hour's at the second and the
+  day's at the third, and a candle is used only when it starts on the
+  block's UTC day:
   - The minute's candle is the pool's last trade before the block, so a
     pool that had traded that day answers in one request.
   - Where the pool had not yet traded that day, as at a mint made before
@@ -687,12 +956,14 @@ always match the Uniswap v3 `token0`/`token1` ordering:
   - A pool with no trade on that UTC day gives no price.
   - A size GeckoTerminal still refuses after the retries, answers with
     an error status, or that fails on the way is passed over like one
-    that holds no candle, and the next is asked. A coarser price of the
+    that holds no candle, and the lookup goes on. A coarser price of the
     block's own day is taken before none at all, because with none a
     deposit is valued at today's price (`_currentPriceFallback`,
     `src/bot/bot-deposit.js`).
 
-  All three sizes reach back the same 180 days on the free api.
+  All three sizes reach back the same 180 days on GeckoTerminal. With a
+  key they reach as far as the key's plan does: six months on a Demo
+  key and on the Basic plan.
 
 Historical USD values (token prices, exit/entry amounts) are recorded in
 `rebalance_log.json` at rebalance time so subsequent P&L lookups don't need
@@ -703,10 +974,56 @@ to re-query historical price APIs for events that have already occurred.
 The free GeckoTerminal API allows 30 calls/min. A centralized sliding-window
 rate limiter (`geckoRateLimit()` in
 [`src/bot/gecko-rate-limit.js`](../src/bot/gecko-rate-limit.js)) is applied to
-**every** GeckoTerminal call and is shared between `price-fetcher.js` and
-`gecko-pool-cache.js` so all callers (HODL baseline, epoch reconstruction,
-position history, pool-orientation bootstraps) draw from a single budget.
-If the window is full the caller automatically waits until a slot opens.
+**every** GeckoTerminal call, in the one function that sends them
+(`coinGeckoPoolsRequest`,
+[`src/bot/coingecko-request.js`](../src/bot/coingecko-request.js)), which
+`gecko-candles.js`, `price-sources-current.js` and `gecko-pool-cache.js`
+all call. So all callers (HODL baseline, epoch reconstruction,
+position history, pool-orientation bootstraps) draw from a single budget:
+`geckoTerminal.callsPerMinute` in `price-services.json`, 20 as shipped,
+kept under GeckoTerminal's 30.
+If the window is full the caller automatically waits until a slot opens:
+until the oldest call in the window is a minute old, and
+`rateWindow.slackMs` longer, 200 ms as shipped.
+
+A price service refuses with http 429 when it has had enough. A request
+that is retried then waits each of `backoff.retryDelaysMs` in turn, 10,
+30 and 60 seconds as shipped, and is given up after the last. Every
+other call to that service waits too, for a time that doubles with each
+refusal in a row, up to `backoff.maxPenaltyMs`, two minutes as shipped
+([`src/bot/price-source-backoff.js`](../src/bot/price-source-backoff.js)).
+A refused api key, and DexTools after a request it does not answer, rest
+by the same figures. None of them is written in code.
+
+A request made with a CoinGecko key is counted against the key at
+CoinGecko, not against GeckoTerminal's public budget. So those requests
+have a window of their own (`coinGeckoKeyRateLimit()`), held to the pace
+of the key's type in `price-services.json`:
+`coinGecko.demo.callsPerMinute`, 80 as shipped, under a Demo key's 100;
+or `coinGecko.paid.callsPerMinute`, 240 as shipped, under the Basic
+plan's 300. An operator on a larger plan raises the paid figure in
+their own copy of that file, in `app-config/user-configurable/`.
+
+DexTools allows each plan so many requests a second and so many at one
+time, so every request to it is sent in a turn (`inDexToolsTurn()` in
+[`src/lib/dextools-key.js`](../src/lib/dextools-key.js)), a price's and
+a key check's alike. No more turns are under way at once than the plan
+allows, and each starts no sooner after the one before than the plan's
+pace allows. The figures are `dexTools.plans` in `price-services.json`,
+the pace set under each plan's own limit:
+
+| Plan | DexTools allows | LP Ranger keeps to |
+| --- | --- | --- |
+| Trial | 1 a second, 1 at once | 0.9 a second, 1 at once |
+| Standard | 2 a second, 2 at once | 1.8 a second, 2 at once |
+| Advanced | 5 a second, 5 at once | 4.5 a second, 5 at once |
+| Pro | 15 a second, 10 at once | 13.5 a second, 10 at once |
+
+So with a Trial key a burst of lookups is answered one a second, each
+waiting its turn. A turn ends only when its caller has read the answer,
+so a refusal one request meets is known before the next in line is sent.
+While a key's plan is not yet found, the slowest plan's figures are kept
+to.
 
 ### In-Memory Cache
 
@@ -1182,8 +1499,12 @@ price scale. Do NOT edit the file in
 
 `fetchDustUnitPriceUsd()` in
 [`src/bot/price-fetcher.js`](../src/bot/price-fetcher.js) walks the
-`priceSourceTokens` list in order. For each token it tries Moralis first,
-then DexScreener. The first non-zero result wins. Results are cached with a
+`priceSourceTokens` list in order. Each token's price is asked as any
+token's is: of the price services in the operator's order (see
+[The Order of the Price Services](#the-order-of-the-price-services)), by
+the ids the token's entry gives for its own chain (`priceServices`),
+which need not be the chain LP Ranger runs on. The first price above
+zero wins. Results are cached with a
 dedicated TTL (`getDustUnitPriceCacheTtlMs`, `src/bot/price-fetcher-gate.js`)
 so repeated `isDust()` calls during a single rebalance don't hammer the
 price APIs.
@@ -1587,12 +1908,12 @@ naming its transaction (`_freshDeposits`, `src/bot/lifetime-hodl.js`).
 So Total Lifetime Deposit prices every deposit at its own block, and a
 scan that builds the list again from the chain, as Reload Current
 Position does, enters the same deposits the count recorded, at the same
-blocks. Reload asks for their prices again, past the cache. With a
-Moralis API key a past block's price comes back the same; without one
-GeckoTerminal answers with the close of a candle of the deposit's own
-UTC day, the minute's where the pool had traded that day (see
-**Historical Prices**, above), so a deposit first priced before that
-candle closed can come back a little different. A list an earlier version
+blocks. Reload asks for their prices again, past the cache. A price
+Moralis gave at the block comes back the same. One read from a
+GeckoTerminal candle of the deposit's own UTC day, the minute's where
+the pool had traded that day (see **Historical Prices**, above), can
+come back a little different when the deposit was first priced before
+that candle closed. A list an earlier version
 saved holds each window it read as one entry at the mint's block,
 naming no transaction; the scan keeps such an entry until the list is
 built again, which the upgrade from 0.9.10 has the first start do (see
@@ -2052,10 +2373,11 @@ blocks before the deposit, with no other deposit after it
 such collect is the owner's own coins, and its figure is 0%. The
 liquidity before the deposit is the running total of the NFT's events.
 The prices are those at the deposit's block, through the historical-price
-cache, which keeps each under its block (`compoundPricesFor`). With a
-Moralis key stored, Moralis prices each coin at that block. Without
-one, or for a coin Moralis has no price for, GeckoTerminal's candle for
-the deposit's moment does. Two compounds on one day are two lookups. A price lookup
+cache, which keeps each under its block (`compoundPricesFor`). The price
+services are asked in the operator's order (see **Historical Prices**):
+GeckoTerminal's minute candle for the deposit's moment and, with a
+Moralis key stored, Moralis at that block. Two compounds on one day are
+two lookups. A price lookup
 that fails, or finds a price for only one coin, gives no figure. The
 entry then keeps the figure it already held, from an earlier rebuild
 (`_chainOrEarlier`), since Re-scan Prices reads past the price cache
@@ -2568,6 +2890,17 @@ Whether a chain has one is
 [`src/lib/aggregator-in-use.js`](../src/lib/aggregator-in-use.js)'s answer,
 the same one the swap and the "Route:" badge act on.
 
+The order the price services are asked in is quoted the same way. The
+table holds each of the two rankings as a list of names
+(`currentOnlyPriceServices`, `currentAndHistoricalPriceServices`), and
+the place each service is asked in, for a price now and for a past price
+(`priceNowPlaceDextools`, `pastPricePlaceCoingecko` and the rest, each
+named after its service). The manual's Price Service Priorities table is
+built on them. They state the default order, as every figure states a
+default: the shipped ranking, or the operator's copy of
+`bot-config-defaults.json`. An order saved in the Price Services dialog
+is in `bot-config.json`, and the dialog is where it shows.
+
 [`src/server/resolved-settings.js`](../src/server/resolved-settings.js) resolves the
 values on the server in the bot's order: the shipped file, the
 operator's copy in `app-config/user-configurable/`, then `.env` (from
@@ -2927,9 +3260,9 @@ What the tool does:
    re-deposit by reusing the production classifier
    (`_filterRebalances` from `src/bot/compounder.js`), so the labels match
    the bot's own bookkeeping.
-5. Prices every event at live USD, printing Moralis, GeckoTerminal,
-   and DexScreener separately alongside the cascade result so a single
-   divergent provider is visible.
+5. Prices every event at live USD, printing each price service the bot
+   asks separately alongside the cascade result, in the order the bot
+   asks them, so a single divergent provider is visible.
 6. Compares against the recorded `compoundHistory` rows when the
    config is present.
 7. Runs hypothesis checks on any gap.
@@ -2990,7 +3323,7 @@ Options:
 | `--usd <amount>` | A reported figure to explain. Runs the hypothesis checks against every in-window event even when no config row is available. |
 | `--days <n>` | Scan window in days (default 30). |
 | `--from-block <n>` | Explicit window start; overrides `--days`. |
-| `--moralis-key <key>` | Include the bot's primary price source. Prefer the `MORALIS_API_KEY` environment variable — a key passed as an argument is visible in shell history and to `ps`. The key is never printed or logged. |
+| `--moralis-key <key>` | Include Moralis among the price sources. Prefer the `MORALIS_API_KEY` environment variable — a key passed as an argument is visible in shell history and to `ps`. The key is never printed or logged. |
 | `--help` | Usage summary. |
 
 Examples:
@@ -3003,7 +3336,7 @@ node util/diagnostic/verify-compound-usd 162980 --usd 240.10
 node util/diagnostic/verify-compound-usd --token-id 162980 \
      --usd 240.10 --days 7
 
-# Include the primary price source:
+# Include Moralis among the price sources:
 MORALIS_API_KEY=… node util/diagnostic/verify-compound-usd 162980
 ```
 
@@ -3012,10 +3345,12 @@ Caveats:
 - Live prices are *today's*. A figure reported days ago is compared
   against current prices, so a genuine market move shows up as a
   modest ratio. Investigate the large ones; a `1.2x` is probably drift.
-- Moralis is the bot's primary source but needs an API key. Without
-  one the tool reports it as unavailable rather than as `$0`.
-  GeckoTerminal and DexScreener are keyless and usually bracket the
-  true price well enough.
+- Moralis is asked only with an API key. Without one the tool reports
+  it as having no key rather than as `$0`. DexScreener, GeckoTerminal
+  and DefiLlama are keyless and usually bracket the true price well
+  enough.
+- DexTools is not asked. It answers only with a key, and the tool takes
+  none for it.
 - When the mint predates the scan window the tool says so and
   classifies conservatively: with no in-window mint, no
   `IncreaseLiquidity` is labelled `mint`. Widen with `--days`.
@@ -3124,8 +3459,8 @@ procedure documented in README.md &sect; Update.
 new release, also in Step Six, straight after the copy (`node
 ./util/migration`). Each change a release makes to where a file lives or
 what it holds is one step, a file of its own in a folder named for the
-release it updates from (`from-0.9.9/`, `from-0.9.10/`), run in release
-order from the `STEPS` list in `util/migration/index.js`. Every
+release it updates from (`from-0.9.9/`, `from-0.9.10/`, `from-0.9.12/`),
+run in release order from the `STEPS` list in `util/migration/index.js`. Every
 step prints what it changed and is safe to run again; `--dry-run`
 reports without changing anything. The steps share two modules, beside
 `index.js`: `settings-copies.js` for the operator's copies of the settings files,
@@ -3133,12 +3468,14 @@ which keeps each old file in `tmp/` before changing it, and
 `env-file.js` for `.env`, which keeps each changed line as a comment and
 makes no copy, since the file holds the private key. Like the copy, it
 loads nothing from `node_modules`, since it too runs before `npm ci`:
-Node's built-ins, and two of the app's own modules that load nothing
-themselves (`src/lib/composite-key.js`, `src/lib/bot-config-keys.js`).
+Node's built-ins, and three of the app's own modules that load nothing
+themselves (`src/lib/composite-key.js`, `src/lib/bot-config-keys.js`,
+`src/lib/price-service-ids.js`).
 Its tests are in `util/test/migration.test.js`,
 `util/test/migration-099-settings.test.js`,
-`util/test/migration-from-0.9.10.test.js` and
-`util/test/migration-from-0.9.10-deposit-lists.test.js`.
+`util/test/migration-from-0.9.10.test.js`,
+`util/test/migration-from-0.9.10-deposit-lists.test.js` and
+`util/test/migration-from-0.9.12.test.js`.
 
 #### Cache Utilities
 
@@ -3216,10 +3553,31 @@ documentation is in `docs/util/bookkeeping-for-coins-in-transactions/`:
 
 Their settings are LP Ranger's own, read through `src/lib/config.js`, so
 `.env` and the operator's settings files apply to them as to the app.
-They fail over to no other rpc endpoint, and for prices ask Moralis,
-then CoinGecko, and no third service. They write only under
-`app-data/util/bookkeeping/`, except a Moralis key typed into the
-report, which goes into the app's own key store.
+They fail over to no other rpc endpoint, and for prices ask the
+services LP Ranger asks for a past price, in its order: CoinGecko,
+DefiLlama and, with its key, Moralis, and no fourth. The report needs
+no api key. Where LP Ranger has a CoinGecko or a Moralis key saved, it
+opens it with the wallet's password, typed at a prompt, and saves none.
+They write only under `app-data/util/bookkeeping/`.
+
+#### Developer Utilities
+
+`util/dev/` holds tools for someone changing LP Ranger's code. It has
+one, the api-key tool (`util/dev/api-keys/`, run as `npm run api-keys`):
+this repo's command-line tool for the api keys of the price services
+LP Ranger asks, DexTools, CoinGecko and Moralis. It lists and saves the
+keys in the app's own key file, and it forwards a developer's requests
+to a service with a saved key added, so the developer sees the service's
+answer and never the key. Its documentation is in `docs/util/api-keys/`:
+
+| You want to | Go to |
+| ----------- | ----- |
+| Save a key, or try a keyed api | [User Manual](util/api-keys/user-manual.md) |
+| See each command's arguments and exit status | [Commands](util/api-keys/commands.md) |
+| Know how the tool is built, and what its forwarder refuses | [Engineering Reference](util/api-keys/engineering.md) |
+
+It writes only the app's key file and its own session file,
+`app-data/util/dev/api-keys/session.json`.
 
 ---
 
@@ -3243,7 +3601,7 @@ lp-ranger/
 │   │   ├── evm-rpc-response-codes.json  ← RPC error-classifier substrings
 │   │   ├── logging.json      ← log-to-file toggle + path, error-log path
 │   │   ├── lp-providers.json   ← LP-provider name keyed by <factory>_<positionManager> (EIP-55), with the chains each is verified on
-│   │   ├── price-services.json ← each price service's base url
+│   │   ├── price-services.json ← each price service's base url, and the figures it is asked by
 │   │   ├── setting-bounds.json ← the range each checked setting must fall in
 │   │   ├── setting-labels.json ← names the Activity Log's "Setting Saved" lines use for config keys
 │   │   ├── ui-defaults_layout.json  ← dashboard layout settings, built into its CSS
@@ -3259,7 +3617,8 @@ lp-ranger/
 │       ├── bot-config.backup.json  ← runtime (gitignored) — auto snapshot (config-stomp safety net)
 │       ├── wallet.json       ← runtime (gitignored) — encrypted wallet
 │       └── api-keys.json     ← runtime (gitignored) — encrypted API keys
-│                                (Moralis, Telegram bot token + chat ID)
+│                                (CoinGecko, DexTools, Moralis, Telegram
+│                                bot token + chat ID)
 └── app-data/                 ← per-install runtime data
     ├── README.md             ← tracked
     ├── rebalance_log.json    ← runtime (gitignored) — historical P&L events
@@ -3281,9 +3640,8 @@ One home for each kind of data:
 - **`app-data/util/bookkeeping/`** — the csv reports the bookkeeping
   tools in `util/bookkeeping/` write, one per wallet, range of days and
   time zone, and in `scan-cache/` the prices they fetched. The
-  bookkeeping tools write nothing else, with one exception: when no Moralis
-  api key is saved, the report saves the one typed in the app's own store
-  in `app-config/`, since the app and the report share one key
+  bookkeeping tools write nothing else: the report reads the api keys
+  the app keeps in `app-config/`, and saves none
   ([Bookkeeping Utilities](#bookkeeping-utilities)).
 - **`tmp/`** — only what is disposable, such as the server's PID file.
 
@@ -3321,9 +3679,15 @@ One home for each kind of data:
   — tarball upgrades overwrite it.
 - **`app-defaults-for-user-configurable/price-services.json`** —
   Tracked shipped default. The base url of each price service's api
-  (DexScreener, GeckoTerminal, Moralis), version included where the url
-  carries one. Read once at module load by `src/lib/price-service-urls.js`,
-  which every price request is built through. Whether a service is asked
+  (DexScreener, DexTools, GeckoTerminal, CoinGecko's two, DefiLlama,
+  Moralis), version included where the url carries one, and every figure
+  the services are asked by: the pace kept with each, the backoff from
+  one that refuses, how far from a past moment a price may be, and the
+  time a request or a key check is given to answer. Three urls are read
+  once at module load by `src/lib/price-service-urls.js`: DexScreener's,
+  GeckoTerminal's and Moralis's. Every other url is read when a request
+  asks for it (`priceServiceBaseUrl`, in the same file), and so is every
+  figure (`src/lib/price-service-settings.js`). Whether a service is asked
   on a chain is per chain instead: `chains.json` → `priceServices` gives
   the chain's id at each service, or `""` for a service that does not
   cover the chain, which is then not asked.
@@ -3371,7 +3735,7 @@ One home for each kind of data:
   successful call, unless the caller passes `skipBackups`. The server
   and the bot call it twice as they start: their own load, then the
   price library's read of its three cache lifetimes
-  (`readPriceCacheSettings`, `src/bot/price-fetcher-gate.js`), when the
+  (`readPriceSettings`, `src/bot/price-fetcher-gate.js`), when the
   bot's parts are built (`buildBotParts`, `src/bot/bot-interface.js`),
   never as the library loads. Nothing is saved between the two, so the
   snapshot holds the file as it was before that run saved anything. A tool under
@@ -3410,9 +3774,13 @@ One home for each kind of data:
   the one home of how the wallet file is saved and put back; the other
   docs point here.
 - **`user-configurable/api-keys.json`** — Runtime, gitignored.
-  Encrypted storage for third-party API keys (Moralis, Telegram bot
-  token + chat ID), using the same wallet password and encryption
-  scheme as `wallet.json`. Read/written by `src/lib/api-key-store.js`.
+  Encrypted storage for third-party API keys (CoinGecko, DexTools,
+  Moralis, Telegram bot token + chat ID), using the same wallet password
+  and encryption scheme as `wallet.json`. Beside a CoinGecko key is its
+  type in plain text (`coingeckoKeyType`, `demo` or `paid`), which says
+  where CoinGecko takes the key. A DexTools key's plan is not kept
+  here: LP Ranger finds it when the keys are opened. Read/written by
+  `src/lib/api-key-store.js`.
   Under `node --test` it is a file in the test process's own temp
   folder, unless the `API_KEYS_FILE_PATH` environment variable names
   another.
@@ -3769,7 +4137,11 @@ only be changed by editing
 | `checkIntervalSec` | `300` | the JSON file or `CHECK_INTERVAL_SEC` in `.env`, then restart | Seconds between the bot's checks of every position. One global value, since the dashboard's idle and wake timing are built on it |
 | `rebalanceGasDeferPct` | `0.5` | the JSON file, then restart | A rebalance waits when its gas would cost more than this percent of the position's value |
 | `gasDeferRetrySec` | `3600` | the JSON file, then restart | How long a waiting rebalance waits before the bot looks again, in place of the poll interval |
-| `moralisEnabled` | `true` | the Moralis API Key dialog | Whether the stored Moralis key is used for price lookups. Separate from whether a key exists, so switching it off stops the calls without discarding the key — which is what an operator wants when a quota runs out. The control is disabled when no key is configured. This default, an operator's copy on top, decides until the switch is saved (`moralisEnabledIn`, [`src/lib/moralis-key.js`](../src/lib/moralis-key.js)) |
+| `moralisEnabled` | `true` | the Price Services dialog | Whether the stored Moralis key is used for price lookups. Separate from whether a key exists, so switching it off stops the calls without discarding the key — which is what an operator wants when a quota runs out. The control is disabled when no key is configured. This default, an operator's copy on top, decides until the switch is saved (`keyEnabledIn`, [`src/lib/price-service-keys.js`](../src/lib/price-service-keys.js)) |
+| `coingeckoEnabled` | `true` | the Price Services dialog | Whether the stored CoinGecko key is used. Off, every CoinGecko request goes to GeckoTerminal with no key, and a listed coin's hourly price is not asked for. It changes nothing while no key is stored. Decided as `moralisEnabled` is, and applied from the next price lookup on |
+| `dextoolsEnabled` | `true` | the Price Services dialog | Whether the stored DexTools key is used. Off, DexTools is not asked, and the next service in the order answers. It changes nothing while no key is stored. Decided as `moralisEnabled` is, and applied from the next price lookup on |
+| `currentOnlyPriceServiceOrder` | `dextools`, `dexscreener` | the Price Services dialog | The order the price services that give only a token's price now are asked in, as a list naming each once — see [The Order of the Price Services](#the-order-of-the-price-services). Applied from the next price lookup on |
+| `currentAndHistoricalPriceServiceOrder` | `coingecko`, `defillama`, `moralis` | the Price Services dialog | The order the price services that give a token's price now and at a past moment are asked in, as a list naming each once. Applied from the next price lookup on |
 | `priceCacheTtlMs` | `120000` | `POST /api/config` | In-memory token-price cache TTL — see [Idle-Driven Price-Lookup Pause](#idle-driven-price-lookup-pause) |
 | `dustUnitPriceCacheMultiplier` | `30` | `POST /api/config` | Dust-unit-price TTL as a multiple of `priceCacheTtlMs` |
 | `moveCacheTtlMs` | `4000` | `POST /api/config` | Cache TTL for the fresh-price window around a rebalance or compound |
@@ -4273,8 +4645,8 @@ What happens when the process starts, in order:
       only when the server was started with `--unlock-at-terminal`, from a password
       typed at the terminal prompt.
       - On success: when the key came from a password, it first
-        decrypts the stored api keys (Telegram, Moralis) with it,
-        logging a failure and going on; then it hands the bot the key
+        decrypts the stored api keys (Telegram's and the price
+        services') with it, logging a failure and going on; then it hands the bot the key
         (`setPrivateKey`) and asks it to start the positions saved as
         managed
         (`startManagedPositions`), one bot loop per position whose v2
@@ -5696,6 +6068,12 @@ well-vetted:
 - **Config** — `dotenv`.
 - **Validation** — `validator` (the rpc url check).
 - **Command lines** — `commander` (the `util/` tools' arguments).
+- **Api keys** — `crypto-price-fetchers`, the owner's own repository of
+  code the owner's projects share, installed from GitHub: the key store
+  the api-key tool calls (`util/dev/api-keys/`), the types and checks of
+  a CoinGecko key (`src/lib/coingecko-key.js`), and the header of a
+  request to DexTools with the function that holds one to a time limit
+  (`src/lib/dextools-key.js`).
 - **Formatting** — `numbro` (dashboard USD figures) and
   `telegram-escape` (Telegram's MarkdownV2).
 - **Client-side routing** — `navigo` (~5 KB).
@@ -5723,6 +6101,13 @@ v3) pins the exact resolved graph that was tested at each commit.
 run installs the exact tree recorded in the lockfile. That's why the
 three security-audit jobs, the pages build, and every matrix test job
 begin with `- run: npm ci`.
+
+One dependency is not an npm release: `crypto-price-fetchers` is named
+in `package.json` by its GitHub repository and its `main` branch. The
+lockfile records the commit that was installed, so `npm ci` installs
+that commit, fetched from GitHub over https, however far `main` has
+moved since. A newer commit comes in only when the lockfile is
+regenerated, or `npm update crypto-price-fetchers` is run.
 
 **Lockfile regeneration is mandatory during development:** The
 lockfile exists so every developer and CI run shares an identical
@@ -5925,6 +6310,18 @@ Philosophy section above:
   startup (`src/lib/value-kinds.js`).
 - `async-mutex` — rebalance lock.
 - `commander` — argument parsing and `--help` for the `util/` tools.
+- `crypto-price-fetchers` — the owner's repository of shared code, the
+  one dependency installed from GitHub and not from npm
+  (`github:nottoseethesun/crypto-price-fetchers#main`). Its key store
+  (`crypto-price-fetchers/api-key-store`) asks for, checks, encrypts and
+  reads api keys in LP Ranger's own key format; the api-key tool calls
+  it, and the app takes a CoinGecko key's types and checks from it. The
+  app sends a DexTools key in the header its DexTools client names
+  (`crypto-price-fetchers/dex-prices/dextools`), and holds a request to
+  DexTools to LP Ranger's own time limit with its time-limited fetch
+  (`crypto-price-fetchers/lib/time-limited-fetch`).
+  It brings `@noble/hashes`, `lodash`, `zod` and a `commander` of its
+  own.
 - `csrf` — CSRF token generation/verification (pillarjs).
 - `dotenv` — `.env` file loading.
 - `ethers` — EVM math, address checksumming, transaction signing.

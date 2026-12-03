@@ -1,41 +1,23 @@
 /**
  * @file src/lib/moralis-key.js
- * @description The stored Moralis api key: whether it is used, and
- * whether Moralis takes it. The server checks the key when it is saved
- * or unlocked and answers the key dialog's status question with it
- * (src/server/moralis-key-status.js); util/bookkeeping checks it before a
+ * @description The stored Moralis api key: whether Moralis takes it.
+ * The key is asked about when it is saved, when the keys are opened
+ * (src/lib/price-service-keys.js, which also says whether the key is
+ * used), and when the key dialog asks for its state
+ * (src/server/api-key-status.js); util/bookkeeping checks it before a
  * report prices through it.
  */
 
 "use strict";
 
+const {
+  fetchWithinTimeLimit,
+} = require("crypto-price-fetchers/lib/time-limited-fetch");
 const { log } = require("./log");
 const config = require("./config");
 const { getApiKey } = require("./api-key-holder");
 const { MORALIS_API } = require("./price-service-urls");
-const { readBotConfigDefaults } = require("./bot-config-defaults");
-
-/**
- * Whether the stored Moralis key is used: the operator's saved choice,
- * else the install's default.
- *
- * The choice is saved in bot-config.json's `global` section by the key
- * dialog's switch, and a `null` save clears it. With none saved, the
- * default in bot-config-defaults.json decides, the operator's copy of
- * that file on top. The server applies the answer when the wallet is
- * unlocked, and the bot on every save of the switch
- * (src/bot/settings-save.js); `GET /api/status` publishes it, so the
- * switch shows what is applied.
- *
- * @param {object|undefined} globalCfg  bot-config.json's `global`.
- * @returns {boolean}
- */
-function moralisEnabledIn(globalCfg) {
-  const saved = globalCfg?.moralisEnabled;
-  return typeof saved === "boolean"
-    ? saved
-    : readBotConfigDefaults().moralisEnabled;
-}
+const { priceServiceNumber } = require("./price-service-settings");
 
 /**
  * The request that checks a Moralis key on a chain: the price of the
@@ -52,14 +34,28 @@ function moralisProbeUrl(chain) {
   return `${MORALIS_API}/erc20/${token}/price?chain=${moralisChain}`;
 }
 
+/*-
+ *  The http statuses Moralis refuses a key with. A status of 500 or
+ *  more, or no answer, is Moralis's own failure and says nothing of the
+ *  key.
+ */
+const _KEY_REFUSED = Object.freeze([400, 401, 403]);
+
 /**
  * Ping Moralis with the in-memory key; return "valid" | "invalid" | "quota",
  * or null with no key. On a chain Moralis is not asked about — no Moralis
  * id, or no wrapped native token to price — it answers "unsupported"
  * without a request: the key is there, and it is the chain that leaves it
  * unused, which the dashboard must not report as a missing key.
+ * The request follows no redirect, which would carry the key to another
+ * address, and is given the time a key check is given
+ * (`keyChecks.timeoutSec` in price-services.json).
  * Logs the request URL, status, and response body for diagnostics.
  * @returns {Promise<string|null>}
+ * @throws {Error} When the answer says nothing of the key: Moralis
+ *   cannot be reached, gives no answer in time, or answers with a status
+ *   that is neither a success nor a refusal of the key, which the error
+ *   carries as `status`.
  */
 async function pingMoralis() {
   const key = getApiKey("moralis");
@@ -73,9 +69,17 @@ async function pingMoralis() {
     return "unsupported";
   }
   log.info("[moralis] Validating key → GET %s", url);
-  const r = await fetch(url, {
-    headers: { Accept: "application/json", "X-API-Key": key },
-  });
+  const r = await fetchWithinTimeLimit(
+    url,
+    {
+      headers: { Accept: "application/json", "X-API-Key": key },
+      redirect: "error",
+    },
+    {
+      timeoutMs: priceServiceNumber("keyChecks.timeoutSec") * 1000,
+      name: "Moralis",
+    },
+  );
   const text = await r.text();
   if (r.ok) {
     log.info("[moralis] Key valid (status %d)", r.status);
@@ -90,12 +94,17 @@ async function pingMoralis() {
     );
     return "quota";
   }
-  log.warn("[moralis] Key INVALID (status %d): %s", r.status, text);
-  return "invalid";
+  if (_KEY_REFUSED.includes(r.status)) {
+    log.warn("[moralis] Key INVALID (status %d): %s", r.status, text);
+    return "invalid";
+  }
+  throw Object.assign(
+    new Error(`Moralis answered the check of the key with ${r.status}`),
+    { status: r.status },
+  );
 }
 
 module.exports = {
-  moralisEnabledIn,
   pingMoralis,
   moralisProbeUrl,
 };

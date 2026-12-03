@@ -99,7 +99,7 @@ outranks the JSON layers (see
 | Managed positions and per-position settings — thresholds, slippage, auto-compound | `app-config/user-configurable/bot-config.json` | the dashboard and the bot; not hand-edited |
 | Each position's records — HODL baseline, compound history, gas, lifetime deposit, residuals | `app-data/position-records.json` | the bot |
 | Encrypted wallet | `app-config/user-configurable/wallet.json` | the dashboard import flow |
-| Encrypted third-party API keys (Moralis, Telegram) | `app-config/user-configurable/api-keys.json` | the dashboard Settings dialog |
+| Encrypted third-party API keys (DexTools, CoinGecko, Moralis, Telegram) | `app-config/user-configurable/api-keys.json` | the dashboard's Price Services and Telegram dialogs, and `npm run api-keys` for the three price services' keys |
 
 More shipped-default files cover narrower concerns — CSRF token TTL,
 the dust threshold, RPC error-classifier strings, logging, LP-provider
@@ -545,11 +545,11 @@ setting:
 | `nativeCurrencySymbol` | `PLS` | The native token's symbol in messages and logs. |
 | `nativeWrappedToken` | `0xA1077a294dDE1B09bB078844df40758a5D0f9a27` | The wrapped native token, WPLS on PulseChain, or `""` where the chain has none. Gas is priced through it, fresh deposits of the native coin are recognised through it, and the Moralis key check asks its price. |
 | `cacheTag` | `pulse` | Names the chain in cache file names and cache keys. Lower-case letters and digits, and distinct from every other chain's: two chains with one tag would share their caches. Changing PulseChain's orphans its existing caches and forces a full re-scan. |
-| `priceServices` | `dexScreenerChain: pulsechain`, `geckoTerminalNetwork: pulsechain`, `moralisChain: 0x171` | The chain's id at each price service, or `""` where a service does not cover it, which is then not asked. |
+| `priceServices` | `dexToolsChain: pulse`, `dexScreenerChain: pulsechain`, `geckoTerminalNetwork: pulsechain`, `coinGeckoPlatform: pulsechain`, `defiLlamaChain: pulse`, `moralisChain: 0x171` | The chain's id at each price service, or `""` where a service does not cover it, which is then not asked. CoinGecko has two: `geckoTerminalNetwork`, which it shares with GeckoTerminal, for a pool's prices, and `coinGeckoPlatform`, its asset platform id, for a listed coin's own price. |
 
 The dust threshold's reference tokens are not on the active chain, so
-each carries its own `moralisChain` and `dexScreenerChain` in
-`dust-threshold.json`.
+each carries a `priceServices` group of its own in
+`dust-threshold.json`: the same ids, for the token's own chain.
 
 #### How a chain's transactions are priced
 
@@ -602,7 +602,7 @@ these as a supported way to lay out an install, which they are not.
 | `LP_RANGER_USER_CONFIG_DIR` | `app-config/user-configurable/` | **none** | The folder an operator's copies of the settings files are read from (same module), so a test can point it at a folder of its own. Read the same way as `LP_RANGER_DEFAULTS_DIR`. |
 | `INSPECTOR_PORT` | `9229` | **none** | Port `npm run debug-attach` reports the V8 inspector on ([`scripts/_debug-attach.js`](../scripts/_debug-attach.js)). |
 | `LP_RANGER_PID` | *(unset)* | **none** | The process for `npm run debug-attach` to signal, for when its port and `pgrep` lookups find the wrong one. It changes with every start, so it suits the command line better than `.env`. |
-| `MORALIS_API_KEY` | *(unset)* | **none** | Read only by `util/diagnostic/verify-compound-usd`. The key LP Ranger itself prices with is the one entered in Settings, stored encrypted in `api-keys.json`; this variable does not change it. |
+| `MORALIS_API_KEY` | *(unset)* | **none** | Read only by `util/diagnostic/verify-compound-usd`. The key LP Ranger itself prices with is the one saved in the dashboard's Price Services dialog or with `npm run api-keys`, stored encrypted in `api-keys.json`; this variable does not change it. |
 
 ### Where Other Configuration Lives
 
@@ -851,9 +851,31 @@ In `app-runtime.json`.
 | `logging.json` | `enabled` | `false` | Whether every run copies the console to the log file, as `--log-file` does for one run. |
 | `logging.json` | `path` | `logs/lp-ranger.log` | The file that copy goes to, unless `--log-file` names another. Empty, with no path after the flag, it leaves log-to-file off. |
 | `price-services.json` | `dexScreener.baseUrl` | `https://api.dexscreener.com` | DexScreener's api. |
+| `price-services.json` | `dexTools.baseUrl` | `https://public-api.dextools.io` | DexTools's api. Each of its plans is asked at an address of its own below this one: the plan's name, then `v2`. LP Ranger asks it only while a DexTools key is stored and switched on. |
+| `price-services.json` | `dexTools.requestTimeoutSec` | `30` | How long one request to DexTools is given to answer. Requests to DexTools wait their turn one behind another, so one that hangs holds up those behind it; after this many seconds it is given up, and DexTools is not asked for a while. 1 to 120. |
+| `price-services.json` | `dexTools.plans.<plan>.requestsPerSecond` | Trial `0.9`, Standard `1.8`, Advanced `4.5`, Pro `13.5` | The most requests a second LP Ranger starts with a key of that plan, kept under what DexTools allows the plan (1, 2, 5 and 15), so a request is not refused for asking too often. From 0.1 to the plan's own limit. |
+| `price-services.json` | `dexTools.plans.<plan>.requestsAtOnce` | Trial `1`, Standard `2`, Advanced `5`, Pro `10` | The most requests LP Ranger has under way at one time with a key of that plan, which is what DexTools allows the plan. From 1 to the plan's own limit. |
 | `price-services.json` | `geckoTerminal.baseUrl` | `https://api.geckoterminal.com/api/v2` | GeckoTerminal's api, with its version. |
+| `price-services.json` | `geckoTerminal.callsPerMinute` | `20` | The most requests a minute LP Ranger makes to GeckoTerminal, which takes no key and allows about 30. Kept under that, because a restart empties LP Ranger's own count of the last minute while GeckoTerminal still holds it. 1 to 30. |
 | `price-services.json` | `geckoTerminal.topPoolsConsidered` | `10` | How many of GeckoTerminal's top-ranked pools for a token are considered for its historical price. At least 1. |
+| `price-services.json` | `coinGecko.demo.baseUrl` | `https://api.coingecko.com/api/v3` | CoinGecko's own api for a free Demo key, with its version. LP Ranger asks it in place of GeckoTerminal while a CoinGecko key of that type is stored and switched on. |
+| `price-services.json` | `coinGecko.demo.callsPerMinute` | `80` | The most requests a minute LP Ranger makes with a Demo key, kept under the 100 CoinGecko allows one, so a request is not refused for asking too often. 1 to 100. |
+| `price-services.json` | `coinGecko.paid.baseUrl` | `https://pro-api.coingecko.com/api/v3` | CoinGecko's own api for a key of one of its paid plans, with its version. |
+| `price-services.json` | `coinGecko.paid.callsPerMinute` | `240` | The most requests a minute LP Ranger makes with a paid plan's key, kept under the 300 of the Basic plan. An operator on a larger plan raises it. 1 to 1000. |
+| `price-services.json` | `coinGecko.listedPriceWithinSec` | `1800` | With a key, CoinGecko gives a listed coin's own price at a past moment, one figure each hour. The hourly price nearest the moment counts as an estimate of it when it is no farther from the moment than this many seconds; one farther is not used. Half an hour as shipped. 60 to 3600. |
+| `price-services.json` | `defiLlama.baseUrl` | `https://coins.llama.fi` | DefiLlama's coins api. |
+| `price-services.json` | `defiLlama.atTheMinuteSec` | `60` | DefiLlama answers a past moment with the price record it holds nearest that moment. A record no farther from the moment than this many seconds counts as the price at that minute. 1 to 3600. |
+| `price-services.json` | `defiLlama.estimateWithinSec` | `21600` | A record farther than that, up to this many seconds away, counts as an estimate, taken only when no service has the price at the minute; one farther still is not used. Six hours as shipped. 60 to 86400. |
 | `price-services.json` | `moralis.baseUrl` | `https://deep-index.moralis.io/api/v2.2` | Moralis's api, with its version. |
+| `price-services.json` | `backoff.retryDelaysMs` | `10000`, `30000`, `60000` | A request a price service refuses for asking too often (http 429) is tried again after each of these waits in turn, in milliseconds, and then given up. The first of them is also how long an api key its service refused is left unused, and how long DexTools is left unasked after a request it did not answer; that wait doubles with each refusal or failure in a row. A list of at least one, each from 1 to 600000. |
+| `price-services.json` | `backoff.maxPenaltyMs` | `120000` | The longest any such wait grows to, in milliseconds. Two minutes as shipped. 0 to 600000. |
+| `price-services.json` | `rateWindow.slackMs` | `200` | When LP Ranger's count of a minute's requests to GeckoTerminal, or to CoinGecko with a key, is full, the next request waits until the oldest of them is a minute old, and this many milliseconds longer. 0 to 5000. |
+| `price-services.json` | `keyChecks.timeoutSec` | `15` | How long CoinGecko or Moralis is given to answer a check of its api key, in seconds: when a CoinGecko key is saved, when the keys are opened, when the Price Services dialog asks for the keys' states, and when the bookkeeping report starts. A service that gives no answer in that time could not be asked, which says nothing of the key, so the key is not told as refused. DexTools's checks are held to `dexTools.requestTimeoutSec`. 1 to 120. |
+| `bot-config-defaults.json` | `currentOnlyPriceServiceOrder` | `dextools`, `dexscreener` | The order LP Ranger asks the price services that give only a token's price now, the first asked first. DexTools is asked only while its key is stored and switched on. A lookup of a price now asks these before the services of the next setting. The list names each of its services once, and one that repeats or omits a service stops startup. The dashboard's Price Services dialog saves this setting and the next in `bot-config.json`'s global section, which outranks this file, and the bot follows a saved list from the next lookup on. |
+| `bot-config-defaults.json` | `currentAndHistoricalPriceServiceOrder` | `coingecko`, `defillama`, `moralis` | The order LP Ranger asks the price services that give a token's price now and at a past moment. A lookup of a price now asks these after the current-only services; a lookup of a past price asks these alone. CoinGecko is asked through GeckoTerminal with no key, and at its own api with a CoinGecko key stored and switched on. Moralis is asked only while its key is stored and switched on. DefiLlama's price counts as a price now only while it is no older than the lookup itself keeps a price: `priceCacheTtlMs` for a token, that many times `dustUnitPriceCacheMultiplier` for the dust unit, and `moveCacheTtlMs` inside a rebalance or compound. |
+| `bot-config-defaults.json` | `coingeckoEnabled` | `true` | Whether a stored CoinGecko key is used. Off, CoinGecko is asked with no key, through GeckoTerminal, as when no key is stored. The Price Services dialog saves it in `bot-config.json`'s global section, which outranks this file. |
+| `bot-config-defaults.json` | `dextoolsEnabled` | `true` | Whether a stored DexTools key is used. Off, DexTools is not asked. The Price Services dialog saves it in `bot-config.json`'s global section, which outranks this file. |
+| `bot-config-defaults.json` | `moralisEnabled` | `true` | Whether a stored Moralis key is used. Off, Moralis is not asked. The Price Services dialog saves it in `bot-config.json`'s global section, which outranks this file. |
 
 ### Prices, compounds, alerts and the rest
 
@@ -881,7 +903,7 @@ In `app-runtime.json`.
 | `csrf.json` | `refreshIntervalMs` | `300000` | How often the dashboard asks for a fresh token, five minutes as shipped. It must be below `tokenTtlMs`. |
 | `dust-threshold.json` | `thresholdUnits` | `0.00020833333333333335` | The dust threshold, in troy ounces of gold: the least value LP Ranger acts on, such as the smallest swap it makes. About $1 when an ounce is worth $4,800. |
 | `dust-threshold.json` | `fallbackThresholdUsd` | `1` | The threshold in USD when no price service answers for gold. |
-| `dust-threshold.json` | `priceSourceTokens` | PAXG, then XAUT | The tokens gold's price is read from, in that order, each naming its own chain at Moralis and DexScreener. |
+| `dust-threshold.json` | `priceSourceTokens` | PAXG, then XAUT | The tokens gold's price is read from, in that order. Each carries its own chain's id at each price service in `priceServices`, the group a chain has in `chains.json`, and its price is asked of the services in the order `currentOnlyPriceServiceOrder` and `currentAndHistoricalPriceServiceOrder` set ([Logs and price services](#logs-and-price-services)). |
 
 ### Dashboard settings the server sends
 

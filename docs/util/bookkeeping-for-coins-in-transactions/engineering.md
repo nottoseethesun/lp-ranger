@@ -52,7 +52,7 @@ reference names each part of LP Ranger they use.
   - [Which Transactions It Lists](#which-transactions-it-lists)
   - [Prices](#prices)
   - [One Run at a Time](#one-run-at-a-time)
-  - [The Moralis Key](#the-moralis-key)
+  - [The Saved Api Keys](#the-saved-api-keys)
   - [The Last Whole Day](#the-last-whole-day)
   - [When a Run Stops](#when-a-run-stops)
   - [The Rows](#the-rows)
@@ -133,8 +133,7 @@ See [`commands.md`](commands.md).
 
 The two tools are entry points over LP Ranger's own libraries. They read
 the app's configuration, records and prices the way the app does. They
-write only under `app-data/util/bookkeeping/`, with one exception: a
-Moralis key typed into the report is saved in the app's own key store.
+write only under `app-data/util/bookkeeping/`.
 
 **The modules.** Each is in `util/bookkeeping/`, and
 [Modules](#modules) describes each in full.
@@ -142,7 +141,7 @@ Moralis key typed into the report is saved in the app's own key store.
 | File | What it does | How it fits |
 | --- | --- | --- |
 | `coins-in-transaction.js` | Reads one transaction's receipt and returns what it moved for a wallet (`coinsInTransaction`). Run from a shell, it prints that as json. | The receipt reader. The report calls it for every transaction it lists. |
-| `coins-in-transactions-on-wallet/index.js` | The report's entry point (`main`): the options, the range of days, the lock and the key, then every row (`rowsOfMove`) and the csv (`writeReport`). | The only file that runs the others, in order. |
+| `coins-in-transactions-on-wallet/index.js` | The report's entry point (`main`): the options, the range of days, the lock, the order of the price services and the saved api keys, then every row (`rowsOfMove`) and the csv (`writeReport`). | The only file that runs the others, in order. |
 | `coins-in-transactions-on-wallet/moves.js` | The rebalances and compounds `app-data/` records for the wallet near the range (`recordsNear`), with no chain call. | Where a report starts. |
 | `coins-in-transactions-on-wallet/chain.js` | Every chain read the report makes, at LP Ranger's pace (`pacedProvider`): searching by NFT (`drainBlockBefore`, `collectBlockBefore`), searching by wallet (`walletTransactionsIn`), a coin's symbol and decimals (`coinInfo`), and an NFT's coins (`nftCoins`). | Finds what the records do not name. |
 | `coins-in-transactions-on-wallet/csv.js` | A transaction's row (`rowOf`), the coins it needs priced (`coinsToPrice`), the column names (`columns`) and the csv text (`toCsv`). | Turns what was read into the file. |
@@ -150,8 +149,8 @@ Moralis key typed into the report is saved in the app's own key store.
 | `coins-in-transactions-on-wallet/help.js` | The text `--help` prints after the options. | Plain text, kept apart. |
 | `blockchain.js` | Settles the chain from `--blockchain` before the configuration loads, and gives the line saying a run reads one chain (`oneChainNotice`). | Required first by every module that loads the configuration. |
 | `usd-prices.js` | A coin's USD price for a transaction (`usdPriceOn`), from LP Ranger's price library, whose two caches it points at the tools' own folder (`cachePath`). | The report's only source of prices. |
-| `moralis-key.js` | Puts LP Ranger's Moralis key in memory for the run, or with none saved, a key typed in and then saved (`unlockMoralisKey`). | Runs before anything is priced. |
-| `price-cache-lock.js` | Takes the lock that lets one run price at a time, and releases it (`takePriceCacheLock`). | Taken before the key is asked for. |
+| `saved-keys.js` | Puts LP Ranger's saved CoinGecko and Moralis api keys in memory for the run, where any is saved, and has each service check its key (`openSavedKeys`). The report needs no key. | Runs before anything is priced. |
+| `price-cache-lock.js` | Takes the lock that lets one run price at a time, and releases it (`takePriceCacheLock`). | Taken before the password is asked for. |
 
 **What they use of LP Ranger's.**
 
@@ -160,24 +159,27 @@ Moralis key typed into the report is saved in the app's own key store.
 | `src/lib/config.js` | The chain, its contracts and coins, and the endpoint list |
 | `src/lib/load-merged-defaults.js` | `chains.json` with the operator's copy over it, which `--blockchain` is checked against |
 | `src/lib/bot-config-defaults.js` | The pace of requests and the span of a log search |
-| `src/bot/historical-token-price.js` | A price: Moralis's at a block, else GeckoTerminal's at the block's time |
+| `src/bot/historical-token-price.js` | A price: CoinGecko's or DefiLlama's at the block's time, or with its key Moralis's at the block, in LP Ranger's order |
+| `src/bot/price-fetcher-gate.js` | `readPriceSettings`, which reads that order from LP Ranger's settings |
 | `src/bot/price-cache.js`, `src/bot/gecko-pool-cache.js`, `src/lib/shared-json-file.js` | The price library's two caches, and how a cache file is written |
 | `src/lib/scan-cache-dir.js` | Where those caches go under `node --test` |
-| `src/lib/api-key-store.js`, `src/lib/api-key-holder.js` | The saved Moralis key, and the plain key in memory |
-| `src/lib/ask-password.js` | The prompt for the key's password, which shows nothing of what is typed |
-| `src/lib/moralis-key.js` | `pingMoralis`, which asks Moralis about the key |
+| `src/lib/api-key-store.js`, `src/lib/api-key-holder.js` | Whether a key is saved, and the plain keys in memory, each with the switch that leaves it unused |
+| `src/lib/ask-password.js` | The prompt for the keys' password, which shows nothing of what is typed |
+| `src/lib/price-service-keys.js` | `openPriceServiceKeys`, which opens the saved keys as the server and the headless bot open them, and `pingPriceServiceKey`, which asks a service about its key |
+| `src/lib/price-service-rankings.js` | The services that give a price at a past moment, and each service's name in a message |
 | `src/bot/nft-move-rules.js` | The rules for which NFT event began a move, a rebalance's drain (`drainBefore`) and a compound's collect (`collectBeforeDeposit`), which the bot also applies for the Activity Log's figures; and `sameHex`, how two hashes or addresses are compared |
 | `util/diagnostic/check-rpc-health.js` | `parseEndpoint`, which reads `--rpc-endpoint` |
 
 **What they write.** The report writes its csv to
 `app-data/util/bookkeeping/`, and keeps the prices it fetches in
 `app-data/util/bookkeeping/scan-cache/`, where a run also holds its lock
-while it prices. A Moralis key typed into the report is saved in the
-app's key store, `app-config/user-configurable/api-keys.json`, so the
-app and the report share one key. Nothing else of the app's is written.
-Nothing the tools call reads the app's settings through `loadConfig`, so
-a run leaves the settings' backups alone. The one-transaction tool
-writes nothing at all.
+while it prices. Nothing of the app's is written: the report reads the
+app's key store, `app-config/user-configurable/api-keys.json`, and
+saves no key there. Its one read of the app's saved settings, for the
+order the price services are asked in, makes no backup copies of the
+settings files (`readPriceSettings(true)`), so a run leaves the
+settings' backups alone. The one-transaction tool writes nothing at
+all.
 
 ### Sequence View
 
@@ -207,10 +209,14 @@ What each tool does, in the order it does it.
 3. The exit status is set to 1. It stays 1 until the csv is written.
 4. The lock is taken (`takePriceCacheLock`). A lock another run holds
    stops the run here.
-5. The Moralis key is opened, or with none saved, asked for and saved
-   (`unlockMoralisKey`). Moralis is asked about the key once.
-6. `recordsNear` lists the moves `app-data/` records near the range.
-7. For each move, oldest first, `rowsOfMove`:
+5. The order the price services are asked in is read from LP Ranger's
+   settings (`readPriceSettings`).
+6. The saved api keys are opened, where LP Ranger has a CoinGecko or a
+   Moralis key saved (`openSavedKeys`): the wallet's password is asked
+   for, and each service is asked about its key once. With neither
+   saved, nothing is asked.
+7. `recordsNear` lists the moves `app-data/` records near the range.
+8. For each move, oldest first, `rowsOfMove`:
    1. reads the receipt and block time of the move's last transaction,
       and skips the move when that falls outside the range;
    2. finds the move's first block: a rebalance's drain, or a
@@ -221,9 +227,9 @@ What each tool does, in the order it does it.
    5. reads each one with `coinsInTransaction`, keeps those that belong
       to the move, prices the coins each moved and its gas, and makes
       each a row.
-8. The rows are sorted by block and nonce, the csv is written whole, and
+9. The rows are sorted by block and nonce, the csv is written whole, and
    the last line printed says where. The exit status becomes 0.
-9. The lock is released, however the run ended.
+10. The lock is released, however the run ended.
 
 ---
 
@@ -755,10 +761,18 @@ means for a report, back-to-back ranges included, is in
 `usd-prices.js` prices each coin through LP Ranger's own library,
 `fetchHistoricalTokenPriceUsd` (`src/bot/historical-token-price.js`), the
 lookup the app uses to price gas on a past day. It passes the
-transaction's block, so the library asks Moralis first, for the price at
-that block, and where Moralis has none GeckoTerminal, for the price at
-the block's time: the finest candle of that UTC day, the day's close
-last. The chain's own coin is priced through its wrapped form
+transaction's block and its time, and the library asks the price
+services in the order LP Ranger asks them
+(`src/bot/price-sources-historical.js`), which the report reads from
+LP Ranger's settings as it starts (`readPriceSettings`,
+`src/bot/price-fetcher-gate.js`). The price at the minute comes first:
+CoinGecko's minute candle of that UTC day, DefiLlama's record within a
+minute of the block's time, or, with a Moralis key, Moralis's price at
+the block. Where none has it, CoinGecko's hour candle, or, with a
+CoinGecko key, its hourly price of a coin it lists within half an hour
+of the block's time, or DefiLlama's record within six hours; and the
+day's close last. CoinGecko's candles are asked of GeckoTerminal with
+no key, and of CoinGecko's own api with one. The chain's own coin is priced through its wrapped form
 (`nativeWrappedToken` in `chains.json`). A lookup that finds no price
 throws, with `priceUnavailable` set: a price of zero would value the
 coins at nothing. Which price a row gets, and each source's limits, are
@@ -778,7 +792,7 @@ run's own prices over it and replaces it whole
 
 `price-cache-lock.js` lets one run of the report price at a time, since
 two runs writing the caches together could drop each other's newest
-prices. Before it asks for the key, a run creates `price-caches.lock`
+prices. Before it asks for the password, a run creates `price-caches.lock`
 beside the caches, which only one process can create (`fs.openSync` with
 the `wx` flag). The file holds the id of the process that took it, and
 when. The run removes the file in `main`'s `finally`, on `exit`, and on
@@ -789,39 +803,64 @@ that holds it. A run killed outright cannot remove the file. What a
 user sees, and how to release a lock left behind, are in
 [One Run at a Time](user-manual.md#one-run-at-a-time).
 
-### The Moralis Key
+### The Saved Api Keys
 
-`moralis-key.js` uses LP Ranger's own Moralis key, through the app's key
-store (`src/lib/api-key-store.js`): one key, in
+The report needs no api key: CoinGecko answers with none, through
+GeckoTerminal, and DefiLlama takes none. `saved-keys.js` opens the keys
+that add to that, where LP Ranger has them saved: CoinGecko's and
+Moralis's, the two services that take a key and give a price at a past
+moment (`REPORT_KEY_SERVICES`). The report has no use for a DexTools
+key, since DexTools gives no past price: the prompt does not name it
+and DexTools is not asked about it. Saved beside one of the other two,
+it is decrypted with them, because the one function opens every saved
+key. Its switch is left as the settings have it, and it is sent
+nowhere. The report saves no key: the dashboard's Price Services dialog
+and `npm run api-keys` do.
+
+The keys are LP Ranger's own, read through the app's key store
+(`src/lib/api-key-store.js`): each in
 `app-config/user-configurable/api-keys.json`, encrypted with the
 wallet's password by AES-256-GCM, with the encryption key made from the
 password by PBKDF2-SHA512 at 600,000 rounds. Git ignores the file. The
 report never unlocks the wallet: it asks for the wallet's password only
 because the store encrypts every api key with it, and the password opens
-only the key. The wallet file is read, still encrypted, as LP Ranger's
+only the keys. The wallet file is read, still encrypted, as LP Ranger's
 configuration loads (`src/lib/config.js` loads `src/lib/wallet-manager.js`,
 which reads the file as it loads), and nothing in the tools uses it.
 The prompt is LP Ranger's own (`src/lib/ask-password.js`), which shows
 nothing of what is typed. The password is never an argument, which shell
-history and `ps` would keep, and it is kept nowhere. The plain key is
+history and `ps` would keep, and it is kept nowhere. The plain keys are
 only in memory, in `src/lib/api-key-holder.js`, where the price library
-reads it.
+reads them.
 
-Every run asks Moralis about the key once, before it prices anything
-(`pingMoralis`, `src/lib/moralis-key.js`). The library answers a refused
-key as it answers a coin with no price, by asking CoinGecko. Without
-the check, a key Moralis stopped taking would leave CoinGecko to answer
-alone, and the run would stop only at the first day older than 180
-days.
+A run settles its keys in four steps (`openSavedKeys`):
 
-A new key is saved only once Moralis takes it. The store reads its
-file, adds the key and writes the file back, so a key the dashboard
-saved in between could be lost; that is why the run first warns not to
-save one there. The password typed for a new key is not checked against
-the wallet's: a check would mean decrypting the wallet's private key
-with it, which the report never does. Each prompt and answer, and what
-to do once the wallet is imported again under a new password, are in
-[The Moralis Key](user-manual.md#the-moralis-key).
+1. With neither key saved, it prints one line saying so and asks
+   nothing.
+2. With one saved, it asks for the password. Enter alone, with nothing
+   typed, leaves the keys closed, and the run prices with no key. A
+   prompt that closes with nothing typed, as with no terminal to type
+   into, stops the run with `keyRefused` set.
+3. It opens the keys as the server and the headless bot open them
+   (`openPriceServiceKeys`, `src/lib/price-service-keys.js`). A
+   password that opens none of the report's keys stops the run with
+   `keyRefused` set, since it is most likely mistyped. One that opens
+   some goes on with those, and a line names the keys left closed: a
+   key saved before the wallet was imported again under a new password
+   opens only with the old one.
+4. It asks each service about its key once (`pingPriceServiceKey`),
+   before anything is priced. A key its service refuses is switched off
+   in memory for the run, so no request goes out with it. A key that is
+   out of calls stays: the library leaves a key its service has just
+   refused unused for a time, and the other services answer meanwhile.
+   A service that does not answer the check is asked again as the run
+   prices. Each prints one line, and none stops the run.
+
+The run uses a CoinGecko or a Moralis key it opens whatever the key's
+switch in the dashboard says: the switch is one of the app's
+preferences, which a tool reads none of
+([Configuration](#configuration)). Each prompt and
+line a run prints is in [Api Keys](user-manual.md#api-keys).
 
 ### The Last Whole Day
 
@@ -835,15 +874,15 @@ lock is taken.
 ### When a Run Stops
 
 The report asks one endpoint, and moves to no other. For prices it asks
-Moralis, then CoinGecko, and no third. A failure stops the run and
-writes no csv: the csv is written only once every row is in. Each
+CoinGecko, DefiLlama and, with its key, Moralis, and no fourth. A
+failure stops the run and writes no csv: the csv is written only once every row is in. Each
 failure is marked on the error, so `failureText` can say what to try:
 
 | Marked | What happened | What the run suggests |
 | --- | --- | --- |
 | `rpcFailure` | The endpoint failed a request (`markRpcFailure`, `chain.js`) | Another rpc node, with `--rpc-endpoint` |
-| `priceUnavailable` | Neither oracle had a price for a coin | Another price oracle, or the same later |
-| `keyRefused` | The key could not be opened or entered, or Moralis refused it or did not answer | Its message says which, and what to do |
+| `priceUnavailable` | No oracle had a price for a coin | Another price oracle, the same later, or a saved api key |
+| `keyRefused` | The password opened none of the saved keys, or the prompt closed with nothing typed | Its message says which, and what to do |
 | `lockHeld` | Another run holds the lock | Its message names that run, and how to release a lock left behind |
 
 An endpoint that has no receipt for a transaction it must hold has
@@ -877,8 +916,9 @@ block by nonce. What each column holds is in
 Every setting is LP Ranger's own, read through its resolver
 (`src/lib/config.js`), so `.env` and the operator's settings files apply to
 the tools as to the app. The tools read only what reaching the chain and
-the price services needs, never the app's preferences: the report
-ignores the dashboard's Moralis on/off switch, for one.
+the price services needs, never the app's preferences: the report uses
+each api key it opens whatever the key's switch in the dashboard says,
+for one.
 
 | Setting | Where it is set | What the tools do with it |
 | --- | --- | --- |
@@ -891,6 +931,9 @@ ignores the dashboard's Moralis on/off switch, for one.
 | Cache tag | `chains.json` → `cacheTag` | Find the event cache files |
 | Request pace | `globalRPCRequestRateIntervalMS` in `bot-config-defaults.json` | Space every request, as LP Ranger spaces its own |
 | Log span | `getLogsChunkSize` in `bot-config-defaults.json` | Bound each log search |
+| The order of the price services | `currentAndHistoricalPriceServiceOrder`: saved in `bot-config.json` → `global`, else in `bot-config-defaults.json` | Ask the price services in that order, as LP Ranger does |
+| The price services' api keys | `app-config/user-configurable/api-keys.json`, where the dashboard's Price Services dialog and `npm run api-keys` save them | Open the CoinGecko and Moralis keys, where saved, and price with them; save none |
+| How near a past moment a price must be | `defiLlama.atTheMinuteSec`, `defiLlama.estimateWithinSec` and `coinGecko.listedPriceWithinSec` in `price-services.json` | Count a price as the price at the minute, or as an estimate, as LP Ranger does |
 
 The endpoint list is a core setting even though it puts the endpoints
 saved in the dashboard first. Each setting's rules and range are in
@@ -938,13 +981,14 @@ Each module in `util/bookkeeping/`, in full.
   can take the lock in a process of its own and stop that process each
   way a run can be stopped. Its tests are in
   `util/test/bookkeeping-price-cache-lock.test.js`.
-- **`moralis-key.js`** — The key of [The Moralis Key](#the-moralis-key).
-  The key goes into the in-memory `src/lib/api-key-holder.js`, where the
-  price library reads it. A wrong password, or a key Moralis refuses or
-  cannot check, stops the run with `keyRefused` set and a message saying
-  what to do. Its tests are in
-  `util/test/bookkeeping-moralis-key.test.js`, against a store file of
-  the test process's own (`API_KEYS_FILE_PATH`).
+- **`saved-keys.js`** — The keys of
+  [The Saved Api Keys](#the-saved-api-keys). Each key opened goes into
+  the in-memory `src/lib/api-key-holder.js`, where the price library
+  reads it. A password that opens none of the saved keys, or a prompt
+  that closes with nothing typed, stops the run with `keyRefused` set
+  and a message saying what to do; a key its service refuses does not.
+  Its tests are in `util/test/bookkeeping-saved-keys.test.js`, against a
+  store file of the test process's own (`API_KEYS_FILE_PATH`).
 - **`coins-in-transactions-on-wallet/`** — The wallet report, a folder of
   its own:
   - `index.js` — The entry point (`main`), and the report's run, as
@@ -974,8 +1018,8 @@ Each module in `util/bookkeeping/`, in full.
     [Time Zones and the Last Whole Day](user-manual.md#time-zones-and-the-last-whole-day).
   - `help.js` — The text `--help` prints after the options: the time
     zones, the configuration, the csv and each column, the prices and
-    the key, the last whole day, which transactions it lists, what stops
-    a run, an example and the exit status.
+    the api keys, the last whole day, which transactions it lists, what
+    stops a run, an example and the exit status.
 
 ---
 
@@ -995,11 +1039,11 @@ key store and the lock are in the test process's own folders.
 | `coins-in-transaction.test.js` | Reading one transaction: the options, each event, each kind, a drain's fees, the wallet's transfers and approvals, and what a run prints and exits with |
 | `bookkeeping-blockchain.test.js` | `--blockchain`, read before the configuration loads, and the one-chain notice |
 | `bookkeeping-usd-prices.test.js` | Where the price caches go, a price asked by coin, block and day, and an answer that is not a price |
-| `bookkeeping-moralis-key.test.js` | Opening the app's key, saving a new one where the app reads it, and every refusal |
+| `bookkeeping-saved-keys.test.js` | A run with no key saved, opening the app's saved keys, Enter alone, a password that opens none or only some, and what each service's answer about its key leads to |
 | `bookkeeping-price-cache-lock.test.js` | The lock, taken and released, in a process of its own that ends, gets each kill signal, or is killed outright |
 | `coins-in-transactions-on-wallet-options.test.js` | The report's options and their refusals, `--list-valid-timezones`, `--help`, and the csv's name |
 | `coins-in-transactions-on-wallet-dates.test.js` | Dates, time zones and daylight saving, the range of days, and when a day becomes whole |
-| `coins-in-transactions-on-wallet-key-and-days.test.js` | The lock, the key and the last whole day, as a run settles them |
+| `coins-in-transactions-on-wallet-key-and-days.test.js` | The lock, the order of the price services, the saved api keys and the last whole day, as a run settles them |
 | `coins-in-transactions-on-wallet-moves.test.js` | The moves read from `app-data/`, and those near the range |
 | `coins-in-transactions-on-wallet-chain.test.js` | The request pace, the searches by NFT and by wallet, a coin's symbol and decimals, and which failures are the endpoint's |
 | `coins-in-transactions-on-wallet-rows.test.js` | The columns, the amounts and their USD values, the coins a row needs priced, and what a failure prints |

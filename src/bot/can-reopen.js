@@ -3,7 +3,7 @@
  * @description The re-open check behind `POST /api/position/can-reopen`.
  *   Reads on-chain wallet balances for both pair tokens, prices each
  *   through `fetchTokenPriceUsd` (src/bot/price-fetcher.js, which asks
- *   Moralis, GeckoTerminal and DexScreener in turn), compares each to the
+ *   the price services in the operator's order), compares each to the
  *   gold-pegged dust threshold, and reports
  *   whether the wallet has enough of at least one token to seed a
  *   re-open rebalance for a previously-drained position.
@@ -118,7 +118,7 @@ async function readTokenBalance({
  *
  *  The USD prices are fetched FIRST and kept out of that unit, because
  *  they are not rpc at all — `fetchTokenPriceUsd` takes a token address
- *  and asks Moralis or GeckoTerminal over HTTP, with no provider
+ *  and asks the price services over HTTP, with no provider
  *  involved.  Inside the retry it cost twice over: a price API being
  *  down looked like the endpoint being down, which reports a failure
  *  against the endpoint and can move the selection every other read in

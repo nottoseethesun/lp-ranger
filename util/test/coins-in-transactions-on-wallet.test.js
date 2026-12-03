@@ -6,8 +6,8 @@
  * Tests for the wallet bookkeeping report's whole run
  * (`util/bookkeeping/coins-in-transactions-on-wallet/index.js`): the rows
  * it writes and the failures that stop it. How it reads its command line
- * is in coins-in-transactions-on-wallet-options, and the Moralis key and
- * the last whole day in coins-in-transactions-on-wallet-key-and-days. The
+ * is in coins-in-transactions-on-wallet-options, and the saved api keys
+ * and the last whole day in coins-in-transactions-on-wallet-key-and-days. The
  * run, its stand-in `app-data/` and chain, and its stand-in prices are in
  * `_wallet-report-run.js`. The csv it writes is read back row by row. A
  * run stopped by a price, by the endpoint failing, or by the endpoint

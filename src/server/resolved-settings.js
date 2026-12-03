@@ -31,6 +31,7 @@ const { SETTING_BOUNDS } = require("../lib/setting-bounds");
 const { helpFigures } = require("../lib/help-figures");
 const { loadMergedDefaults } = require("../lib/load-merged-defaults");
 const { aggregatorNameInUse } = require("../lib/aggregator-in-use");
+const { SERVICE_NAMES } = require("../lib/price-service-rankings");
 
 /*-
  *  The Bot Settings `.env` can set: each key in bot-config-defaults.json,
@@ -77,6 +78,9 @@ function resolvedHelpFigures() {
     settingBounds: SETTING_BOUNDS,
     uiDefaults,
     appRuntime,
+    // price-services.json with the operator's copy on top, as the bot reads it.
+    priceServices: loadMergedDefaults("price-services.json"),
+    priceServiceNames: SERVICE_NAMES,
     txSpeedupSec: config.TX_SPEEDUP_SEC,
     txCancelSec: config.TX_CANCEL_SEC,
     compoundMinFeeUsd: config.COMPOUND_MIN_FEE_USD,

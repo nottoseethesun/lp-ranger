@@ -36,14 +36,21 @@ function _impliedRatio(implied, live) {
   return live > 0 && implied !== null ? implied / live : null;
 }
 
-/** Print the per-source price table for both tokens. */
+/**
+ * Print the per-source price table for both tokens.  Each row lists the
+ * sources in the order the bot asks them; a source with no price to show
+ * for want of a key (`price: null`) reads as having no key, not as `$0`.
+ */
 function renderPrices(pos, px0, px1) {
   const row = (label, sym, p) => {
-    const moralis = p.moralis === null ? "(no API key)" : fmtPrice(p.moralis);
+    const each = p.sources
+      .map(
+        (s) =>
+          `${s.name}=${s.price === null ? "(no API key)" : fmtPrice(s.price)}`,
+      )
+      .join("  ");
     console.log(
-      `  ${label} ${sym.padEnd(8)} cascade=${fmtPrice(p.cascade)}  ` +
-        `Moralis=${moralis}  GeckoTerminal=${fmtPrice(p.gecko)}  ` +
-        `DexScreener=${fmtPrice(p.dex)}`,
+      `  ${label} ${sym.padEnd(8)} cascade=${fmtPrice(p.cascade)}  ${each}`,
     );
   };
   console.log("\nLive USD prices (per source)");
@@ -53,9 +60,9 @@ function renderPrices(pos, px0, px1) {
     "  Sources should agree closely.  A single outlier is the price feed",
   );
   console.log(
-    "  to distrust; the cascade is Moralis → GeckoTerminal → DexScreener,",
+    "  to distrust; the cascade asks them in the order shown, left to",
   );
-  console.log("  first non-zero wins.");
+  console.log("  right, and the first non-zero price wins.");
 }
 
 /** Print one row of the on-chain event table. */

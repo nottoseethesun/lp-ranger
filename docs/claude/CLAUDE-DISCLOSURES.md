@@ -67,8 +67,9 @@ when a change falsifies a disclosed fact. Specifically:
   wallet addresses, or position state is a disclosure edit. The
   disclosure names the aggregator, the rpc endpoints, and the token list
   and its logo images; it does not name the price services the bot asks
-  (Moralis, GeckoTerminal, DexScreener) or the Telegram api that carries
-  the operator's alerts. Any further outbound call is a disclosure edit.
+  (DexTools, Moralis, CoinGecko and its GeckoTerminal, DexScreener,
+  DefiLlama) or the Telegram api that carries the operator's alerts. Any
+  further outbound call is a disclosure edit.
 - **New post-trade data displayed.** The disclosure enumerates what is
   shown (TX hashes, amounts, USD values, gas, tick range, history).
   New categories (e.g. realized-PnL projections, counterparty

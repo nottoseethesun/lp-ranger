@@ -53,6 +53,15 @@ fs.writeFileSync(
   path.join(_USER_DIR, "app-runtime.json"),
   JSON.stringify({ compound: { minFeeUsd: 3 } }),
 );
+/*-
+ *  How far from a past moment a DefiLlama record may be and still count
+ *  as an estimate, which the manual quotes, comes from
+ *  price-services.json, the copy on top: two hours here, six as shipped.
+ */
+fs.writeFileSync(
+  path.join(_USER_DIR, "price-services.json"),
+  JSON.stringify({ defiLlama: { estimateWithinSec: 7200 } }),
+);
 process.env.LP_RANGER_USER_CONFIG_DIR = _USER_DIR;
 /*-
  *  `.env` sets the daily cap too, and wins: the override above says 9,
@@ -76,8 +85,10 @@ const {
 } = require("../src/server/user-configurable-routes");
 const mergedLoader = require("../src/lib/load-merged-defaults");
 const defaultsReader = require("../src/lib/bot-config-defaults");
+const { duration } = require("../src/lib/help-figures");
 
 const SHIPPED = require("../app-config/app-defaults-for-user-configurable/bot-config-defaults.json");
+const SHIPPED_PRICE = require("../app-config/app-defaults-for-user-configurable/price-services.json");
 
 /** Call a route handler and return what it answered. */
 function answer(handler) {
@@ -138,6 +149,16 @@ describe("resolvedHelpFigures", () => {
     assert.equal(f.chainName, "Renamed Chain");
     assert.equal(f.aggregatorName, "Renamed Aggregator");
     assert.equal(f.aggregatorInUse, "Renamed Aggregator");
+  });
+
+  it("quotes price-services.json's figures, an override included", () => {
+    const f = resolvedHelpFigures();
+    assert.equal(f.defiLlamaEstimateWithin, "2 hours");
+    // Left as shipped by the copy, so the shipped file's own figure.
+    assert.equal(
+      f.defiLlamaAtTheMinute,
+      duration(SHIPPED_PRICE.defiLlama.atTheMinuteSec),
+    );
   });
 
   it("is what GET /api/help-figures answers, with the defaults behind it", () => {

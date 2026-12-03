@@ -51,6 +51,7 @@ const { chainCacheTag } = require("./cache-store");
 const { SETTING_BOUNDS } = require("./setting-bounds");
 const { withinBound, boundText } = require("./range-check");
 const { readEnv } = require("./env-settings");
+const { PRICE_SERVICE_ID_KEYS } = require("./price-service-ids");
 
 const {
   parseTimerSec,
@@ -615,11 +616,7 @@ _checkChainSetting(
   _isString,
   'the address of its wrapped native token, or "" where it has none',
 );
-for (const service of [
-  "dexScreenerChain",
-  "geckoTerminalNetwork",
-  "moralisChain",
-]) {
+for (const service of PRICE_SERVICE_ID_KEYS) {
   _checkChainSetting(
     `priceServices.${service}`,
     _isString,

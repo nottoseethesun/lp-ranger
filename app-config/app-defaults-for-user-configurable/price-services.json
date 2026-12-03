@@ -1,14 +1,58 @@
 {
-  "_comment": "Where the price services the app asks for token prices live: each one's api base url, with its version where the url carries one, and no trailing slash. Every request to a service is built on its baseUrl, so a service that moves its api is changed here only. Each chain's id at each service, or \"\" where a service does not cover the chain, is set per chain in chains.json → priceServices. Read by src/lib/price-service-urls.js, which stops startup on a value that is not an https url, naming it.",
+  "_comment": "Where the price services the app asks for token prices live: each one's api base url, with its version where the url carries one, and no trailing slash. Every request to a service is built on its baseUrl, so a service that moves its api is changed here only. Each chain's id at each service, or \"\" where a service does not cover the chain, is set per chain in chains.json → priceServices. Read by src/lib/price-service-urls.js, which refuses a value that is not an https url, naming it; startup stops on one.",
   "dexScreener": {
     "baseUrl": "https://api.dexscreener.com"
   },
+  "dexTools": {
+    "_comment": "DexTools's api, which answers only with a key. A key belongs to one of DexTools's plans, and each plan is asked at an address of its own, the plan's name a part of it: baseUrl, then the plan, then v2. LP Ranger finds a key's plan by asking each plan's address about the key in turn. For each plan, requestsPerSecond is the pace LP Ranger keeps to with a key of that plan, set under the plan's own limit so a request is not refused for asking too often: 0.9 for the 1 a second of Trial, 1.8 for the 2 of Standard, 4.5 for the 5 of Advanced, and 13.5 for the 15 of Pro. requestsAtOnce is the most requests LP Ranger has under way at one time, which is the plan's own limit. While a key's plan is not yet found, LP Ranger keeps to the slowest plan's figures. requestTimeoutSec is how long one request is given to answer: requests wait their turn one behind another, so one that hangs holds up those behind it, and after this many seconds it is given up and DexTools is rested. Read by src/lib/dextools-key.js when a request is made, which refuses a value outside its range in setting-bounds.json, as startup does.",
+    "baseUrl": "https://public-api.dextools.io",
+    "requestTimeoutSec": 30,
+    "plans": {
+      "trial": { "requestsPerSecond": 0.9, "requestsAtOnce": 1 },
+      "standard": { "requestsPerSecond": 1.8, "requestsAtOnce": 2 },
+      "advanced": { "requestsPerSecond": 4.5, "requestsAtOnce": 5 },
+      "pro": { "requestsPerSecond": 13.5, "requestsAtOnce": 10 }
+    }
+  },
   "geckoTerminal": {
     "baseUrl": "https://api.geckoterminal.com/api/v2",
+    "_callsPerMinute_comment": "The most requests a minute LP Ranger makes to GeckoTerminal, which takes no key and allows about 30. Kept well under that, because a restart empties LP Ranger's own count of the last minute while GeckoTerminal still holds the requests the process before it made. Every GeckoTerminal request draws on this one count. Read by src/bot/gecko-rate-limit.js when a request is made, which refuses a value outside its range in setting-bounds.json, as startup does.",
+    "callsPerMinute": 20,
     "_topPoolsConsidered_comment": "For a bare token's historical price, GeckoTerminal is asked for the token's pools and the best of its top-ranked ones is read. This is how many are considered: deep enough that a token with several thin pairs reaches a real one, shallow enough that the list stays the service's view of the token's main market. Read by src/bot/gecko-pool-cache.js, which stops startup on a value outside its range in setting-bounds.json.",
     "topPoolsConsidered": 10
   },
+  "coinGecko": {
+    "_comment": "CoinGecko's own api, which LP Ranger asks in place of GeckoTerminal while a CoinGecko key is stored and switched on. A key comes in two types, each taken at an address of its own: demo is a free Demo key, and paid is a key of one of its paid plans. callsPerMinute is the pace LP Ranger keeps to with a key of that type, set under the plan's own limit so a request is not refused for asking too often: 80 for the 100 a minute of a Demo key, and 240 for the 300 a minute of the Basic plan. An operator on a larger plan raises paid.callsPerMinute in a copy of this file. listedPriceWithinSec: with a key, CoinGecko also gives a listed coin's own price, one each hour. The hourly price nearest a past moment counts as an estimate of it when it is no farther from the moment than this many seconds, half an hour as shipped. Each type's address and pace are read by src/lib/coingecko-key.js, and listedPriceWithinSec by src/bot/coingecko-listed-history.js, when a request is made; each refuses a value outside its range in setting-bounds.json, as startup does.",
+    "demo": {
+      "baseUrl": "https://api.coingecko.com/api/v3",
+      "callsPerMinute": 80
+    },
+    "paid": {
+      "baseUrl": "https://pro-api.coingecko.com/api/v3",
+      "callsPerMinute": 240
+    },
+    "listedPriceWithinSec": 1800
+  },
+  "defiLlama": {
+    "baseUrl": "https://coins.llama.fi",
+    "_windows_comment": "DefiLlama answers a past moment with the price record it holds nearest that moment, and says when the record is of. A record no farther from the moment than atTheMinuteSec counts as the price at that minute. One farther than that, up to estimateWithinSec away, counts as an estimate, which LP Ranger takes only when no service has the price at the minute. One farther still is not used. Both in seconds. Read by src/bot/defillama-prices.js when a past price is asked for, which refuses a value outside its range in setting-bounds.json, as startup does.",
+    "atTheMinuteSec": 60,
+    "estimateWithinSec": 21600
+  },
   "moralis": {
     "baseUrl": "https://deep-index.moralis.io/api/v2.2"
+  },
+  "backoff": {
+    "_comment": "How LP Ranger backs off from a price service that refuses it. retryDelaysMs: a request refused for asking too often (http 429) is tried again after each of these waits in turn, and then given up. Ten seconds first, since three did not outlast a service's count of a burst; a minute last, which outlasts a free plan's window. The first of them is also how long an api key its service refused is left unused, and how long DexTools is left unasked after a request it did not answer; that wait doubles with each refusal or failure in a row. maxPenaltyMs: the longest any such wait grows to. Two minutes: long enough to outlast a free plan's lockout, short enough that a rebuild of the history goes on by itself. The rpc endpoints' own backoff ships with the same figures (bot-config-defaults.json → rpcRetryOn429DelaysMs, rpcMax429PenaltyMs). Read by src/bot/price-source-backoff.js when a refusal is met, which refuses a value outside its range in setting-bounds.json, as startup does.",
+    "retryDelaysMs": [10000, 30000, 60000],
+    "maxPenaltyMs": 120000
+  },
+  "rateWindow": {
+    "_comment": "GeckoTerminal, and CoinGecko's own api with a key, each count the requests of the last minute, and LP Ranger keeps its own count of each. When a count is full, the next request waits until the oldest request in it is a minute old, and slackMs longer, so that the oldest has surely left the service's own count as well. Read by src/bot/gecko-rate-limit.js when a request waits, which refuses a value outside its range in setting-bounds.json, as startup does.",
+    "slackMs": 200
+  },
+  "keyChecks": {
+    "_comment": "How long CoinGecko or Moralis is given to answer a check of its api key, in seconds: the question LP Ranger puts when a CoinGecko key is saved, when the keys are opened, when the Price Services dialog asks for the keys' states, and when the bookkeeping report starts. A service that gives no answer in that time could not be asked, which says nothing of the key. DexTools's checks are held to dexTools.requestTimeoutSec, as each of its requests is. Read by src/lib/coingecko-key.js and src/lib/moralis-key.js when a key is checked, which refuse a value outside its range in setting-bounds.json, as startup does.",
+    "timeoutSec": 15
   }
 }

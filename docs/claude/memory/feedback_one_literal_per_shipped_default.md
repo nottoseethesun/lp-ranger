@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: feedback
   originSessionId: ee80f1a7-2778-41af-8f18-a3f5993e9278
-  modified: 2026-10-24T05:24:12.681Z
+  modified: 2026-12-02T21:59:35.474Z
 ---
 
 For every config value the app ships with a default, there must be at
@@ -65,6 +65,35 @@ Per-install operator overrides live at
 `app-config/user-configurable/<same-name>.json` (gitignored,
 tarball-upgrade-safe) and deep-merge on top of the shipped JSON at
 runtime.  See [[project-layered-config-refactor]].
+
+## Check it before a stage is called done (user, 2026-12-02)
+
+The user's words, sent while stage 5 of the price-services work (branch
+`price-services-in-operator-order`) waited on its gates: "ensure that, of
+course, the defaults for all the new code are set in committed (to git)
+json files, as per usual, so that the app works out of the box."
+
+What the check then found, which is my reading of what "defaults" covers
+and not the user's words. Every new setting was already in a tracked
+defaults file, but three kinds of default were not:
+
+- **A figure imported from a package.** DexTools's request time limit
+  came from a constant crypto-price-fetchers exports. It is a tunable all
+  the same, and an update of the package could change it unseen. It is
+  `dexTools.requestTimeoutSec` in `price-services.json`.
+- **A list of names the JSON already holds.** DexTools's four plan names
+  were a list in code beside the same names in two JSON files. The code
+  reads them from `price-services.json`, and the schema from
+  `setting-bounds.json`.
+- **Older hard-coded figures the new code runs by.** GeckoTerminal's 20
+  calls a minute and the price backoff's delays and cap, which the
+  refused-key rest is built on.
+
+**How to apply:** before calling a stage done, read the new code for
+numbers, for tunables imported from a package, and for lists of names a
+JSON file also holds, and move each into the defaults file. Say what
+stays in code and why: a service's own http statuses and error codes,
+and units. Then confirm each defaults file is tracked (`git ls-files`).
 
 ## No defaults in executable code (user, 2026-10-16)
 

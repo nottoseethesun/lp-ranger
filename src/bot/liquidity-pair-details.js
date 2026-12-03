@@ -263,8 +263,8 @@ async function _fetchInitialPrices({
  * what the wallet held immediately after the first IncreaseLiquidity TX
  * consumed its inputs), fetch their USD prices for that moment
  * (`fetchHistoricalPriceGecko`, src/bot/price-fetcher.js: the price
- * cache, then Moralis at the block when a key is stored and switched on,
- * then GeckoTerminal), persist, and return.
+ * cache, then the price services in the operator's order), persist, and
+ * return.
  *
  * Idempotent: a populated cache entry is returned untouched.
  *

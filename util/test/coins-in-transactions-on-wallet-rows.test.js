@@ -185,10 +185,10 @@ test("failureText says what to try for a price, an endpoint or the key, and noth
     failureText(rpc, "http://e"),
     `http://e failed: timeout\n${RPC_ADVICE}`,
   );
-  const key = Object.assign(new Error("Moralis refused the api key."), {
+  const key = Object.assign(new Error("That password opened no key."), {
     keyRefused: true,
   });
-  assert.equal(failureText(key, "http://e"), "Moralis refused the api key.");
+  assert.equal(failureText(key, "http://e"), "That password opened no key.");
   assert.equal(failureText(new Error("a bug"), "http://e"), null);
 });
 

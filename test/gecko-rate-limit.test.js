@@ -1,6 +1,11 @@
 /**
  * @file test/gecko-rate-limit.test.js
- * @description Tests for the shared GeckoTerminal sliding-window rate limiter.
+ * @description Tests for the shared GeckoTerminal sliding-window rate
+ *   limiter. Its budget of calls a minute and the slack it adds to a wait
+ *   are settings in price-services.json, which these cases read as
+ *   shipped. That the limiter runs on the settings, and on no figure
+ *   written in its code, is shown at values other than the shipped ones
+ *   in test/price-service-figures-moved.test.js.
  */
 
 "use strict";
@@ -13,14 +18,24 @@ const {
   noteGecko429,
   _getPenaltyUntilMs,
   _resetForTest,
-  _MAX_CALLS,
+  _WINDOW_MS,
 } = require("../src/bot/gecko-rate-limit");
+const SHIPPED = require("../app-config/app-defaults-for-user-configurable/price-services.json");
+
+/** The budget of calls a minute, as shipped. */
+const MAX_CALLS = SHIPPED.geckoTerminal.callsPerMinute;
 
 describe("gecko-rate-limit", () => {
   let _origSetTimeout;
 
   beforeEach(() => {
     _resetForTest();
+    /*-
+     *  TEST-ONLY global swap: a full window waits with the global
+     *  `setTimeout`, which the limiter takes no seam for. Each case
+     *  below that reads or skips a wait replaces it; the original is
+     *  captured here and put back pristine in `afterEach`.
+     */
     _origSetTimeout = global.setTimeout;
   });
 
@@ -29,38 +44,62 @@ describe("gecko-rate-limit", () => {
     _resetForTest();
   });
 
-  it("allows calls up to _MAX_CALLS without waiting", async () => {
+  it("ships a budget under the 30 calls a minute GeckoTerminal allows", () => {
+    assert.equal(MAX_CALLS, 20);
+    assert.ok(MAX_CALLS < 30);
+  });
+
+  it("allows as many calls a minute as the setting, without waiting", async () => {
     global.setTimeout = () => {
       throw new Error("should not sleep under the limit");
     };
-    for (let i = 0; i < _MAX_CALLS; i++) {
+    for (let i = 0; i < MAX_CALLS; i++) {
       await geckoRateLimit();
     }
   });
 
-  it("waits before the (_MAX_CALLS + 1)th call", async () => {
+  it("waits before the call after the setting's last", async () => {
     let slept = false;
     global.setTimeout = (fn, ms) => {
       if (ms > 0) slept = true;
       return _origSetTimeout(fn, 0); // fast-forward during test
     };
-    for (let i = 0; i < _MAX_CALLS; i++) await geckoRateLimit();
+    for (let i = 0; i < MAX_CALLS; i++) await geckoRateLimit();
     assert.equal(slept, false, "no sleep up to the limit");
     await geckoRateLimit();
     assert.equal(slept, true, "should have slept on the overflow call");
   });
 
+  it("waits until the oldest call is a minute old, and the setting's slack longer", async () => {
+    const waits = [];
+    global.setTimeout = (fn, ms) => {
+      waits.push(ms);
+      return _origSetTimeout(fn, 0);
+    };
+    const began = Date.now();
+    for (let i = 0; i < MAX_CALLS; i++) await geckoRateLimit();
+    await geckoRateLimit();
+    const spent = Date.now() - began;
+    const whole = _WINDOW_MS + SHIPPED.rateWindow.slackMs;
+    assert.equal(SHIPPED.rateWindow.slackMs, 200, "200 ms as shipped");
+    assert.equal(waits.length, 1);
+    assert.ok(
+      waits[0] <= whole && waits[0] >= whole - spent - 5,
+      `waited ${waits[0]} ms of ${whole}, ${spent} ms after the first call`,
+    );
+  });
+
   it("resets cleanly for tests", async () => {
     // Fill the window, then reset and verify budget is restored.
     global.setTimeout = (fn) => _origSetTimeout(fn, 0);
-    for (let i = 0; i < _MAX_CALLS; i++) await geckoRateLimit();
+    for (let i = 0; i < MAX_CALLS; i++) await geckoRateLimit();
     _resetForTest();
     let slept = false;
     global.setTimeout = (fn, ms) => {
       if (ms > 0) slept = true;
       return _origSetTimeout(fn, 0);
     };
-    for (let i = 0; i < _MAX_CALLS; i++) await geckoRateLimit();
+    for (let i = 0; i < MAX_CALLS; i++) await geckoRateLimit();
     assert.equal(slept, false, "after reset, budget should be fresh");
   });
 

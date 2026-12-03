@@ -2,45 +2,62 @@
  * @file src/bot/price-sources-current.js
  * @module priceSourcesCurrent
  * @description
- * The services that answer a token's CURRENT USD price — Moralis,
- * GeckoTerminal and DexScreener — and the order the price cascade asks
- * them in, `currentPriceSources`. Split out of `price-fetcher.js`, which
- * keeps the cache, the cascade's entry point and the historical lookups,
- * to hold that file under the 500-line cap.
+ * The services that answer a token's CURRENT USD price, and the list of
+ * them a lookup walks, `currentPriceSources`: DexTools, DexScreener,
+ * CoinGecko, DefiLlama and Moralis. DexTools answers only with the
+ * operator's key, at the pace of the key's plan (./dextools-prices.js).
+ * CoinGecko is asked for the price at the pools of decentralized
+ * exchanges: through GeckoTerminal, its public api, with no key, and at
+ * its own api with the operator's key (./coingecko-request.js).
+ *
+ * DefiLlama's price is one it recorded some time ago, and its answer
+ * says when. It counts as a price now only while it is no older than
+ * LP Ranger itself keeps a current price, which the lookup passes
+ * (`freshWithinMs`); an older one is passed over for the next service.
+ *
+ * The order is the operator's. `currentPriceSources` takes it from
+ * ./price-order.js: the services that give only a price now, in their
+ * ranking, then the services that give a price now and at a past moment,
+ * in theirs. Every lookup of a current price is built on this one list:
+ * a token's (`fetchTokenPriceUsd`) and the dust unit's
+ * (`fetchDustUnitPriceUsd`), both in ./price-fetcher.js, and the compare
+ * tool's (util/diagnostic/verify-compound-usd). None has an order of its
+ * own.
  *
  * Each fetcher takes the service's own id for the token's chain, because
- * each service names chains its own way. For the active chain those ids
- * come from its chains.json entry (`priceServices`), where "" means the
- * service does not cover the chain.
+ * each service names chains its own way. The ids come as one set
+ * (`priceServices`): the active chain's from its chains.json entry, the
+ * dust unit's reference tokens' from dust-threshold.json. "" means the
+ * service does not cover the chain, and it is then left out of the list.
  */
 
 "use strict";
 
 const { log } = require("../lib/log");
-const { getApiKey, isServiceEnabled } = require("../lib/api-key-holder");
-const { geckoRateLimit } = require("./gecko-rate-limit");
 const { formatToken: _formatToken } = require("./price-source-cascade");
-const {
-  DEXSCREENER_API,
-  GECKO_TERMINAL_API,
-  MORALIS_API,
-} = require("../lib/price-service-urls");
+const { currentPriceOrder } = require("./price-order");
+const { defiLlamaCurrent } = require("./defillama-prices");
+const { dexToolsCurrent, dexToolsUsable } = require("./dextools-prices");
+const { coinGeckoPoolsRequest } = require("./coingecko-request");
+const { usableKey, noteKeyAnswer } = require("./price-key-rest");
+const { DEXSCREENER_API, MORALIS_API } = require("../lib/price-service-urls");
 
 /**
- * The Moralis key, but only when the operator has left Moralis on.
+ * The Moralis key, but only when it may be used: stored, left on by the
+ * operator, and not resting after Moralis refused it (`usableKey`,
+ * ./price-key-rest.js).
  *
- * One gate rather than an `&& enabled` at each of the call sites — the
- * question "may we call Moralis?" has exactly one answer, and several
- * copies of it are several chances for them to drift.
+ * One gate rather than a check at each of the call sites — the question
+ * "may we call Moralis?" has exactly one answer, and several copies of
+ * it are several chances for them to drift.
  *
- * Returns null when the key is absent OR the operator has switched it
- * off, which is precisely when the caller should fall through to
- * GeckoTerminal.
+ * Returns null when Moralis is not to be asked, which is precisely when
+ * the lookup goes on to the next service.
  * @returns {string|null}
  */
 function _moralisKey() {
-  if (!isServiceEnabled("moralis")) return null;
-  return getApiKey("moralis");
+  const held = usableKey("moralis");
+  return held === null ? null : held.key;
 }
 
 /**
@@ -141,31 +158,28 @@ async function _fetchDexScreener(tokenAddress, chain) {
 // ── GeckoTerminal (current price) ────────────────────────────────────────────
 
 /**
- * Fetch current USD price for a token from the GeckoTerminal simple price API.
+ * Fetch current USD price for a token from CoinGecko's simple price api
+ * for decentralized exchanges: GeckoTerminal with no key, CoinGecko's own
+ * api with one (./coingecko-request.js, which also keeps each to its
+ * pace).
  *
- * Uses the same rate limiter as the OHLCV endpoint to share the 30 calls/min
- * budget.  Returns 0 when the service answers an error status or has no
- * price for the token.  A network or parse failure rejects, and the
- * cascade catches it.
+ * Returns 0 when the service answers an error status or has no price for
+ * the token.  A request that cannot be sent rejects, and the cascade
+ * catches it.
  *
  * @param {string} tokenAddress - ERC-20 contract address.
  * @param {string} network - GeckoTerminal's id for the token's chain.
  * @returns {Promise<number>} USD price (0 if unavailable).
  */
 async function _fetchGeckoTerminalCurrent(tokenAddress, network) {
-  await geckoRateLimit();
-  const url =
-    `${GECKO_TERMINAL_API}/simple/networks/${network}` +
-    `/token_price/${tokenAddress.toLowerCase()}`;
-  const res = await fetch(url, {
-    method: "GET",
-    headers: { Accept: "application/json" },
-  });
+  const token = tokenAddress.toLowerCase();
+  const res = await coinGeckoPoolsRequest(
+    `/simple/networks/${network}/token_price/${token}`,
+  );
   if (!res.ok) return 0;
-  const json = await res.json();
-  const prices = json?.data?.attributes?.token_prices;
+  const prices = res.body?.data?.attributes?.token_prices;
   if (!prices) return 0;
-  const price = Number(prices[tokenAddress.toLowerCase()]);
+  const price = Number(prices[token]);
   return Number.isFinite(price) && price > 0 ? price : 0;
 }
 
@@ -173,20 +187,17 @@ async function _fetchGeckoTerminalCurrent(tokenAddress, network) {
 
 /**
  * Fetch current USD price from the Moralis Token API.
- * Requires a decrypted Moralis API key in api-key-holder.
+ * Requires a decrypted Moralis API key in api-key-holder. A refusal of
+ * the key rests it (./price-key-rest.js), so the next lookup does not
+ * ask Moralis again at once.
  *
  * @param {string} tokenAddress - ERC-20 contract address.
- * @param {string} chain - Moralis's hex id for the token's chain; "" for a
- *   chain Moralis does not cover, which answers 0 without asking. The
- *   app's cascades leave Moralis out for such a chain, but
- *   util/diagnostic/verify-compound-usd asks every source it has a key
- *   for.
+ * @param {string} chain - Moralis's hex id for the token's chain.
  * @returns {Promise<number>} USD price (0 if unavailable).
  */
 async function _fetchMoralisCurrent(tokenAddress, chain) {
   const apiKey = _moralisKey();
   if (!apiKey) return 0;
-  if (chain === "") return 0;
   const url =
     `${MORALIS_API}/erc20` +
     `/${tokenAddress}/price?chain=${chain}&include=percent_change`;
@@ -194,7 +205,10 @@ async function _fetchMoralisCurrent(tokenAddress, chain) {
     const res = await fetch(url, {
       method: "GET",
       headers: { Accept: "application/json", "X-API-Key": apiKey },
+      // A redirect to another address would carry the key there.
+      redirect: "error",
     });
+    noteKeyAnswer("moralis", res.status);
     if (!res.ok) return 0;
     const json = await res.json();
     const price = Number(json?.usdPrice ?? 0);
@@ -210,39 +224,122 @@ async function _fetchMoralisCurrent(tokenAddress, chain) {
   }
 }
 
+// ── DefiLlama (current price) ────────────────────────────────────────────────
+
+/**
+ * DefiLlama's price of a token, when its record is fresh enough to count
+ * as a price now. An older one answers 0, as no price does, and a log
+ * line says how old it is.
+ *
+ * @param {string} tokenAddress - ERC-20 contract address.
+ * @param {string} chain - DefiLlama's name for the token's chain.
+ * @param {number} freshWithinMs - The oldest a price may be to count as a
+ *   price now, in milliseconds.
+ * @returns {Promise<number>} USD price (0 if unavailable or too old).
+ */
+async function _fetchDefiLlamaCurrent(tokenAddress, chain, freshWithinMs) {
+  const record = await defiLlamaCurrent(chain, tokenAddress);
+  if (record === null) return 0;
+  const ageMs = Date.now() - record.timestamp * 1000;
+  if (ageMs <= freshWithinMs) return record.price;
+  log.info(
+    "[price-fetcher] DefiLlama's price of %s is %d min old, so it is not a price now — passed over",
+    _formatToken(tokenAddress),
+    Math.round(ageMs / 60000),
+  );
+  return 0;
+}
+
 // ── the cascade's order ──────────────────────────────────────────────────────
 
 /**
- * The sources for a token's current price, in the app's order, leaving out
- * any service the chain's entry says does not cover it. Left out rather
- * than asked and answered with 0, which the cascade would log as a miss —
- * as it would a service that had been asked.
+ * Whether a set of ids names the chain at a service: its id there is a
+ * text that is not empty.
+ *
+ * @param {*} id  The service's id for the chain.
+ * @returns {boolean}
+ */
+function _covers(id) {
+  return typeof id === "string" && id !== "";
+}
+
+/**
+ * How each ranked service is asked for a token's price now, by the name
+ * it is ranked under (src/lib/price-service-rankings.js): given the
+ * token, the chain's ids and the oldest a price may be, the sources it
+ * adds to the list. A service that does not cover the chain adds none.
+ * Neither does DexTools or Moralis, which answer only with a key, while
+ * its key is not stored, switched on and unrested; nor DexTools while it
+ * rests after a request it did not answer. A service left out is not
+ * logged as a miss, as one that was asked and had no price is.
+ * @type {Readonly<Object<string, (token: string, ids: object, freshWithinMs: number) => Array<{name: string, fn: Function}>>>}
+ */
+const _CURRENT_SOURCES = Object.freeze({
+  dextools: (token, ids) =>
+    _covers(ids.dexToolsChain) && dexToolsUsable()
+      ? [
+          {
+            name: "DexTools",
+            fn: () => dexToolsCurrent(ids.dexToolsChain, token),
+          },
+        ]
+      : [],
+  dexscreener: (token, ids) =>
+    _covers(ids.dexScreenerChain)
+      ? [
+          {
+            name: "DexScreener",
+            fn: () => _fetchDexScreener(token, ids.dexScreenerChain),
+          },
+        ]
+      : [],
+  coingecko: (token, ids) =>
+    _covers(ids.geckoTerminalNetwork)
+      ? [
+          {
+            name: "GeckoTerminal",
+            fn: () =>
+              _fetchGeckoTerminalCurrent(token, ids.geckoTerminalNetwork),
+          },
+        ]
+      : [],
+  defillama: (token, ids, freshWithinMs) =>
+    _covers(ids.defiLlamaChain)
+      ? [
+          {
+            name: "DefiLlama",
+            fn: () =>
+              _fetchDefiLlamaCurrent(token, ids.defiLlamaChain, freshWithinMs),
+          },
+        ]
+      : [],
+  moralis: (token, ids) =>
+    _covers(ids.moralisChain)
+      ? _moralisSource(() => _fetchMoralisCurrent(token, ids.moralisChain))
+      : [],
+});
+
+/**
+ * The sources for a token's current price, in the operator's order
+ * (`currentPriceOrder`, ./price-order.js), leaving out any service that
+ * does not cover the token's chain. Left out rather than asked and
+ * answered with 0, which the cascade would log as a miss, as it would a
+ * service that had been asked.
  *
  * @param {string} tokenAddress  ERC-20 contract address.
- * @param {{dexScreenerChain: string, geckoTerminalNetwork: string,
- *   moralisChain: string}} services  The chain's `priceServices`.
+ * @param {{dexToolsChain: string, dexScreenerChain: string,
+ *   geckoTerminalNetwork: string, defiLlamaChain: string,
+ *   moralisChain: string}} services  The ids of the token's chain at
+ *   each service (`priceServices`).
+ * @param {number} freshWithinMs  The oldest a price may be to count as a
+ *   price now, in milliseconds: how long the lookup itself keeps one. A
+ *   service whose answer says when its price is of is held to it.
  * @returns {Array<{name: string, fn: Function}>}
  */
-function currentPriceSources(tokenAddress, services) {
-  const sources = [];
-  if (services.moralisChain !== "") {
-    const moralis = _moralisSource(() =>
-      _fetchMoralisCurrent(tokenAddress, services.moralisChain),
-    );
-    sources.push(...moralis);
-  }
-  if (services.geckoTerminalNetwork !== "")
-    sources.push({
-      name: "GeckoTerminal",
-      fn: () =>
-        _fetchGeckoTerminalCurrent(tokenAddress, services.geckoTerminalNetwork),
-    });
-  if (services.dexScreenerChain !== "")
-    sources.push({
-      name: "DexScreener",
-      fn: () => _fetchDexScreener(tokenAddress, services.dexScreenerChain),
-    });
-  return sources;
+function currentPriceSources(tokenAddress, services, freshWithinMs) {
+  return currentPriceOrder().flatMap((service) =>
+    _CURRENT_SOURCES[service](tokenAddress, services, freshWithinMs),
+  );
 }
 
 module.exports = {

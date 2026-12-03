@@ -132,12 +132,12 @@ function _empty() {
  * bot-config.backup.json and position-records.backup.json
  * (`backUpSettings`): a way back from a save that went wrong. The
  * headless bot loads twice as it starts, its own load and the price
- * library's (`readPriceCacheSettings`, src/bot/price-fetcher-gate.js),
+ * library's (`readPriceSettings`, src/bot/price-fetcher-gate.js),
  * with nothing saved between, so the copies hold the files as they were
  * before that run saved anything. A caller that only reads a setting
  * passes `skipBackups`, and leaves the copies as the last start made
  * them: a tool under util/ that reads the price library's settings does
- * (`readPriceCacheSettings(true)`), so it never replaces the app's
+ * (`readPriceSettings(true)`), so it never replaces the app's
  * copies. So does the server as it loads, which calls `backUpSettings`
  * itself once it holds its port: a second start, which fails on the
  * port, then replaces neither copy of the server already running.

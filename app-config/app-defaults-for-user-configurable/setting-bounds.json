@@ -133,7 +133,55 @@
     "autoSpacingFloorSec": { "min": 1, "max": 86400, "integer": true }
   },
   "geckoTerminal": {
+    "_comment": "callsPerMinute: GeckoTerminal allows about 30 requests a minute with no key, so no more than that.",
+    "callsPerMinute": { "min": 1, "max": 30, "integer": true },
     "topPoolsConsidered": { "min": 1, "integer": true }
+  },
+  "backoff": {
+    "_comment": "The same ranges as the rpc endpoints' backoff (rpcRetryOn429DelaysMs, rpcMax429PenaltyMs): a wait of at least a millisecond, and ten minutes at most.",
+    "retryDelaysMs": { "min": 1, "max": 600000, "integer": true },
+    "maxPenaltyMs": { "min": 0, "max": 600000, "integer": true }
+  },
+  "rateWindow": {
+    "_comment": "slackMs: from none to five seconds, past which a full minute's wait would be noticeably longer than the minute.",
+    "slackMs": { "min": 0, "max": 5000, "integer": true }
+  },
+  "keyChecks": {
+    "_comment": "timeoutSec: from a second to two minutes. Under a second a service on a slow line would never be heard; past two minutes the dialog that waits for the answer would look as though it had stopped.",
+    "timeoutSec": { "min": 1, "max": 120, "integer": true }
+  },
+  "coinGecko": {
+    "_comment": "callsPerMinute: a Demo key is allowed 100 requests a minute, and the largest paid plan 1000. listedPriceWithinSec: CoinGecko's hourly prices are an hour apart, so the nearest is within half an hour of any moment; past an hour the price is another hour's.",
+    "demo": { "callsPerMinute": { "min": 1, "max": 100, "integer": true } },
+    "paid": { "callsPerMinute": { "min": 1, "max": 1000, "integer": true } },
+    "listedPriceWithinSec": { "min": 60, "max": 3600, "integer": true }
+  },
+  "dexTools": {
+    "_comment": "requestsPerSecond: no faster than the plan itself allows (Trial 1 a second, Standard 2, Advanced 5, Pro 15), and no slower than one request in ten seconds, under which a price now would be asked for too seldom to be one. requestsAtOnce: from one to the plan's own limit. requestTimeoutSec: at least a second, and two minutes at most, the longest DexTools itself is rested after a request it does not answer.",
+    "requestTimeoutSec": { "min": 1, "max": 120, "integer": true },
+    "plans": {
+      "trial": {
+        "requestsPerSecond": { "min": 0.1, "max": 1 },
+        "requestsAtOnce": { "min": 1, "max": 1, "integer": true }
+      },
+      "standard": {
+        "requestsPerSecond": { "min": 0.1, "max": 2 },
+        "requestsAtOnce": { "min": 1, "max": 2, "integer": true }
+      },
+      "advanced": {
+        "requestsPerSecond": { "min": 0.1, "max": 5 },
+        "requestsAtOnce": { "min": 1, "max": 5, "integer": true }
+      },
+      "pro": {
+        "requestsPerSecond": { "min": 0.1, "max": 15 },
+        "requestsAtOnce": { "min": 1, "max": 10, "integer": true }
+      }
+    }
+  },
+  "defiLlama": {
+    "_comment": "How far from a past moment a DefiLlama price record may be, in seconds. Past an hour a record is no price at the minute; past a day it is no estimate of the moment.",
+    "atTheMinuteSec": { "min": 1, "max": 3600, "integer": true },
+    "estimateWithinSec": { "min": 60, "max": 86400, "integer": true }
   },
   "dashboard": {
     "_comment": "Under one poll the dashboard may never show the change; a hundred is past any useful wait.",

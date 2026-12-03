@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: feedback
   originSessionId: ef6c5215-1055-44cf-b98a-f7aa871665e8
-  modified: 2026-08-08T05:10:06.372Z
+  modified: 2026-12-03T02:51:18.735Z
 ---
 
 When a change I just made requires an out-of-band operational step to actually take effect — restart the server, restart the bot — flag it explicitly in the commit-summary reply. Don't wait for the user to notice the change isn't showing up.
@@ -33,3 +33,24 @@ When a change I just made requires an out-of-band operational step to actually t
 - Restart-the-server notes are unaffected — that step is real and still worth flagging.
 
 Cross-links: [[never-revert-cache-bust-stamps]] — the stamps must be committed alongside asset changes for any of this to hold.
+
+## A second copy of the app (2026-12-02)
+
+When a second copy of LP Ranger is to run beside the user's dev
+instance, say what the two share: the port, and what the browser keeps.
+Both copies default to port 5555, and a browser keeps its stored data
+per address and port, so a set-up "from scratch" on the same port starts
+with the dev instance's stored data. Another `PORT` in the second copy's
+`.env` avoids the clash and gives it a browser with nothing stored.
+
+**Why:** the user had me clone the branch into
+`/home/christophermbalz/code/lp-ranger-project/extra-checkouts/lp-ranger`
+to test the first set-up from scratch while their dev instance ran. I
+said the above unasked, and they answered: "Good thinking on the port."
+
+**How to apply:** one or two sentences, with the reason, when a second
+copy is made or about to be started. My own reading, not the user's
+words: the same goes for anything else two copies on one machine share,
+and my "is the server down" check before a gate looks at port 5555, so
+with the dev instance up it says nothing about the other copy.
+

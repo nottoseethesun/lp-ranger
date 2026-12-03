@@ -75,10 +75,12 @@ function copiesFrom099() {
     chain.contracts.swapRouter = chain.contracts.swapRouter.address;
     chain.aggregator.blockchain = "pulsechain";
   }
+  // 0.9.9 kept a token's ids on the token itself, Moralis's as `chain`.
   const dust = shipped("dust-threshold.json");
   for (const t of dust.priceSourceTokens) {
-    t.chain = t.moralisChain;
-    delete t.moralisChain;
+    t.chain = t.priceServices.moralisChain;
+    t.dexScreenerChain = t.priceServices.dexScreenerChain;
+    delete t.priceServices;
   }
   const labels = shipped("setting-labels.json");
   labels.checkIntervalSec = { label: "Check Interval", unit: "s" };
@@ -158,11 +160,22 @@ describe("an install updated from 0.9.9", () => {
     assert.deepEqual(chains.pulsechain.contracts.swapRouter, {
       address: shipped("chains.json").pulsechain.contracts.swapRouter.address,
     });
+    /*-
+     *  A token keeps the two ids 0.9.9 named for it, in the group this
+     *  release reads them from. It names no other service, so each other
+     *  id is "" (util/migration/from-0.9.12/).
+     */
+    const named099 = ["dexScreenerChain", "moralisChain"];
     const tokens = read(root, `${USER}/dust-threshold.json`).priceSourceTokens;
     assert.deepEqual(
-      tokens.map((t) => t.moralisChain),
-      shipped("dust-threshold.json").priceSourceTokens.map(
-        (t) => t.moralisChain,
+      tokens.map((t) => t.priceServices),
+      shipped("dust-threshold.json").priceSourceTokens.map((t) =>
+        Object.fromEntries(
+          Object.entries(t.priceServices).map(([key, id]) => [
+            key,
+            named099.includes(key) ? id : "",
+          ]),
+        ),
       ),
     );
   });

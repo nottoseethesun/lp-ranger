@@ -34,7 +34,7 @@ it("builds none of the bot's parts itself", () => {
   for (const part of [
     /createPositionManager/,
     /createRebalanceLock/,
-    /readPriceCacheSettings/,
+    /readPriceSettings/,
     /seedPoolDailyCounts/,
     /sendTx/,
   ])

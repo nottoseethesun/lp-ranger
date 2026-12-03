@@ -16,7 +16,10 @@ const util = require("node:util");
 const { createWalletChangeTracker } = require("../src/server/wallet-change");
 const { createApiStatusHandler } = require("./_bot-route-adapters");
 const { primaryRouteLabel } = require("../src/bot/rebalancer-swap");
-const { moralisEnabledIn } = require("../src/lib/moralis-key");
+const { keySwitchesIn } = require("../src/server/key-switches");
+const {
+  rankingsIn: priceServiceRankingsIn,
+} = require("../src/lib/price-service-order");
 const config = require("../src/lib/config");
 const { _setSinkForTests } = require("../src/lib/log");
 
@@ -117,7 +120,8 @@ describe("the status answer", () => {
       getLpProviderDisplayName: () => "9mm v3",
       managedKeys: () => [],
       primaryRouteLabel,
-      moralisEnabledIn,
+      keySwitchesIn,
+      priceServiceRankingsIn,
       jsonResponse: (_res, _code, answer) => {
         body = answer;
       },

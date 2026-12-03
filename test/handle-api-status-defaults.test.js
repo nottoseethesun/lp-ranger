@@ -41,7 +41,10 @@ after(() => fs.rmSync(_USER_DIR, { recursive: true, force: true }));
 
 const { createApiStatusHandler } = require("./_bot-route-adapters");
 const { primaryRouteLabel } = require("../src/bot/rebalancer-swap");
-const { moralisEnabledIn } = require("../src/lib/moralis-key");
+const { keySwitchesIn } = require("../src/server/key-switches");
+const {
+  rankingsIn: priceServiceRankingsIn,
+} = require("../src/lib/price-service-order");
 const config = require("../src/lib/config");
 const { configuredErrorLogPath } = require("../src/lib/error-log");
 const logFile = require("../src/lib/log-file");
@@ -69,7 +72,8 @@ async function statusPayload(overrides = {}) {
     getLpProviderDisplayName: () => "9mm v3",
     managedKeys: () => [],
     primaryRouteLabel,
-    moralisEnabledIn,
+    keySwitchesIn,
+    priceServiceRankingsIn,
     jsonResponse: (_res, _code, body) => {
       captured = body;
     },

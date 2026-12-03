@@ -24,10 +24,15 @@ const walletManager = require("../lib/wallet-manager");
  * @param {(prompt: string) => Promise<string|null>} [opts.askPassword]
  *   Optional async function used for interactive password entry when
  *   `WALLET_PASSWORD` is not set.  Omit in non-interactive contexts.
+ * @param {(password: string) => void} [opts.onWalletPassword]
+ *   Told the password once it has opened the wallet, so the caller can
+ *   open what else is saved with it: the price services' api keys
+ *   (src/lib/price-service-keys.js).  Not called when the key comes from
+ *   `PRIVATE_KEY`, which opens no wallet.
  * @returns {Promise<string|null>}  Hex private key, or null.
  */
 async function resolvePrivateKey(opts = {}) {
-  const { askPassword } = opts;
+  const { askPassword, onWalletPassword } = opts;
   if (config.PRIVATE_KEY && /^(0x)?[0-9a-f]{64}$/i.test(config.PRIVATE_KEY))
     return config.PRIVATE_KEY;
   if (walletManager.hasWallet()) {
@@ -37,7 +42,9 @@ async function resolvePrivateKey(opts = {}) {
       (askPassword && (await askPassword("[bot] Enter wallet password: ")));
     if (!password) return null;
     log.info("[bot] Loading private key from imported wallet");
-    return (await walletManager.revealWallet(password)).privateKey;
+    const { privateKey } = await walletManager.revealWallet(password);
+    if (typeof onWalletPassword === "function") onWalletPassword(password);
+    return privateKey;
   }
   return null;
 }

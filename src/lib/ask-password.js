@@ -4,8 +4,9 @@
  * A prompt on the terminal for a secret, such as a password or an api
  * key, that shows nothing of what is typed. Shared by server.js
  * (`--unlock-at-terminal`), bot.js, scripts/import-wallet.js and the bookkeeping
- * report's Moralis key (util/bookkeeping/moralis-key.js). The prompt goes
- * to stderr, so stdout stays clean for piped output.
+ * report, for the password that opens the saved api keys
+ * (util/bookkeeping/saved-keys.js). The prompt goes to stderr, so stdout
+ * stays clean for piped output.
  *
  * Node has no option that hides what is typed, so this gives readline an
  * output that shows nothing. With `terminal: true`, readline turns off

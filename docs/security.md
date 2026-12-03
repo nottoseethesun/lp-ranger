@@ -37,6 +37,7 @@ For the review guide that governs how security changes are made, see
 - [Authentication & Key Management](#authentication--key-management)
   - [Encryption at Rest](#encryption-at-rest)
   - [In-Memory Handling](#in-memory-handling)
+  - [The Api-Key Tool](#the-api-key-tool)
   - [Secret Scanning](#secret-scanning)
   - [Gitignore Enforcement](#gitignore-enforcement)
 - [Cryptographic Primitives](#cryptographic-primitives)
@@ -199,9 +200,17 @@ any network outside the local machine.
 ### Protocol Choice
 
 All outbound calls to third-party services — rpc endpoints, the swap
-aggregator, DexScreener, GeckoTerminal, Moralis — use the `https://`
-urls the app ships, and the shipped rpc endpoints enforce TLS. An rpc
-endpoint you add yourself may be plain `http://`, which suits a node on
+aggregator, DexTools, DexScreener, GeckoTerminal, CoinGecko, DefiLlama,
+Moralis — use the `https://` urls the app ships, and the shipped rpc
+endpoints enforce TLS. DexTools is asked only with a DexTools key stored
+and switched on. CoinGecko's own api is asked only with a CoinGecko key
+stored and switched on; with none, its requests go to GeckoTerminal.
+A price service is sent a token's or a pool's address, and for a past
+price the moment or the block; none is sent a wallet address. A
+service's api key goes to that service alone, in a header and never in
+a url. A request that carries a key follows no redirect: one to another
+host would carry the key's header there, so the request fails instead,
+as when the service cannot be reached. An rpc endpoint you add yourself may be plain `http://`, which suits a node on
 your own machine only: anything else would carry your transactions in
 the clear. The dashboard page itself makes outbound calls of its own,
 all https as shipped. When a wallet is imported, it asks the primary rpc
@@ -222,6 +231,19 @@ The GeckoTerminal API caps free-tier callers at 30 calls/min.
 shared sliding-window limiter across every caller (price fetches, HODL
 baseline, epoch reconstruction, pool-orientation bootstraps) so a single
 misbehaving code path cannot burn the budget and trigger a 429 cascade.
+Requests made with a CoinGecko key have a window of their own there,
+held to the pace of the key's type (`coinGecko.demo.callsPerMinute` and
+`coinGecko.paid.callsPerMinute` in `price-services.json`). Every request
+to DexTools waits its turn at the pace of the key's plan: so many a
+second and so many at one time (`dexTools.plans`,
+[`src/lib/dextools-key.js`](../src/lib/dextools-key.js)). A key its
+service refuses (http 401, 403 or 429, and from CoinGecko a 400 with
+one of its codes for a key) is left unused for ten seconds,
+and for twice as long after each further refusal in a row, two minutes
+at most ([`src/bot/price-key-rest.js`](../src/bot/price-key-rest.js)),
+so a refused key is not sent again with every lookup. Each of these
+figures is a setting in `price-services.json`: GeckoTerminal's budget is
+`geckoTerminal.callsPerMinute`, and the rest's times are `backoff`.
 There is no inbound rate limit on the dashboard's own HTTP endpoints —
 the localhost-only binding makes one unnecessary.
 
@@ -362,7 +384,7 @@ Whichever method is used, the same thing happens: the server
 decrypts the operator's **private signing key** (stored encrypted
 in `app-config/user-configurable/wallet.json` on the server — not in the browser)
 and decrypts every **third-party API key** previously saved
-(Moralis, Telegram, etc., in `app-config/user-configurable/api-keys.json`). One
+(CoinGecko, DexTools, Moralis, Telegram, in `app-config/user-configurable/api-keys.json`). One
 password, entered once, brings every secret online for the session.
 The password is held only in server memory and discarded when the
 process exits.
@@ -399,8 +421,8 @@ keys), both backed by the cryptographic primitives in
    sees the encrypted file learns nothing about the plaintext by
    comparing it to other encrypted files.
 
-**One password, every secret:** Third-party API keys (Moralis,
-Telegram, etc.) are encrypted with the **same wallet password** —
+**One password, every secret:** Third-party API keys (CoinGecko,
+DexTools, Moralis, Telegram) are encrypted with the **same wallet password** —
 there is no separate "API-keys password" to manage or lose. After
 the unlock, the server keeps the password in `_sessionPassword` in
 [`src/server/server-routes.js`](../src/server/server-routes.js), so saving an API key
@@ -408,6 +430,24 @@ or the Telegram settings later in the same session needs no password.
 It is discarded when the process exits, and a wallet import or a Clear
 forgets it. Revealing the wallet's key always asks for the password
 again.
+
+**The price services' keys:** one function opens the saved CoinGecko,
+DexTools and Moralis keys, `openPriceServiceKeys` in
+[`src/lib/price-service-keys.js`](../src/lib/price-service-keys.js).
+The server calls it at the unlock. The headless bot (`npm run bot`)
+calls it when it opens the wallet with a password, from
+`WALLET_PASSWORD` or typed at its prompt, so it prices with the same
+keys as the server. Started with `PRIVATE_KEY`, the headless bot has no
+password, opens no key, and prices with the services that need none.
+A CoinGecko key's type, `demo` or `paid`, is kept beside the encrypted
+key in plain text (`coingeckoKeyType`). It says only which of
+CoinGecko's two addresses takes the key. A DexTools key's plan, which
+says which of DexTools's addresses takes the key, is kept in memory
+only: LP Ranger finds it by asking each plan's address about the key.
+`POST /api/api-keys` saves a CoinGecko or a DexTools key only once its
+service takes it, and refuses a key for any service but these three.
+The details are in
+[The Price Services' Api Keys](engineering.md#the-price-services-api-keys).
 
 **Two ways to import the wallet — same password either way:** The
 encrypted `wallet.json` file can be created through either of two
@@ -555,6 +595,45 @@ member expression, or template-literal expression whose name matches
 String literals ("Loading private key...") are allowed because they
 cannot leak a real value. The rule ships via `eslint-security.config.js`
 and runs under `npm run audit:security`.
+
+### The Api-Key Tool
+
+`npm run api-keys` (`util/dev/api-keys/`) is this repo's command-line
+tool for the api keys of the price services: it saves a key from a
+terminal, and its `serve` command lets a developer, or a program working
+for one, try a service's api with a saved key. Both handle secrets, so
+each is bounded:
+
+- **Typed, never passed or read from the environment.** A key and the
+  password are typed at a prompt that shows nothing of what is typed.
+  Neither is a command-line argument, which shell history would keep.
+  The key store the tool calls can take the password from the
+  environment variable `API_KEYS_PASSWORD`; the tool hands it an empty
+  environment, since the keys' password is the wallet's and a variable
+  in a terminal's environment can be read by every program started from
+  that terminal.
+- **The wallet is never opened.** The one file of secrets the tool
+  reads and writes is `api-keys.json`. A password is checked against
+  the keys already saved there, not against the wallet. `serve` writes
+  one more file, its session file in `app-data/util/dev/api-keys/`: a
+  port and an access word, and no key.
+- **A key is saved only once its service takes it**, encrypted as the
+  dashboard saves one.
+- **`serve` holds the keys, and hands none out.** It opens the saved
+  keys into its own memory and forwards a request to a service with the
+  key added in a header. The program that asks receives the service's
+  answer, never the key. The forwarder listens on `127.0.0.1` alone;
+  sends on only a read (`GET`); sends only to the four addresses it
+  knows, and only below each; follows no redirect; and requires an
+  access word, made as it starts and written to a session file only its
+  owner may read, so a web page open in a browser on the same machine
+  cannot use it. It ends after 30 minutes with no request, or the time
+  `--idle-minutes` gives, and the keys go with the process.
+- **No key or password is printed or logged.** The tool's tests hold it
+  to that (`util/test/dev-api-keys-*.test.js`).
+
+How it is built is in
+[the tool's engineering reference](util/api-keys/engineering.md).
 
 ### Secret Scanning
 
@@ -1061,6 +1140,20 @@ discovered and patched far faster than one in a one-off module. The
 `"dependencies"` block in `package.json` is intentionally
 small so the review surface stays tractable.
 
+One dependency does not come from npm: `crypto-price-fetchers`, the
+owner's own repository of code the owner's projects share, installed
+from GitHub. LP Ranger takes its key store from it, the module that
+asks for, checks, encrypts and reads api keys in LP Ranger's own key
+format, which the api-key tool calls (see
+[The Api-Key Tool](#the-api-key-tool)). The app itself takes three
+things from it: the types of a CoinGecko key with the header each goes
+in, the header a DexTools key goes in, and the function that holds a
+request to a time limit. Every address the app asks and every figure it
+runs by, each time limit included, is LP Ranger's own setting, the
+check of a CoinGecko key at its save among them. `package.json` names the
+repository's `main` branch, and the lockfile records the commit that
+was installed, so `npm ci` installs that commit and no newer one.
+
 When a transitive dependency has a known issue, the first response is
 to **delete `package-lock.json` and regenerate it** (`npm install`).
 Stale lockfiles pin old transitive versions even when the parent's
@@ -1218,7 +1311,6 @@ documenting why the deviation is intentional. Current exceptions:
 | `scripts/cache-bust.js` | 51 | `security/detect-non-literal-regexp` | `layer` is one of three hard-coded string literals |
 | `scripts/check-report-parse.js` | 283 | `security/detect-unsafe-regex` | Input is deterministic TAP v14 from `node --test` |
 | `scripts/import-wallet.js` | 96 | `security/detect-possible-timing-attacks` | Comparing two user-entered password strings for confirmation, not verifying a secret |
-| `util/bookkeeping/moralis-key.js` | 190 | `security/detect-possible-timing-attacks` | Comparing two strings the user typed, to confirm one, not verifying a secret |
 
 Whole files are never excluded from linting. Every exception is a
 single `eslint-disable-next-line` comment. It sits on the exact line

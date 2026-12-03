@@ -31,7 +31,7 @@ import { clearHistory } from "./dashboard-history.js";
 import { closeTelegramModal } from "./dashboard-telegram.js";
 import {
   closePrivacyModal,
-  closeMoralisKeyModal,
+  closePriceServicesModal,
   closeGasFeeModal,
 } from "./dashboard-settings-dialogs.js";
 import { closeRpcAddModal } from "./dashboard-rpc-add.js";
@@ -726,8 +726,8 @@ export function bindDelegatedEvents(closers) {
         close: closePrivacyModal,
       },
       {
-        id: "moralisKeyModal",
-        close: closeMoralisKeyModal,
+        id: "priceServicesModal",
+        close: closePriceServicesModal,
       },
       {
         id: "gasFeeModal",

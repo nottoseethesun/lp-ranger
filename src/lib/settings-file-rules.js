@@ -38,11 +38,13 @@
  */
 
 const { loadShippedDefaults } = require("./load-merged-defaults");
-const { boundAt } = require("./setting-bounds");
+const { boundAt, SETTING_BOUNDS } = require("./setting-bounds");
 const { assertTimerSec } = require("./timer-bounds");
 const { cacheTagProblem } = require("./cache-store");
 const { AJV, isText } = require("./value-kinds");
 const { GLOBAL_KEYS, SETTING_POSITION_KEYS } = require("./bot-config-keys");
+const { RANKING_SETTINGS, rankingSchema } = require("./price-service-rankings");
+const { PRICE_SERVICE_ID_KEYS } = require("./price-service-ids");
 const {
   K,
   group,
@@ -106,6 +108,12 @@ function _botConfigDefaults(shipped) {
     boundedReadRetryDelayMs: t("boundedReadRetryDelayMs"),
     checkIntervalSec: t("checkIntervalSec"),
     moralisEnabled: K.bool,
+    coingeckoEnabled: K.bool,
+    dextoolsEnabled: K.bool,
+    // Each ranking of the price services names every service of its group once.
+    ...Object.fromEntries(
+      RANKING_SETTINGS.map((setting) => [setting, rankingSchema(setting)]),
+    ),
     fullRangeRebalanceEnabled: K.bool,
     rangeOverrideEnabled: K.bool,
     throttleDoubling: group(
@@ -199,6 +207,17 @@ function _rpcUrls() {
   };
 }
 
+/**
+ * A chain's id at each price service, "" where the service does not cover
+ * the chain: one group, for a chain (chains.json) and for a reference
+ * token of the dust unit (dust-threshold.json), which names its own chain.
+ */
+function _priceServiceIds() {
+  return group(
+    Object.fromEntries(PRICE_SERVICE_ID_KEYS.map((key) => [key, K.textOrNone])),
+  );
+}
+
 /** One chain's settings; `shipped` is the chain as shipped, if it is. */
 function _chain(shipped) {
   const aggregator = shipped?.aggregator;
@@ -211,11 +230,7 @@ function _chain(shipped) {
     blockTimeSec: K.positive,
     nativeCurrencySymbol: K.text,
     cacheTag: K.text,
-    priceServices: group({
-      dexScreenerChain: K.textOrNone,
-      geckoTerminalNetwork: K.textOrNone,
-      moralisChain: K.textOrNone,
-    }),
+    priceServices: _priceServiceIds(),
     nativeWrappedToken: K.addressOrNone,
     transactionEnvelopeType: {
       enum: ["legacy", "eip1559"],
@@ -345,9 +360,8 @@ function _schemas() {
         group({
           symbol: K.text,
           name: K.text,
-          moralisChain: K.text,
-          dexScreenerChain: K.text,
           address: K.address,
+          priceServices: _priceServiceIds(),
         }),
         "a list of tokens, not empty",
       ),
@@ -361,11 +375,64 @@ function _schemas() {
     "lp-providers.json": _lpProviders(),
     "price-services.json": group({
       dexScreener: group({ baseUrl: K.baseUrl }),
+      dexTools: group({
+        baseUrl: K.baseUrl,
+        ...rangedEach(["requestTimeoutSec"], "dexTools."),
+        /*-
+         *  DexTools's plans are the ones setting-bounds.json gives ranges
+         *  for, each by its name, so no list of them is written in code
+         *  and none can be set without its ranges.
+         */
+        plans: group(
+          Object.fromEntries(
+            Object.keys(SETTING_BOUNDS.dexTools.plans).map((plan) => [
+              plan,
+              group(
+                rangedEach(
+                  ["requestsPerSecond", "requestsAtOnce"],
+                  `dexTools.plans.${plan}.`,
+                ),
+              ),
+            ]),
+          ),
+        ),
+      }),
       geckoTerminal: group({
         baseUrl: K.baseUrl,
-        ...rangedEach(["topPoolsConsidered"], "geckoTerminal."),
+        ...rangedEach(
+          ["callsPerMinute", "topPoolsConsidered"],
+          "geckoTerminal.",
+        ),
+      }),
+      coinGecko: group({
+        demo: group({
+          baseUrl: K.baseUrl,
+          ...rangedEach(["callsPerMinute"], "coinGecko.demo."),
+        }),
+        paid: group({
+          baseUrl: K.baseUrl,
+          ...rangedEach(["callsPerMinute"], "coinGecko.paid."),
+        }),
+        ...rangedEach(["listedPriceWithinSec"], "coinGecko."),
+      }),
+      defiLlama: group({
+        baseUrl: K.baseUrl,
+        ...rangedEach(["atTheMinuteSec", "estimateWithinSec"], "defiLlama."),
       }),
       moralis: group({ baseUrl: K.baseUrl }),
+      /*-
+       *  The first delay is also how long a refused key rests, so the
+       *  list holds at least one. Each delay is held to the range alone.
+       */
+      backoff: group({
+        retryDelaysMs: listOf(
+          ranged("backoff.retryDelaysMs"),
+          "a list of at least one delay in milliseconds",
+        ),
+        ...rangedEach(["maxPenaltyMs"], "backoff."),
+      }),
+      rateWindow: group(rangedEach(["slackMs"], "rateWindow.")),
+      keyChecks: group(rangedEach(["timeoutSec"], "keyChecks.")),
     }),
     "setting-labels.json": named(group({ label: K.text, unit: K.textOrNone }), {
       enum: [...GLOBAL_KEYS, ...SETTING_POSITION_KEYS],

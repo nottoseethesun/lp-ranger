@@ -3,7 +3,7 @@
 /**
  * @file test/price-fetcher-gate-backups.test.js
  * @description The price library reads its three cache lifetimes only when
- *   `readPriceCacheSettings` is called (as the bot's parts are built, when
+ *   `readPriceSettings` is called (as the bot's parts are built, when
  *   each program starts), never when the library is loaded, and a tool
  *   under util/ can make that read without
  *   touching LP Ranger's backups of its settings files.
@@ -90,7 +90,7 @@ describe("the price library's cache settings", () => {
   it("are read leaving the backups alone when the caller skips them", () => {
     const files = seed();
     const { gate } = loadLibrary();
-    gate.readPriceCacheSettings(true);
+    gate.readPriceSettings(true);
     const ttl = gate.getPriceCacheTtlMs();
     assert.equal(ttl, SET_TTL_MS);
     const kept = backups(files);
@@ -100,7 +100,7 @@ describe("the price library's cache settings", () => {
   it("replace both backups when read as the server and the bot read them", () => {
     const files = seed();
     const { gate } = loadLibrary();
-    gate.readPriceCacheSettings();
+    gate.readPriceSettings();
     const ttl = gate.getPriceCacheTtlMs();
     assert.equal(ttl, SET_TTL_MS);
     const kept = backups(files);
@@ -114,7 +114,7 @@ describe("the price library's cache settings", () => {
   it("are the lifetimes a price lookup uses once read", async () => {
     seed();
     const { fetcher, gate } = loadLibrary();
-    gate.readPriceCacheSettings(true);
+    gate.readPriceSettings(true);
     /*-
      *  Older than the default lifetime and younger than the one read, so
      *  only a lookup that asks the gate at the time finds it fresh.

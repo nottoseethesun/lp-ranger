@@ -67,8 +67,9 @@ describe("Cascade logging", () => {
     globalThis.fetch = async () => {
       calls++;
       /*-
-       *  Moralis is asked only with an api key, and tests have none, so
-       *  the first service asked is GeckoTerminal, which answers here.
+       *  DexScreener is asked first and finds no pair in this answer, so
+       *  GeckoTerminal, asked next, is the service that answers here.
+       *  Moralis is asked only with an api key, and tests have none.
        */
       return {
         ok: true,
@@ -93,11 +94,12 @@ describe("Cascade logging", () => {
       flat.includes(short),
       `expected log to contain abbreviated address ${short}\n${flat}`,
     );
-    assert.ok(
-      flat.includes("GeckoTerminal ok") || flat.includes("DexScreener ok"),
-      `expected an "ok" success line\n${flat}`,
+    assert.match(
+      flat,
+      /\] GeckoTerminal ok 0xAbCd…Ef01 .*\(fallback after DexScreener\)/,
+      `expected the line of the service that answered\n${flat}`,
     );
-    assert.ok(calls >= 1, "should have hit at least one source");
+    assert.strictEqual(calls, 2, "DexScreener, then GeckoTerminal");
   });
 
   it("logs miss for each failed source and final 'All sources failed'", async () => {
@@ -110,10 +112,10 @@ describe("Cascade logging", () => {
     });
     const flat = captured.join("\n");
     // Each source asked, in turn, names the token and why it missed.
-    assert.match(flat, /\] GeckoTerminal error 0xAbCd…Ef01 .*— network down/);
+    assert.match(flat, /\] DexScreener error 0xAbCd…Ef01 .*— network down/);
     assert.match(
       flat,
-      /\] DexScreener error 0xAbCd…Ef01 .*— network down \(fallback after GeckoTerminal\)/,
+      /\] GeckoTerminal error 0xAbCd…Ef01 .*— network down \(fallback after DexScreener\)/,
     );
     assert.ok(
       flat.includes("All sources failed"),

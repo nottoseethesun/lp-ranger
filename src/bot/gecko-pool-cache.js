@@ -40,9 +40,8 @@
 const { log } = require("../lib/log");
 const { tellFileProblem } = require("../lib/file-problem");
 const config = require("../lib/config");
-const { geckoRateLimit } = require("./gecko-rate-limit");
 const { retryOn429 } = require("./price-source-backoff");
-const { GECKO_TERMINAL_API } = require("../lib/price-service-urls");
+const { coinGeckoPoolsRequest } = require("./coingecko-request");
 const { cacheKey } = require("../lib/cache-store");
 const { loadMergedDefaults } = require("../lib/load-merged-defaults");
 const { SETTING_BOUNDS } = require("../lib/setting-bounds");
@@ -75,20 +74,17 @@ function _key(poolAddress) {
 }
 
 /**
- * Perform a single GeckoTerminal pool-info HTTP request.
- * Respects the shared GeckoTerminal rate limit before firing.
+ * Perform a single pool-info HTTP request: to GeckoTerminal, or with the
+ * operator's key to CoinGecko's own api, each at its pace
+ * (./coingecko-request.js).
  * Returns `{ ok: boolean, status: number, baseAddr: string|null }`.
  */
 async function _fetchPoolInfoOnce(network, poolAddress) {
-  await geckoRateLimit();
-  const url = `${GECKO_TERMINAL_API}/networks/${network}/pools/${poolAddress}`;
-  const r = await fetch(url, {
-    method: "GET",
-    headers: { Accept: "application/json" },
-  });
+  const r = await coinGeckoPoolsRequest(
+    `/networks/${network}/pools/${poolAddress}`,
+  );
   if (!r.ok) return { ok: false, status: r.status, baseAddr: null };
-  const json = await r.json();
-  const baseId = json?.data?.relationships?.base_token?.data?.id || "";
+  const baseId = r.body?.data?.relationships?.base_token?.data?.id || "";
   const baseAddr = baseId.split("_").pop().toLowerCase() || null;
   return { ok: true, status: r.status, baseAddr };
 }
@@ -105,7 +101,7 @@ async function _fetchPoolInfoOnce(network, poolAddress) {
  *
  * The schedule and the cross-call escalation are NOT kept here. Both
  * belong to `price-source-backoff.js`, because a refusal of this
- * endpoint and a refusal of the OHLCV endpoint in `price-fetcher.js`
+ * endpoint and a refusal of the OHLCV endpoint in `gecko-candles.js`
  * are the same service refusing the same process — a schedule private
  * to either one cannot slow the other, and the thing that needs slowing
  * is every call.
@@ -249,17 +245,11 @@ function _sideOf(pool, tokenAddress) {
 
 /** One GeckoTerminal token-pools request. Returns `{ok, status, pools}`. */
 async function _fetchTokenPoolsOnce(network, tokenAddress) {
-  await geckoRateLimit();
-  const url =
-    `${GECKO_TERMINAL_API}/networks/${network}` +
-    `/tokens/${tokenAddress.toLowerCase()}/pools`;
-  const r = await fetch(url, {
-    method: "GET",
-    headers: { Accept: "application/json" },
-  });
+  const r = await coinGeckoPoolsRequest(
+    `/networks/${network}/tokens/${tokenAddress.toLowerCase()}/pools`,
+  );
   if (!r.ok) return { ok: false, status: r.status, pools: [] };
-  const json = await r.json();
-  const pools = (json?.data || []).map((p) => ({
+  const pools = (r.body?.data || []).map((p) => ({
     address: p?.attributes?.address || "",
     name: p?.attributes?.name || "",
     liquidity: Number(p?.attributes?.reserve_in_usd ?? 0),
@@ -307,9 +297,10 @@ function _pickBestPool(pools) {
  * cannot produce a wrong number: the pool it names either still has
  * candles, in which case it is still a real market for the token, or it
  * does not, in which case the OHLCV read answers zero. The one caller,
- * src/bot/historical-token-price.js, asks GeckoTerminal last, so it then
- * answers that no source could price the token. The failure mode is a
- * missing price, never a misleading one.
+ * the past-price lookup for one token (src/bot/price-sources-historical.js),
+ * then asks the price services that follow, and answers that none could
+ * price the token when none does. The failure mode is a missing price,
+ * never a misleading one.
  *
  * @param {string} network       GeckoTerminal network identifier.
  * @param {string} tokenAddress  Token contract address.

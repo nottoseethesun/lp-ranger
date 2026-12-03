@@ -46,7 +46,7 @@
     },
     {
       "name": "API Keys",
-      "description": "Encrypted third-party credentials (Moralis). Keys are AES-256-GCM encrypted at rest and never returned by any endpoint."
+      "description": "Encrypted third-party credentials: the api keys of the price services that take one (CoinGecko, DexTools, Moralis). Keys are AES-256-GCM encrypted at rest and never returned by any endpoint."
     },
     {
       "name": "Telegram",
@@ -349,6 +349,30 @@
                   "moralisEnabled": {
                     "type": "boolean",
                     "description": "GLOBAL. Whether the stored Moralis API key is used for price lookups. Independent of whether a key exists: false stops the calls without discarding the key. Default true."
+                  },
+                  "coingeckoEnabled": {
+                    "type": "boolean",
+                    "description": "GLOBAL. Whether the stored CoinGecko API key is used. Independent of whether a key exists: false stops the requests made with the key without discarding it, and CoinGecko is then asked without a key, through GeckoTerminal. Default true."
+                  },
+                  "dextoolsEnabled": {
+                    "type": "boolean",
+                    "description": "GLOBAL. Whether the stored DexTools API key is used. Independent of whether a key exists: false stops every request to DexTools without discarding the key. Default true."
+                  },
+                  "currentOnlyPriceServiceOrder": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": ["dextools", "dexscreener"]
+                    },
+                    "description": "GLOBAL. The order the price services that give only a coin's price now are asked in: a list naming each of them once. A lookup of the price now asks these first. Applied to the running bot at once. Shipped in bot-config-defaults.json."
+                  },
+                  "currentAndHistoricalPriceServiceOrder": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": ["coingecko", "defillama", "moralis"]
+                    },
+                    "description": "GLOBAL. The order the price services that give a coin's price now and at a past moment are asked in: a list naming each of them once. A lookup of the price now asks these after the current-only services; a lookup of a past price asks these alone. Applied to the running bot at once. Shipped in bot-config-defaults.json."
                   }
                 }
               }
@@ -1418,9 +1442,9 @@
     },
     "/api/api-keys": {
       "post": {
-        "summary": "Save a third-party API key",
+        "summary": "Save a price service's API key",
         "tags": ["API Keys"],
-        "description": "Encrypts the key to app-config/user-configurable/api-keys.json (AES-256-GCM). A Moralis key is validated with a live ping after saving; the ping result is logged, not returned. Falls back to the wallet session password when password is omitted.",
+        "description": "Encrypts the key to app-config/user-configurable/api-keys.json (AES-256-GCM) and holds it in memory for the price lookups. A CoinGecko key is saved only once CoinGecko takes it: CoinGecko is asked about the key as a Demo key and then as a paid plan's key, and the type found is saved beside the key and returned as keyType. A DexTools key is saved only once the address of one of DexTools's plans takes it: each plan's address is asked about the key in turn, about a second apart, and the plan found is held in memory and returned as plan. A Moralis key is saved without being asked about: the keys' status route says whether Moralis takes it. No key is asked about again after its save. Falls back to the wallet session password when password is omitted.",
         "requestBody": {
           "required": true,
           "content": {
@@ -1430,7 +1454,8 @@
                 "properties": {
                   "service": {
                     "type": "string",
-                    "description": "e.g. \"moralis\"."
+                    "enum": ["coingecko", "dextools", "moralis"],
+                    "description": "The price service the key is for."
                   },
                   "key": {
                     "type": "string"
@@ -1455,6 +1480,16 @@
                   "properties": {
                     "ok": {
                       "type": "boolean"
+                    },
+                    "keyType": {
+                      "type": "string",
+                      "enum": ["demo", "paid"],
+                      "description": "A CoinGecko key's type, as CoinGecko took it. Absent for a service whose keys have no type."
+                    },
+                    "plan": {
+                      "type": "string",
+                      "enum": ["trial", "standard", "advanced", "pro"],
+                      "description": "A DexTools key's plan: the one whose address took the key. Absent for any other service."
                     }
                   }
                 }
@@ -1462,7 +1497,25 @@
             }
           },
           "400": {
-            "description": "service, key, and password are required.",
+            "description": "Nothing was saved: service, key, and password are required; or the service is not one LP Ranger keeps an api key for; or CoinGecko refused the key both as a Demo key and as a paid plan's key; or DexTools refused the key at the address of each of its plans.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Nothing was saved: CoinGecko or DexTools could not be asked about the key, because it did not answer or answered neither yes nor no.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1502,17 +1555,41 @@
     },
     "/api/api-keys/status": {
       "get": {
-        "summary": "Third-party API key status",
+        "summary": "The price services' API key status",
         "tags": ["API Keys"],
-        "description": "Reports whether a Moralis key is present and usable. \"none\" = no key stored; \"locked\" = stored but the wallet has not been unlocked this session, so it cannot be decrypted; \"disabled\" = stored but Use Moralis Key is off, so it is not checked; \"unsupported\" = stored, but the active chain has no Moralis id or wrapped native token in chains.json, so Moralis is not asked about it; \"valid\" = the live ping succeeded; \"quota\" = the key is valid but its daily quota is spent; \"invalid\" = the live ping failed. Always 200, including on ping failure.",
+        "description": "Reports, for each price service that takes a key, whether a key is present and usable. \"none\" = no key stored; \"locked\" = stored but the wallet has not been unlocked this session, so it cannot be decrypted; \"disabled\" = stored but the key's switch is off, so it is not checked; \"unsupported\" = a Moralis key is stored, but the active chain has no Moralis id or wrapped native token in chains.json, so Moralis is not asked about it; \"valid\" = the live ping succeeded; \"quota\" = the key is taken but has no calls left for now; \"invalid\" = the service refused the key, a CoinGecko key is stored with no type, or the address of no DexTools plan takes a DexTools key; \"unanswered\" = the service could not be asked, gave no answer in the time a key check is given, or answered with a failure of its own (http 500 and up), which says nothing of the key. Asking about a DexTools key whose plan is not yet found asks each plan's address in turn, about a second apart. Always 200, including when a service cannot be asked.",
         "responses": {
           "200": {
-            "description": "Key status.",
+            "description": "Each key's status.",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "coingecko": {
+                      "type": "string",
+                      "enum": [
+                        "none",
+                        "locked",
+                        "disabled",
+                        "valid",
+                        "quota",
+                        "invalid",
+                        "unanswered"
+                      ]
+                    },
+                    "dextools": {
+                      "type": "string",
+                      "enum": [
+                        "none",
+                        "locked",
+                        "disabled",
+                        "valid",
+                        "quota",
+                        "invalid",
+                        "unanswered"
+                      ]
+                    },
                     "moralis": {
                       "type": "string",
                       "enum": [
@@ -1522,7 +1599,8 @@
                         "unsupported",
                         "valid",
                         "quota",
-                        "invalid"
+                        "invalid",
+                        "unanswered"
                       ]
                     }
                   }

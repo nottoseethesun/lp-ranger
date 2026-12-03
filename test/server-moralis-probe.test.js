@@ -29,7 +29,7 @@ const assert = require("node:assert/strict");
 const config = require("../src/lib/config");
 const { setApiKey } = require("../src/lib/api-key-holder");
 const { moralisProbeUrl } = require("../src/lib/moralis-key");
-const { handleApiKeyStatus } = require("../src/server/moralis-key-status");
+const { handleApiKeyStatus } = require("../src/server/api-key-status");
 const CHAINS = require("../app-config/app-defaults-for-user-configurable/chains.json");
 
 const TOKEN = "0x" + "12".repeat(20);
@@ -78,6 +78,7 @@ describe("the key status on a chain Moralis does not cover", () => {
       config.CHAIN = saved;
       setApiKey("moralis", null);
     }
-    assert.deepEqual(sent, { status: 200, body: { moralis: "unsupported" } });
+    assert.equal(sent.status, 200);
+    assert.equal(sent.body.moralis, "unsupported");
   });
 });

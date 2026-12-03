@@ -30,7 +30,10 @@ const appPhase = require("../src/bot/app-phase");
 const { createApiStatusHandler } = require("./_bot-route-adapters");
 const { managedKeys } = require("../src/lib/bot-config-v2");
 const { primaryRouteLabel } = require("../src/bot/rebalancer-swap");
-const { moralisEnabledIn } = require("../src/lib/moralis-key");
+const { keySwitchesIn } = require("../src/server/key-switches");
+const {
+  rankingsIn: priceServiceRankingsIn,
+} = require("../src/lib/price-service-order");
 
 const WALLET = "0x1111111111111111111111111111111111111111";
 const PM = "0xCC05bf158202b4F461Ede8843d76dcd7Bbad07f2";
@@ -65,7 +68,8 @@ const statusHandler = createApiStatusHandler({
   getLpProviderDisplayName: () => "9mm v3",
   managedKeys,
   primaryRouteLabel,
-  moralisEnabledIn,
+  keySwitchesIn,
+  priceServiceRankingsIn,
   jsonResponse: (res, _status, body) => {
     res.body = body;
   },

@@ -41,7 +41,7 @@ Durable knowledge **not derivable from the code**: the rules for HOW to work (`f
 - [chat, don't AskUserQuestion](feedback_chat_dont_askuserquestion.md) — Open-ended discussion wants plain chat
 - [don't modify tested code before commit](feedback_dont_modify_tested_code_before_commit.md) — User tested it → commit exactly that
 - [scope: only what was asked](feedback_fix_only_what_was_asked.md) — "Fix X" changes only X; hardening = no refactor; one thing at a time; yes/no means yes/no
-- [flag operational side effects](feedback_flag_operational_side_effects.md) — Flag restarts; never say hard-reload
+- [flag operational side effects](feedback_flag_operational_side_effects.md) — Flag restarts; never say hard-reload; a second copy shares the port and the browser's stored data
 - [nice-to-haves are not bugs](feedback_nice_to_haves_not_bugs.md) — Such lists need a "not bugs" note
 - [filing a nice-to-have](feedback_filing_a_nice_to_have.md) — File it: page, README row, pointer; operator terms, no investigating
 - [no finding without a failure](feedback_no_finding_without_a_failure.md) — Can't say what breaks? Not a finding
@@ -76,6 +76,7 @@ Durable knowledge **not derivable from the code**: the rules for HOW to work (`f
 - [checking work](feedback_verify_before_claiming.md) — Falsifying check first; trace to the screen and every writer; audit before the gate, list what was checked; grep comment symbols; prove reverts applied; check what's running
 - [check state before explaining design](feedback_check_state_before_explaining_design.md) — "Why X?" → check PROJECT-STATE before calling X deliberate
 - [check history before changing a design](feedback_check_history_before_changing_a_design.md) — Read the commit a test pins; a user's design waits for their word
+- [browser pages go to web Claude](feedback_browser_pages_go_to_web_claude.md) — A page needing a browser: paste a task into Claude in the web browser, read its report from Drive; never look for `voltaire` from a terminal
 
 ## Engineering, code, UI & docs rules
 - **[NEVER PUT CACHE DATA IN A CONFIGURATION FILE](feedback_never_cache_in_config.md) — ABSOLUTE: `app-config/` holds only operator choices; caches and records go in `app-data/`.**
@@ -97,7 +98,9 @@ Durable knowledge **not derivable from the code**: the rules for HOW to work (`f
 - [caches](feedback_minimize_caching.md) — No new caching layers, reuse resolvers; key generically (e.g. by pool) so all positions share; every key leads with the chain (`cacheKey`)
 - [never hard-code a chain](feedback_never_hard_code_a_chain.md) — Chain facts live in chains.json, no fallbacks
 - [module self-announcement](feedback_module_self_announcement.md) — A module announces itself from its own start, never its load
-- [Moralis first](feedback_moralis_first.md) — Moralis is primary for historical prices when a key exists
+- [price service order](feedback_price_service_order.md) — Every price lookup follows the operator's two rankings; no lookup has an order of its own
+- [price at the minute first](feedback_price_at_the_minute_first.md) — A past price is the price at the minute; candles and estimates only when no service has it
+- [re-use crypto-price-fetchers](feedback_reuse_crypto_price_fetchers.md) — Key handling and price clients: look in the user's shared repository first
 - [multiline comment style](feedback_multiline_comment_style.md) — `/*-` alone, text, `*/` alone; never stacked `//`
 - [JSDoc style](feedback_jsdoc_style.md) — One flowing argument: what, how, how it integrates
 - [never compact code](feedback_never_compact_code.md) — Extract a file; don't compress to fit max-lines
@@ -114,7 +117,7 @@ Durable knowledge **not derivable from the code**: the rules for HOW to work (`f
 - [no lazy loading](feedback_no_lazy_loading.md) — No `require()` inside functions
 - [only the entry point runs at load](feedback_only_the_entry_point_runs_at_load.md) — A module's top level only declares
 - [exports](feedback_no_reexports.md) — Import from the owning module; an unimported export is composability, never a finding
-- [one literal per shipped default](feedback_one_literal_per_shipped_default.md) — One literal per config value, in its defaults file
+- [one literal per shipped default](feedback_one_literal_per_shipped_default.md) — One literal per config value, in its defaults file; a figure imported from a package and a list of names count too; check before a stage is done
 - [price API, no pool](feedback_price_api_no_pool.md) — Let the price service pick the pool
 - [slippage lowest floor](feedback_slippage_lowest_floor.md) — `_bestAttemptError` taking the LOWEST impact is intentional
 - [think ahead](feedback_think_ahead.md) — Consider fetch → cache → invalidate → incremental first
@@ -140,6 +143,7 @@ Durable knowledge **not derivable from the code**: the rules for HOW to work (`f
 - [address bar names the wallet](feedback_address_bar_names_the_wallet.md) — However the browser came to it; only a browser-reloaded tab follows the server
 - [no HTML in Markdown](feedback_no_html_in_markdown.md) — Pure Markdown, no inline HTML (MD033)
 - [links go direct](feedback_links_go_direct.md) — Replace a redirecting link with its final address
+- [Disclosure names no single price service](feedback_disclosure_no_single_price_service.md) — Never as though only Moralis, or only one service, is used
 - [no new HTML in JS](feedback_no_new_html_in_js.md) — No interpolated innerHTML in dashboard JS
 - [sound gate scope](feedback_sound_gate_scope.md) — Jingles gated on the browser idle timer is correct
 - [help page](project_help_page.md) — The User Manual, never "Help"

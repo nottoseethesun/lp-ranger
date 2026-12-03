@@ -17,8 +17,9 @@
  *      a position key that is missing, malformed or on another chain is
  *      refused as a malformed request.
  *   2. Apply the global keys, with their effect on the running process
- *      (Moralis on or off, the rpc list), then the position keys to the
- *      one position the key names.
+ *      (each price service key's switch, the order the price services
+ *      are asked in, the rpc list), then the position keys to the one
+ *      position the key names.
  *   3. Save the file once, and return what was applied.
  *
  * The bot's own: the server reaches it only through the bot's interface
@@ -31,8 +32,9 @@ const { log } = require("../lib/log");
 const config = require("../lib/config");
 const sendTx = require("./send-transaction");
 const { composeRpcUrls } = require("../lib/rpc-url-list");
-const { setServiceEnabled } = require("../lib/api-key-holder");
-const { moralisEnabledIn } = require("../lib/moralis-key");
+const { applyKeySwitches } = require("../lib/price-service-keys");
+const { RANKING_SETTINGS } = require("../lib/price-service-rankings");
+const { setPriceServiceRankings } = require("./price-order");
 const {
   getOrCreatePositionConfig,
   saveConfig,
@@ -241,12 +243,20 @@ function createSettingsSave(deps) {
     for (const k of Object.keys(gPatch))
       if (gPatch[k] === null) delete diskConfig.global[k];
     /*-
-     *  Applied to the in-memory holder as well as saved, so the running
-     *  process stops calling Moralis on the next price lookup rather
-     *  than at the next restart. A cleared choice leaves the default.
+     *  A key's switch is applied to the in-memory holder as well as
+     *  saved, so the running process stops using the key on the next
+     *  price lookup rather than at the next restart. A cleared choice
+     *  leaves the default. Every switch is set from the settings as they
+     *  stand, so a patch that touches none changes none.
      */
-    if (gPatch.moralisEnabled !== undefined)
-      setServiceEnabled("moralis", moralisEnabledIn(diskConfig.global));
+    applyKeySwitches(diskConfig.global);
+    /*-
+     *  The same for the order the price services are asked in: the next
+     *  price lookup follows a saved ranking, and a cleared one the
+     *  default.
+     */
+    if (RANKING_SETTINGS.some((setting) => gPatch[setting] !== undefined))
+      setPriceServiceRankings(diskConfig.global);
     // The same for the rpc list: rebuild the providers now.
     if (gPatch.rpcUrls !== undefined) _applyRpcUrls(gPatch.rpcUrls);
   }

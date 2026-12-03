@@ -56,7 +56,8 @@ let _originalFetch;
 
 /**
  * Stand in for the price services: DexScreener answers with `pairs`, and
- * GeckoTerminal, which the cascade asks first, has no price.
+ * GeckoTerminal, which the cascade asks when DexScreener has no price,
+ * has none either.
  * @param {object[]} pairs
  */
 function answerWith(pairs) {

@@ -5,9 +5,9 @@
  * @description
  * The part of the report's `--help` printed after its list of options:
  * the time zones it takes, the blockchain and configuration it reads, the
- * csv it writes and each column, where its prices come from and the key
- * that needs, the last whole day, which transactions it lists, what stops
- * it, an example and the exit status.
+ * csv it writes and each column, where its prices come from and the api
+ * keys it opens when any is saved, the last whole day, which
+ * transactions it lists, what stops it, an example and the exit status.
  * Commander prints the usage, the description and the options themselves
  * from the declaration in index.js; this is the rest, kept apart as plain
  * text the way `util/cache/clean-pool-cache-help.js` keeps its tool's.
@@ -63,31 +63,49 @@ The csv:
   moves none of has no price in it.
 
 Prices:
-  From Moralis, at the transaction's block, with LP Ranger's own price
-  library. Where Moralis has no price, from CoinGecko through
-  GeckoTerminal: the price at the transaction's time, to the minute,
-  where the coin's pool had traded earlier that UTC day; otherwise that
-  hour's closing price, or last that day's. The chain's own coin is
+  From three price oracles, through LP Ranger's own price library, in
+  the order LP Ranger asks them: as shipped CoinGecko, then DefiLlama,
+  then Moralis, which is asked only with its key saved. Each is asked for
+  the price at the minute of the transaction first: CoinGecko's at the
+  transaction's time, to the minute, where the coin's pool had traded
+  earlier that UTC day; a price DefiLlama recorded within a minute of
+  that time; Moralis's at the transaction's block. Where none has that,
+  CoinGecko's closing price for that hour; with a CoinGecko key, its own
+  hourly price of a coin it lists, within half an hour of that time; or
+  a price DefiLlama recorded within six hours. Last, CoinGecko's closing
+  price for that day. The minute, the half hour and the six hours are
+  as shipped: price-services.json sets them. The chain's own coin is
   priced through its wrapped form. Each coin has one price per UTC day:
   the first one fetched, which every later transaction that day takes.
-  GeckoTerminal's free api reaches back only 180 days, so an older day's
-  prices come from Moralis. Each price is kept in
+  With no key, CoinGecko is asked through GeckoTerminal, whose free api
+  reaches back only 180 days, so an older day's prices come from
+  DefiLlama, for the coins it covers, or from a service whose key is
+  saved. Each price is kept in
   app-data/util/bookkeeping/scan-cache/ as it arrives. A later run, or one
   after a run that stopped, asks only for the coins and days not yet kept.
 
-The Moralis api key:
-  The key is LP Ranger's own, as the dashboard's Settings save it:
-  encrypted with the wallet's password, in
-  app-config/user-configurable/api-keys.json. The report needs neither the
-  wallet nor its private key; the password opens only the key. Each run
-  asks for it, typed in the terminal, which shows nothing as it is typed,
-  and asks Moralis about the key before pricing anything. With no key
-  saved yet, the run asks for it, and for the password twice, and saves it
-  there only if Moralis takes it; LP Ranger uses it too from its next
-  unlock. Git ignores the file, so it never reaches the remote. A key
-  whose quota is used up still runs: CoinGecko answers until the quota
-  resets. To enter another key, or once the wallet is imported again under
-  a new password, save the key in the dashboard's Settings.
+Api keys:
+  The report needs none. With no key saved it says so, and prices with
+  CoinGecko, through GeckoTerminal, and DefiLlama. Two keys add to that,
+  and each is LP Ranger's own, saved with \`npm run api-keys\` or in the
+  dashboard's Settings → Price Services, encrypted with the wallet's
+  password, in app-config/user-configurable/api-keys.json. A CoinGecko
+  key has CoinGecko take more requests a minute, and give a coin it
+  lists a price older than 180 days. A Moralis key has Moralis asked,
+  which prices a coin at the transaction's block. The report saves no
+  key, and has no use for a DexTools key: DexTools gives no past price.
+  The password opens every key saved, a DexTools key among them, and
+  that key is sent nowhere.
+  With either key saved, a run asks for the wallet's password, typed in
+  the terminal, which shows nothing as it is typed. The report needs
+  neither the wallet nor its private key; the password opens only the
+  keys. Enter alone, with nothing typed, runs with no key. A password
+  that opens none of the saved keys stops the run; one that opens some
+  goes on with those. Each service is then asked about its key before
+  anything is priced. A key its service refuses is left out of the run,
+  and one that is out of calls stays: the other oracles answer until it
+  has calls again. Each prints a line, and the run goes on. The run uses
+  each key it opens, whatever its switch in the dashboard says.
 
 The last whole day:
   The run ends at the last whole day. A day is whole once it has ended, and
@@ -113,11 +131,11 @@ Which transactions:
   runs. One run at a time prices: a run takes a lock on the cache of prices
   as it starts, and releases it as it ends, Ctrl+C included. A day with eight
   rebalances and compounds takes about 40 seconds to read from the chain.
-  Prices CoinGecko gives take longer: its free api answers only a few
-  requests a minute, and when it refuses a request for asking too often,
-  the run waits and asks again, up to three times, after 10, 30 and 60
-  seconds; a request still refused then gets no answer. Priced by
-  CoinGecko alone, that day took
+  Prices CoinGecko gives take longer: with no key, its free api answers
+  only a few requests a minute, and when it refuses a request for asking
+  too often, the run waits and asks again, as shipped up to three times,
+  after 10, 30 and 60 seconds; a request still refused then gets no
+  answer. Priced by CoinGecko alone, with no key, that day took
   about seven minutes more the first time. A later run of the same days
   takes its prices from the cache.
 
@@ -127,14 +145,14 @@ What stops a run:
   the machine going down) cannot release the lock, so the next run says
   how to release it.
   The run asks one endpoint, and moves to no other; for prices it asks
-  Moralis, then CoinGecko, and no third. When the endpoint fails, or
-  neither oracle gives a price for a coin, it stops with the error and writes
+  CoinGecko, DefiLlama and Moralis, and no fourth. When the endpoint
+  fails, or no oracle gives a price for a coin, it stops with the error and writes
   no csv. It says what to try: a different rpc node with --rpc-endpoint,
   or a different price oracle. An endpoint with no receipt for a transaction
   it must hold, one LP Ranger recorded or one the endpoint lists in a
   block, has failed too: a csv without it would look complete. A password
-  that does not open the saved key, or a key Moralis refuses or cannot
-  check, stops the run too, saying what to do.
+  that opens none of the saved keys stops the run too, as does a prompt
+  that closes with nothing typed, each saying what to do.
 
 Example:
   node util/bookkeeping/coins-in-transactions-on-wallet --wallet <address> \\

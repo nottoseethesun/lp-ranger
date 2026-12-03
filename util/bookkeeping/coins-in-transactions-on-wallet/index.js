@@ -24,13 +24,19 @@
  * for its own move. `coins-in-transaction.js` reads each transaction, and
  * csv.js makes it a row. `../usd-prices.js`, which wraps LP Ranger's own
  * price library, prices each coin the row shows and the chain's own coin
- * for the gas. Moralis prices a coin at the transaction's block; where it
- * has no price, CoinGecko, through GeckoTerminal, gives the price at the
- * transaction's time, to the minute where the coin's pool had traded
- * earlier that UTC day, and otherwise that hour's closing price or last
- * that day's. The library keeps one price per coin per UTC day. The
- * Moralis key is opened with a password before the run reads anything
- * (`../moralis-key.js`).
+ * for the gas. The library asks the price oracles in LP Ranger's order,
+ * each for the price at the minute first: CoinGecko gives the price at
+ * the transaction's time, to the minute where the coin's pool had traded
+ * earlier that UTC day; DefiLlama a price it recorded within a minute of
+ * that time; Moralis, asked only with its key, the price at the
+ * transaction's block. Where none has that, the price is that hour's
+ * closing price, CoinGecko's own hourly price of a coin it lists, given
+ * only with a CoinGecko key, or one DefiLlama recorded within six hours,
+ * or last that day's close. The library keeps one price per coin per UTC
+ * day. The report needs no api key: where LP Ranger has a CoinGecko or a
+ * Moralis key saved, the run opens it with the wallet's password before
+ * it reads anything (`../saved-keys.js`), and with none it prices with
+ * the services that need none.
  *
  * The run ends at the last whole day: the last day that ended before the
  * current UTC day began, along with the UTC day of its last hour. A UTC
@@ -46,10 +52,10 @@
  * viewed here has nothing in its files.
  *
  * The run stops, writing no csv, when another run holds the cache of
- * prices, the endpoint fails, a coin cannot be priced, or the Moralis key
- * cannot be opened or is refused. It says which, with what to try: the
- * other run's end, another rpc node, another price oracle, the key's
- * password, or a new key. It moves to no other endpoint by itself.
+ * prices, the endpoint fails, a coin cannot be priced, or the password
+ * typed opens none of the saved keys. It says which, with what to try:
+ * the other run's end, another rpc node, another price oracle, or the
+ * wallet's password. It moves to no other endpoint by itself.
  *
  * The time zone is a full name from the list dates.js keeps, such as
  * America/Chicago, or UTC; a three-letter designation such as CDT is
@@ -63,11 +69,12 @@
  * the position manager, and the chain's coins. A run reads one
  * blockchain, and says so when the configuration names more than one. It
  * writes nothing of the app's, so it is safe to run while LP Ranger runs.
- * Nothing it calls reads LP Ranger's settings through `loadConfig`, so a
- * run leaves their backups alone. One run prices at a time: a run takes a
- * lock on the cache of prices before it asks for the key
- * (../price-cache-lock.js), and a run started meanwhile stops at once,
- * saying which run holds it.
+ * Its one read of LP Ranger's saved settings, for the order the price
+ * services are asked in, makes no backup copies of the settings files
+ * (`readPriceSettings(true)`), so a run leaves the app's backups alone.
+ * One run prices at a time: a run takes a lock on the cache of prices
+ * before it asks for the password (../price-cache-lock.js), and a run
+ * started meanwhile stops at once, saying which run holds it.
  * `--help` prints the rest: the csv's columns, which transactions it
  * lists, where the prices come from, an example (help.js).
  *
@@ -99,11 +106,12 @@ const {
   blockchainMismatch,
 } = require("../coins-in-transaction");
 const { PRICE_ADVICE, cachePath, usdPriceOn } = require("../usd-prices");
+const { readPriceSettings } = require("../../../src/bot/price-fetcher-gate");
 const {
   PRICE_CACHE_LOCK_FILE,
   takePriceCacheLock,
 } = require("../price-cache-lock");
-const { unlockMoralisKey } = require("../moralis-key");
+const { openSavedKeys } = require("../saved-keys");
 const {
   parseDate,
   validTimeZones,
@@ -164,7 +172,7 @@ function buildProgram() {
       "Write a csv of every transaction of a wallet's rebalances and " +
         "compounds in a range of days, one row per transaction, with the " +
         "coins it moved and the gas it paid, each with its value in USD " +
-        "from Moralis, or CoinGecko where Moralis has none. Starts from " +
+        "from CoinGecko, DefiLlama or Moralis. Starts from " +
         "what app-data/ records, then reads the chain; sends nothing.",
     )
     .option(
@@ -473,7 +481,8 @@ async function learnCoins(provider, coins, ctx) {
 
 /**
  * Each coin's USD price for a transaction, keyed by lower-cased address:
- * from Moralis at its block, or from CoinGecko for its UTC day. The price
+ * from CoinGecko or DefiLlama at its time, or from Moralis at its block,
+ * in LP Ranger's order. The price
  * library keeps one price per coin per UTC day once fetched, so the coins
  * of a day's later rows cost no further request.
  * @param {string[]} coins  The coins' addresses.
@@ -554,8 +563,8 @@ async function rowsOfMove(provider, move, ctx) {
 /**
  * What a run that stops on a failure prints: the error, and what to try.
  * A coin with no price points to another price oracle, an endpoint that
- * failed to another rpc node, and a Moralis key that could not be opened
- * or was refused, or a lock another run holds, says itself what to do.
+ * failed to another rpc node, and saved keys the password did not open,
+ * or a lock another run holds, says itself what to do.
  *
  * @param {Error} error  Why the run stopped.
  * @param {string} endpoint  The endpoint the run asked.
@@ -573,19 +582,20 @@ function failureText(error, endpoint) {
 }
 
 /**
- * Parse the arguments, take the lock on the cache of prices, open the
- * Moralis key, find the transactions, write the csv, say where it is, and
- * release the lock; or, asked for `--list-valid-timezones`,
+ * Parse the arguments, take the lock on the cache of prices, read the
+ * order LP Ranger asks its price services in, open the saved api keys
+ * where any is saved, find the transactions, write the csv, say where it
+ * is, and release the lock; or, asked for `--list-valid-timezones`,
  * print each time zone the report takes on a line of its own and do
  * nothing else.
  *
  * @param {string[]} [argv]  Arguments after the node/script pair.
  * @param {{makeProvider?: Function, appDataDir?: string,
  *   rebalanceLog?: string, spacingMs?: number, usdPriceOn?: Function,
- *   nowMs?: number, unlockMoralisKey?: Function}} [deps]  Tests pass a
+ *   nowMs?: number, openSavedKeys?: Function}} [deps]  Tests pass a
  *   provider that answers without a network, their own `app-data/` and
  *   rebalance log, no spacing, a stand-in for the price oracles, the
- *   moment of the run, and a stand-in for opening the key.
+ *   moment of the run, and a stand-in for opening the saved keys.
  * @returns {Promise<void>}
  */
 async function main(argv = process.argv.slice(2), deps = {}) {
@@ -614,20 +624,24 @@ async function main(argv = process.argv.slice(2), deps = {}) {
   }
   if (whole.note !== null) console.log(whole.note);
   const endpoint = endpointOf(opts);
-  const unlock =
-    deps.unlockMoralisKey === undefined
-      ? unlockMoralisKey
-      : deps.unlockMoralisKey;
+  const openKeys =
+    deps.openSavedKeys === undefined ? openSavedKeys : deps.openSavedKeys;
   /*-
    *  1 until the csv is written, so a run that ends any other way exits
-   *  1: a prompt for the key's password left unanswered when stdin closes
-   *  ends the process with nothing pending and no error.
+   *  1: a prompt for the keys' password left unanswered when stdin
+   *  closes ends the process with nothing pending and no error.
    */
   process.exitCode = 1;
   let release = null;
   try {
     release = takePriceCacheLock(cachePath(PRICE_CACHE_LOCK_FILE));
-    await unlock();
+    /*-
+     *  The order the price services are asked in, as the operator saved
+     *  it in LP Ranger, so the report prices as the app does. A tool's
+     *  read leaves the app's backups of its settings files alone.
+     */
+    readPriceSettings(true);
+    await openKeys();
     await writeReport(whole.opts, endpoint, deps);
   } catch (error) {
     const text = failureText(error, endpoint);
@@ -681,8 +695,8 @@ async function writeReport(opts, endpoint, deps) {
   console.log(
     `${records.moves.length} rebalances and compounds in app-data/ end ` +
       `near ${opts.startDate} to ${opts.endDate}; reading the chain at ` +
-      `${endpoint}, and prices from Moralis, or CoinGecko where Moralis ` +
-      "has none",
+      `${endpoint}, and prices from CoinGecko, DefiLlama and, with its ` +
+      "key, Moralis, in the order LP Ranger asks them",
   );
   const ctx = {
     ...records,

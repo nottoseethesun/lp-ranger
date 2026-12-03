@@ -1078,9 +1078,8 @@ span[title]:not([title=""]):hover {
 
   /* The glyph and the word stay on one line.  In a header whose stack
      holds nothing but this button, the column shrinks to the button and
-     "CLOSE" dropped under the ✕ — the Moralis dialog escaped it only
-     because its stack also carries the Use-Moralis-Key row, which is
-     wider.  Pinned here so no dialog can regress into it. */
+     "CLOSE" drops under the ✕.  Pinned here so no dialog can regress
+     into it. */
   white-space: nowrap;
 }
 
@@ -1402,8 +1401,8 @@ span[title]:not([title=""]):hover {
   margin: 12px 0;
 }
 
-/* Right-hand column of a modal header: the Close button with the
-   Moralis on/off toggle stacked directly beneath it, both flush right. */
+/* Right-hand column of a modal header: the Close button, with whatever
+   a dialog stacks beneath it, flush right. */
 .\39 mm-pos-mgr-modal-header-stack {
   display: flex;
   flex-direction: column;
@@ -1411,9 +1410,78 @@ span[title]:not([title=""]):hover {
   gap: 12px;
 }
 
-/* Label + switch on one line; nowrap so the label never breaks under
-   the narrow column the stack gives it. */
-.\39 mm-pos-mgr-moralis-use-row {
+/* ── Price Services dialog ─────────────────────────────────────────────────
+   Two rankings, each a row of drop-downs, and one row for each api key:
+   the key's name and its "Use … Key" switch on one line, its field
+   beneath. */
+
+.\39 mm-pos-mgr-price-ranking,
+.\39 mm-pos-mgr-price-keys {
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 12px 18px;
+}
+
+.\39 mm-pos-mgr-price-ranking legend,
+.\39 mm-pos-mgr-price-keys legend {
+  padding: 0 6px;
+}
+
+/* The places of one ranking, side by side; they wrap on a narrow
+   dialog and never overflow it. */
+.\39 mm-pos-mgr-price-ranking-places {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 18px;
+  margin-top: 9px;
+}
+
+/* A place's number and its drop-down on one line. */
+.\39 mm-pos-mgr-price-rank-place {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--muted);
+}
+
+/* The dashboard's native drop-down, dressed as its text inputs are. */
+.\39 mm-pos-mgr-price-rank-select {
+  background: var(--bg3);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  color: var(--text);
+  font-family: "Space Mono", monospace;
+  font-size: 18px;
+  padding: 9px 12px;
+  cursor: pointer;
+}
+
+.\39 mm-pos-mgr-price-rank-select:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+
+.\39 mm-pos-mgr-price-key + .\39 mm-pos-mgr-price-key {
+  margin-top: 18px;
+}
+
+/* A key's name on the left, its switch on the right. */
+.\39 mm-pos-mgr-price-key-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-bottom: 9px;
+}
+
+.\39 mm-pos-mgr-price-key-name {
+  font-size: 20px;
+  color: var(--text);
+}
+
+/* Label + switch on one line; nowrap so the label never breaks. */
+.\39 mm-pos-mgr-key-use-row {
   display: flex;
   align-items: center;
   gap: 9px;
@@ -1422,7 +1490,7 @@ span[title]:not([title=""]):hover {
 
 /* Dimmed when there is no key to use.  Opacity only — the input's own
    disabled attribute is what actually blocks interaction. */
-.\39 mm-pos-mgr-moralis-use-row.disabled {
+.\39 mm-pos-mgr-key-use-row.disabled {
   opacity: 0.45;
 }
 
@@ -2624,28 +2692,6 @@ span[title]:not([title=""]):hover {
 .\39 mm-pos-mgr-settings-item:hover {
   background: rgb(255 255 255 / 8%);
   color: #fff;
-}
-
-/* `settings-key-wrap` / `-input` survive because the wallet-setup flow
-   still uses them for its three Moralis-key fields.  The `-row` and
-   `-save` rules that sat here were dropped when the Moralis and Gas Fee
-   forms moved out of the Settings menu into their own dialogs, where
-   they use the standard `.modal-field` / `.modal-input` / `.pos-scan-btn`
-   furniture instead. */
-.\39 mm-pos-mgr-settings-key-wrap {
-  display: flex;
-  gap: 6px;
-}
-
-.\39 mm-pos-mgr-settings-key-input {
-  flex: 1;
-  padding: 6px 9px 6px 17px;
-  border: 1px solid var(--border);
-  border-radius: 5px;
-  background: var(--card-bg, #0d1b2a);
-  color: var(--text);
-  font-family: "Space Mono", monospace;
-  font-size: 17px;
 }
 
 /* ── Closed-Position History Banner ────────────────────────────────────── */
@@ -4015,7 +4061,7 @@ span[title]:not([title=""]):hover {
 
 .\39 mm-pos-mgr-cloud-top {
   top: 10px;
-  background-image: url("../images/background-cloud_top.png?v=1796191365766");
+  background-image: url("../images/background-cloud_top.png?v=1796269003706");
   animation-duration: var(--cloud-top-speed);
 
   /* - ⅔-through the bottom's cycle; phase drifts over time because
@@ -4028,7 +4074,7 @@ span[title]:not([title=""]):hover {
 
 .\39 mm-pos-mgr-cloud-middle {
   top: 40%;
-  background-image: url("../images/background-cloud_middle.png?v=1796191365766");
+  background-image: url("../images/background-cloud_middle.png?v=1796269003706");
   animation-duration: var(--cloud-middle-speed);
   animation-delay: calc(-1 * var(--cloud-max-speed) / 3);
 
@@ -4038,7 +4084,7 @@ span[title]:not([title=""]):hover {
 
 .\39 mm-pos-mgr-cloud-bottom {
   top: 70%;
-  background-image: url("../images/background-cloud_bottom.png?v=1796191365766");
+  background-image: url("../images/background-cloud_bottom.png?v=1796269003706");
   animation-duration: var(--cloud-max-speed);
 
   /* - Nearest to viewer — densest for atmospheric perspective. */
@@ -4111,8 +4157,8 @@ span[title]:not([title=""]):hover {
 }
 
 /* ── Settings menu: trailing status indicator ──────────────────────────────
-   For menu items that carry a state dot (currently only the Moralis API
-   Key). The row becomes a flex line so the dot can be pushed to the right
+   For menu items that carry a state dot (currently only Price
+   Services). The row becomes a flex line so the dot can be pushed to the right
    edge with an auto margin, keeping the label left-aligned with every
    other item rather than indented around a leading dot. */
 .\39 mm-pos-mgr-settings-item-split {
@@ -4158,7 +4204,7 @@ span[title]:not([title=""]):hover {
   background: rgb(255 255 255 / 8%);
 }
 
-/* ── Recommendation note (Moralis API Key dialog) ──────────────────────────
+/* ── Recommendation note (a dialog's paragraph of advice) ──────────────────
    Prose, not a technical label, so it takes Urbanist rather than the
    Space Mono the body defaults to. Space Mono is the app's
    technical-label face — correct for addresses, figures and field

@@ -18,10 +18,17 @@
  *   before none at all, since a caller left with none may value a deposit
  *   at today's price.
  *
- *   The stand-in answers as GeckoTerminal's free api was measured to: a
- *   candle carries the Unix second it starts at, and a request is
- *   answered with the newest candles that start at or before its
- *   `before_timestamp`, that second included.
+ *   The cases hold no key for another service, so GeckoTerminal is the
+ *   one service asked and its three sizes come one after the other; the
+ *   order among services is test/price-sources-historical.test.js's. Each
+ *   case asks through the lookup the app calls
+ *   (`fetchHistoricalPriceGecko`, src/bot/price-fetcher.js). The stand-in
+ *   answers as GeckoTerminal's free api was measured to
+ *   (test/helpers/price-service-stand-in.js): a candle carries the Unix
+ *   second it starts at, and a request is answered with the newest
+ *   candles that start at or before its `before_timestamp`, that second
+ *   included. The pool's base token is its token0, whose price the cases
+ *   read.
  */
 
 "use strict";
@@ -30,123 +37,88 @@ const { describe, it, beforeEach, afterEach } = require("node:test");
 const assert = require("node:assert/strict");
 
 const config = require("../src/lib/config");
-const {
-  fetchHistoricalPriceGecko,
-  _fetchGeckoTerminalOhlcv,
-} = require("../src/bot/price-fetcher");
-const {
-  getHistoricalPrice,
-  _resetForTest: _resetPriceCache,
-} = require("../src/bot/price-cache");
+const { fetchHistoricalPriceGecko } = require("../src/bot/price-fetcher");
+const { candleCloseAt } = require("../src/bot/gecko-candles");
+const { getHistoricalPrice } = require("../src/bot/price-cache");
 const {
   _resetForTest: _resetGeckoRateLimit,
 } = require("../src/bot/gecko-rate-limit");
+const {
+  standInForPriceServices,
+  candle,
+  at,
+} = require("./helpers/price-service-stand-in");
 
 const NETWORK = config.CHAIN.priceServices.geckoTerminalNetwork;
-const POOL = "0x" + "c".repeat(40);
 const TOKEN0 = "0x" + "a".repeat(40);
 const TOKEN1 = "0x" + "b".repeat(40);
-
-/** Unix seconds of an ISO time. */
-const at = (iso) => Date.parse(iso) / 1000;
 
 /** The moment most cases ask a price for. */
 const MOMENT = at("2026-09-02T08:17:30Z");
 
-/**
- * One candle as GeckoTerminal lists it: when it starts, then its open,
- * high, low, close and volume.
- * @param {string} startIso  When the candle starts.
- * @param {number} close  Its closing price.
- * @returns {number[]}
- */
-const candle = (startIso, close) => [
-  at(startIso),
-  close,
-  close,
-  close,
-  close,
-  1,
-];
-
-let _originalFetch;
+let services;
+let _case = 0;
+let pool;
 
 /**
- * Stand in for GeckoTerminal. A candle request is answered from
- * `candles`, by its timeframe; any other request is the pool lookup, and
- * is answered with TOKEN0 as the pool's base token.
+ * Stand in for GeckoTerminal with a pool's candles, the pool's base token
+ * its token0.
  * @param {{minute?: number[][], hour?: number[][], day?: number[][]}} candles
  * @param {{minute?: number|string, hour?: number|string,
- *   day?: number|string}} [failing]  A timeframe whose requests fail:
- *   with the http status given, or, for "unreachable", before any answer.
- * @returns {{requests: object[]}}  The candle requests made, in order.
+ *   day?: number|string}} [failing]  A size whose requests fail: with the
+ *   http status given, or, for "unreachable", before any answer.
  */
 function serveCandles(candles, failing = {}) {
-  const requests = [];
-  globalThis.fetch = async (url) => {
-    const asked = new URL(String(url));
-    if (!asked.pathname.includes("/ohlcv/"))
-      return {
-        ok: true,
-        status: 200,
-        json: async () => ({
-          data: {
-            relationships: {
-              base_token: { data: { id: `${NETWORK}_${TOKEN0}` } },
-            },
-          },
-        }),
-      };
-    const timeframe = asked.pathname.split("/").pop();
-    const before = Number(asked.searchParams.get("before_timestamp"));
-    const limit = Number(asked.searchParams.get("limit"));
-    requests.push({ timeframe, before, limit });
-    const failure = failing[timeframe];
-    if (failure === "unreachable") throw new Error("connection refused");
-    if (failure !== undefined)
-      return { ok: false, status: failure, json: async () => ({}) };
-    const list = (candles[timeframe] ?? [])
-      .filter((c) => c[0] <= before)
-      .sort((a, b) => b[0] - a[0])
-      .slice(0, limit);
-    return {
-      ok: true,
-      status: 200,
-      json: async () => ({ data: { attributes: { ohlcv_list: list } } }),
-    };
-  };
-  return { requests };
+  services = standInForPriceServices({
+    baseToken: TOKEN0,
+    candles,
+    failing: Object.fromEntries(
+      Object.entries(failing).map(([size, how]) => [
+        `GeckoTerminal ${size} candle`,
+        how,
+      ]),
+    ),
+  });
 }
 
-/** The base token's price at a moment, the call most cases make. */
-const priceAt = (moment) =>
-  _fetchGeckoTerminalOhlcv(POOL, moment, "base", NETWORK);
+/** Token0's price at a moment, read past anything kept. */
+async function priceAt(moment) {
+  const { price0 } = await fetchHistoricalPriceGecko(pool, moment, {
+    token0Address: TOKEN0,
+    token1Address: TOKEN1,
+    refresh: true,
+  });
+  return price0;
+}
 
-/** One request for one candle as of a moment, at each timeframe named. */
+/** The candle requests made for the pool's base token, in order. */
+const baseRequests = () =>
+  services.asked
+    .filter((a) => a.side === "base")
+    .map((a) => ({
+      timeframe: a.what.split(" ")[0],
+      before: a.before,
+      limit: a.limit,
+    }));
+
+/** One request for one candle as of a moment, at each size named. */
 const asked = (moment, ...timeframes) =>
   timeframes.map((timeframe) => ({ timeframe, before: moment, limit: 1 }));
 
 beforeEach(() => {
-  /*-
-   *  TEST-ONLY global swap: the candle read and the pool lookup are made
-   *  with the global `fetch` by two different modules, and neither offers
-   *  a seam for it. The original is captured here and restored pristine
-   *  in `afterEach`, after each case's call.
-   */
-  _originalFetch = globalThis.fetch;
-  _resetPriceCache();
+  _case += 1;
+  pool = "0x" + String(_case).padStart(40, "0");
   _resetGeckoRateLimit();
 });
 
 afterEach(() => {
-  globalThis.fetch = _originalFetch;
-  _resetPriceCache();
-  _resetGeckoRateLimit();
+  services?.restore();
+  services = undefined;
 });
 
 describe("a past moment's GeckoTerminal price is from its own UTC day", () => {
   it("takes the minute candle the moment falls in, with one request", async () => {
-    const service = serveCandles({
+    serveCandles({
       minute: [
         candle("2026-09-02T08:16:00Z", 1.6),
         candle("2026-09-02T08:17:00Z", 1.7),
@@ -159,11 +131,11 @@ describe("a past moment's GeckoTerminal price is from its own UTC day", () => {
       ],
     });
     assert.strictEqual(await priceAt(MOMENT), 1.7);
-    assert.deepStrictEqual(service.requests, asked(MOMENT, "minute"));
+    assert.deepStrictEqual(baseRequests(), asked(MOMENT, "minute"));
   });
 
   it("takes the last minute traded before the moment when its own minute had no trade", async () => {
-    const service = serveCandles({
+    serveCandles({
       minute: [
         candle("2026-09-02T08:14:00Z", 1.4),
         candle("2026-09-02T08:20:00Z", 1.8),
@@ -175,11 +147,11 @@ describe("a past moment's GeckoTerminal price is from its own UTC day", () => {
       ],
     });
     assert.strictEqual(await priceAt(MOMENT), 1.4);
-    assert.deepStrictEqual(service.requests, asked(MOMENT, "minute"));
+    assert.deepStrictEqual(baseRequests(), asked(MOMENT, "minute"));
   });
 
   it("takes the moment's hour when the pool had not yet traded that day", async () => {
-    const service = serveCandles({
+    serveCandles({
       minute: [
         candle("2026-09-01T23:58:00Z", 9),
         candle("2026-09-02T08:40:00Z", 1.85),
@@ -194,11 +166,11 @@ describe("a past moment's GeckoTerminal price is from its own UTC day", () => {
       ],
     });
     assert.strictEqual(await priceAt(MOMENT), 1.85);
-    assert.deepStrictEqual(service.requests, asked(MOMENT, "minute", "hour"));
+    assert.deepStrictEqual(baseRequests(), asked(MOMENT, "minute", "hour"));
   });
 
   it("takes the day's close last, and never the following day's", async () => {
-    const service = serveCandles({
+    serveCandles({
       minute: [candle("2026-09-01T23:58:00Z", 9)],
       hour: [
         candle("2026-09-01T23:00:00Z", 9),
@@ -212,13 +184,13 @@ describe("a past moment's GeckoTerminal price is from its own UTC day", () => {
     });
     assert.strictEqual(await priceAt(MOMENT), 2);
     assert.deepStrictEqual(
-      service.requests,
+      baseRequests(),
       asked(MOMENT, "minute", "hour", "day"),
     );
   });
 
   it("gives no price when the pool did not trade on the moment's day", async () => {
-    const service = serveCandles({
+    serveCandles({
       minute: [candle("2026-09-01T23:58:00Z", 9)],
       hour: [candle("2026-09-01T23:00:00Z", 9)],
       day: [
@@ -228,7 +200,7 @@ describe("a past moment's GeckoTerminal price is from its own UTC day", () => {
     });
     assert.strictEqual(await priceAt(MOMENT), 0);
     assert.deepStrictEqual(
-      service.requests,
+      baseRequests(),
       asked(MOMENT, "minute", "hour", "day"),
     );
   });
@@ -250,28 +222,6 @@ describe("a past moment's GeckoTerminal price is from its own UTC day", () => {
     assert.strictEqual(await priceAt(at("2026-09-02T23:59:59Z")), 2.5);
   });
 
-  it("passes over a candle that does not say when it starts", async () => {
-    globalThis.fetch = async () => ({
-      ok: true,
-      status: 200,
-      json: async () => ({
-        data: { attributes: { ohlcv_list: [["soon", 1, 1, 1, 7, 1]] } },
-      }),
-    });
-    assert.strictEqual(await priceAt(MOMENT), 0);
-  });
-
-  it("gives no price for a moment that is not a number, whatever candle comes back", async () => {
-    globalThis.fetch = async () => ({
-      ok: true,
-      status: 200,
-      json: async () => ({
-        data: { attributes: { ohlcv_list: [[MOMENT, 1, 1, 1, 7, 1]] } },
-      }),
-    });
-    assert.strictEqual(await priceAt(NaN), 0);
-  });
-
   it("prices a pool's two tokens from the moment's day, and keeps them under the block", async () => {
     const BLOCK = 25_252_525;
     serveCandles({
@@ -280,7 +230,7 @@ describe("a past moment's GeckoTerminal price is from its own UTC day", () => {
         candle("2026-09-03T00:00:00Z", 3),
       ],
     });
-    const { price0, price1 } = await fetchHistoricalPriceGecko(POOL, MOMENT, {
+    const { price0, price1 } = await fetchHistoricalPriceGecko(pool, MOMENT, {
       token0Address: TOKEN0,
       token1Address: TOKEN1,
       blockNumber: BLOCK,
@@ -294,6 +244,45 @@ describe("a past moment's GeckoTerminal price is from its own UTC day", () => {
   });
 });
 
+describe("a candle that cannot be placed on the moment's day is not used", () => {
+  let realFetch;
+
+  /** Answer every request with one candle, whatever is asked. */
+  function answerWith(oneCandle) {
+    /*-
+     *  TEST-ONLY global swap: the candle is read with the global `fetch`,
+     *  and the reader takes no seam for it. Restored pristine in
+     *  `afterEach`, after each case's single call.
+     */
+    realFetch = globalThis.fetch;
+    globalThis.fetch = async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ data: { attributes: { ohlcv_list: [oneCandle] } } }),
+    });
+  }
+
+  afterEach(() => {
+    globalThis.fetch = realFetch;
+  });
+
+  it("passes over a candle that does not say when it starts", async () => {
+    answerWith(["soon", 1, 1, 1, 7, 1]);
+    assert.strictEqual(
+      await candleCloseAt(pool, MOMENT, "base", NETWORK, "minute"),
+      0,
+    );
+  });
+
+  it("gives no price for a moment that is not a number, whatever candle comes back", async () => {
+    answerWith([MOMENT, 1, 1, 1, 7, 1]);
+    assert.strictEqual(
+      await candleCloseAt(pool, NaN, "base", NETWORK, "minute"),
+      0,
+    );
+  });
+});
+
 describe("a candle size that fails is passed over for the next", () => {
   /** A pool whose every candle size holds a candle of the moment's day. */
   const tradedAllDay = {
@@ -303,35 +292,35 @@ describe("a candle size that fails is passed over for the next", () => {
   };
 
   it("takes the hour's candle when the minute request is answered with an error", async () => {
-    const service = serveCandles(tradedAllDay, { minute: 500 });
+    serveCandles(tradedAllDay, { minute: 500 });
     assert.strictEqual(await priceAt(MOMENT), 1.9);
-    assert.deepStrictEqual(service.requests, asked(MOMENT, "minute", "hour"));
+    assert.deepStrictEqual(baseRequests(), asked(MOMENT, "minute", "hour"));
   });
 
   it("takes the hour's candle when the minute request cannot be made", async () => {
-    const service = serveCandles(tradedAllDay, { minute: "unreachable" });
+    serveCandles(tradedAllDay, { minute: "unreachable" });
     assert.strictEqual(await priceAt(MOMENT), 1.9);
-    assert.deepStrictEqual(service.requests, asked(MOMENT, "minute", "hour"));
+    assert.deepStrictEqual(baseRequests(), asked(MOMENT, "minute", "hour"));
   });
 
   it("takes the day's close only when the minute and the hour requests both fail", async () => {
-    const service = serveCandles(tradedAllDay, { minute: 500, hour: 500 });
+    serveCandles(tradedAllDay, { minute: 500, hour: 500 });
     assert.strictEqual(await priceAt(MOMENT), 2);
     assert.deepStrictEqual(
-      service.requests,
+      baseRequests(),
       asked(MOMENT, "minute", "hour", "day"),
     );
   });
 
   it("gives no price when every size fails", async () => {
-    const service = serveCandles(tradedAllDay, {
+    serveCandles(tradedAllDay, {
       minute: 500,
       hour: "unreachable",
       day: 500,
     });
     assert.strictEqual(await priceAt(MOMENT), 0);
     assert.deepStrictEqual(
-      service.requests,
+      baseRequests(),
       asked(MOMENT, "minute", "hour", "day"),
     );
   });

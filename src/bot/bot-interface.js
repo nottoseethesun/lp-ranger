@@ -30,7 +30,7 @@ const { readLog } = require("./rebalance-log");
 const { createRebalanceLock } = require("./rebalance-lock");
 const { createPositionManager } = require("./position-manager");
 const {
-  readPriceCacheSettings,
+  readPriceSettings,
   pausePriceLookups,
   unpausePriceLookups,
 } = require("./price-fetcher-gate");
@@ -71,7 +71,8 @@ const {
 
 /**
  * Build the bot's parts: put the rpc endpoints into service, read the
- * price library's cache lifetimes, and make the rebalance lock and the
+ * price library's settings (its cache lifetimes and the order the price
+ * services are asked in), and make the rebalance lock and the
  * position manager, its count of today's rebalances per pool seeded from
  * the rebalance log and raised to the counts saved apart from it
  * (src/bot/pool-daily-counts-file.js), so a restart mid-day does not
@@ -89,7 +90,7 @@ const {
  */
 function buildBotParts(opts = {}) {
   sendTx.init({ urls: config.RPC_URLS });
-  readPriceCacheSettings(opts.skipBackups === true);
+  readPriceSettings(opts.skipBackups === true);
   const positionMgr = createPositionManager({
     rebalanceLock: createRebalanceLock(),
   });

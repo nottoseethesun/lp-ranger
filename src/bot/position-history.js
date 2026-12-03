@@ -6,8 +6,8 @@
  * sources: the local rebalance log, the on-chain event scanner, on-chain TX
  * receipts (the mint's IncreaseLiquidity event, and gas), a log scan of the
  * NFT's Collect and DecreaseLiquidity events, and historical prices
- * (`fetchHistoricalPriceGecko`: Moralis by block when a key and block are
- * given, else GeckoTerminal).  Uses the canonical ABI from
+ * (`fetchHistoricalPriceGecko`: the price services in the operator's
+ * order).  Uses the canonical ABI from
  * @uniswap/v3-periphery via pm-abi.js.
  */
 
@@ -568,7 +568,8 @@ function _needsPriceFill(result, refresh) {
 }
 
 /**
- * Fill missing token prices from GeckoTerminal when dates are available.
+ * Fill missing token prices from the price services when dates are
+ * available.
  *
  * With `refresh`, a price already on the record is re-read rather than
  * kept. That is the point of the Re-scan Prices path: the stored figure

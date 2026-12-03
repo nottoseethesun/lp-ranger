@@ -24,9 +24,11 @@ const path = require("path");
 const BOT = require("../app-config/app-defaults-for-user-configurable/bot-config-defaults.json");
 const BOUNDS = require("../app-config/app-defaults-for-user-configurable/setting-bounds.json");
 const RUNTIME = require("../app-config/app-defaults-for-user-configurable/app-runtime.json");
+const PRICE = require("../app-config/app-defaults-for-user-configurable/price-services.json");
 const UI = require("../app-config/app-defaults-for-user-configurable/ui-defaults_non-layout_for-server-up-scenario.json");
 const SHARED = require("../src/lib/shared-help-content.json");
 const { helpFigures } = require("../src/lib/help-figures");
+const { SERVICE_NAMES } = require("../src/lib/price-service-rankings");
 const { render } = require("../scripts/build-manual-content");
 
 const MANUAL = fs.readFileSync(
@@ -46,6 +48,8 @@ function figuresFor(aggregatorName) {
   return helpFigures({
     botDefaults: BOT,
     settingBounds: BOUNDS,
+    priceServices: PRICE,
+    priceServiceNames: SERVICE_NAMES,
     uiDefaults: UI,
     appRuntime: RUNTIME,
     txSpeedupSec: RUNTIME.tx.speedupSec,

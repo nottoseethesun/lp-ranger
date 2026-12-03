@@ -8,13 +8,16 @@
  * dashboard's Unlock Wallet dialog.
  *
  * Unlocking decrypts the wallet's key, which signs every transaction, and
- * with the same password the stored api keys (Telegram, Moralis). Both
- * decrypts finish before the bot takes the key, so no position starts
- * until Telegram and Moralis are set up or their decrypt has failed,
- * which is logged (the user's ruling, 2026-11-25: reliability before
- * responsiveness); the answer waits for both. It is
- * idempotent: entering the password again changes nothing but those, and
- * they decrypt to what they already were. The start-up, which starts the
+ * with the same password the stored api keys (Telegram's and the price
+ * services'). Both decrypts finish before the bot takes the key, so no
+ * position starts until Telegram and the price services' keys are set
+ * up or their decrypt has failed, which is logged (the user's ruling,
+ * 2026-11-25: reliability before responsiveness); the answer waits for
+ * both. It is idempotent: entering the password again changes nothing
+ * but those, and they decrypt to what they already were, save that a
+ * DexTools key is held again without its plan, which the key file does
+ * not keep; the check of the keys that follows finds the plan again by
+ * asking DexTools. The start-up, which starts the
  * positions saved as managed (src/bot/auto-start.js), runs only when
  * this unlock is the one that takes the server from locked to unlocked,
  * which is read just before the key is taken.

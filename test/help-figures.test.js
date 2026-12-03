@@ -26,6 +26,7 @@ const { useMovedHelpSettings } = require("./helpers/help-settings-moved");
 
 const { BOT, UI, RUNTIME, CHAINS } = useMovedHelpSettings();
 const BOUNDS = require("../app-config/app-defaults-for-user-configurable/setting-bounds.json");
+const PRICE = require("../app-config/app-defaults-for-user-configurable/price-services.json");
 const {
   helpFigures,
   fillFigureTokens,
@@ -35,7 +36,9 @@ const {
   duration,
   shortDuration,
   count,
+  place,
 } = require("../src/lib/help-figures");
+const { SERVICE_NAMES } = require("../src/lib/price-service-rankings");
 
 const { shippedFigures } = require("../scripts/build-manual-content");
 
@@ -57,6 +60,8 @@ const figuresAtGuard = (pct) =>
   helpFigures({
     botDefaults: { ...BOT, impermanentLossGuardPct: pct },
     settingBounds: BOUNDS,
+    priceServices: PRICE,
+    priceServiceNames: SERVICE_NAMES,
     uiDefaults: UI,
     appRuntime: RUNTIME,
   });
@@ -120,6 +125,8 @@ describe("the figures", () => {
     const g = helpFigures({
       botDefaults: BOT,
       settingBounds: BOUNDS,
+      priceServices: PRICE,
+      priceServiceNames: SERVICE_NAMES,
       uiDefaults: UI,
       appRuntime: RUNTIME,
       chainKey: "testchain",
@@ -152,6 +159,8 @@ describe("the figures", () => {
       helpFigures({
         botDefaults: { ...BOT, rebalanceTimeoutMin },
         settingBounds: BOUNDS,
+        priceServices: PRICE,
+        priceServiceNames: SERVICE_NAMES,
         uiDefaults: UI,
         appRuntime: RUNTIME,
       }).oorTimeoutDefault;
@@ -167,6 +176,8 @@ describe("the figures", () => {
     const g = helpFigures({
       botDefaults: BOT,
       settingBounds: BOUNDS,
+      priceServices: PRICE,
+      priceServiceNames: SERVICE_NAMES,
       uiDefaults: UI,
       appRuntime: RUNTIME,
       txSpeedupSec: 90,
@@ -187,6 +198,8 @@ describe("the figures", () => {
     const g = helpFigures({
       botDefaults: { ...BOT, checkIntervalSec: 600 },
       settingBounds: BOUNDS,
+      priceServices: PRICE,
+      priceServiceNames: SERVICE_NAMES,
       uiDefaults: UI,
       appRuntime: {
         ...RUNTIME,
@@ -208,10 +221,101 @@ describe("the figures", () => {
     assert.equal(g.compoundSpacing, "30 minutes");
   });
 
+  it("quote how near a past moment a price must be, from price-services.json", () => {
+    // The shipped figures, read from the file and not written here.
+    assert.equal(
+      F.defiLlamaAtTheMinute,
+      duration(PRICE.defiLlama.atTheMinuteSec),
+    );
+    assert.equal(
+      F.defiLlamaEstimateWithin,
+      duration(PRICE.defiLlama.estimateWithinSec),
+    );
+    assert.equal(
+      F.coinGeckoListedWithin,
+      duration(PRICE.coinGecko.listedPriceWithinSec),
+    );
+    // Each moved off its shipped value, as an operator's copy can move it.
+    const g = helpFigures({
+      botDefaults: BOT,
+      settingBounds: BOUNDS,
+      priceServices: {
+        ...PRICE,
+        defiLlama: {
+          ...PRICE.defiLlama,
+          atTheMinuteSec: 120,
+          estimateWithinSec: 7200,
+        },
+        coinGecko: { ...PRICE.coinGecko, listedPriceWithinSec: 900 },
+      },
+      priceServiceNames: SERVICE_NAMES,
+      uiDefaults: UI,
+      appRuntime: RUNTIME,
+    });
+    assert.equal(g.defiLlamaAtTheMinute, "2 minutes");
+    assert.equal(g.defiLlamaEstimateWithin, "2 hours");
+    assert.equal(g.coinGeckoListedWithin, "15 minutes");
+  });
+
+  it("name each ranking's services in the order the settings give, by the names people read", () => {
+    // The copy's rankings, neither in the shipped order.
+    assert.deepEqual(BOT.currentOnlyPriceServiceOrder, [
+      "dexscreener",
+      "dextools",
+    ]);
+    assert.equal(F.currentOnlyPriceServices, "DexScreener, then DexTools");
+    assert.equal(
+      F.currentAndHistoricalPriceServices,
+      "Moralis, then CoinGecko, then DefiLlama",
+    );
+  });
+
+  it("give the place each service is asked in for a price now: the current-only ranking, then the other", () => {
+    assert.deepEqual(
+      [
+        F.priceNowPlaceDexscreener,
+        F.priceNowPlaceDextools,
+        F.priceNowPlaceMoralis,
+        F.priceNowPlaceCoingecko,
+        F.priceNowPlaceDefillama,
+      ],
+      ["first", "second", "third", "fourth", "fifth"],
+    );
+  });
+
+  it("give the place each service is asked in for a past price: the second ranking alone", () => {
+    assert.deepEqual(
+      [
+        F.pastPricePlaceMoralis,
+        F.pastPricePlaceCoingecko,
+        F.pastPricePlaceDefillama,
+      ],
+      ["first", "second", "third"],
+    );
+    assert.equal(F.pastPricePlaceDextools, undefined, "it gives no past price");
+    assert.equal(F.pastPricePlaceDexscreener, undefined);
+  });
+
+  it("word a place as prose does, and a place past the ninth by its number", () => {
+    assert.equal(place(1), "first");
+    assert.equal(place(9), "ninth");
+    assert.equal(place(10), "in place 10");
+    assert.equal(place(21), "in place 21");
+  });
+
+  it("quote how long a price now is kept: for a token, for the dust unit, and inside a move", () => {
+    assert.equal(F.priceNowKeptFor, duration(BOT.priceCacheTtlMs / 1000));
+    assert.equal(F.priceNowKeptFor, "3 minutes");
+    assert.equal(F.dustUnitPriceKeptFor, "2 hours");
+    assert.equal(F.movePriceKeptFor, "6 seconds");
+  });
+
   it("keep automatic compounds at least the floor apart, however short the poll", () => {
     const g = helpFigures({
       botDefaults: { ...BOT, checkIntervalSec: 10 },
       settingBounds: BOUNDS,
+      priceServices: PRICE,
+      priceServiceNames: SERVICE_NAMES,
       uiDefaults: UI,
       appRuntime: {
         ...RUNTIME,

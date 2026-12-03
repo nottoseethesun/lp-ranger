@@ -145,6 +145,8 @@ test("--help names --list-valid-timezones and gives the whole reference", () => 
     "token0_principal,",
     "gas_paid_usd",
     "Prices:",
+    "Api keys:",
+    "Enter alone, with nothing typed, runs with no key.",
     "Which transactions:",
     "What stops a run:",
     "Example:",

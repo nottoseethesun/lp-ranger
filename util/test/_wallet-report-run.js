@@ -12,7 +12,7 @@
  * cancel in it, coins the owner added with no collect before them, and a
  * compound mined just after the range. Its prices come from a stand-in
  * for LP Ranger's price library, through the report's own price wrapper,
- * and a stand-in opens the Moralis key, so no case prompts. Each run
+ * and a stand-in opens the saved api keys, so no case prompts. Each run
  * happens at a fixed moment, so the last whole day does not move with the
  * clock. Nothing here reads the install's own `app-data/` or reaches the
  * network.
@@ -240,7 +240,7 @@ async function standInPrice(coin) {
 
 /**
  * The price wrapper the report uses, asking the stand-in rather than
- * Moralis and CoinGecko.
+ * the price services.
  * @param {string} coin
  * @param {{timestamp: number, blockNumber: number}} moment
  * @returns {Promise<number>}
@@ -266,8 +266,8 @@ const RUN_AT = Date.UTC(2026, 9, 22, 12);
  *   unlock?: Function}} [stage]  Another price oracle; an endpoint that
  *   fails every receipt it is asked for; a recorded deposit the chain has
  *   no receipt for; one transaction of the day whose receipt the endpoint
- *   does not have; another moment for the run; or another way the Moralis
- *   key opens.
+ *   does not have; another moment for the run; or another way the saved
+ *   api keys open.
  * @returns {Promise<{out: string[], err: string[], exitCode: number,
  *   dir: string, chain: object}>}
  */
@@ -314,8 +314,7 @@ async function run(extra = [], stage = {}) {
     spacingMs: 0,
     usdPriceOn: stage.prices === undefined ? priceOn : stage.prices,
     nowMs: stage.nowMs === undefined ? RUN_AT : stage.nowMs,
-    unlockMoralisKey:
-      stage.unlock === undefined ? async () => {} : stage.unlock,
+    openSavedKeys: stage.unlock === undefined ? async () => [] : stage.unlock,
   };
   const prior = process.exitCode;
   try {

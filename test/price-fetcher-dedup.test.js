@@ -78,11 +78,12 @@ describe("in-flight dedup", () => {
     const N = 5;
     const promises = Array.from({ length: N }, () => fetchTokenPriceUsd(TOKEN));
     const results = await Promise.all(promises);
-    /*- All callers see the same price, but the cascade was only
-     *  consulted once.  The cascade tries Moralis → GeckoTerminal →
-     *  DexScreener; without a Moralis key (test env), it should hit
-     *  GeckoTerminal which uses one fetch.  Even if multiple sources
-     *  run, the count must be << N. */
+    /*- All callers see the same price, but the services were asked in
+     *  one run only.  A run follows the shipped order.  With no key held
+     *  DexTools is passed over, DexScreener is asked and finds no price
+     *  in this stub's answer, which is in GeckoTerminal's shape, and
+     *  GeckoTerminal answers: two requests.  However many services a
+     *  run asks, the count must be << N. */
     assert.deepStrictEqual(results, Array(N).fill(1.23));
     assert.ok(
       calls.length <= 3,
@@ -143,9 +144,10 @@ describe("in-flight dedup", () => {
      *  guarantees the cache value can't be more than that stale.
      *
      *  Baseline: a single non-move call resolves with one cascade run,
-     *  which (in the test env, no Moralis key) makes exactly one HTTP
-     *  call (GeckoTerminal).  Two concurrent in-move calls must
-     *  produce the SAME baseline count — they share the same promise. */
+     *  which (in the test env, with no key held) asks DexScreener and
+     *  then GeckoTerminal, whose shape this stub answers in.  Two
+     *  concurrent in-move calls must produce the SAME baseline count —
+     *  they share the same promise. */
     const calls = _stubFetch(() => 1);
     await fetchTokenPriceUsd(TOKEN);
     const baseline = calls.length;

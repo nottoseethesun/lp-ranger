@@ -10,30 +10,23 @@
  * nobody's pool in particular, so there is no pair to ask about and no
  * pool address to hand over.
  *
- * Two sources, in the app's usual order:
- *
- *   1. **Moralis**, by block. Token-addressed, so it needs no pool. This
- *      is the preferred source and the only one that is exact to the
- *      block.
- *   2. **GeckoTerminal** OHLCV, by the moment: the finest candle of the
- *      moment's own UTC day, the minute's where the pool had traded that
- *      day, the day's close last (`_fetchGeckoTerminalOhlcv`,
- *      src/bot/price-fetcher.js). Its historical endpoint is per-pool, so
- *      `getBestPoolForToken` resolves one first — and resolves which side
- *      of it the token sits on, which matters: read the wrong side of
- *      PLSX/WPLS and you get PLSX's price wearing WPLS's label.
- *
- * DexScreener is deliberately absent. It serves current prices only and
- * has no historical endpoint, so it cannot answer this question at all.
+ * The price is asked of the price services in the operator's order, the
+ * price at the minute first and the day's close last
+ * (`historicalTokenPrice`, ./price-sources-historical.js), as a pair's
+ * is. Where a service prices a pool and not a token, as GeckoTerminal's
+ * candles do, that lookup first finds the pool to read and the side of it
+ * the token is on, which matters: read the wrong side of PLSX/WPLS and
+ * you get PLSX's price wearing WPLS's label. A service that gives only a
+ * price now, such as DexScreener, has no part in it.
  *
  * **Cached by day, not by block.** A historical price never changes, so
  * entries never expire, and the day is the right granularity for what
  * this is used for: a hundred-odd rebalances spread over months collapse
  * to one lookup per day that saw activity, instead of one per event. The
  * cost is that two events on the same day are priced identically, at the
- * first one's moment, even when either source could have separated them
- * — which is the trade the caller wants, since the alternative is
- * hundreds of API calls to move a gas figure by a fraction of a cent.
+ * first one's moment, even when a service could have separated them,
+ * which is the trade the caller wants, since the alternative is hundreds
+ * of API calls to move a gas figure by a fraction of a cent.
  *
  * A failed lookup answers `0`, and each caller decides what that means.
  * For a closed period's gas (`pastGasCostUsd`, src/bot/bot-pnl-updater.js),
@@ -51,26 +44,7 @@ const {
   flushPriceCache,
   toUtcDayKey,
 } = require("./price-cache");
-const {
-  _fetchMoralisHistorical,
-  _fetchGeckoTerminalOhlcv,
-} = require("./price-fetcher");
-const {
-  getBestPoolForToken,
-  flushGeckoPoolCache,
-} = require("./gecko-pool-cache");
-
-/**
- * GeckoTerminal leg: resolve a pool for the token, then read its candle.
- * Not asked on a chain GeckoTerminal does not cover (`network` "").
- */
-async function _viaGecko(tokenAddress, timestamp, network) {
-  if (network === "") return 0;
-  const best = await getBestPoolForToken(network, tokenAddress);
-  flushGeckoPoolCache();
-  if (!best) return 0;
-  return _fetchGeckoTerminalOhlcv(best.pool, timestamp, best.side, network);
-}
+const { historicalTokenPrice } = require("./price-sources-historical");
 
 /**
  * A token's USD price on the active chain, on the UTC day containing
@@ -82,15 +56,14 @@ async function _viaGecko(tokenAddress, timestamp, network) {
  * @param {object} opts
  * @param {number} opts.timestamp    Unix seconds of the moment, which
  *   names the day too.
- * @param {number} [opts.blockNumber] Block for the Moralis leg. Without
- *   it Moralis is skipped and GeckoTerminal answers alone.
+ * @param {number} [opts.blockNumber] The moment's block, which Moralis
+ *   prices by. Without it Moralis is not asked.
  * @param {boolean} [opts.refresh]   Read past the cache and overwrite it.
  * @returns {Promise<number>} USD price, or 0 when no source could answer.
  */
 async function fetchHistoricalTokenPriceUsd(tokenAddress, opts = {}) {
   const { timestamp, blockNumber } = opts;
   const chain = config.CHAIN_NAME;
-  const { moralisChain, geckoTerminalNetwork } = config.CHAIN.priceServices;
   if (typeof tokenAddress !== "string" || tokenAddress === "") return 0;
   if (typeof timestamp !== "number" || !Number.isFinite(timestamp)) return 0;
   const dayKey = toUtcDayKey(timestamp);
@@ -98,15 +71,12 @@ async function fetchHistoricalTokenPriceUsd(tokenAddress, opts = {}) {
     const cached = getHistoricalPrice(chain, tokenAddress, dayKey);
     if (cached !== null) return cached;
   }
-  let price = 0;
-  if (blockNumber !== undefined && blockNumber !== null)
-    price = await _fetchMoralisHistorical(
-      tokenAddress,
-      blockNumber,
-      moralisChain,
-    );
-  if (price <= 0)
-    price = await _viaGecko(tokenAddress, timestamp, geckoTerminalNetwork);
+  const price = await historicalTokenPrice({
+    token: tokenAddress,
+    ts: timestamp,
+    ids: config.CHAIN.priceServices,
+    blockNumber,
+  });
   if (price > 0) {
     setHistoricalPrice(chain, tokenAddress, dayKey, price);
     flushPriceCache();

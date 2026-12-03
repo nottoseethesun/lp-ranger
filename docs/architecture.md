@@ -325,8 +325,9 @@ rebalance to the next. When a rebalance occurs, the current epoch closes
 For positions with history, LP Ranger reconstructs past epochs by scanning
 on-chain Transfer events up to five years back, identifying the rebalance
 chain (consecutive NFT mints by the same wallet in the same pool), and
-fetching historical token prices from Moralis when a key is stored, else from
-GeckoTerminal's OHLCV API.
+fetching historical token prices from the price services in the
+operator's order: CoinGecko's OHLCV API (GeckoTerminal with no key),
+DefiLlama and, when a key is stored, Moralis.
 
 Epoch data is cached to disk (`app-data/scan-cache/pnl-epochs-cache.json`) keyed by pool
 identity — not by tokenId — so P&L history survives rebalances (which mint
@@ -588,7 +589,7 @@ after the wallet import).
 
 ## Idle-Driven Price-Lookup Pause
 
-Token-price endpoints (Moralis, GeckoTerminal, DexScreener) are quota-limited.
+Token-price endpoints (DexTools, Moralis, CoinGecko and its GeckoTerminal, DexScreener, DefiLlama) are quota-limited.
 When nobody is watching the dashboard and no rebalance or compound is
 imminent, fetching prices on every poll cycle just burns quota for data
 nobody reads. The idle-driven pause stops the cascade in those windows
@@ -605,10 +606,11 @@ price service without the gate. Historical prices are one:
 `fetchHistoricalPriceGecko` and the lookups in
 `src/bot/historical-token-price.js` ask the price services while the
 pause is on as well.
-The server's check of the stored Moralis key is the other (`pingMoralis`,
-`src/lib/moralis-key.js`): it asks Moralis one price to prove the key,
-on a key save, the key dialog's status check and the check after the
-wallet unlock.
+The check of a stored key is the other (`pingPriceServiceKey`,
+`src/lib/price-service-keys.js`): it asks Moralis one price, CoinGecko
+its ping, or DexTools its list of blockchains, to prove the key, on a
+key save, the key dialog's status check and the check after the wallet
+unlock, the headless bot's included.
 
 These set the pause flag, or bypass it:
 
@@ -635,7 +637,7 @@ Three global keys tune the caching. They are saved in `bot-config.json`'s
 global section, with their defaults in `bot-config-defaults.json`:
 `priceCacheTtlMs` (120000 as shipped), `dustUnitPriceCacheMultiplier` (30)
 and `moveCacheTtlMs` (4000, the cache's life inside a move). Each program
-reads them as it builds the bot (`readPriceCacheSettings`,
+reads them as it builds the bot (`readPriceSettings`,
 `src/bot/price-fetcher-gate.js`, called by `buildBotParts` in
 `src/bot/bot-interface.js`); until then, each is its default. The dust-unit-price TTL is `priceCacheTtlMs × multiplier`, with
 a runtime assertion guarding the integer-multiple invariant.

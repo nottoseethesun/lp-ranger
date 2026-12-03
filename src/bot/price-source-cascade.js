@@ -11,8 +11,8 @@
  * the server log shows what was being fetched (token symbol +
  * abbreviated address + chain) and which source actually filled in the
  * price after a fallback.  Without this context the cascade is silent
- * and a Moralis miss → GeckoTerminal hit looks identical to "Moralis
- * succeeded" in the log.
+ * and a miss at the first service followed by a hit at the second looks
+ * identical to "the first service succeeded" in the log.
  */
 
 "use strict";

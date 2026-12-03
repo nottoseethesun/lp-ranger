@@ -11,16 +11,26 @@
  * serves a pool's two coins, the chain's own coin through its wrapped
  * form, and any other coin.
  *
- * Two price oracles answer, in the library's order. Moralis comes first,
- * pricing the coin at the transaction's block, as far back as the chain
- * goes. This module passes the block, and `./moralis-key.js` has put the
- * key in memory before the run prices anything. Where Moralis has no
- * price, CoinGecko answers, through GeckoTerminal, and only for the last
- * 180 days: the price at the block's time, to the minute, where the
- * coin's pool had traded earlier that UTC day; otherwise that hour's
- * closing price, or last that day's. The library keeps one price per
- * coin per UTC day, the first it was given, so each later transaction
- * that day takes that price. No rpc endpoint is asked.
+ * Three price oracles answer, in the order LP Ranger asks them, which
+ * the operator sets and the report reads as it starts
+ * (src/bot/price-sources-historical.js). The library asks each for the
+ * price at the minute before it takes a coarser one from any. CoinGecko
+ * gives the price at the block's time, to the minute, where the coin's
+ * pool had traded earlier that UTC day. With no key it is asked through
+ * GeckoTerminal, and only for the last 180 days. DefiLlama gives the
+ * price record it holds nearest the block's time, when that record is
+ * within a minute of it. Moralis, asked only with its key, gives the
+ * price at the transaction's block, as far back as the chain goes: this
+ * module passes the block. Where none has that, CoinGecko gives that
+ * hour's closing price, or, with a CoinGecko key, its own hourly price
+ * of a coin it lists, or DefiLlama its record within six hours of the
+ * block's time, and last CoinGecko gives that day's close. The minute,
+ * the six hours and the reach of the hourly price are settings of
+ * price-services.json. `./saved-keys.js` has put the saved keys in
+ * memory before the run prices anything; with none saved, the services
+ * that need none answer. The library keeps one price per coin per UTC
+ * day, the first it was given, so each later transaction that day takes
+ * that price. No rpc endpoint is asked.
  *
  * The library keeps what it fetches on disk, in two cache files, and
  * reads their paths as it loads. This module points both at the
@@ -79,10 +89,14 @@ const {
  * What a run that stops for want of a price tells the user to do.
  */
 const PRICE_ADVICE =
-  "This tool asks two price oracles, Moralis and then CoinGecko through " +
-  "GeckoTerminal, and falls back to no other. Consider trying a " +
-  "different price oracle, or these again later. GeckoTerminal reaches " +
-  "back only 180 days, so an older day's price must come from Moralis.";
+  "This tool asks three price oracles, CoinGecko, DefiLlama and, with " +
+  "its key saved, Moralis, in the order LP Ranger asks them, and no " +
+  "other. Consider trying a different price oracle, or these again " +
+  "later. With no key, CoinGecko reaches back only 180 days, so an " +
+  "older day's price must come from DefiLlama, or from a service whose " +
+  "key is saved: CoinGecko, for a coin it lists, or Moralis. Save a key " +
+  "with `npm run api-keys`, or in the dashboard's Settings → Price " +
+  "Services.";
 
 /**
  * The UTC day a moment falls in, as YYYY-MM-DD.
@@ -94,8 +108,9 @@ function utcDay(timestamp) {
 }
 
 /**
- * A coin's USD price for a transaction: Moralis's at its block, or
- * CoinGecko's at its block's time.
+ * A coin's USD price for a transaction: CoinGecko's or DefiLlama's at
+ * its block's time, or, with a Moralis key saved, Moralis's at its
+ * block, whichever LP Ranger's order gives first.
  *
  * @param {string} coin  The coin's address.
  * @param {{timestamp: number, blockNumber: number}} moment  The block's
@@ -121,8 +136,8 @@ async function usdPriceOn(
   if (typeof price === "number" && Number.isFinite(price) && price > 0)
     return price;
   const error = new Error(
-    `Neither Moralis nor CoinGecko (GeckoTerminal) gave a USD price for ` +
-      `${coin} at block ${blockNumber}, on ${utcDay(timestamp)} (UTC)`,
+    `No price oracle gave a USD price for ${coin} at block ` +
+      `${blockNumber}, on ${utcDay(timestamp)} (UTC)`,
   );
   throw Object.assign(error, { priceUnavailable: true });
 }
