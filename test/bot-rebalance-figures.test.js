@@ -19,7 +19,9 @@
 const { describe, it, beforeEach } = require("node:test");
 const assert = require("node:assert/strict");
 const Module = require("node:module");
+const { format } = require("node:util");
 const config = require("../src/lib/config");
+const { _setSinkForTests } = require("../src/lib/log");
 
 const TOKEN0 = "0x" + "a0".repeat(20);
 const TOKEN1 = "0x" + "b1".repeat(20);
@@ -315,5 +317,67 @@ describe("finishPassRebalanceFigures", () => {
     await assert.doesNotReject(finishPassRebalanceFigures(o));
     assert.equal(o.events[0].figuresDue, true);
     assert.deepEqual(o.published, []);
+  });
+});
+
+describe("the pass's log line for a rebalance that found its NFT empty", () => {
+  /*-
+   *  The same rebalance, had an earlier attempt made its drain at block
+   *  900 and swapped 500 of token0 for 490 of token1 before it stopped:
+   *  the wallet held 600 and 540 as the rebalance that minted began.
+   */
+  const fromEmptied = () =>
+    due({
+      walletReadings: {
+        ...READINGS,
+        atStart: { amount0: 600, amount1: 540 },
+        drainBlock: 900,
+      },
+      historical: { impermanentLossGainPct: null },
+    });
+
+  /** Run the pass on that event, and answer its lines about the empty NFT. */
+  async function linesOf(o) {
+    const lines = [];
+    const restore = _setSinkForTests({
+      log: (...a) => lines.push(format(...a)),
+    });
+    try {
+      await finishPassRebalanceFigures(o);
+    } finally {
+      restore();
+    }
+    return lines.filter((l) => l.includes("found the NFT already empty"));
+  }
+
+  beforeEach(() => {
+    for (const list of Object.values(calls)) list.length = 0;
+    lifetimeHodl = { deposits: [], lastBlock: MINT, poolAddress: "0xPOOL" };
+    cacheWriteError = null;
+  });
+
+  it("says the figures run from the earlier drain, naming its block", async () => {
+    const o = passOpts([fromEmptied()]);
+    const told = await linesOf(o);
+    assert.equal(told.length, 1);
+    assert.match(told[0], /A\/B NFT #6 → #7/);
+    assert.match(told[0], /run from the earlier drain at block 900/);
+    assert.deepEqual(o.events[0].beforeRebalance, READINGS.afterDrain);
+  });
+
+  it("says why they cover the rebalance's own swaps alone", async () => {
+    // 10 of token0 arrived at block 950, after the drain.
+    lifetimeHodl.deposits = [
+      { raw0: "10", raw1: "0", block: 950, kind: "fresh", txHash: "0xlate" },
+    ];
+    const o = passOpts([fromEmptied()]);
+    const told = await linesOf(o);
+    assert.equal(told.length, 1);
+    assert.match(told[0], /cover its own swaps alone/);
+    assert.match(told[0], /because a deposit arrived after the drain/);
+    assert.deepEqual(o.events[0].walletReadings.afterDrain, {
+      amount0: 600,
+      amount1: 540,
+    });
   });
 });

@@ -201,7 +201,7 @@ drift: read one as scale, and re-derive it before citing it.
 │   ├── bot-recorder.js           # Epoch closing, history scanning, rebalance recording, HODL baseline
 │   ├── rebalance-log.js          # Every read and write the bot and the server make of the rebalance log (the bookkeeping report in util/ reads it itself); no log yet is no error, any other failure is told as every file failure is (src/lib/file-problem.js), which stops LP Ranger, with the log's own three steps; never throws on a write, never writes over a log it could not read
 │   ├── pool-daily-counts-file.js # Each pool's rebalances today, saved to app-data/pool-daily-counts.json at every rebalance and taken back at a start, so a restart counts a rebalance the rebalance log lost
-│   ├── earlier-drain.js          # For a rebalance that found its NFT already empty: what that NFT gave back at its drain, read from the chain once the rebalance has minted, as the coins it collected
+│   ├── earlier-drain.js          # For a rebalance that found its NFT already empty, read from the chain once it has minted: what that NFT gave back at its drain, as the coins collected, and the wallet around that drain, for its Activity Log entry
 │   ├── bot-rebalance-figures.js  # End of a scan pass: finishes the Rebalance entries whose Activity Log figures wait on the deposits, into the event cache
 │   ├── shared-chain-read.js      # Whether a scan pass prepares one read of the chain's NFT events for reconstruction, the lifetime scan and the waiting Rebalance figures to share
 │   ├── rebalance-activity-figures.js # A Rebalance entry's figures: the coins before and after its swaps, a waiting deposit set aside, its impermanent loss or gain

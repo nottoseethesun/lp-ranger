@@ -108,6 +108,39 @@ function loadInitialResidualData(scopeKey) {
 }
 
 /**
+ * A wallet's balance of one token at the end of a past block, in the
+ * token's smallest unit, exactly as the chain holds it.
+ *
+ * `readBalanceAt` below gives the same balance in whole coins. A caller
+ * that sets this reading beside ones taken live, which are turned into
+ * coins by `coinsFromUnits` (src/lib/coin-value.js), takes the units here
+ * and turns them into coins the same way, so two readings of one balance
+ * come out as the same number (src/bot/earlier-drain.js).
+ *
+ * @param {Object}  args
+ * @param {string}  args.tokenAddress
+ * @param {string}  args.wallet
+ * @param {number}  args.blockTag        - Block number to read at.
+ * @param {Object}  args.provider        - ethers JsonRpcProvider.
+ * @param {Object}  args.ethersLib       - ethers module reference.
+ * @returns {Promise<bigint>}
+ */
+async function readBalanceUnitsAt({
+  tokenAddress,
+  wallet,
+  blockTag,
+  provider,
+  ethersLib,
+}) {
+  const erc20 = new ethersLib.Contract(
+    tokenAddress,
+    _ERC20_BALANCE_ABI,
+    provider,
+  );
+  return erc20.balanceOf(wallet, { blockTag });
+}
+
+/**
  * A wallet's balance of one token at the end of a past block, in whole
  * coins.
  *
@@ -408,6 +441,7 @@ module.exports = {
   loadInitialResidualData,
   ensureInitialResidualData,
   readBalanceAt,
+  readBalanceUnitsAt,
   _resetForTest,
   _CACHE_PATH,
 };

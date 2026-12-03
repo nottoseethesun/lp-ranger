@@ -363,7 +363,9 @@ out whatever else the wallet held and whatever the earlier attempt's
 swaps did. The read runs under the rebalance lock and never stops the
 rebalance. When it fails, the wallet's balance is recorded as before and
 the log says so; Re-scan Prices then works the exit value out again from
-the chain.
+the chain. The same search reads the wallet around that drain, for the
+rebalance's Activity Log entry
+([Activity Log Figures](#activity-log-figures)).
 
 Afterwards the new NFT takes over the position's residuals and P&L
 history, and gets a HODL baseline of its own, the coins it was minted
@@ -2226,7 +2228,10 @@ are often well under 1% of the position (`PCT_DECIMALS`,
 
 - **Historical** is the figure at the moment the entry is created,
   right after the rebalance or compound succeeds. It is stored with the
-  entry's record and never worked out again.
+  entry's record and never worked out again. One kind of rebalance stores
+  it a few minutes later, at the scan pass that follows: one that found
+  its NFT already empty and may be measured from an earlier drain (see
+  below).
 - **Current** is the same figure at today's prices. The browser works
   it out from the coins stored with the record, on every status answer,
   using the prices the server sends for the position
@@ -2324,6 +2329,50 @@ capped, coin by coin, at
 `beforeDrain`: a deposit a compound has since swept into the position
 is no longer in the wallet; it came out with the old NFT's coins and
 belongs to the rebalance.
+
+**A rebalance that finds the NFT already empty** drains nothing, so the
+first two readings are not its own to take. An earlier attempt drained
+the NFT and stopped before its mint, or the owner closed the position,
+and the wallet this rebalance reads as it begins already holds whatever
+that attempt's swaps made of the coins. Left at that reading, the entry
+would compare the wallet with itself after the last swaps and leave the
+earlier swaps out. So its readings hold two more fields:
+
+| Reading      | What it holds                                      |
+| ------------ | -------------------------------------------------- |
+| `atStart`    | the wallet as this rebalance began                 |
+| `drainBlock` | the block of the earlier drain, when one was found |
+
+As soon as the rebalance has minted, `applyEarlierDrain`
+(`src/bot/earlier-drain.js`) finds the drain, the old NFT's last
+`DecreaseLiquidity` at or before the mint (`drainBefore`), and reads the
+wallet at the end of the block before it and of its own block, as a
+rebuild from the chain does. Those become `beforeDrain` and `afterDrain`.
+When no drain is found, or the wallet cannot be read as of it, both stay
+the wallet as the rebalance began and no `drainBlock` is kept.
+
+The scan pass uses the drain's readings only when the coins the
+rebalance began with are the coins that drain left, swapped or not
+(`settledReadings`, `src/bot/rebalance-activity-figures.js`):
+
+- no deposit was counted after the drain's block and up to the mint.
+  Such a deposit is in the wallet before the mint and was never in the
+  wallet around the drain, where the deposit set aside is capped, so it
+  would read as a gain;
+- the wallet as the rebalance began holds what the drain left, or less
+  of one coin and more of the other. Both coins lower, both higher, or
+  one alone moved, means something other than a swap moved them: coins
+  sent out or in, or another position's move of a coin both hold. This
+  keeps a position closed long ago, whose coins have since left the
+  wallet, from being measured against that old drain.
+
+Otherwise `atStart` serves as both drain readings, the figures cover
+that rebalance's own swaps alone, and `drainBlock` is dropped. Deposits
+are final only after the scan that follows, so a record that may use the
+drain stores no Historical figure when it is made (`historicalAtCreation`):
+the pass settles its readings, stores the figure, and logs which readings
+it used and why. A record whose drain was not found stores its
+Historical figure at once, as every other does.
 
 **When the coin figures are written.** The Lifetime accounting counts a
 mint's deposits in the scan pass that follows the rebalance, so the

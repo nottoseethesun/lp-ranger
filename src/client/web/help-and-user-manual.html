@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>LP Ranger User Manual</title>
   <link rel="icon" type="image/png" href="images/favicon.png">
-  <link rel="stylesheet" href="/css/style.css?v=1796269003706">
-  <link rel="stylesheet" href="/css/9mm-pos-mgr.css?v=1796269003706">
-  <link rel="stylesheet" href="/css/fonts.css?v=1796269003706">
-  <link rel="stylesheet" href="/css/help.css?v=1796269003706">
-  <script src="/dist/manual-figures.js?v=1796269003706" defer></script>
+  <link rel="stylesheet" href="/css/style.css?v=1796285682281">
+  <link rel="stylesheet" href="/css/9mm-pos-mgr.css?v=1796285682281">
+  <link rel="stylesheet" href="/css/fonts.css?v=1796285682281">
+  <link rel="stylesheet" href="/css/help.css?v=1796285682281">
+  <script src="/dist/manual-figures.js?v=1796285682281" defer></script>
 </head>
 <body>
   <h1>LP Ranger User Manual</h1>
@@ -179,7 +179,7 @@
   </ul>
 
   <h3 id="activity-log-figures">Figures under Rebalance and Compound entries</h3>
-  <p>Under its date, each Rebalance and Compound entry shows a figure twice, as Current and Historical, explained below. For a Rebalance it is the <strong>Impermanent Loss/Gain</strong> of the rebalance&rsquo;s swaps: what the coins it ended up with were worth against the coins it started with, as a share of the position it left, in whole percents. A minus sign means a loss. For a Compound it is the <strong>Percent Gain for Position</strong>: the fees it collected, as a share of the position right after it. That share is often well under 1%, so it shows to three decimal places. Coins you deposit are never counted as a gain: a rebalance sets aside a deposit still waiting in the wallet, and a compound counts only the fees it collected.</p>
+  <p>Under its date, each Rebalance and Compound entry shows a figure twice, as Current and Historical, explained below. For a Rebalance it is the <strong>Impermanent Loss/Gain</strong> of the rebalance&rsquo;s swaps: what the coins it ended up with were worth against the coins it started with, as a share of the position it left, in whole percents. A minus sign means a loss. When an earlier try had already emptied the position and stopped before its mint, the coins the rebalance started with are the ones the position gave back then, so the swaps that try made count too, as long as nothing but swaps has moved those two coins since. For a Compound it is the <strong>Percent Gain for Position</strong>: the fees it collected, as a share of the position right after it. That share is often well under 1%, so it shows to three decimal places. Coins you deposit are never counted as a gain: a rebalance sets aside a deposit still waiting in the wallet, and a compound counts only the fees it collected.</p>
 
   <!-- HELP:activityLogPrices:START -->
   <!-- Generated from src/lib/shared-help-content.json by

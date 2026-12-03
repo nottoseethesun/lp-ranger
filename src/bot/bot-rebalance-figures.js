@@ -151,7 +151,45 @@ function _context(o, lifetimeHodl, label) {
         emojiId(String(ev.newTokenId)),
         err.message,
       ),
+    onDrainSettled: (ev, drainBlock, why) =>
+      _logDrainSettled(ev, label, drainBlock, why),
   };
+}
+
+/**
+ * One log line for an event whose rebalance found its NFT already empty:
+ * whether its figures run from the earlier drain, or why they cover that
+ * rebalance's own swaps alone.
+ *
+ * @param {object} ev  The event.
+ * @param {string} label  The position's two coins.
+ * @param {number} drainBlock  The earlier drain's block.
+ * @param {string|null} why  Why the drain's readings are not used, or
+ *   null when they are (`settledReadings`,
+ *   src/bot/rebalance-activity-figures.js).
+ */
+function _logDrainSettled(ev, label, drainBlock, why) {
+  const emoji = emojiId(String(ev.newTokenId));
+  if (why === null) {
+    log.info(
+      "[bot] %s NFT #%s → #%s %s: this rebalance found the NFT already empty; its Activity Log figures run from the earlier drain at block %d, so the swaps made since then count",
+      label,
+      ev.oldTokenId,
+      ev.newTokenId,
+      emoji,
+      drainBlock,
+    );
+    return;
+  }
+  log.info(
+    "[bot] %s NFT #%s → #%s %s: this rebalance found the NFT already empty; its Activity Log figures cover its own swaps alone, not those since the earlier drain at block %d, because %s",
+    label,
+    ev.oldTokenId,
+    ev.newTokenId,
+    emoji,
+    drainBlock,
+    why,
+  );
 }
 
 /** One log line for each finished event, with its figures. */

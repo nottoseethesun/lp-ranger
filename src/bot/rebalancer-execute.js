@@ -40,8 +40,10 @@ async function _walletBalances(ethersLib, provider, token0, token1, owner) {
   if (bal0 === 0n && bal1 === 0n)
     throw new Error("Position drained and wallet has 0 balance of both tokens");
   /*-
-   *  Nothing is drained here, so the wallet before the drain is this same
-   *  reading, returned as `removeLiquidity` returns its own.
+   *  Nothing is drained here. This reading is handed back where
+   *  `removeLiquidity` hands back the wallet before its drain, and stands
+   *  in for it only until the drain an earlier attempt made is found, or
+   *  for good when it is not (src/bot/earlier-drain.js).
    */
   return {
     amount0: bal0,
@@ -402,7 +404,9 @@ function _mergeSwapSources(primary, corrective) {
  * wallet in place of a drain. Its reading after that step is then also
  * kept as `atStart`, the wallet as the rebalance began. That reading is
  * how the step that records the rebalance knows to look for the drain an
- * earlier attempt, or the owner, made (src/bot/earlier-drain.js).
+ * earlier attempt, or the owner, made (src/bot/earlier-drain.js). When it
+ * finds that drain it puts the wallet around it in as `beforeDrain` and
+ * `afterDrain`, with the drain's block as `drainBlock`.
  *
  * @param {object} removed  The removal step's result, with `walletBefore`,
  *   and `txHash` null when it drained nothing.

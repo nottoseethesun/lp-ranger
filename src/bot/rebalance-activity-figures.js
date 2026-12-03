@@ -51,6 +51,26 @@
  * to the rebalance. The accounting counts a mint's deposits in the scan
  * that follows the rebalance, so the four coin figures are finished then.
  *
+ * **A rebalance that found its NFT already empty.** An earlier attempt
+ * drained the NFT and stopped before its mint, or the owner closed the
+ * position, and the rebalance that later goes through drains nothing.
+ * The wallet it read as it began already holds whatever the earlier
+ * attempt's swaps made of the coins, so figures from that reading alone
+ * leave those swaps out. As soon as it has minted, the rebalance searches
+ * back for the drain and reads the wallet around it
+ * (src/bot/earlier-drain.js): its readings then hold `beforeDrain` and
+ * `afterDrain` as of that drain, the wallet as it began as `atStart`, and
+ * the drain's block as `drainBlock`. The drain's readings are used only
+ * when the coins the rebalance began with are the coins that drain left,
+ * swapped or not (`settledReadings`): no deposit arrived after the
+ * drain, and the wallet as it began holds what the drain left, or less
+ * of one coin and more of the other. Otherwise `atStart` serves as both
+ * drain readings, and the figures cover that rebalance's own swaps
+ * alone, as they do when no drain was found. Deposits are final only
+ * after the scan that follows, so the pass settles this and stores the
+ * Historical figure then; until it does, the figure is unknown
+ * (`historicalAtCreation`).
+ *
  * **Finishing an entry.** A Rebalance event waiting for its figures
  * carries `figuresDue: true`: one the bot made, from the moment it
  * succeeds, and one the event scanner read fresh from the chain, after a
@@ -98,11 +118,53 @@ const {
 const { mintBlocksByTokenId } = require("./nft-mint-blocks");
 
 /**
+ * Whether a rebalance's figures may run from a drain an earlier attempt
+ * made: whether its readings hold the wallet as it began (`atStart`,
+ * which only a rebalance that found its NFT already empty keeps) and the
+ * block of the drain that was found for it (`drainBlock`,
+ * src/bot/earlier-drain.js). The scan pass settles it (`settledReadings`).
+ *
+ * @param {object|null|undefined} readings  A rebalance's wallet readings.
+ * @returns {boolean}
+ */
+function mayRunFromDrain(readings) {
+  return (
+    isPlainObject(readings) &&
+    isCoinPair(readings.atStart) &&
+    Number.isInteger(readings.drainBlock)
+  );
+}
+
+/**
+ * The impermanent loss or gain a rebalance's swaps left, from the
+ * wallet's balance after the drain to its balance before the mint, at
+ * one set of prices.
+ *
+ * @param {object|null|undefined} readings  The rebalance's readings.
+ * @param {{price0: number, price1: number}|null} prices
+ * @returns {{impermanentLossGainPct: number|null}}
+ */
+function _swapsFigure(readings, prices) {
+  return {
+    impermanentLossGainPct: rebalanceIlPct(
+      readings?.afterDrain,
+      readings?.beforeMint,
+      prices?.price0,
+      prices?.price1,
+    ),
+  };
+}
+
+/**
  * The Historical figure a rebalance stores the moment it succeeds: the
  * impermanent loss or gain its swaps left, from the wallet's balance
  * after the drain to its balance before the mint, at the rebalance's own
  * prices. The deposit set aside later does not change it (see the file
  * header), so it is final from the start.
+ *
+ * A rebalance whose figures may run from an earlier drain stores none:
+ * which readings its figures use is settled by the scan pass that
+ * follows, and that pass stores the figure.
  *
  * @param {object|null|undefined} walletReadings  From the rebalance.
  * @param {{price0: number, price1: number}} prices  The rebalance's
@@ -110,14 +172,8 @@ const { mintBlocksByTokenId } = require("./nft-mint-blocks");
  * @returns {{impermanentLossGainPct: number|null}}
  */
 function historicalAtCreation(walletReadings, prices) {
-  return {
-    impermanentLossGainPct: rebalanceIlPct(
-      walletReadings?.afterDrain,
-      walletReadings?.beforeMint,
-      prices?.price0,
-      prices?.price1,
-    ),
-  };
+  if (mayRunFromDrain(walletReadings)) return { impermanentLossGainPct: null };
+  return _swapsFigure(walletReadings, prices);
 }
 
 /**
@@ -452,6 +508,97 @@ function _withFigure(historical) {
 }
 
 /**
+ * Whether the wallet's two coins changed, between an earlier drain and
+ * the rebalance that later found the NFT empty, only the way swaps
+ * change them: not at all, or less of one coin and more of the other.
+ *
+ * Both coins lower, both higher, or one alone moved, is something else:
+ * coins sent out or in, or another position's move of a coin both hold.
+ * The drain then does not describe what the rebalance began with.
+ *
+ * @param {{amount0: number, amount1: number}} afterDrain  The wallet at
+ *   the end of the drain's block.
+ * @param {{amount0: number, amount1: number}} atStart  The wallet as the
+ *   rebalance began.
+ * @returns {boolean}
+ */
+function _onlySwapsBetween(afterDrain, atStart) {
+  const moved0 = atStart.amount0 - afterDrain.amount0;
+  const moved1 = atStart.amount1 - afterDrain.amount1;
+  if (moved0 === 0 && moved1 === 0) return true;
+  return (moved0 < 0 && moved1 > 0) || (moved0 > 0 && moved1 < 0);
+}
+
+/**
+ * The readings a rebalance that found its NFT already empty is finished
+ * from: the wallet around the earlier drain, or the wallet as the
+ * rebalance began.
+ *
+ * Its readings hold both (`mayRunFromDrain`). The drain's two stand only
+ * when the coins the rebalance began with are the coins that drain left,
+ * swapped or not:
+ *
+ * - no deposit arrived after the drain. One that did is in the wallet
+ *   before the mint and was never in the wallet around the drain, where
+ *   the deposit set aside is capped, so it would read as a gain;
+ * - the wallet as the rebalance began holds what the drain left, or less
+ *   of one coin and more of the other (`_onlySwapsBetween`). This is what
+ *   keeps a position closed long ago, whose coins have since left the
+ *   wallet, from being measured against that old drain.
+ *
+ * Otherwise the wallet as the rebalance began serves as both drain
+ * readings, so the figures cover that rebalance's own swaps alone, and
+ * the drain's block is dropped from the readings.
+ *
+ * @param {object} readings  `beforeDrain`, `afterDrain`, `atStart`,
+ *   `beforeMint` and `drainBlock`.
+ * @param {{amount0: number, amount1: number}} depositsSince  The deposits
+ *   counted after the drain's block and up to the mint.
+ * @returns {{readings: object, why: string|null}}  The readings to finish
+ *   from, and why they are not the drain's, or null when they are.
+ */
+function settledReadings(readings, depositsSince) {
+  let why = null;
+  if (depositsSince.amount0 > 0 || depositsSince.amount1 > 0)
+    why = "a deposit arrived after the drain";
+  else if (
+    !isCoinPair(readings.afterDrain) ||
+    !isCoinPair(readings.beforeDrain) ||
+    !_onlySwapsBetween(readings.afterDrain, readings.atStart)
+  )
+    why = "more than swaps moved the wallet's two coins after the drain";
+  if (why === null) return { readings, why };
+  return {
+    readings: {
+      beforeDrain: readings.atStart,
+      afterDrain: readings.atStart,
+      atStart: readings.atStart,
+      beforeMint: readings.beforeMint,
+    },
+    why,
+  };
+}
+
+/**
+ * Settle the readings of an event whose rebalance found its NFT already
+ * empty, and tell the pass which were kept.
+ * @returns {object}  The readings to finish the event from.
+ */
+function _settle(readings, ev, ctx) {
+  const depositsSince = countedCoinsAfter(
+    ctx.lifetimeHodl,
+    null,
+    readings.drainBlock,
+    ctx.decimals0,
+    ctx.decimals1,
+    ev.blockNumber,
+  );
+  const settled = settledReadings(readings, depositsSince);
+  ctx.onDrainSettled?.(ev, readings.drainBlock, settled.why);
+  return settled.readings;
+}
+
+/**
  * Work out one due event's figures, or answer null to leave it due.
  * Prices are asked for only when they are needed: to value a deposit's
  * share, or for an entry with no stored Historical figure.
@@ -473,6 +620,8 @@ async function _finishOne(ev, ctx) {
     const read = await _chainReadings(ev, ctx);
     if (read.due) return null;
     readings = read.readings;
+  } else if (mayRunFromDrain(readings)) {
+    readings = _settle(readings, ev, ctx);
   }
   const stored =
     _withFigure(ev.historical) ?? _withFigure(logged?.historical) ?? null;
@@ -480,7 +629,7 @@ async function _finishOne(ev, ctx) {
   const prices = needPrices ? await _pricesFor(ev, logged, ctx) : null;
   const four =
     readings === null ? null : fourNumbers(readings, deposit, prices);
-  const historical = stored ?? historicalAtCreation(readings, prices);
+  const historical = stored ?? _swapsFigure(readings, prices);
   return withFinishedFigures(ev, {
     walletReadings: readings,
     beforeRebalance: four === null ? null : four.beforeRebalance,
@@ -517,6 +666,10 @@ async function _finishOne(ev, ctx) {
  * @param {Function} [ctx.onReadFailure]  Told of each failed reading.
  * @param {Function} [ctx.onFinishFailure]  Told of each event a failure
  *   left due, such as a price lookup that threw.
+ * @param {(ev: object, drainBlock: number, why: string|null) => void}
+ *   [ctx.onDrainSettled]  Told, for each event whose rebalance found its
+ *   NFT already empty, which readings it is finished from: `why` is null
+ *   when they are the drain's, else why they are not (`settledReadings`).
  * @returns {Promise<Map<string, object>>}  Finished records by
  *   transaction hash; an event left out stays due.
  */
@@ -562,6 +715,8 @@ function figuresNeedNftEvents(events) {
 }
 
 module.exports = {
+  mayRunFromDrain,
+  settledReadings,
   historicalAtCreation,
   figuresAtCreation,
   activityFieldsOf,

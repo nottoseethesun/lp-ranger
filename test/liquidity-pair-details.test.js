@@ -48,6 +48,7 @@ const {
   ensureInitialResidualData,
   loadInitialResidualData,
   readBalanceAt,
+  readBalanceUnitsAt,
   _resetForTest,
   _CACHE_PATH,
 } = require("../src/bot/liquidity-pair-details");
@@ -347,5 +348,11 @@ describe("readBalanceAt", () => {
     const ethersLib = countingEthers();
     assert.equal(await readBalanceAt(args(ethersLib, { decimals: 3 })), 2500);
     assert.equal(ethersLib.asked.decimals, 0);
+  });
+
+  it("gives the same balance in the token's smallest unit, asking no decimals", async () => {
+    const ethersLib = countingEthers();
+    assert.equal(await readBalanceUnitsAt(args(ethersLib)), 2500000n);
+    assert.deepEqual(ethersLib.asked, { decimals: 0, blockTags: [777] });
   });
 });
