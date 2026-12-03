@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: project
   originSessionId: 35edc9ed-ea8c-4ae2-b7a2-7bb7baface35
-  modified: 2026-12-03T01:34:35.640Z
+  modified: 2026-12-03T02:04:02.446Z
 ---
 
 # Price services in the operator's order (approved plan, 2026-12-02)
@@ -176,9 +176,9 @@ system must "work well for most anyone for free".
    a chain with no Moralis id (the testnet) the old step called
    Moralis's "unsupported" answer a refusal; the new one says the key
    is not used on that blockchain.
-8. The fix round for the thirty-first audit, 2026-12-02: done and
-   **uncommitted**, waiting for the user's word to commit and push. Its
-   full record is the entry after the audit's in
+8. The fix round for the thirty-first audit, 2026-12-02: committed as
+   the branch's ninth commit (86130d2d) and pushed, at the user's word.
+   Its full record is the entry after the audit's in
    [PROJECT-STATE.md](PROJECT-STATE.md). What it changed in the stages
    above: a key's state can be `unanswered` (its service could not be
    asked; no colour, no warning); a key check is held to
