@@ -53,6 +53,17 @@ function useMovedHelpSettings() {
     slippagePct: 0.6,
     gasFeePct: 2,
     offsetToken0Pct: 40,
+    // Each ranking in an order that is not the shipped one.
+    currentOnlyPriceServiceOrder: ["dexscreener", "dextools"],
+    currentAndHistoricalPriceServiceOrder: [
+      "moralis",
+      "coingecko",
+      "defillama",
+    ],
+    // 3 minutes for a token, 2 hours for the dust unit, 6 seconds in a move.
+    priceCacheTtlMs: 180000,
+    dustUnitPriceCacheMultiplier: 40,
+    moveCacheTtlMs: 6000,
   });
   const UI = changeShippedCopy(
     dir,

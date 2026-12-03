@@ -24,6 +24,12 @@
  *   as CoinGecko's, with the key it carried and the key's type. DexTools
  *   is at one address for each of its plans, and takes a key only at the
  *   address of the key's plan.
+ *
+ *   A service that answers only with a key answers nothing without one,
+ *   as the service itself does: Moralis and CoinGecko's own api refuse
+ *   with http 401, and DexTools with 403. So a request the app sends
+ *   without its key, or with the key in the wrong header, gets no price
+ *   here, and the case that expected one fails.
  */
 
 const {
@@ -114,7 +120,8 @@ function _dexTools(url, answers, headers) {
     kind === "blockchain"
       ? { ...who, what: "plan check" }
       : { ...who, what: "price now", chain, token };
-  if (plan !== answers.dexToolsPlan)
+  // No plan's address takes a request that carries no key.
+  if (who.key === undefined || plan !== answers.dexToolsPlan)
     return [asked, _answer(403, { statusCode: 403, message: "Forbidden" })];
   if (kind === "blockchain")
     return [asked, _answer(200, { statusCode: 200, data: { results: [] } })];
@@ -226,6 +233,16 @@ function _coinGecko(keyType, url, answers, headers) {
   const api = coinGeckoKeyApi(keyType);
   const who = { service: "CoinGecko", keyType, key: headers?.[api.header] };
   const path = url.pathname.slice(new URL(api.baseUrl).pathname.length);
+  /*-
+   *  A request with no key in this type's header is refused as CoinGecko
+   *  refuses one: http 401, its code for a missing key. A request the
+   *  app sends without its key therefore gets no price here.
+   */
+  if (who.key === undefined)
+    return [
+      { ...who, what: "request with no key" },
+      _answer(401, { status: { error_code: 10002 } }),
+    ];
   if (path.startsWith("/onchain/"))
     return _poolsApi(who, path.slice("/onchain".length), url, answers);
   if (path === "/ping")
@@ -237,7 +254,11 @@ function _coinGecko(keyType, url, answers, headers) {
   const moment = (from + to) / 2;
   const points = (_priceOf(answers.listed, address) ?? [])
     .map((p) => [(moment + p.awaySec) * 1000, p.price])
-    .filter(([ms]) => ms >= from * 1000 && ms <= to * 1000);
+    .filter(
+      ([ms]) =>
+        answers.listedBeyondSpan === true ||
+        (ms >= from * 1000 && ms <= to * 1000),
+    );
   return [
     {
       ...who,
@@ -263,6 +284,9 @@ function _moralis(url, answers, headers) {
     key: headers?.["X-API-Key"],
   };
   if (block !== null) asked.block = Number(block);
+  // Moralis answers nothing without a key, as the service itself does.
+  if (asked.key === undefined)
+    return [asked, _answer(401, { message: "API KEY is missing" })];
   const table = block === null ? answers.now?.Moralis : answers.atBlock;
   const price = _priceOf(table, token);
   if (price === undefined)
@@ -366,6 +390,10 @@ function _route(url, answers, headers) {
  *   [answers.listed]  CoinGecko's own hourly prices of a listed coin, by
  *   the coin's address: each price, and how many seconds after the moment
  *   asked about it is of. A coin left out is one CoinGecko does not list.
+ * @param {boolean} [answers.listedBeyondSpan]  True to answer with every
+ *   one of those prices, those outside the span asked for included, as a
+ *   service that gives more than it was asked does; left out, only the
+ *   prices inside the span come back.
  * @param {Object<string, number|'unreachable'>} [answers.failing]  How a
  *   kind of request fails, by its service and what it asks for ("Moralis
  *   price at block", "CoinGecko minute candle"): with the http status
@@ -373,12 +401,16 @@ function _route(url, answers, headers) {
  * @param {Object<string, object>} [answers.failingBody]  The body a
  *   failing kind of request is answered with, by the same name; left
  *   out, an empty one.
- * @returns {{asked: object[], names: () => string[], restore: () => void}}
- *   `asked` is every request made, in order; `names` gives each as its
- *   service and what it asked for.
+ * @returns {{asked: object[], sent: object[], names: () => string[],
+ *   restore: () => void}}
+ *   `asked` is every request made, in order, as what it asked of which
+ *   service; `sent` is the same requests as they went out, each with its
+ *   address, its headers and whether it follows a redirect; `names`
+ *   gives each as its service and what it asked for.
  */
 function standInForPriceServices(answers = {}) {
   const asked = [];
+  const sent = [];
   /*-
    *  TEST-ONLY global swap: the price modules ask every service with the
    *  global `fetch` and take no seam for it. The original is captured
@@ -392,6 +424,13 @@ function standInForPriceServices(answers = {}) {
       options?.headers,
     );
     asked.push(request);
+    sent.push({
+      service: request.service,
+      what: request.what,
+      url: String(address),
+      headers: options?.headers ?? {},
+      redirect: options?.redirect,
+    });
     const kind = `${request.service} ${request.what}`;
     const failure = answers.failing?.[kind];
     if (failure === "unreachable") throw new Error("connection refused");
@@ -401,6 +440,7 @@ function standInForPriceServices(answers = {}) {
   };
   return {
     asked,
+    sent,
     names: () => asked.map((a) => `${a.service} ${a.what}`),
     restore: () => {
       globalThis.fetch = realFetch;

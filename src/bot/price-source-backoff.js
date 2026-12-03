@@ -6,9 +6,11 @@
  * its OHLCV fetch (src/bot/gecko-candles.js) and its pool lookup
  * (src/bot/gecko-pool-cache.js), whose rate limiter
  * (src/bot/gecko-rate-limit.js) waits out the penalty; so do DefiLlama's
- * past-moment requests (src/bot/defillama-prices.js), and each api key a
+ * past-moment requests (src/bot/defillama-prices.js), each api key a
  * service has refused, which rests while its penalty stands
- * (src/bot/price-key-rest.js).
+ * (src/bot/price-key-rest.js), and DexTools itself after a request it
+ * did not answer, which is not asked while its penalty stands
+ * (src/bot/dextools-prices.js).
  *
  * A price source refuses with HTTP 429 when it has had enough. Two
  * things have to happen in response, and only one of them is a retry:

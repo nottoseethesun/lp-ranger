@@ -152,8 +152,44 @@ async function saveEncryptedKey(service, apiKey, password, keyType = null) {
  *   holds none for the service.
  */
 function savedKeyType(service) {
-  const type = _readStore()[service + "KeyType"];
+  return _typeIn(_readStore(), service);
+}
+
+/**
+ * The type a store holds beside a service's key.
+ * @param {object} store    The key file's contents.
+ * @param {string} service  Service name.
+ * @returns {string|null}
+ */
+function _typeIn(store, service) {
+  const type = store[service + "KeyType"];
   return typeof type === "string" && type !== "" ? type : null;
+}
+
+/**
+ * Decrypt an API key from api-keys.json, with the type saved beside it.
+ * Both come from one read of the file: decrypting takes a moment, and a
+ * save that lands meanwhile must not leave the key of one save paired
+ * with the type of another.
+ * @param {string} service   Service name (e.g. "coingecko").
+ * @param {string} password  Wallet password for decryption.
+ * @returns {Promise<{key: string, keyType: string|null}|null>} The key
+ *   and its type, or null when the file holds no key for the service.
+ */
+async function loadEncryptedKeyAndType(service, password) {
+  const store = _readStore();
+  const entry = store[service + "Encrypted"];
+  if (!entry) return null;
+  const keyType = _typeIn(store, service);
+  const salt = Buffer.from(entry.kdfParams.saltHex, "hex");
+  const derived = await _deriveKey(password, salt);
+  const key = _decrypt(
+    entry.ciphertextHex,
+    derived,
+    entry.ivHex,
+    entry.authTagHex,
+  );
+  return { key, keyType };
 }
 
 /**
@@ -163,12 +199,8 @@ function savedKeyType(service) {
  * @returns {Promise<string|null>} Decrypted key, or null if not found.
  */
 async function loadEncryptedKey(service, password) {
-  const store = _readStore();
-  const entry = store[service + "Encrypted"];
-  if (!entry) return null;
-  const salt = Buffer.from(entry.kdfParams.saltHex, "hex");
-  const key = await _deriveKey(password, salt);
-  return _decrypt(entry.ciphertextHex, key, entry.ivHex, entry.authTagHex);
+  const found = await loadEncryptedKeyAndType(service, password);
+  return found === null ? null : found.key;
 }
 
 /**
@@ -184,6 +216,7 @@ function hasEncryptedKey(service) {
 module.exports = {
   saveEncryptedKey,
   loadEncryptedKey,
+  loadEncryptedKeyAndType,
   hasEncryptedKey,
   savedKeyType,
   apiKeysPath,

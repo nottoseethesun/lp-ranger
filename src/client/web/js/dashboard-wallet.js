@@ -19,7 +19,7 @@
 import { g, act, ACT_ICONS, fetchWithCsrf } from "./dashboard-helpers.js";
 import { rpcUrlReady } from "./dashboard-rpc-endpoints.js";
 import {
-  saveSetupCoinGeckoKey,
+  flushPendingPriceServices,
   validateKeysAfterUnlock,
 } from "./dashboard-price-services.js";
 import { flushPendingTelegramConfig } from "./dashboard-telegram.js";
@@ -303,7 +303,7 @@ export async function generateWallet() {
     g("genKey").textContent = w.privateKey;
     g("genResult").style.display = "block";
     g("genConfirmBtn").style.display = "block";
-    const _kf = g("genCoinGeckoField");
+    const _kf = g("genOptionalSetupField");
     if (_kf) _kf.style.display = "block";
     g("genPwField").style.display = "block";
     g("genBtn").textContent = "Regenerate";
@@ -403,8 +403,12 @@ export async function confirmWallet() {
   const clearBtn = g("wsClearBtn");
   if (clearBtn) clearBtn.style.display = "inline-block";
 
-  // Save the optional CoinGecko API key, if one was typed during setup
-  await saveSetupCoinGeckoKey(password);
+  /*-
+   *  Save what the Price Services dialog kept during the setup: the
+   *  order chosen, and each key typed, which needed the wallet's
+   *  password.
+   */
+  await flushPendingPriceServices(password);
 
   // Flush Telegram config stashed during the setup dialog
   // (deferred because the wallet password wasn't set yet).

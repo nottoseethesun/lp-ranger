@@ -34,7 +34,12 @@ process.env.API_KEYS_FILE_PATH = STORE;
 const { saveEncryptedKey } = require("../../src/lib/api-key-store");
 const keyStore = require("crypto-price-fetchers/api-key-store");
 const { main } = require("../dev/api-keys");
-const { ACCESS_HEADER, startForwarder } = require("../dev/api-keys/forwarder");
+const {
+  ACCESS_HEADER,
+  FORWARDER_HOST,
+  startForwarder,
+  _upstreamUrl,
+} = require("../dev/api-keys/forwarder");
 const { TARGETS } = require("../dev/api-keys/key-services");
 const {
   readSession,
@@ -62,22 +67,25 @@ beforeEach(() => {
  *
  * @param {object} [answer]  The status, body and headers to answer with.
  * @returns {{fetch: Function, sent: {url: string, method: string,
- *   headers: object}[]}}
+ *   headers: object}[], redirects: string[]}}  `redirects` is what each
+ *   request said of following a redirect, in the order sent.
  */
 function standInService(answer = {}) {
   const sent = [];
+  const redirects = [];
   const fetch = async (url, options) => {
     sent.push({
       url: String(url),
       method: options.method,
       headers: options.headers,
     });
+    redirects.push(options.redirect);
     return new Response(answer.body ?? '{"data":{"price":0.000031}}', {
       status: answer.status ?? 200,
       headers: answer.headers ?? { "content-type": "application/json" },
     });
   };
-  return { fetch, sent };
+  return { fetch, sent, redirects };
 }
 
 /**
@@ -136,10 +144,40 @@ test("a request is sent on below the target's address with the key in its header
     assert.deepEqual(forwarder.said, [
       "GET dextools/standard/v2/blockchain?sort=name&order=asc → 200",
     ]);
+    assert.deepEqual(
+      service.redirects,
+      ["manual"],
+      "a redirect is not followed: it would carry the key to another address",
+    );
   } finally {
     forwarder.close("test");
     await forwarder.ended;
   }
+});
+
+test("the forwarder listens on this machine alone", async () => {
+  const forwarder = await forwarderWithDexToolsKey(standInService());
+  try {
+    assert.equal(FORWARDER_HOST, "127.0.0.1");
+    assert.equal(forwarder.host, "127.0.0.1");
+  } finally {
+    forwarder.close("test");
+    await forwarder.ended;
+  }
+});
+
+test("a request is sent on only below the target's address, never beside it", () => {
+  const target = { base: "https://service.example/api/v3" };
+  const sentTo = (rest) => _upstreamUrl(target, rest)?.href ?? null;
+  assert.equal(sentTo(""), "https://service.example/api/v3");
+  assert.equal(sentTo("/ping"), "https://service.example/api/v3/ping");
+  assert.equal(sentTo("?a=1"), "https://service.example/api/v3?a=1");
+  assert.equal(
+    sentTo("/../v3x/ping"),
+    null,
+    "an address that only begins as the target's does",
+  );
+  assert.equal(sentTo("/../../elsewhere"), null, "one above the target's");
 });
 
 test("a service's refusal comes back as it was answered", async () => {

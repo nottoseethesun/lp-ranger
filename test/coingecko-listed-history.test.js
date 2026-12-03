@@ -100,6 +100,25 @@ describe("a listed coin's hourly price near a past moment", () => {
     assert.equal(await priceNear(), 0);
   });
 
+  it("takes no price farther than that, though CoinGecko answers with one", async () => {
+    /*-
+     *  The span asked for is the allowed distance either side. A price
+     *  outside it that comes back all the same is held to the distance
+     *  here, not to what the service chose to send.
+     */
+    services = standInForPriceServices({
+      listed: { [COIN]: [{ awaySec: WITHIN + 1, price: 2 }] },
+      listedBeyondSpan: true,
+    });
+    assert.equal(await priceNear(), 0);
+    services.restore();
+    services = standInForPriceServices({
+      listed: { [COIN]: [{ awaySec: WITHIN, price: 2 }] },
+      listedBeyondSpan: true,
+    });
+    assert.equal(await priceNear(), 2);
+  });
+
   it("is none for a coin CoinGecko does not list, or gives no price for", async () => {
     services = standInForPriceServices();
     assert.equal(await priceNear(), 0);

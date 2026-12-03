@@ -7,9 +7,11 @@
  * read when a request needs it and held to its range.
  *
  * Beside each service's address, price-services.json holds the figures
- * LP Ranger asks a service by: the pace it keeps to with a CoinGecko
- * key, and how far from a past moment a price may be to count for it.
- * Each has a range in setting-bounds.json, at the same path.
+ * LP Ranger asks a service by: the pace it keeps to with each, how long
+ * it backs off from one that refuses, how far from a past moment a price
+ * may be to count for it, and how long a request or a check of a key is
+ * given to answer. Each has a range in setting-bounds.json, at the same
+ * path.
  *
  * `priceServiceNumber` reads one when it is asked for, never as a module
  * loads, and refuses a value outside its range, naming it;

@@ -13,11 +13,12 @@
  *   services meanwhile. The first answer that is not a refusal ends the
  *   rest.
  *
- *   The first groups drive the rule itself. The last drives a token's
- *   price lookup with Moralis ranked first and refusing its key, with a
- *   stand-in answering as each service does
- *   (test/helpers/price-service-stand-in.js) and the clock moved by the
- *   test runner's own mock, so no case waits out a real rest.
+ *   The first groups drive the rule itself. The last two drive a lookup
+ *   while Moralis refuses its key, with a stand-in answering as each
+ *   service does (test/helpers/price-service-stand-in.js): a token's
+ *   price now, with Moralis ranked first and the clock moved by the test
+ *   runner's own mock, so no case waits out a real rest; and a pool's
+ *   past prices, as a scan asks for them one event after another.
  */
 
 const { describe, it, beforeEach, afterEach } = require("node:test");
@@ -36,6 +37,7 @@ const { setApiKey, setServiceEnabled } = require("../src/lib/api-key-holder");
 const { _setSinkForTests } = require("../src/lib/log");
 const {
   fetchTokenPriceUsd,
+  fetchHistoricalPriceGecko,
   _resetPauseStateForTests,
   _cache,
 } = require("../src/bot/price-fetcher");
@@ -46,7 +48,10 @@ const {
 const {
   _resetForTest: _resetGeckoRateLimit,
 } = require("../src/bot/gecko-rate-limit");
-const { standInForPriceServices } = require("./helpers/price-service-stand-in");
+const {
+  standInForPriceServices,
+  at,
+} = require("./helpers/price-service-stand-in");
 
 const TOKEN = "0xAbCdEf0123456789AbCdEf0123456789AbCdEf01";
 
@@ -217,5 +222,53 @@ describe("a token's price while Moralis refuses its key", () => {
       "Moralis price now",
       "GeckoTerminal price now",
     ]);
+  });
+});
+
+describe("a pool's past prices while Moralis refuses its key", () => {
+  const TOKEN0 = "0x" + "a".repeat(40);
+  const TOKEN1 = "0x" + "b".repeat(40);
+  const POOL = "0x" + "c".repeat(40);
+  const MOMENT = at("2026-09-02T08:17:30Z");
+  let services;
+
+  /** The requests to Moralis among those the stand-in was sent. */
+  const askedOfMoralis = () =>
+    services.names().filter((name) => name === "Moralis price at block");
+
+  /** The pool's two prices at the moment, priced at `block`. */
+  const pastPricesAt = (block) =>
+    fetchHistoricalPriceGecko(POOL, MOMENT, {
+      token0Address: TOKEN0,
+      token1Address: TOKEN1,
+      blockNumber: block,
+    });
+
+  beforeEach(() => {
+    setApiKey("coingecko", null);
+    _resetGeckoRateLimit();
+  });
+
+  afterEach(() => {
+    services.restore();
+  });
+
+  it("asks Moralis at the first lookup, and not at the next while its key rests", async () => {
+    /*-
+     *  A scan prices one event after another, each at its own block. A
+     *  refused key asked again at each would cost a refused request for
+     *  every token of every event.
+     */
+    services = standInForPriceServices({
+      baseToken: TOKEN0,
+      atBlock: { [TOKEN0]: 3, [TOKEN1]: 0.5 },
+      failing: { "Moralis price at block": 401 },
+    });
+    await pastPricesAt(25_000_001);
+    assert.equal(askedOfMoralis().length, 1, "refused at the first token");
+    assert.equal(usableKey("moralis"), null, "the key rests");
+    services.asked.length = 0;
+    await pastPricesAt(25_000_002);
+    assert.deepEqual(askedOfMoralis(), [], services.names().join(", "));
   });
 });

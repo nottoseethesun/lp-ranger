@@ -288,7 +288,7 @@ rm -rf lp-ranger-[current-version-number]
   npm start
   ```
 
-  Your wallet, settings, managed positions and rebalance log are untouched; only what a scan of the blockchain works out again goes: the scan caches, and the figures each position's records keep from a scan. Everything is then re-read from the blockchain, so expect the same re-sync wait as a fresh install &mdash; about an hour per position, less with a Moralis API key set up. A clean install instead of an update achieves the same thing and needs none of this.
+  Your wallet, settings, managed positions and rebalance log are untouched; only what a scan of the blockchain works out again goes: the scan caches, and the figures each position's records keep from a scan. Everything is then re-read from the blockchain, so expect the same re-sync wait as a fresh install &mdash; about an hour per position, less with a CoinGecko API key saved, or with a Moralis API key saved and Moralis asked first (Settings → Price Services). A clean install instead of an update achieves the same thing and needs none of this.
 
 ### Details
 

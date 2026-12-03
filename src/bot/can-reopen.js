@@ -118,7 +118,7 @@ async function readTokenBalance({
  *
  *  The USD prices are fetched FIRST and kept out of that unit, because
  *  they are not rpc at all — `fetchTokenPriceUsd` takes a token address
- *  and asks Moralis or GeckoTerminal over HTTP, with no provider
+ *  and asks the price services over HTTP, with no provider
  *  involved.  Inside the retry it cost twice over: a price API being
  *  down looked like the endpoint being down, which reports a failure
  *  against the endpoint and can move the selection every other read in

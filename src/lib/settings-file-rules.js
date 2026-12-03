@@ -432,6 +432,7 @@ function _schemas() {
         ...rangedEach(["maxPenaltyMs"], "backoff."),
       }),
       rateWindow: group(rangedEach(["slackMs"], "rateWindow.")),
+      keyChecks: group(rangedEach(["timeoutSec"], "keyChecks.")),
     }),
     "setting-labels.json": named(group({ label: K.text, unit: K.textOrNone }), {
       enum: [...GLOBAL_KEYS, ...SETTING_POSITION_KEYS],

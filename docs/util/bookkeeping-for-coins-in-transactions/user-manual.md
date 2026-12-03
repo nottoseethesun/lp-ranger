@@ -352,8 +352,10 @@ wallet's password, in a file that never leaves your computer.
 | CoinGecko | CoinGecko takes more requests a minute, so a first report is quicker. For a coin it lists, it also gives an hourly price on days older than 180 days: a year back with its free Demo key, two years on its Basic plan |
 | Moralis | Moralis is asked, which it is not without a key. It prices a coin at the block of the transaction, as far back as the blockchain goes |
 
-A DexTools key is no part of a report: DexTools gives a coin's price
-now, and none on a past day.
+The report has no use for a DexTools key: DexTools gives a coin's price
+now, and none on a past day. The password you type opens every key
+saved, a DexTools key among them, and the report sends that key
+nowhere.
 
 **To save a key**, use LP Ranger's dashboard (the gear icon at top
 right → Price Services) or, in a terminal, `npm run api-keys`
@@ -388,9 +390,9 @@ and goes on:
 - A service that does not answer the check is asked again as the
   report prices.
 
-The report uses each key it opens, whatever its **Use … Key** switch in
-the dashboard says. The switch is a setting of LP Ranger itself, and
-the report reads none of those.
+The report uses a CoinGecko or a Moralis key it opens, whatever the
+key's **Use … Key** switch in the dashboard says. The switch is a
+setting of LP Ranger itself, and the report reads none of those.
 
 **A password that opens none of the saved keys** stops the run. Run it
 again with LP Ranger's wallet password, or press Enter alone to run

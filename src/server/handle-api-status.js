@@ -54,7 +54,7 @@ function _logFileForDisplay() {
  *   now (`refusalToTakeKey`, `startUpProgress`, `startUpRefusal`,
  *   `refusalToChangeWallet`, `refusalToImport`).
  * @param {Function} deps.getLpProviderDisplayName  LP-provider label lookup by (factory, PM).
- * @param {Function} deps.keySwitchesIn          Whether each price service's stored key is used, from `global`, by the setting each switch is saved under (src/lib/price-service-keys.js).
+ * @param {Function} deps.keySwitchesIn          Whether each price service's stored key is used, from `global`, by the setting each switch is saved under (src/server/key-switches.js).
  * @param {Function} deps.priceServiceRankingsIn  The two rankings of the price services in force, from `global` (src/lib/price-service-order.js).
  * @param {Function} deps.jsonResponse           HTTP JSON responder.
  * @returns {(req, res) => Promise<void>}  The bound route handler.

@@ -101,6 +101,64 @@ function count(n) {
   return Number.isInteger(n) && n >= 0 && n < 10 ? _SMALL[n] : String(n);
 }
 
+// The words for a place in an order, as prose spells small numbers.
+const _PLACES = [
+  "first",
+  "second",
+  "third",
+  "fourth",
+  "fifth",
+  "sixth",
+  "seventh",
+  "eighth",
+  "ninth",
+];
+
+/**
+ * A place in an order, worded to follow "asked": "first", "second", and
+ * from the tenth on "in place 10".
+ * @param {number} n  The place, counted from one.
+ * @returns {string}
+ */
+function place(n) {
+  return Number.isInteger(n) && n >= 1 && n < 10
+    ? _PLACES[n - 1]
+    : `in place ${n}`;
+}
+
+/**
+ * The figures of the order the price services are asked in: each of the
+ * two rankings as a list of names, and the place each service is asked
+ * in, for a price now and for a past price. A price now asks the
+ * services that give only a price now, then those that give a past
+ * price too; a past price asks the second ranking alone. A service's
+ * figures are named after it, its stored name with a capital: the place
+ * CoinGecko is asked in for a past price is `pastPricePlaceCoingecko`.
+ *
+ * @param {object} botDefaults  bot-config-defaults.json, resolved, which
+ *   holds both rankings.
+ * @param {Object<string, string>} names  Each service's name as people
+ *   read it, by the name it is ranked under.
+ * @returns {Record<string, string>}
+ */
+function _priceServiceFigures(botDefaults, names) {
+  const currentOnly = botDefaults.currentOnlyPriceServiceOrder;
+  const both = botDefaults.currentAndHistoricalPriceServiceOrder;
+  const listed = (order) => order.map((s) => names[s]).join(", then ");
+  const named = (service) => service[0].toUpperCase() + service.slice(1);
+  const figures = {
+    currentOnlyPriceServices: listed(currentOnly),
+    currentAndHistoricalPriceServices: listed(both),
+  };
+  [...currentOnly, ...both].forEach((service, i) => {
+    figures[`priceNowPlace${named(service)}`] = place(i + 1);
+  });
+  both.forEach((service, i) => {
+    figures[`pastPricePlace${named(service)}`] = place(i + 1);
+  });
+  return figures;
+}
+
 /**
  * A span of time in its short form, for a ladder: "4h", "10m".
  * @param {number} sec  Whole seconds.
@@ -190,6 +248,9 @@ function _ilgExampleRejected(floor, allowedLoss) {
  *   sends, from ui-defaults_non-layout_for-server-up-scenario.json.
  * @param {object} values.appRuntime     app-runtime.json, resolved.
  * @param {object} values.priceServices  price-services.json, resolved.
+ * @param {Object<string, string>} values.priceServiceNames  Each price
+ *   service's name as people read it, by the name it is ranked under
+ *   (`SERVICE_NAMES`, src/lib/price-service-rankings.js).
  * @param {number} values.txSpeedupSec   Seconds before a speed-up.
  * @param {number} values.txCancelSec    Seconds before a cancel.
  * @param {number} values.compoundMinFeeUsd  Least fees a compound takes.
@@ -207,6 +268,7 @@ function helpFigures({
   uiDefaults,
   appRuntime,
   priceServices,
+  priceServiceNames,
   txSpeedupSec,
   txCancelSec,
   compoundMinFeeUsd,
@@ -327,6 +389,19 @@ function helpFigures({
     defiLlamaAtTheMinute: duration(defiLlama.atTheMinuteSec),
     defiLlamaEstimateWithin: duration(defiLlama.estimateWithinSec),
     coinGeckoListedWithin: duration(coinGecko.listedPriceWithinSec),
+    // The order the price services are asked in, and each one's place.
+    ..._priceServiceFigures(botDefaults, priceServiceNames),
+    /*-
+     *  How long a price now is kept, which is also the oldest a service's
+     *  own price may be to count as one: for a token, for the dust unit,
+     *  and inside a rebalance or compound.
+     */
+    priceNowKeptFor: duration(botDefaults.priceCacheTtlMs / 1000),
+    dustUnitPriceKeptFor: duration(
+      (botDefaults.priceCacheTtlMs * botDefaults.dustUnitPriceCacheMultiplier) /
+        1000,
+    ),
+    movePriceKeptFor: duration(botDefaults.moveCacheTtlMs / 1000),
     chainKey,
     chainName,
     /*-
@@ -426,4 +501,5 @@ module.exports = {
   duration,
   shortDuration,
   count,
+  place,
 };

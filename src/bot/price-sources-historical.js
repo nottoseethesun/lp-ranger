@@ -117,6 +117,8 @@ async function _fetchMoralisHistorical(tokenAddress, blockNumber, chain) {
     const res = await fetch(url, {
       method: "GET",
       headers: { Accept: "application/json", "X-API-Key": apiKey },
+      // A redirect to another address would carry the key there.
+      redirect: "error",
     });
     noteKeyAnswer("moralis", res.status);
     if (!res.ok) return 0;

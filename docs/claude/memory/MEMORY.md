@@ -143,6 +143,7 @@ Durable knowledge **not derivable from the code**: the rules for HOW to work (`f
 - [address bar names the wallet](feedback_address_bar_names_the_wallet.md) — However the browser came to it; only a browser-reloaded tab follows the server
 - [no HTML in Markdown](feedback_no_html_in_markdown.md) — Pure Markdown, no inline HTML (MD033)
 - [links go direct](feedback_links_go_direct.md) — Replace a redirecting link with its final address
+- [Disclosure names no single price service](feedback_disclosure_no_single_price_service.md) — Never as though only Moralis, or only one service, is used
 - [no new HTML in JS](feedback_no_new_html_in_js.md) — No interpolated innerHTML in dashboard JS
 - [sound gate scope](feedback_sound_gate_scope.md) — Jingles gated on the browser idle timer is correct
 - [help page](project_help_page.md) — The User Manual, never "Help"

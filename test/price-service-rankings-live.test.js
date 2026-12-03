@@ -25,11 +25,23 @@ const assert = require("node:assert/strict");
 const fs = require("fs");
 const path = require("path");
 
+/*-
+ *  Refused outside the test runner, before anything of the app loads.
+ *  The cases below write bot-config.json and save settings through it.
+ *  Under `node --test` that file is this process's own
+ *  (src/lib/bot-config-v2.js); run as a plain script it would be the
+ *  operator's, with its managed positions.
+ */
+if (process.env.NODE_TEST_CONTEXT === undefined)
+  throw new Error(
+    "Run test/price-service-rankings-live.test.js with node --test: it would write the operator's settings",
+  );
+
 const { botConfigPath } = require("../src/lib/bot-config-v2");
 const {
   rankingsIn: priceServiceRankingsIn,
 } = require("../src/lib/price-service-order");
-const { keySwitchesIn } = require("../src/lib/price-service-keys");
+const { keySwitchesIn } = require("../src/server/key-switches");
 const {
   currentPriceOrder,
   pastPriceOrder,

@@ -15,10 +15,11 @@
  * The store is a file of the test process's own, named in
  * `API_KEYS_FILE_PATH`, which the store reads on every read and write,
  * and emptied before each case. The operator's settings folder is the
- * test's own too, and its copy of the defaults switches the Moralis key
- * off: the report uses a key whatever its switch says, and a default
- * left on would not show it. The real store's place is checked against
- * git's own rules, so it never reaches the remote.
+ * test's own too, and its copy of the defaults switches the Moralis and
+ * the DexTools key off: the report uses a key it prices with whatever
+ * its switch says, which a default left on would not show, and leaves
+ * the switch of a key it has no use for alone. The real store's place is
+ * checked against git's own rules, so it never reaches the remote.
  */
 
 const { test, beforeEach } = require("node:test");
@@ -40,7 +41,7 @@ const SETTINGS = path.join(FOLDER, "user-configurable");
 fs.mkdirSync(SETTINGS);
 fs.writeFileSync(
   path.join(SETTINGS, "bot-config-defaults.json"),
-  JSON.stringify({ moralisEnabled: false }),
+  JSON.stringify({ moralisEnabled: false, dextoolsEnabled: false }),
 );
 process.env.LP_RANGER_USER_CONFIG_DIR = SETTINGS;
 
@@ -138,7 +139,7 @@ test("with no key saved, a run asks nothing and says it prices with no key", asy
   assert.equal(said[0], noKeyNote());
 });
 
-test("a saved DexTools key is no part of a run: DexTools gives no past price", async () => {
+test("a DexTools key saved alone asks for no password: DexTools gives no past price", async () => {
   await saveEncryptedKey("dextools", DEXTOOLS_KEY, PASSWORD);
   const { deps, prompts, said, pinged } = stage([]);
   const inUse = await openSavedKeys(deps);
@@ -146,6 +147,28 @@ test("a saved DexTools key is no part of a run: DexTools gives no past price", a
   assert.deepEqual(prompts, []);
   assert.deepEqual(pinged, []);
   assert.deepEqual(said, [noKeyNote()]);
+});
+
+test("a DexTools key saved beside another is not named, not asked about, and its switch is left as the settings have it", async () => {
+  /*-
+   *  The one function opens every saved key, so DexTools's is decrypted
+   *  with the rest. The report has no use for it: the prompt names the
+   *  CoinGecko key alone, DexTools is asked nothing, and the report
+   *  switches on only the keys it prices with.
+   */
+  await saveEncryptedKey("dextools", DEXTOOLS_KEY, PASSWORD);
+  await saveEncryptedKey("coingecko", COINGECKO_KEY, PASSWORD, "demo");
+  const { deps, prompts, said, pinged } = stage([PASSWORD]);
+  const inUse = await openSavedKeys(deps);
+  assert.deepEqual(prompts, [
+    "LP Ranger's wallet password, to open the saved CoinGecko api key " +
+      "(Enter alone runs with no key): ",
+  ]);
+  assert.deepEqual(pinged, ["coingecko"]);
+  assert.deepEqual(inUse, ["coingecko"]);
+  assert.deepEqual(said, []);
+  const dexToolsUsed = isServiceEnabled("dextools");
+  assert.equal(dexToolsUsed, false, "off in the settings, and left off");
 });
 
 test("a run opens the saved keys with the wallet's password, and each service checks its key once", async () => {

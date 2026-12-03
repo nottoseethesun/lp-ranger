@@ -19,14 +19,22 @@
  *
  * The page holds no copy of the services, their order or their keys'
  * states. The drop-downs are built here from the order the server sends
- * (`GET /api/status`), the keys' rows are found from the keys the server
+ * (`GET /api/status`), each key's switch is set from the keys the server
  * answers for (`GET /api/api-keys/status`), and each service's name is
  * the one the server logs it by (src/lib/price-service-rankings.js).
+ * The rankings are shown as soon as the server gives the order; the
+ * keys' states follow, since each service in use is asked about its key
+ * for them.
  *
- * The module also paints the menu item's dot from the keys' states,
- * checks the keys after an unlock, and saves the optional CoinGecko key
- * typed in Wallet Setup. Feedback goes to the Activity Log through
- * `act()`.
+ * The first set-up runs this dialog too. The wallet's dialog opens it
+ * from a button, as it opens Telegram's, before the wallet exists, when
+ * the server has no password to encrypt a key with. So Save is hidden
+ * then, what was entered is kept when the dialog closes, and it is sent
+ * once the wallet is confirmed (`flushPendingPriceServices`).
+ *
+ * The module also paints the menu item's dot from the keys' states and
+ * checks the keys after an unlock. Feedback goes to the Activity Log
+ * through `act()`.
  */
 
 import { g, fetchWithCsrf, act } from "./dashboard-helpers.js";
@@ -48,6 +56,7 @@ const _STATE_WORDS = Object.freeze({
   valid: "key in use",
   quota: "key out of calls for now",
   invalid: "key refused, enter it again",
+  unanswered: "key stored, its service could not be asked just now",
   locked: "key stored, wallet locked",
   disabled: "key stored, switched off",
   unsupported: "key stored, not used on this chain",
@@ -68,6 +77,24 @@ const _shown = {};
  * order and each key's switch. Save writes only what differs from it.
  */
 const _held = { rankings: {}, switches: {} };
+
+/*-
+ *  The first set-up. The wallet's dialog opens this one from a button,
+ *  as it opens Telegram's, before the wallet exists. The server then has
+ *  no password to encrypt a key with, so nothing is saved from here:
+ *  Save is hidden, and what was entered is kept in `_pending` when the
+ *  dialog closes and sent once the wallet is confirmed
+ *  (`flushPendingPriceServices`).
+ */
+let _fromSetup = false;
+
+/**
+ * What was entered during the first set-up and is not yet saved: the
+ * settings that differ from the server's, and each key typed. Null with
+ * nothing waiting.
+ * @type {{patch: object, keys: Array<{service: string, key: string}>}|null}
+ */
+let _pending = null;
 
 /**
  * The setting a key's switch is saved under, as the server names it
@@ -242,24 +269,10 @@ export async function savePriceServiceKey(service, key, pw, inp) {
 }
 
 /**
- * Save the optional CoinGecko API key typed in Wallet Setup, with the
- * wallet's new password, as the wallet is created or imported
- * (dashboard-wallet.js `confirmWallet`). The first of the setup tabs'
- * key boxes that holds a key is the one saved; with none, nothing.
- * @param {string} password  The password the wallet is saved under.
- * @returns {Promise<void>}
- */
-export async function saveSetupCoinGeckoKey(password) {
-  const inputs = document.querySelectorAll(".setupCoinGeckoKeyInput");
-  const inp = Array.from(inputs).find((el) => el.value.trim());
-  if (!inp) return;
-  await savePriceServiceKey("coingecko", inp.value.trim(), password, inp);
-}
-
-/**
  * The settings the server holds now: the rankings and the switches.
  * @returns {Promise<object|undefined>}  `global` of the status answer,
- *   or the last poll's when the server cannot be asked.
+ *   or the last poll's settings when the server cannot be asked;
+ *   undefined before any poll has landed.
  */
 async function _serverGlobal() {
   try {
@@ -267,8 +280,11 @@ async function _serverGlobal() {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return (await res.json())?.global;
   } catch {
-    /*- Fall back to the polled copy; stale beats nothing. */
-    return getLastStatus()?.global;
+    /*- Fall back to the polled copy; stale beats nothing. The poll keeps
+     *  the status flattened, with the global settings at its top level
+     *  (`flattenV2Status`, dashboard-data-cache.js), so the copy itself
+     *  is what holds the rankings and the switches. */
+    return getLastStatus() ?? undefined;
   }
 }
 
@@ -355,37 +371,68 @@ function _showSwitch(service, state, global) {
   const hasKey = state !== "none";
   box.disabled = !hasKey;
   if (row) row.classList.toggle("disabled", !hasKey);
-  box.checked = hasKey && global?.[_switchSetting(service)] !== false;
+  const held = hasKey && global?.[_switchSetting(service)] !== false;
+  // A flip made during the first set-up, not yet saved, stays shown.
+  const chosen = _pending?.patch[_switchSetting(service)];
+  box.checked = hasKey && typeof chosen === "boolean" ? chosen : held;
   box.title = hasKey
     ? "Turn off to stop using the key without deleting it"
     : `Add a ${SERVICE_NAMES[service]} API key first`;
-  _held.switches[service] = box.checked;
+  _held.switches[service] = held;
 }
 
 /**
- * Fill the dialog from the server: each ranking's order, and each key's
- * state and switch.
+ * Show both rankings as the server holds them, with any order chosen
+ * during the first set-up and not yet saved laid over the server's.
+ * @param {object|undefined} global  The settings the server holds.
+ */
+function _fillRankings(global) {
+  for (const setting of RANKING_SETTINGS) {
+    const order = global?.[setting];
+    if (!Array.isArray(order)) continue;
+    const chosen = _pending?.patch[setting];
+    _shown[setting] = [...(Array.isArray(chosen) ? chosen : order)];
+    _held.rankings[setting] = [...order];
+    _buildRanking(setting);
+  }
+}
+
+/**
+ * Disable every key's switch until the server says which keys exist. A
+ * switch left live from the last fill could be flipped while the keys
+ * are being asked about, and the answer would then put it back.
+ */
+function _holdSwitches() {
+  for (const inp of document.querySelectorAll(".priceServiceKeyInput")) {
+    const box = g(`${inp.dataset.service}EnabledToggle`);
+    if (box) box.disabled = true;
+  }
+}
+
+/**
+ * Fill the dialog from the server: each ranking's order, then each
+ * key's state and switch.
  *
  * Called as the dialog opens, and again after a save, because saving a
  * key is the moment its switch becomes usable. The settings are read
  * from the server and not from the last poll, which is up to one
  * interval stale: a dialog reopened within seconds of a save would show
  * the order and the switches as they were before it.
+ *
+ * The rankings come first and wait for nothing else. The keys' states
+ * need each service in use to answer about its key, which can take
+ * seconds, or far longer when a service is failing, and that is when an
+ * operator comes here to change the order.
  * @returns {Promise<Object<string, string>>}  Each key's state by
  *   service, as the server just answered.
  */
 export async function refreshPriceServicesDialog() {
-  const states = await checkPriceServiceKeyStatus();
+  _holdSwitches();
   const global = await _serverGlobal();
+  _fillRankings(global);
+  const states = await checkPriceServiceKeyStatus();
   for (const [service, state] of Object.entries(states))
     _showSwitch(service, state, global);
-  for (const setting of RANKING_SETTINGS) {
-    const order = global?.[setting];
-    if (!Array.isArray(order)) continue;
-    _shown[setting] = [...order];
-    _held.rankings[setting] = [...order];
-    _buildRanking(setting);
-  }
   return states;
 }
 
@@ -443,14 +490,12 @@ function _logChanges(patch) {
 }
 
 /**
- * Write the changed rankings and switches, in one request.
- * @returns {Promise<string>}  "none" when nothing had changed, "saved"
- *   when the server took the changes, or "refused" when it did not; the
- *   dialog then shows what the server holds again.
+ * Send changed rankings and switches to the server, in one request, and
+ * say in the Activity Log how it went.
+ * @param {object} patch  The settings to write, as `_changes` gives them.
+ * @returns {Promise<boolean>}  Whether the server took them.
  */
-async function _saveChanges() {
-  const patch = _changes();
-  if (Object.keys(patch).length === 0) return "none";
+async function _sendPatch(patch) {
   try {
     const res = await fetchWithCsrf("/api/config", {
       method: "POST",
@@ -460,33 +505,59 @@ async function _saveChanges() {
     const d = await res.json();
     if (d.ok === false) throw new Error(d.error || "Unknown error");
     _logChanges(patch);
-    return "saved";
+    return true;
   } catch (err) {
-    /*- Put the dialog back to what the server holds: leaving it showing
-     *  an order or a switch the server never accepted is how a setting
-     *  comes to look as though it works when it does not. */
-    await refreshPriceServicesDialog();
     act("❌", "error", "Save Failed", err.message);
-    return "refused";
+    return false;
   }
 }
 
 /**
- * Save each key typed into the dialog. The key fields are found on the
- * page, each naming its service (`data-service`), and not from the keys
- * the server last answered for: a key typed while the server could not
- * be asked about the keys is still saved, or its failure said.
+ * Write the changed rankings and switches.
+ * @returns {Promise<string>}  "none" when nothing had changed, "saved"
+ *   when the server took the changes, or "refused" when it did not; the
+ *   dialog then shows what the server holds again.
+ */
+async function _saveChanges() {
+  const patch = _changes();
+  if (Object.keys(patch).length === 0) return "none";
+  if (await _sendPatch(patch)) return "saved";
+  /*- Put the dialog back to what the server holds: leaving it showing
+   *  an order or a switch the server never accepted is how a setting
+   *  comes to look as though it works when it does not. */
+  await refreshPriceServicesDialog();
+  return "refused";
+}
+
+/**
+ * Each key typed into the dialog, with the field it was typed into. The
+ * key fields are found on the page, each naming its service
+ * (`data-service`), and not from the keys the server last answered for:
+ * a key typed while the server could not be asked about the keys is
+ * still saved, or its failure said.
+ * @returns {Array<{service: string, key: string, inp: HTMLElement}>}
+ */
+function _typedKeys() {
+  const typed = [];
+  for (const inp of document.querySelectorAll(".priceServiceKeyInput")) {
+    const key = inp.value.trim();
+    if (key) typed.push({ service: inp.dataset.service, key, inp });
+  }
+  return typed;
+}
+
+/**
+ * Save each key typed into the dialog.
+ * @param {string|null} pw  The wallet's password, or null for the
+ *   server's own copy, as `savePriceServiceKey` takes it.
  * @returns {Promise<{saved: string[], failed: boolean}>}  The services
  *   whose key was saved, and whether any save failed.
  */
-async function _saveTypedKeys() {
+async function _saveTypedKeys(pw) {
   const saved = [];
   let failed = false;
-  for (const inp of document.querySelectorAll(".priceServiceKeyInput")) {
-    const key = inp.value.trim();
-    if (!key) continue;
-    const { service } = inp.dataset;
-    if (await savePriceServiceKey(service, key, null, inp)) saved.push(service);
+  for (const { service, key, inp } of _typedKeys()) {
+    if (await savePriceServiceKey(service, key, pw, inp)) saved.push(service);
     else failed = true;
   }
   return { saved, failed };
@@ -517,23 +588,24 @@ function _logKeyVerdicts(services, states) {
         `${name} Key Invalid`,
         `Saved but ${name} rejected the key — check it`,
       );
+    else if (state === "unanswered")
+      act(
+        "⚠️",
+        "warning",
+        `${name} Key Not Checked`,
+        `Saved, but ${name} could not be asked about the key just now`,
+      );
   }
 }
 
 /**
- * The dialog's Save: the changed rankings and switches, then each key
- * typed, with the server's own copy of the wallet password.
- *
- * Returns whether the dialog is finished with, so the click handler can
- * close it. Reported, not closed here, to keep this module from
- * importing the dialog module that already imports it.
- * @returns {Promise<boolean>}  True when everything was saved. False
- *   when something was refused and the operator needs the dialog still
- *   open to correct it: a key that failed stays in its field.
+ * Write what the dialog holds: the changed rankings and switches, then
+ * each key typed, with the server's own copy of the wallet password.
+ * @returns {Promise<boolean>}  As `savePriceServices` answers.
  */
-export async function savePriceServices() {
+async function _saveAll() {
   const settings = await _saveChanges();
-  const { saved, failed } = await _saveTypedKeys();
+  const { saved, failed } = await _saveTypedKeys(null);
   /*- Fill the dialog again once something was written: what was saved
    *  is now what the server holds, and a key that now exists has a
    *  switch to use. With nothing written the services are not asked
@@ -545,4 +617,108 @@ export async function savePriceServices() {
     _logKeyVerdicts(saved, states);
   }
   return settings !== "refused" && !failed;
+}
+
+/**
+ * The dialog's Save.
+ *
+ * The button is disabled until the save has settled: a key can take
+ * seconds to save, since its service is asked about it first, and a
+ * second click meanwhile would send everything again.
+ *
+ * Save writes what the dialog shows, and that holds whatever a first
+ * set-up left unsaved: its order is laid over the server's and its keys
+ * are still in their fields. So nothing is kept waiting for the wallet
+ * past a Save. Kept, it would be sent again when a wallet is confirmed,
+ * over whatever was saved here since.
+ *
+ * Returns whether the dialog is finished with, so the click handler can
+ * close it. Reported, not closed here, to keep this module from
+ * importing the dialog module that already imports it.
+ * @returns {Promise<boolean>}  True when everything was saved. False
+ *   when something was refused and the operator needs the dialog still
+ *   open to correct it: a key that failed stays in its field.
+ */
+export async function savePriceServices() {
+  const btn = g("priceServicesSaveBtn");
+  if (btn) btn.disabled = true;
+  _pending = null;
+  try {
+    return await _saveAll();
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+/**
+ * Show the dialog as the first set-up shows it, or as Settings does:
+ * during set-up Save is hidden and a line says when the choices are
+ * saved.
+ * @param {boolean} setup  Whether the dialog is open from the set-up.
+ */
+function _showAsSetup(setup) {
+  const btn = g("priceServicesSaveBtn");
+  if (btn) btn.hidden = setup;
+  const note = g("priceServicesSetupNote");
+  if (note) note.hidden = !setup;
+}
+
+/**
+ * Mark the dialog as opened from the first set-up's dialog
+ * (dashboard-settings-dialogs.js `openPriceServicesFromSetup`), before
+ * the wallet exists.
+ */
+export function beginPriceServicesSetup() {
+  _fromSetup = true;
+  _showAsSetup(true);
+}
+
+/**
+ * The dialog is closing. Opened from the first set-up, it keeps what
+ * was entered until the wallet is confirmed; opened from Settings, it
+ * keeps nothing.
+ * @returns {boolean}  Whether the dialog had been opened from the first
+ *   set-up, whose own dialog is then to be shown again.
+ */
+export function endPriceServicesSetup() {
+  if (!_fromSetup) return false;
+  _fromSetup = false;
+  _showAsSetup(false);
+  const patch = _changes();
+  const keys = _typedKeys().map(({ service, key }) => ({ service, key }));
+  const entered = Object.keys(patch).length > 0 || keys.length > 0;
+  _pending = entered ? { patch, keys } : null;
+  if (entered)
+    console.log(
+      "[lp-ranger] Price Services: choices kept until wallet setup completes",
+    );
+  return true;
+}
+
+/**
+ * Save what was entered in the dialog during the first set-up, now that
+ * the wallet exists and the server has its password to encrypt a key
+ * with (dashboard-wallet.js `confirmWallet`). The settings go first,
+ * then each key with the wallet's password, and each service is then
+ * asked what it makes of its new key, as after the dialog's own Save.
+ * Each outcome is told in the Activity Log, and nothing is kept for a
+ * second try: a key its service refused would be refused again, and
+ * Settings → Price Services takes another.
+ * @param {string} password  The password the wallet is saved under.
+ * @returns {Promise<void>}
+ */
+export async function flushPendingPriceServices(password) {
+  const pending = _pending;
+  if (pending === null) return;
+  _pending = null;
+  if (Object.keys(pending.patch).length > 0) await _sendPatch(pending.patch);
+  const saved = [];
+  for (const { service, key } of pending.keys) {
+    const inp = g(`${service}KeyInput`);
+    if (await savePriceServiceKey(service, key, password, inp))
+      saved.push(service);
+  }
+  if (saved.length === 0) return;
+  const states = await checkPriceServiceKeyStatus();
+  _logKeyVerdicts(saved, states);
 }

@@ -172,11 +172,11 @@ async function _forward(o, req, res) {
  * @param {(line: string) => void} o.say  Prints one line per request
  *   sent on.
  * @param {number} [o.port]  The port; any free one unless given.
- * @returns {Promise<{port: number, accessWord: string,
+ * @returns {Promise<{host: string, port: number, accessWord: string,
  *   close: (why: string) => void, ended: Promise<string>}>}
- *   The port it listens on, the access word a request must carry,
- *   `close` to end it, and `ended`, which settles once it has, with why:
- *   "idle", or the word `close` was given.
+ *   The address and the port it listens on, the access word a request
+ *   must carry, `close` to end it, and `ended`, which settles once it
+ *   has, with why: "idle", or the word `close` was given.
  */
 function startForwarder(o) {
   const parts = {
@@ -208,8 +208,10 @@ function startForwarder(o) {
     server.once("error", reject);
     server.listen(o.port ?? 0, FORWARDER_HOST, () => {
       restartIdleTimer();
+      const listening = server.address();
       resolve({
-        port: server.address().port,
+        host: listening.address,
+        port: listening.port,
         accessWord: parts.accessWord,
         close,
         ended,

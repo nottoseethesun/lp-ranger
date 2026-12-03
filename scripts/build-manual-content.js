@@ -49,6 +49,7 @@ const path = require("path");
 const { log } = require("../src/lib/log");
 const { loadShippedDefaults } = require("../src/lib/load-merged-defaults");
 const { aggregatorNameInUse } = require("../src/lib/aggregator-in-use");
+const { SERVICE_NAMES } = require("../src/lib/price-service-rankings");
 const {
   helpFigures,
   fillEntryFigures,
@@ -166,6 +167,7 @@ function shippedFigures() {
     ),
     appRuntime: runtime,
     priceServices: loadShippedDefaults("price-services.json"),
+    priceServiceNames: SERVICE_NAMES,
     txSpeedupSec: runtime.tx.speedupSec,
     // As src/lib/config.js derives it when TX_CANCEL_SEC is not set.
     txCancelSec: runtime.tx.deadlineSec * runtime.tx.cancelToDeadlineMultiple,

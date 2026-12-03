@@ -131,7 +131,7 @@ The `app-config/app-defaults-for-user-configurable/` subdir (including the track
 **`app-data/scan-cache/` directory (`src/lib/scan-cache-dir.js`; under `node --test` each test process has its own instead):**
 
 - `pnl-epochs-cache.json` — reconstructed P&L epochs (expensive to rebuild)
-- `historical-price-cache.json` — historical token prices, from Moralis or GeckoTerminal
+- `historical-price-cache.json` — historical token prices, from whichever price service gave each: GeckoTerminal, CoinGecko's own api with a key, DefiLlama or Moralis
 - `block-time-cache.json` — block-number → timestamp cache
 - `gecko-pool-cache.json` — GeckoTerminal pool base/quote orientation, and which pool a bare token's price is read from
 - `event-cache-*.json` — per-pool rebalance event scan results

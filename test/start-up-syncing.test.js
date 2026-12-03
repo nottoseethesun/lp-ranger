@@ -30,7 +30,7 @@ const appPhase = require("../src/bot/app-phase");
 const { createApiStatusHandler } = require("./_bot-route-adapters");
 const { managedKeys } = require("../src/lib/bot-config-v2");
 const { primaryRouteLabel } = require("../src/bot/rebalancer-swap");
-const { keySwitchesIn } = require("../src/lib/price-service-keys");
+const { keySwitchesIn } = require("../src/server/key-switches");
 const {
   rankingsIn: priceServiceRankingsIn,
 } = require("../src/lib/price-service-order");

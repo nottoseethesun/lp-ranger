@@ -59,17 +59,20 @@ const planCheck = (plan) =>
   `${DEXTOOLS}/${plan}/v2/blockchain?sort=name&order=asc`;
 
 let asked;
+let redirects;
 let logged;
 let restoreLog;
 let realFetch;
 
 /**
  * Answer each request with the status `statusFor` gives its address, as
- * a real `Response`, noting the addresses asked.
+ * a real `Response`, noting the addresses asked and what each request
+ * said of following a redirect.
  */
 function answering(statusFor) {
-  globalThis.fetch = async (url) => {
+  globalThis.fetch = async (url, options) => {
     asked.push(String(url));
+    redirects.push(options?.redirect);
     return new Response("{}", { status: statusFor(String(url)) });
   };
 }
@@ -92,6 +95,7 @@ beforeEach(() => {
   }
   _resetDexTools();
   asked = [];
+  redirects = [];
   logged = [];
   restoreLog = _setSinkForTests({
     log: (...a) => logged.push(format(...a)),
@@ -142,7 +146,25 @@ describe("saving a CoinGecko key", () => {
     assert.deepEqual(saved.body, { ok: true, keyType: "paid" });
     assert.equal(savedKeyType("coingecko"), "paid");
     assert.equal(holder.getApiKeyType("coingecko"), "paid");
-    assert.deepEqual(asked.slice(0, 2), [`${DEMO}/ping`, `${PAID}/ping`]);
+    assert.deepEqual(
+      asked,
+      [`${DEMO}/ping`, `${PAID}/ping`],
+      "asked as each type once, and not again after the save",
+    );
+  });
+
+  it("keeps a paid plan's key while CoinGecko's public api cannot be asked", async () => {
+    answering((url) => (url.startsWith(PAID) ? 200 : 503));
+    const saved = await saveApiKey({
+      service: "coingecko",
+      key: KEY,
+      password: PASSWORD,
+    });
+    assert.deepEqual(saved, {
+      status: 200,
+      body: { ok: true, keyType: "paid" },
+    });
+    assert.equal(savedKeyType("coingecko"), "paid");
   });
 
   it("saves nothing for a key CoinGecko refuses as each type, and says so", async () => {
@@ -197,6 +219,25 @@ describe("saving a key", () => {
     assert.equal(await loadEncryptedKey("moralis", PASSWORD), "a-moralis-key");
     assert.equal(savedKeyType("moralis"), null);
     assert.equal(holder.getApiKey("moralis"), "a-moralis-key");
+    assert.deepEqual(asked, [], "Moralis is not asked at a save");
+  });
+
+  it("answers that a key was saved though its service cannot be reached after", async () => {
+    /*-
+     *  The save has succeeded once the key is written and held. No check
+     *  is made after it, so none can fail and be told as a failed save,
+     *  with the dialog keeping a key the bot already uses.
+     */
+    globalThis.fetch = async () => {
+      throw new Error("fetch failed");
+    };
+    const saved = await saveApiKey({
+      service: "moralis",
+      key: "a-moralis-key",
+      password: PASSWORD,
+    });
+    assert.deepEqual(saved, { status: 200, body: { ok: true } });
+    assert.equal(holder.getApiKey("moralis"), "a-moralis-key");
   });
 
   it("refuses a request with no service, no key or no password", async () => {
@@ -242,10 +283,11 @@ describe("saving a DexTools key", () => {
       status: 200,
       body: { ok: true, plan: "standard" },
     });
-    assert.deepEqual(asked.slice(0, 2), [
-      planCheck("trial"),
-      planCheck("standard"),
-    ]);
+    assert.deepEqual(
+      asked,
+      [planCheck("trial"), planCheck("standard")],
+      "each plan asked until one takes the key, and none again after",
+    );
     assert.equal(holder.getApiKey("dextools"), KEY);
     assert.equal(holder.getApiKeyType("dextools"), "standard");
     assert.equal(await loadEncryptedKey("dextools", PASSWORD), KEY);
@@ -353,11 +395,61 @@ describe("GET /api/api-keys/status", () => {
     }
   });
 
-  it("calls a key invalid when its service cannot be reached", async () => {
+  it("follows no redirect when it asks a service about its key, which would carry the key to another address", async (t) => {
+    const clock = mockedClock(t);
+    for (const service of KEYED_SERVICE_NAMES) {
+      asked.length = 0;
+      redirects.length = 0;
+      for (const other of KEYED_SERVICE_NAMES) holder.setApiKey(other, null);
+      holder.setApiKey(service, KEY, service === "coingecko" ? "paid" : null);
+      answering(() => 200);
+      await clock.run(statusAnswer);
+      assert.ok(asked.length > 0, `${service} was asked`);
+      assert.deepEqual(
+        redirects,
+        asked.map(() => "error"),
+        service,
+      );
+    }
+  });
+
+  it("does not call a key refused when its service cannot be reached", async () => {
+    /*-
+     *  A service that is down says nothing of the key. Told as refused,
+     *  it would have the operator enter a good key again.
+     */
     holder.setApiKey("coingecko", KEY, "paid");
+    holder.setApiKey("moralis", "a-moralis-key");
     globalThis.fetch = async () => {
       throw new Error("getaddrinfo ENOTFOUND");
     };
-    assert.equal((await statusAnswer()).coingecko, "invalid");
+    assert.deepEqual(await statusAnswer(), {
+      coingecko: "unanswered",
+      dextools: "none",
+      moralis: "unanswered",
+    });
+    assert.ok(
+      logged.some((l) => l.includes("key check could not be made")),
+      logged.join("\n"),
+    );
+  });
+
+  it("does not call a key refused when its service answers with a failure of its own", async (t) => {
+    const clock = mockedClock(t);
+    holder.setApiKey("coingecko", KEY, "paid");
+    holder.setApiKey("dextools", KEY);
+    holder.setApiKey("moralis", "a-moralis-key");
+    for (const status of [500, 503]) {
+      answering(() => status);
+      assert.deepEqual(
+        await clock.run(statusAnswer),
+        {
+          coingecko: "unanswered",
+          dextools: "unanswered",
+          moralis: "unanswered",
+        },
+        String(status),
+      );
+    }
   });
 });

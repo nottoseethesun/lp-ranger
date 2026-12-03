@@ -34,12 +34,14 @@ const {
 const {
   fetchTokenPriceUsd,
   fetchDustUnitPriceUsd,
+  withFreshPricesAllowed,
   _resetDustUnitPriceCache,
   _resetPauseStateForTests,
   _cache,
 } = require("../src/bot/price-fetcher");
 const {
   getPriceCacheTtlMs,
+  getMoveCacheTtlMs,
   getDustUnitPriceCacheTtlMs,
 } = require("../src/bot/price-fetcher-gate");
 const {
@@ -265,6 +267,9 @@ describe("currentPriceSources — how Moralis is asked", () => {
         key: "a-stored-key",
       },
     ]);
+    // A redirect to another address would carry the key there.
+    assert.equal(services.sent[0].redirect, "error");
+    assert.equal(services.sent[0].url.includes("a-stored-key"), false);
   });
 
   it("answers zero for a price that is no price, an error and a refusal", async () => {
@@ -502,5 +507,47 @@ describe("the lookups of a price now follow the one order", () => {
       llamaAgeSec: getDustUnitPriceCacheTtlMs() / 1000 + 60,
     });
     assert.equal(await fetchDustUnitPriceUsd(), 0);
+  });
+
+  /*-
+   *  A rebalance or a compound keeps a price for seconds, not minutes, so
+   *  a price as old as a poll would keep is not a price now inside one.
+   *  This age is between the two: older than a move keeps a price,
+   *  younger than a poll does.
+   */
+  const BETWEEN_SEC = (getMoveCacheTtlMs() + getPriceCacheTtlMs()) / 2000;
+
+  it("a token's price inside a move is not DefiLlama's once that is older than the move keeps one", async () => {
+    holdMoralisKey();
+    assert.ok(BETWEEN_SEC * 1000 > getMoveCacheTtlMs());
+    assert.ok(BETWEEN_SEC * 1000 < getPriceCacheTtlMs());
+    const answers = {
+      now: { DefiLlama: { [TOKEN]: 7 }, Moralis: { [TOKEN]: 4 } },
+      llamaAgeSec: BETWEEN_SEC,
+    };
+    services = standInForPriceServices(answers);
+    assert.equal(await fetchTokenPriceUsd(TOKEN), 7, "a poll takes it");
+    services.restore();
+    _cache.clear();
+    services = standInForPriceServices(answers);
+    const inMove = await withFreshPricesAllowed(() =>
+      fetchTokenPriceUsd(TOKEN),
+    );
+    assert.equal(inMove, 4, "a move does not");
+    assert.equal(services.names().at(-1), "Moralis price now");
+  });
+
+  it("the dust unit's price inside a move is not DefiLlama's once that is older than the move keeps one", async () => {
+    const answers = {
+      now: { DefiLlama: { [GOLD.address]: 4802 } },
+      llamaAgeSec: BETWEEN_SEC,
+    };
+    services = standInForPriceServices(answers);
+    assert.equal(await fetchDustUnitPriceUsd(), 4802, "a poll takes it");
+    services.restore();
+    _resetDustUnitPriceCache();
+    services = standInForPriceServices(answers);
+    const inMove = await withFreshPricesAllowed(() => fetchDustUnitPriceUsd());
+    assert.equal(inMove, 0, "a move does not");
   });
 });

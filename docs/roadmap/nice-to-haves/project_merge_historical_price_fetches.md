@@ -19,8 +19,9 @@ day-scoped key — `2026-03-16T00:00`.
 
 Both write into `app-data/scan-cache/historical-price-cache.json` through
 `src/bot/price-cache.js`. Same token, same moment, two entries, neither a hit
-for the other. The two also restate the same cascade: read cache, try
-Moralis by block, fall back to GeckoTerminal, write the answer back.
+for the other. Both ask the price services through the one set of steps in
+`src/bot/price-sources-historical.js`, in the operator's order. What stays
+apart is each one's cache key.
 
 ## What it costs
 
@@ -37,8 +38,8 @@ again anyway, because it is looking under a different key.
 ## Shape of the fix
 
 Make the single-token lookup the primitive and have the pair function
-call it twice, so one cascade and one key convention serve both. Two
-details decide whether it lands cleanly:
+call it twice, so one key convention serves both. Two details decide
+whether it lands cleanly:
 
 - **Which key wins.** Block-scoped is exact; day-scoped is what collapses
   a hundred rebalances onto a handful of lookups. Gas wants the second.

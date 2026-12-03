@@ -14,7 +14,9 @@
  * refuses a Bot Settings value out of range; `src/lib/bot-config-defaults.js`,
  * which keeps the shipped default in place of an override out of range;
  * `src/lib/timer-bounds.js`, for every setting that becomes a timer delay;
- * and `src/lib/config.js`, which refuses at startup. The dashboard bundles the
+ * `src/lib/price-service-settings.js`, which refuses a figure a price
+ * service is asked by when a request needs it; and `src/lib/config.js`,
+ * which refuses at startup. The dashboard bundles the
  * same file for the figures its help quotes. One file, so the policies
  * can differ while the figures cannot.
  *

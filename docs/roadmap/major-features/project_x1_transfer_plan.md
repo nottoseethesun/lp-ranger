@@ -38,9 +38,10 @@ Chain-neutral; lift directly:
   bespoke module if X1 ships its own CLMM.
 - Aggregator: the 0x-style aggregator api (Watergun on PulseChain) →
   Jupiter (if it runs on X1) or an X1-native aggregator.
-- Price sources: Moralis, GeckoTerminal and DexScreener → DexScreener
-  (covers Solana), Birdeye, Helius, Jupiter Price API. **Helius** is the
-  Solana-native analog of Moralis.
+- Price sources: DexTools, DexScreener, CoinGecko (GeckoTerminal with no
+  key), DefiLlama and Moralis → DexScreener (covers Solana), Birdeye,
+  Helius, Jupiter Price API. **Helius** is the Solana-native analog of
+  Moralis.
 - ABI management (`pm-abi.js`) → IDL files (Anchor) or Borsh
   schemas.
 - Custom ESLint rule `no-separate-contract-calls` → analog

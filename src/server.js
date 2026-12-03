@@ -452,7 +452,7 @@ const {
   createPositionHistoryRoute,
   historyTokenId,
 } = require("./server/position-routes");
-const { keySwitchesIn } = require("./lib/price-service-keys");
+const { keySwitchesIn } = require("./server/key-switches");
 const {
   rankingsIn: priceServiceRankingsIn,
 } = require("./lib/price-service-order");

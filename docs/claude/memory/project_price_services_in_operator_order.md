@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: project
   originSessionId: 35edc9ed-ea8c-4ae2-b7a2-7bb7baface35
-  modified: 2026-12-02T23:10:10.033Z
+  modified: 2026-12-03T01:34:35.640Z
 ---
 
 # Price services in the operator's order (approved plan, 2026-12-02)
@@ -176,6 +176,27 @@ system must "work well for most anyone for free".
    a chain with no Moralis id (the testnet) the old step called
    Moralis's "unsupported" answer a refusal; the new one says the key
    is not used on that blockchain.
+8. The fix round for the thirty-first audit, 2026-12-02: done and
+   **uncommitted**, waiting for the user's word to commit and push. Its
+   full record is the entry after the audit's in
+   [PROJECT-STATE.md](PROJECT-STATE.md). What it changed in the stages
+   above: a key's state can be `unanswered` (its service could not be
+   asked; no colour, no warning); a key check is held to
+   `keyChecks.timeoutSec` and calls a key refused only for http 400,
+   401 or 403; a keyed 400 with one of CoinGecko's key codes rests the
+   key; no request with a key follows a redirect; the server opens and
+   saves the keys one at a time, the switches first; a save asks no
+   service after it; `keySwitchesIn` is in `src/server/key-switches.js`
+   and `coinGeckoKeyTypeOf` in `src/server/api-key-save.js`. **The
+   first set-up runs the Price Services dialog** (the user, 2026-12-02:
+   "the initial set-up dialog must run the Price Services. This can be
+   done the same way that the Telegram dialog is now"), in place of
+   Wallet Setup's own CoinGecko key field. **The User Manual has a
+   section "Price Service Priorities"** with the table of which service
+   is asked in which place for each kind of price, at the user's word;
+   its places are help figures of the default order. In the report, a
+   DexTools key saved beside one of the other two is decrypted with
+   them and sent nowhere, and its switch is left alone.
 
 **How to apply:** continue at the first stage not committed. Each stage
 ends on `npm run check` under Node 24 and Node 26 and one commit. A live

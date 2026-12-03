@@ -41,7 +41,7 @@ after(() => fs.rmSync(_USER_DIR, { recursive: true, force: true }));
 
 const { createApiStatusHandler } = require("./_bot-route-adapters");
 const { primaryRouteLabel } = require("../src/bot/rebalancer-swap");
-const { keySwitchesIn } = require("../src/lib/price-service-keys");
+const { keySwitchesIn } = require("../src/server/key-switches");
 const {
   rankingsIn: priceServiceRankingsIn,
 } = require("../src/lib/price-service-order");

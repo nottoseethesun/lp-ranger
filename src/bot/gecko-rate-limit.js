@@ -6,9 +6,11 @@
  *
  * GeckoTerminal's free public API enforces ~30 requests per 60-second window
  * across all endpoints (OHLCV, pool info, networks, etc.). This module keeps
- * one list of call times for the process, so every GeckoTerminal call (made
- * by `gecko-candles.js`, `price-sources-current.js` and `gecko-pool-cache.js`)
- * counts against one budget: `geckoTerminal.callsPerMinute` in
+ * one list of call times for the process, so every GeckoTerminal call
+ * counts against one budget. One module sends every such call and waits
+ * here first, `coingecko-request.js`, for the three that ask it:
+ * `gecko-candles.js`, `price-sources-current.js` and `gecko-pool-cache.js`.
+ * The budget is `geckoTerminal.callsPerMinute` in
  * price-services.json, 20 as shipped, per 60 seconds. It is deliberately
  * below the hard limit, to leave headroom for transient bursts and for a
  * restart, which empties this count while GeckoTerminal still holds the last
@@ -21,8 +23,9 @@
  * oldest call, then all of them go, so concurrent calls can take the window
  * past the budget.
  *
- * Lives in its own module because three modules make GeckoTerminal calls
- * and none of them owns the others.
+ * Lives in its own module because the count is the process's, not one
+ * request's: the module that sends the calls holds no state of its own,
+ * and the backoff's penalty is waited out here as well.
  *
  * A request made with a CoinGecko api key goes to CoinGecko's own api,
  * which counts it against the key and not against GeckoTerminal's public

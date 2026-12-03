@@ -53,6 +53,7 @@ const _REAL_DELAYS = backoff._getDelays();
 let realFetch;
 let realSetTimeout;
 let asked;
+let waits;
 
 /** An answer in the shape `fetch` resolves to. */
 const answer = (status, body) => ({
@@ -87,12 +88,17 @@ beforeEach(() => {
    *  TEST-ONLY global swaps: DefiLlama is asked with the global `fetch`,
    *  and a refused request waits with the global `setTimeout`; the module
    *  takes no seam for either. Both originals are captured here and put
-   *  back pristine in `afterEach`. The waits are made to pass at once, so
-   *  a case that is refused does not take the seconds a real wait would.
+   *  back pristine in `afterEach`. The waits are noted and made to pass
+   *  at once, so a case that is refused does not take the seconds a real
+   *  wait would.
    */
   realFetch = globalThis.fetch;
   realSetTimeout = global.setTimeout;
-  global.setTimeout = (fn) => realSetTimeout(fn, 0);
+  waits = [];
+  global.setTimeout = (fn, ms) => {
+    waits.push(ms);
+    return realSetTimeout(fn, 0);
+  };
   backoff._setDelays([1, 1]);
   backoff._resetForTest();
   asked = [];
@@ -246,10 +252,19 @@ describe("while DefiLlama's cool-down after a refusal stands", () => {
 
   it("a past lookup waits it out, and its answer ends it for every lookup", async () => {
     refused();
+    const coolDownMs = backoff.penaltyWaitMs("defillama");
+    assert.ok(coolDownMs > 59_000, "about a minute stands");
     answerWith(
       answer(200, { coins: { [`${CHAIN}:${COIN}`]: record(1.25, MOMENT) } }),
     );
+    waits.length = 0;
     const records = await defiLlamaRecordsNear(CHAIN, [COIN], MOMENT);
+    assert.equal(
+      waits.filter((ms) => ms > coolDownMs - 1000 && ms <= coolDownMs).length,
+      1,
+      `waited ${waits.join(", ")} ms of a cool-down of ${coolDownMs}`,
+    );
+    assert.equal(asked.length, 1, "asked once, after the wait");
     assert.equal(records[COIN.toLowerCase()].price, 1.25);
     assert.equal(backoff.penaltyWaitMs("defillama"), 0);
     assert.equal((await defiLlamaCurrent(CHAIN, COIN)).price, 1.25);

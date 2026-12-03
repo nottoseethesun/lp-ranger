@@ -568,7 +568,8 @@ function _needsPriceFill(result, refresh) {
 }
 
 /**
- * Fill missing token prices from GeckoTerminal when dates are available.
+ * Fill missing token prices from the price services when dates are
+ * available.
  *
  * With `refresh`, a price already on the record is re-read rather than
  * kept. That is the point of the Re-scan Prices path: the stored figure

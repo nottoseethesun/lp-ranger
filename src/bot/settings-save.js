@@ -17,8 +17,9 @@
  *      a position key that is missing, malformed or on another chain is
  *      refused as a malformed request.
  *   2. Apply the global keys, with their effect on the running process
- *      (Moralis on or off, the rpc list), then the position keys to the
- *      one position the key names.
+ *      (each price service key's switch, the order the price services
+ *      are asked in, the rpc list), then the position keys to the one
+ *      position the key names.
  *   3. Save the file once, and return what was applied.
  *
  * The bot's own: the server reaches it only through the bot's interface

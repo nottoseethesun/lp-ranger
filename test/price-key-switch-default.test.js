@@ -65,8 +65,8 @@ const holder = require("../src/lib/api-key-holder");
 const {
   KEYED_SERVICE_NAMES,
   keyEnabledIn,
-  keySwitchesIn,
 } = require("../src/lib/price-service-keys");
+const { keySwitchesIn } = require("../src/server/key-switches");
 const {
   rankingsIn: priceServiceRankingsIn,
 } = require("../src/lib/price-service-order");

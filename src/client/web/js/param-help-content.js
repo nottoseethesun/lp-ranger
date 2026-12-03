@@ -1105,9 +1105,10 @@ export function buildParamHelp(f) {
             "Each key has a <strong>Use &hellip; Key</strong> switch, " +
             "which stops LP Ranger from using the key without deleting " +
             "it. That is useful when a plan&rsquo;s calls for the month " +
-            "have run out. A service that refuses its key is left " +
-            "unasked for a short while, and prices come from the other " +
-            "services meanwhile.",
+            "have run out. A key its service refuses is left unused for " +
+            "a short while. DexTools and Moralis are not asked " +
+            "meanwhile, CoinGecko is asked with no key, and prices come " +
+            "from the other services.",
         },
         {
           heading: "The dot beside the menu item",
@@ -1116,7 +1117,9 @@ export function buildParamHelp(f) {
             "Settings menu is <strong>red</strong> when a key in use is " +
             "refused, <strong>orange</strong> when one is out of calls " +
             "for now, and <strong>green</strong> when every key in use " +
-            "is valid. Hover over the dot to read each key&rsquo;s " +
+            "is valid. A key whose service could not be asked about it " +
+            "just now gives the dot no colour: nothing was learned of " +
+            "the key. Hover over the dot to read each key&rsquo;s " +
             "state.",
         },
         {

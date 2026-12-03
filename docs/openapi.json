@@ -46,7 +46,7 @@
     },
     {
       "name": "API Keys",
-      "description": "Encrypted third-party credentials (Moralis). Keys are AES-256-GCM encrypted at rest and never returned by any endpoint."
+      "description": "Encrypted third-party credentials: the api keys of the price services that take one (CoinGecko, DexTools, Moralis). Keys are AES-256-GCM encrypted at rest and never returned by any endpoint."
     },
     {
       "name": "Telegram",
@@ -1444,7 +1444,7 @@
       "post": {
         "summary": "Save a price service's API key",
         "tags": ["API Keys"],
-        "description": "Encrypts the key to app-config/user-configurable/api-keys.json (AES-256-GCM) and holds it in memory for the price lookups. A CoinGecko key is saved only once CoinGecko takes it: CoinGecko is asked about the key as a Demo key and then as a paid plan's key, and the type found is saved beside the key and returned as keyType. A DexTools key is saved only once the address of one of DexTools's plans takes it: each plan's address is asked about the key in turn, about a second apart, and the plan found is held in memory and returned as plan. A Moralis key is saved first and then validated with a live ping; the ping result is logged, not returned. Falls back to the wallet session password when password is omitted.",
+        "description": "Encrypts the key to app-config/user-configurable/api-keys.json (AES-256-GCM) and holds it in memory for the price lookups. A CoinGecko key is saved only once CoinGecko takes it: CoinGecko is asked about the key as a Demo key and then as a paid plan's key, and the type found is saved beside the key and returned as keyType. A DexTools key is saved only once the address of one of DexTools's plans takes it: each plan's address is asked about the key in turn, about a second apart, and the plan found is held in memory and returned as plan. A Moralis key is saved without being asked about: the keys' status route says whether Moralis takes it. No key is asked about again after its save. Falls back to the wallet session password when password is omitted.",
         "requestBody": {
           "required": true,
           "content": {
@@ -1557,7 +1557,7 @@
       "get": {
         "summary": "The price services' API key status",
         "tags": ["API Keys"],
-        "description": "Reports, for each price service that takes a key, whether a key is present and usable. \"none\" = no key stored; \"locked\" = stored but the wallet has not been unlocked this session, so it cannot be decrypted; \"disabled\" = stored but the key's switch is off, so it is not checked; \"unsupported\" = a Moralis key is stored, but the active chain has no Moralis id or wrapped native token in chains.json, so Moralis is not asked about it; \"valid\" = the live ping succeeded; \"quota\" = the key is taken but has no calls left for now; \"invalid\" = the live ping failed, a CoinGecko key is stored with no type, or the address of no DexTools plan takes a DexTools key. Asking about a DexTools key whose plan is not yet found asks each plan's address in turn, about a second apart. Always 200, including on ping failure.",
+        "description": "Reports, for each price service that takes a key, whether a key is present and usable. \"none\" = no key stored; \"locked\" = stored but the wallet has not been unlocked this session, so it cannot be decrypted; \"disabled\" = stored but the key's switch is off, so it is not checked; \"unsupported\" = a Moralis key is stored, but the active chain has no Moralis id or wrapped native token in chains.json, so Moralis is not asked about it; \"valid\" = the live ping succeeded; \"quota\" = the key is taken but has no calls left for now; \"invalid\" = the service refused the key, a CoinGecko key is stored with no type, or the address of no DexTools plan takes a DexTools key; \"unanswered\" = the service could not be asked, gave no answer in the time a key check is given, or answered with a failure of its own (http 500 and up), which says nothing of the key. Asking about a DexTools key whose plan is not yet found asks each plan's address in turn, about a second apart. Always 200, including when a service cannot be asked.",
         "responses": {
           "200": {
             "description": "Each key's status.",
@@ -1574,7 +1574,8 @@
                         "disabled",
                         "valid",
                         "quota",
-                        "invalid"
+                        "invalid",
+                        "unanswered"
                       ]
                     },
                     "dextools": {
@@ -1585,7 +1586,8 @@
                         "disabled",
                         "valid",
                         "quota",
-                        "invalid"
+                        "invalid",
+                        "unanswered"
                       ]
                     },
                     "moralis": {
@@ -1597,7 +1599,8 @@
                         "unsupported",
                         "valid",
                         "quota",
-                        "invalid"
+                        "invalid",
+                        "unanswered"
                       ]
                     }
                   }

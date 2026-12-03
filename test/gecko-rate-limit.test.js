@@ -3,7 +3,9 @@
  * @description Tests for the shared GeckoTerminal sliding-window rate
  *   limiter. Its budget of calls a minute and the slack it adds to a wait
  *   are settings in price-services.json, which these cases read as
- *   shipped: no figure of either is written in the limiter's code.
+ *   shipped. That the limiter runs on the settings, and on no figure
+ *   written in its code, is shown at values other than the shipped ones
+ *   in test/price-service-figures-moved.test.js.
  */
 
 "use strict";
@@ -28,6 +30,12 @@ describe("gecko-rate-limit", () => {
 
   beforeEach(() => {
     _resetForTest();
+    /*-
+     *  TEST-ONLY global swap: a full window waits with the global
+     *  `setTimeout`, which the limiter takes no seam for. Each case
+     *  below that reads or skips a wait replaces it; the original is
+     *  captured here and put back pristine in `afterEach`.
+     */
     _origSetTimeout = global.setTimeout;
   });
 

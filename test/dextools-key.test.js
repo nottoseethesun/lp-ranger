@@ -66,6 +66,12 @@ let restoreLog;
 /** Stand in for DexTools, noting each request's address and when it began. */
 function serve(answers) {
   services = standInForPriceServices(answers);
+  /*-
+   *  TEST-ONLY global swap: DexTools is asked with the global `fetch`,
+   *  which the module takes no seam for. This wraps the stand-in's own,
+   *  to note when each request began; `services.restore()` in
+   *  `afterEach` puts the real one back pristine.
+   */
   const standIn = globalThis.fetch;
   globalThis.fetch = (url, options) => {
     started.push({ url: String(url), at: Date.now() });
@@ -308,6 +314,11 @@ describe("the pace of requests to DexTools", () => {
       status: 200,
       body: { statusCode: 200, data: { results: [] } },
     });
+    /*-
+     *  TEST-ONLY global swap: an answer that is not JSON is the case,
+     *  and the stand-in gives none. `services.restore()` in `afterEach`
+     *  puts the real `fetch` back pristine.
+     */
     globalThis.fetch = async () => new Response("<html>", { status: 502 });
     assert.deepEqual(await clock.run(() => request("trial")), {
       ok: false,
@@ -318,20 +329,22 @@ describe("the pace of requests to DexTools", () => {
 
   it("sends the key in the header the owner's own client sends it in", async (t) => {
     const clock = mockedClock(t);
-    let sent;
     serve({ dexToolsPlan: "trial" });
-    const standIn = globalThis.fetch;
-    globalThis.fetch = (url, options) => {
-      sent = options.headers;
-      return standIn(url, options);
-    };
     await clock.run(() => request("trial"));
-    assert.equal(sent[DEXTOOLS_KEY_HEADER], KEY);
+    assert.equal(services.sent[0].headers[DEXTOOLS_KEY_HEADER], KEY);
+    assert.equal(services.sent[0].url.includes(KEY), false);
+  });
+
+  it("follows no redirect, which would carry the key to another address", async (t) => {
+    const clock = mockedClock(t);
+    serve({ dexToolsPlan: "trial" });
+    await clock.run(() => request("trial"));
+    assert.equal(services.sent[0].redirect, "error");
   });
 });
 
 describe("the time a request to DexTools is given to answer", () => {
-  it("is the setting's, after which the request is given up", async (t) => {
+  it("is thirty seconds as shipped, after which the request is given up", async (t) => {
     /*-
      *  TEST-ONLY global swap: the time limit is `AbortSignal.timeout`'s,
      *  which no mocked clock moves. For this case it is replaced by one
@@ -348,7 +361,12 @@ describe("the time a request to DexTools is given to answer", () => {
       AbortSignal.timeout = realTimeout;
     });
     serve();
-    // As `fetch` does once its signal is up: it rejects with the reason.
+    /*-
+     *  TEST-ONLY global swap: as `fetch` does once its signal is up, this
+     *  one rejects with the signal's reason, which the stand-in does not.
+     *  `services.restore()` in `afterEach` puts the real one back
+     *  pristine.
+     */
     globalThis.fetch = (_url, options) => Promise.reject(options.signal.reason);
     await assert.rejects(
       dexToolsRequest({ plan: "trial", path: CHECK, key: KEY }),

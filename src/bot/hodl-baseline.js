@@ -320,7 +320,7 @@ function _publishBaseline(d, botState, updateBotState) {
       : 0;
   if (entryValue <= 0 && (d.hodlAmount0 > 0 || d.hodlAmount1 > 0))
     log.warn(
-      "[bot] GeckoTerminal prices unavailable — entry value auto-detection deferred",
+      "[bot] No price service gave the prices at the mint — entry value auto-detection deferred",
     );
   const baseline = {
     entryValue,

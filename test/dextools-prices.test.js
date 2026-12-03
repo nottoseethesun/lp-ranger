@@ -52,6 +52,12 @@ let restoreLog;
 /** Stand in for DexTools, noting each request's address and headers. */
 function serve(answers) {
   services = standInForPriceServices(answers);
+  /*-
+   *  TEST-ONLY global swap: DexTools is asked with the global `fetch`,
+   *  which the module takes no seam for. This wraps the stand-in's own,
+   *  to note each request; `services.restore()` in `afterEach` puts the
+   *  real one back pristine.
+   */
   const standIn = globalThis.fetch;
   globalThis.fetch = (url, options) => {
     sent.push({ url: String(url), headers: options.headers });
@@ -103,6 +109,8 @@ describe("a token's price now, from DexTools", () => {
         token: TOKEN.toLowerCase(),
       },
     ]);
+    // A redirect to another address would carry the key there.
+    assert.equal(services.sent[0].redirect, "error");
   });
 
   it("is the request the owner's own DexTools client makes", async () => {
@@ -136,6 +144,11 @@ describe("a token's price now, from DexTools", () => {
       { price: 2.25, priceChain: 9 },
       { data: { price: "2.25" } },
     ]) {
+      /*-
+       *  TEST-ONLY global swap: the answer's own shape is the case, and
+       *  the stand-in answers in one shape only. `services.restore()` in
+       *  `afterEach` puts the real `fetch` back pristine.
+       */
       globalThis.fetch = async () =>
         new Response(JSON.stringify(body), { status: 200 });
       assert.equal(await clock.run(price), 2.25, JSON.stringify(body));
@@ -153,6 +166,11 @@ describe("a token's price now, from DexTools", () => {
       { data: {} },
       {},
     ]) {
+      /*-
+       *  TEST-ONLY global swap: as in the case above, for the answer's
+       *  shape. `services.restore()` in `afterEach` puts the real
+       *  `fetch` back pristine.
+       */
       globalThis.fetch = async () =>
         new Response(JSON.stringify(body), { status: 200 });
       assert.equal(await clock.run(price), 0, JSON.stringify(body));
@@ -277,6 +295,32 @@ describe("a refusal of the DexTools key", () => {
       await clock.run(price);
       assert.equal(sent.length, 2, "and is asked again after ten seconds");
     });
+
+  it("rests longer after each refusal in a row, and starts the count again once DexTools takes the key", async (t) => {
+    const clock = mockedClock(t);
+    holdKey("standard");
+    const restsSec = () =>
+      logged
+        .filter((l) => l.includes("refused its API key"))
+        .map((l) => Number(/rests for (\d+) s/.exec(l)[1]));
+    const refusing = {
+      dexToolsPlan: "standard",
+      failing: { [PRICE_KIND]: 401 },
+    };
+    serve(refusing);
+    await clock.run(price);
+    await clock.pass(10_050);
+    await clock.run(price);
+    assert.deepEqual(restsSec(), [10, 20], "twice as long the second time");
+    await clock.pass(20_050);
+    services.restore();
+    serve({ dexToolsPlan: "standard", now: { DexTools: { [TOKEN]: 1.5 } } });
+    assert.equal(await clock.run(price), 1.5, "DexTools takes the key again");
+    services.restore();
+    serve(refusing);
+    await clock.run(price);
+    assert.deepEqual(restsSec(), [10, 20, 10], "and the count starts again");
+  });
 
   it("is known to the lookups waiting their turn, which are then not sent", async (t) => {
     const clock = mockedClock(t);

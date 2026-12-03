@@ -171,11 +171,13 @@ describe("sources do not penalise each other", () => {
   });
 });
 
-describe("the schedule and the cap are settings, not figures in the code", () => {
+describe("the schedule and the cap are the settings', as shipped", () => {
   /*-
    *  price-services.json → backoff holds both. Every other case here
    *  runs on a schedule of a millisecond, put in place by `_setDelays`;
-   *  these put the configured one back with `null`.
+   *  these put the configured one back with `null`. They read the
+   *  shipped values; an operator's values are shown to be the ones used
+   *  in test/price-service-figures-moved.test.js.
    */
   it("retries on the delays the settings give, in their order", () => {
     _setDelays(null);

@@ -48,9 +48,12 @@
  *
  * A tool under util/ reads LP Ranger's core settings and none of its
  * preferences. The switch beside a key in the dashboard is a
- * preference, so the report uses each key it opens whatever that switch
- * says. DexTools gives no past price, so its key is no part of a run:
- * it is neither asked for nor checked.
+ * preference, so the report uses its CoinGecko and Moralis keys
+ * whatever their switches say. DexTools gives no past price, so the
+ * report has no use for its key: the prompt does not name it and
+ * DexTools is not asked about it. Saved beside one of the other two, it
+ * is decrypted with them, since the one function opens every saved key,
+ * and is sent nowhere.
  *
  * `openSavedKeys` is called once by the report's entry point
  * (./coins-in-transactions-on-wallet/index.js), after the run has taken
@@ -239,10 +242,10 @@ async function _opened(saved, password, say) {
         `one. Save each such key again with ${WAYS_TO_SAVE}.`,
     );
   /*-
-   *  Every key the run holds is used, whatever its switch in the
-   *  dashboard says: a tool reads none of the app's preferences.
+   *  Each of the report's keys that opened is used, whatever its switch
+   *  in the dashboard says: a tool reads none of the app's preferences.
    */
-  for (const service of all) setServiceEnabled(service, true);
+  for (const service of opened) setServiceEnabled(service, true);
   return opened;
 }
 

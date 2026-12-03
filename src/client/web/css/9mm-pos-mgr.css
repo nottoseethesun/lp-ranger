@@ -2694,26 +2694,6 @@ span[title]:not([title=""]):hover {
   color: #fff;
 }
 
-/* `settings-key-wrap` / `-input` are the wallet-setup flow's, for its
-   three optional api-key fields.  The api-key and Gas Fee forms have
-   dialogs of their own, where they use the standard `.modal-field` /
-   `.modal-input` / `.pos-scan-btn` furniture instead. */
-.\39 mm-pos-mgr-settings-key-wrap {
-  display: flex;
-  gap: 6px;
-}
-
-.\39 mm-pos-mgr-settings-key-input {
-  flex: 1;
-  padding: 6px 9px 6px 17px;
-  border: 1px solid var(--border);
-  border-radius: 5px;
-  background: var(--card-bg, #0d1b2a);
-  color: var(--text);
-  font-family: "Space Mono", monospace;
-  font-size: 17px;
-}
-
 /* ── Closed-Position History Banner ────────────────────────────────────── */
 
 .\39 mm-pos-mgr-btn-small {
@@ -4081,7 +4061,7 @@ span[title]:not([title=""]):hover {
 
 .\39 mm-pos-mgr-cloud-top {
   top: 10px;
-  background-image: url("../images/background-cloud_top.png?v=1796251491192");
+  background-image: url("../images/background-cloud_top.png?v=1796260648451");
   animation-duration: var(--cloud-top-speed);
 
   /* - ⅔-through the bottom's cycle; phase drifts over time because
@@ -4094,7 +4074,7 @@ span[title]:not([title=""]):hover {
 
 .\39 mm-pos-mgr-cloud-middle {
   top: 40%;
-  background-image: url("../images/background-cloud_middle.png?v=1796251491192");
+  background-image: url("../images/background-cloud_middle.png?v=1796260648451");
   animation-duration: var(--cloud-middle-speed);
   animation-delay: calc(-1 * var(--cloud-max-speed) / 3);
 
@@ -4104,7 +4084,7 @@ span[title]:not([title=""]):hover {
 
 .\39 mm-pos-mgr-cloud-bottom {
   top: 70%;
-  background-image: url("../images/background-cloud_bottom.png?v=1796251491192");
+  background-image: url("../images/background-cloud_bottom.png?v=1796260648451");
   animation-duration: var(--cloud-max-speed);
 
   /* - Nearest to viewer — densest for atmospheric perspective. */

@@ -120,6 +120,50 @@ describe("opening the saved keys", () => {
     assert.equal(holder.isServiceEnabled("coingecko"), false);
   });
 
+  it("applies the switches before the first key is held, so a key switched off is never usable", async () => {
+    /*-
+     *  Each key takes a moment to decrypt, and a switch never set reads
+     *  as on. The moment CoinGecko's key is held, with Moralis's still
+     *  being decrypted, its switch must already be off: a lookup made
+     *  then would otherwise send the key the operator switched off.
+     */
+    await saveEncryptedKey("coingecko", "a-coingecko-key", PASSWORD, "demo");
+    await saveEncryptedKey("moralis", "a-moralis-key", PASSWORD);
+    const seen = [];
+    const watch = async () => {
+      while (holder.getApiKey("coingecko") === null)
+        await new Promise((turn) => setImmediate(turn));
+      seen.push({
+        used: holder.isServiceEnabled("coingecko"),
+        moralisHeld: holder.getApiKey("moralis") !== null,
+      });
+    };
+    const opening = openPriceServiceKeys({
+      password: PASSWORD,
+      globalCfg: { coingeckoEnabled: false },
+    });
+    await Promise.all([opening, watch()]);
+    assert.deepEqual(seen, [{ used: false, moralisHeld: false }]);
+  });
+
+  it("takes a key and its type from one read of the file", async () => {
+    /*-
+     *  A save lands while the key is being decrypted: the key that was
+     *  read is then held with the type that was read with it, never
+     *  with the type the save has just written.
+     */
+    await saveEncryptedKey("coingecko", "the-first-key", PASSWORD, "demo");
+    const opening = openPriceServiceKeys({ password: PASSWORD, globalCfg: {} });
+    const store = JSON.parse(fs.readFileSync(KEY_FILE, "utf8"));
+    fs.writeFileSync(
+      KEY_FILE,
+      JSON.stringify({ ...store, coingeckoKeyType: "paid" }),
+    );
+    await opening;
+    assert.equal(holder.getApiKey("coingecko"), "the-first-key");
+    assert.equal(holder.getApiKeyType("coingecko"), "demo");
+  });
+
   it("logs a key the password does not open, and still opens the rest", async () => {
     await saveEncryptedKey("coingecko", "a-coingecko-key", "another", "paid");
     await saveEncryptedKey("moralis", "a-moralis-key", PASSWORD);
@@ -268,7 +312,27 @@ describe("the headless bot opens the saved keys as the server does", () => {
     );
     assert.match(
       routes,
-      /await openPriceServiceKeys\(\{\s+password,\s+globalCfg: diskConfig\.global,/,
+      /openPriceServiceKeys\(\{ password, globalCfg: diskConfig\.global \}\)/,
     );
+  });
+
+  it("in its turn with a save of a key, so neither undoes the other", () => {
+    /*-
+     *  Both run under the one lock: an opener that had read a key's
+     *  entry before a save replaced it would otherwise hold the replaced
+     *  key after the save, until the next unlock.
+     */
+    const routes = fs
+      .readFileSync(
+        path.join(__dirname, "..", "src", "server", "server-routes.js"),
+        "utf8",
+      )
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .replace(/\/\/[^\n]*/g, "");
+    assert.match(
+      routes,
+      /_keysLock\.runExclusive\(\(\) =>\s+openPriceServiceKeys\(/,
+    );
+    assert.match(routes, /_keysLock\.runExclusive\(\(\) =>\s+saveApiKey\(/);
   });
 });

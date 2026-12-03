@@ -23,15 +23,19 @@
  *   type's header and never in the url (src/lib/coingecko-key.js), at the
  *   key's own pace (./gecko-rate-limit.js).
  * - Otherwise: to GeckoTerminal, at its public pace.
- * - A request CoinGecko refuses the key for (http 401, 403 or 429) is
- *   sent again without the key at once, and the key rests, so one
- *   refusal costs no price.
+ * - A request CoinGecko refuses the key for is sent again without the
+ *   key at once, and the key rests, so one refusal costs no price. A
+ *   refusal of the key is http 429, a 401 or a 403 that is not the
+ *   request's, or a 400 that carries one of CoinGecko's codes for a key,
+ *   which is how it answers a key sent to the other type's api.
+ * - A request made with a key follows no redirect, which would carry
+ *   the key to another address.
  *
- * Two refusals are the request's, not the key's, and are answered as
+ * Three refusals are the request's, not the key's, and are answered as
  * they come, with no rest and no second request: the key's plan does not
- * include the request, or the moment asked about is older than the
- * plan's history. `_refusalIsTheRequests` tells them by the answer's
- * body.
+ * include the request, the moment asked about is older than the plan's
+ * history, or a parameter of the request is wrong.
+ * `_refusalIsTheRequests` tells them by the answer's body.
  *
  * CoinGecko also gives a listed coin's own price, by the coin's
  * contract, which GeckoTerminal does not. `coinGeckoKeyedRequest` sends
@@ -68,17 +72,23 @@ const _REQUEST_REFUSAL_CODES = Object.freeze([10005, 10012, 10014]);
  */
 
 /**
- * Send one request and read its answer.
+ * Send one request and read its answer. A request made with a key
+ * follows no redirect: one to another address would carry the key's
+ * header there.
  *
  * @param {string} url  The whole address.
- * @param {Object<string, string>} [keyHeader]  The key's header, for a
- *   request made with one.
+ * @param {Object<string, string>|null} [keyHeader]  The key's header,
+ *   for a request made with one.
  * @returns {Promise<CoinGeckoAnswer>}
+ * @throws {Error} When the request cannot be sent, as `fetch` throws
+ *   it, a keyed request answered with a redirect included.
  */
-async function _send(url, keyHeader = {}) {
+async function _send(url, keyHeader = null) {
+  const keyed = keyHeader !== null;
   const res = await fetch(url, {
     method: "GET",
-    headers: { Accept: "application/json", ...keyHeader },
+    headers: { Accept: "application/json", ...(keyed ? keyHeader : {}) },
+    redirect: keyed ? "error" : "follow",
   });
   let body = null;
   try {
@@ -101,10 +111,34 @@ async function _send(url, keyHeader = {}) {
  * @returns {boolean}
  */
 function _refusalIsTheRequests(body) {
-  const code = body?.status?.error_code ?? body?.error?.status?.error_code;
-  if (code !== undefined && code !== null)
-    return _REQUEST_REFUSAL_CODES.includes(code);
+  const code = _codeIn(body);
+  if (code !== null) return _REQUEST_REFUSAL_CODES.includes(code);
   return Array.isArray(body?.errors);
+}
+
+/**
+ * CoinGecko's own code in an answer's body.
+ *
+ * @param {*} body  The answer's body, parsed.
+ * @returns {*}  The code, or null when the body carries none.
+ */
+function _codeIn(body) {
+  const code = body?.status?.error_code ?? body?.error?.status?.error_code;
+  return code === undefined || code === null ? null : code;
+}
+
+/**
+ * Whether an answer of http 400 to a keyed request is a refusal of the
+ * key: its body carries one of CoinGecko's own codes, and that code is
+ * not one of the request's. A 400 with no code is a request CoinGecko
+ * could not take, and says nothing against the key.
+ *
+ * @param {*} body  The answer's body, parsed.
+ * @returns {boolean}
+ */
+function _codeIsTheKeys(body) {
+  const code = _codeIn(body);
+  return code !== null && !_REQUEST_REFUSAL_CODES.includes(code);
 }
 
 /**
@@ -135,8 +169,19 @@ async function _sendWithKey(keyed, path) {
   const answer = await _send(`${keyed.baseUrl}${path}`, {
     [keyed.header]: keyed.key,
   });
-  if (!isKeyRefusal(answer.status)) {
-    noteKeyAnswer(_SERVICE, answer.status);
+  const { status, body } = answer;
+  /*-
+   *  A 400 is a request CoinGecko could not take. It is the key's only
+   *  when CoinGecko gives one of its own codes with it and the code is
+   *  not one of the request's: that is how it answers a key sent to the
+   *  other type's api.
+   */
+  if (status === 400 && _codeIsTheKeys(body)) {
+    restKey(_SERVICE, status);
+    return { answer, keyRefused: true };
+  }
+  if (!isKeyRefusal(status)) {
+    noteKeyAnswer(_SERVICE, status);
     return { answer, keyRefused: false };
   }
   /*-
@@ -144,9 +189,8 @@ async function _sendWithKey(keyed, path) {
    *  403 is the key's unless the body says the request is at fault, and
    *  CoinGecko then took the key.
    */
-  const keyRefused =
-    answer.status === 429 || !_refusalIsTheRequests(answer.body);
-  if (keyRefused) restKey(_SERVICE, answer.status);
+  const keyRefused = status === 429 || !_refusalIsTheRequests(body);
+  if (keyRefused) restKey(_SERVICE, status);
   else noteKeyTaken(_SERVICE);
   return { answer, keyRefused };
 }

@@ -9,9 +9,11 @@
  *   The pace LP Ranger keeps to with a service, how long it backs off
  *   from one that refuses, and how far from a past moment a price may be
  *   are settings in that file, each with a range in setting-bounds.json.
- *   No figure of them is written in the code that uses it. An operator's
- *   copy of the file outranks the shipped one, and a value outside its
- *   range is refused by name, here as at startup.
+ *   These cases hold the reader to that: an operator's copy of the file
+ *   outranks the shipped one, and a value outside its range is refused
+ *   by name, here as at startup. That each module which uses a figure
+ *   takes it from the reader, and has none written in its own code, is
+ *   test/price-service-figures-moved.test.js's to show.
  *
  *   The operator's copy these cases write goes to a temp folder of this
  *   test's own, named to the loader before it loads

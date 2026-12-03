@@ -809,9 +809,13 @@ The report needs no api key: CoinGecko answers with none, through
 GeckoTerminal, and DefiLlama takes none. `saved-keys.js` opens the keys
 that add to that, where LP Ranger has them saved: CoinGecko's and
 Moralis's, the two services that take a key and give a price at a past
-moment (`REPORT_KEY_SERVICES`). A DexTools key is no part of a run,
-since DexTools gives no past price. The report saves no key: the
-dashboard's Price Services dialog and `npm run api-keys` do.
+moment (`REPORT_KEY_SERVICES`). The report has no use for a DexTools
+key, since DexTools gives no past price: the prompt does not name it
+and DexTools is not asked about it. Saved beside one of the other two,
+it is decrypted with them, because the one function opens every saved
+key. Its switch is left as the settings have it, and it is sent
+nowhere. The report saves no key: the dashboard's Price Services dialog
+and `npm run api-keys` do.
 
 The keys are LP Ranger's own, read through the app's key store
 (`src/lib/api-key-store.js`): each in
@@ -852,9 +856,10 @@ A run settles its keys in four steps (`openSavedKeys`):
    A service that does not answer the check is asked again as the run
    prices. Each prints one line, and none stops the run.
 
-The run uses each key it opens whatever the key's switch in the
-dashboard says: the switch is one of the app's preferences, which a
-tool reads none of ([Configuration](#configuration)). Each prompt and
+The run uses a CoinGecko or a Moralis key it opens whatever the key's
+switch in the dashboard says: the switch is one of the app's
+preferences, which a tool reads none of
+([Configuration](#configuration)). Each prompt and
 line a run prints is in [Api Keys](user-manual.md#api-keys).
 
 ### The Last Whole Day

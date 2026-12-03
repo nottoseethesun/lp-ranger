@@ -6,7 +6,7 @@
 
 The dashboard's modules import each other in circles. On 2026-10-17
 `npm run show-dependency-cycles` (madge `--circular` over every `.js`
-file) reports **34 circular dependencies (2026-11-27), all in
+file) reports **34 circular dependencies (2026-12-02), all in
 `src/client/web/js/dashboard-*.js`**, and none in the server-side code. Bundling
 hides them, so they cost nothing today; they make the modules harder to
 reason about, and nothing stops a new one landing.
@@ -40,7 +40,7 @@ first: the list moves as the dashboard changes.
 
 1. **Two-module loops** — `manage-ui ↔ wallet`, `data-status ↔ alerts`,
    `throttle ↔ data-status`, `data ↔ reload-flow`.
-2. **The wallet hub** — `wallet → moralis-key → data → wallet`. Most of
+2. **The wallet hub** — `wallet → price-services → data → wallet`. Most of
    the longer paths pass through it, so it takes the most thought.
 3. **The data-events chain** — `data → data-events → positions`, which
    reaches back through `positions-browser`, `manage-check` and

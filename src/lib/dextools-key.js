@@ -172,6 +172,8 @@ async function _send(plan, path, key) {
     {
       method: "GET",
       headers: { Accept: "application/json", [DEXTOOLS_KEY_HEADER]: key },
+      // A redirect to another address would carry the key there.
+      redirect: "error",
     },
     {
       timeoutMs: priceServiceNumber(`${_SETTINGS}.requestTimeoutSec`) * 1000,

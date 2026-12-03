@@ -9,9 +9,13 @@
  * gate has to sit in one place — three copies of "key && enabled" is
  * three chances for one of them to keep calling.
  *
+ * These cases hold the two states apart in the holder, and the setting
+ * as saved. The one gate every keyed request passes, which yields a key
+ * only while it is held, switched on and not resting, is `usableKey`
+ * (src/bot/price-key-rest.js), tested in test/price-key-rest.test.js.
  * The switch as the Price Services dialog shows and saves it, with
  * DexTools's and CoinGecko's beside it, is in
- * test/dashboard-price-services.test.js.
+ * test/dashboard-price-service-keys.test.js.
  */
 
 "use strict";
@@ -95,35 +99,5 @@ describe("moralisEnabled — the saved setting", () => {
         .schema.properties;
     assert.ok(props.moralisEnabled, "undocumented config keys fail the gate");
     assert.strictEqual(props.moralisEnabled.type, "boolean");
-  });
-});
-
-describe("the gate price lookups actually consult", () => {
-  beforeEach(() => {
-    holder.setApiKey("moralis", "TESTKEY");
-    holder.setServiceEnabled("moralis", true);
-  });
-
-  /*- Mirrors nothing: this is the same two-call rule price-fetcher's
-   *  _moralisKey uses, asserted through the real holder. What matters is
-   *  that "off" and "no key" are indistinguishable to a caller, because
-   *  both mean the same thing to it — go on to the next price service. */
-  const resolve = () =>
-    holder.isServiceEnabled("moralis") ? holder.getApiKey("moralis") : null;
-
-  it("yields the key when enabled and present", () => {
-    assert.strictEqual(resolve(), "TESTKEY");
-  });
-
-  it("yields nothing when switched off", () => {
-    holder.setServiceEnabled("moralis", false);
-    assert.strictEqual(resolve(), null);
-  });
-
-  it("yields nothing when there is no key, however the switch sits", () => {
-    holder.setApiKey("moralis", "");
-    assert.strictEqual(resolve(), null);
-    holder.setServiceEnabled("moralis", false);
-    assert.strictEqual(resolve(), null);
   });
 });

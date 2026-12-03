@@ -146,6 +146,10 @@
     "_comment": "slackMs: from none to five seconds, past which a full minute's wait would be noticeably longer than the minute.",
     "slackMs": { "min": 0, "max": 5000, "integer": true }
   },
+  "keyChecks": {
+    "_comment": "timeoutSec: from a second to two minutes. Under a second a service on a slow line would never be heard; past two minutes the dialog that waits for the answer would look as though it had stopped.",
+    "timeoutSec": { "min": 1, "max": 120, "integer": true }
+  },
   "coinGecko": {
     "_comment": "callsPerMinute: a Demo key is allowed 100 requests a minute, and the largest paid plan 1000. listedPriceWithinSec: CoinGecko's hourly prices are an hour apart, so the nearest is within half an hour of any moment; past an hour the price is another hour's.",
     "demo": { "callsPerMinute": { "min": 1, "max": 100, "integer": true } },

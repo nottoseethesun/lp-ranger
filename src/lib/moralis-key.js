@@ -10,10 +10,14 @@
 
 "use strict";
 
+const {
+  fetchWithinTimeLimit,
+} = require("crypto-price-fetchers/lib/time-limited-fetch");
 const { log } = require("./log");
 const config = require("./config");
 const { getApiKey } = require("./api-key-holder");
 const { MORALIS_API } = require("./price-service-urls");
+const { priceServiceNumber } = require("./price-service-settings");
 
 /**
  * The request that checks a Moralis key on a chain: the price of the
@@ -30,14 +34,28 @@ function moralisProbeUrl(chain) {
   return `${MORALIS_API}/erc20/${token}/price?chain=${moralisChain}`;
 }
 
+/*-
+ *  The http statuses Moralis refuses a key with. A status of 500 or
+ *  more, or no answer, is Moralis's own failure and says nothing of the
+ *  key.
+ */
+const _KEY_REFUSED = Object.freeze([400, 401, 403]);
+
 /**
  * Ping Moralis with the in-memory key; return "valid" | "invalid" | "quota",
  * or null with no key. On a chain Moralis is not asked about — no Moralis
  * id, or no wrapped native token to price — it answers "unsupported"
  * without a request: the key is there, and it is the chain that leaves it
  * unused, which the dashboard must not report as a missing key.
+ * The request follows no redirect, which would carry the key to another
+ * address, and is given the time a key check is given
+ * (`keyChecks.timeoutSec` in price-services.json).
  * Logs the request URL, status, and response body for diagnostics.
  * @returns {Promise<string|null>}
+ * @throws {Error} When the answer says nothing of the key: Moralis
+ *   cannot be reached, gives no answer in time, or answers with a status
+ *   that is neither a success nor a refusal of the key, which the error
+ *   carries as `status`.
  */
 async function pingMoralis() {
   const key = getApiKey("moralis");
@@ -51,9 +69,17 @@ async function pingMoralis() {
     return "unsupported";
   }
   log.info("[moralis] Validating key → GET %s", url);
-  const r = await fetch(url, {
-    headers: { Accept: "application/json", "X-API-Key": key },
-  });
+  const r = await fetchWithinTimeLimit(
+    url,
+    {
+      headers: { Accept: "application/json", "X-API-Key": key },
+      redirect: "error",
+    },
+    {
+      timeoutMs: priceServiceNumber("keyChecks.timeoutSec") * 1000,
+      name: "Moralis",
+    },
+  );
   const text = await r.text();
   if (r.ok) {
     log.info("[moralis] Key valid (status %d)", r.status);
@@ -68,8 +94,14 @@ async function pingMoralis() {
     );
     return "quota";
   }
-  log.warn("[moralis] Key INVALID (status %d): %s", r.status, text);
-  return "invalid";
+  if (_KEY_REFUSED.includes(r.status)) {
+    log.warn("[moralis] Key INVALID (status %d): %s", r.status, text);
+    return "invalid";
+  }
+  throw Object.assign(
+    new Error(`Moralis answered the check of the key with ${r.status}`),
+    { status: r.status },
+  );
 }
 
 module.exports = {

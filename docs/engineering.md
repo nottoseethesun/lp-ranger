@@ -669,8 +669,12 @@ the service's key:
 - A key its service has just refused is left unused for a time, as
   [The Price Services' Api Keys](#the-price-services-api-keys) says.
 
-No other file asks a price service. A test reads the source of the app
-and its tools and fails the build on one that does
+No other file asks a price service for a price. The checks of an api key
+ask a service too, and so does the api-key tool's forwarder, and neither
+answer is used as a price. A test reads the source of the app and its
+tools and fails the build on a file that names a service's address, a
+function that asks one, or a function that gives the order, unless the
+test lists that file with its reason
 (`test/price-lookups-one-order.test.js`).
 
 ### The Price Services' Api Keys
@@ -687,18 +691,31 @@ at a past moment (see [Historical Prices](#historical-prices)).
   ([`src/lib/api-key-holder.js`](../src/lib/api-key-holder.js)). The
   dashboard's Price Services dialog saves any of the three, and so does
   `npm run api-keys` ([its manual](util/api-keys/user-manual.md)).
-  Wallet Setup takes an optional CoinGecko key as the wallet is made.
+  The first set-up runs the same dialog: the wallet's set-up dialog
+  opens it from a button on each of its tabs. No wallet exists then, so
+  the server has no password to encrypt a key with. The dialog keeps
+  what is entered and sends it once the wallet is confirmed, each key
+  with the wallet's new password (`flushPendingPriceServices`,
+  [`src/client/web/js/dashboard-price-services.js`](../src/client/web/js/dashboard-price-services.js)).
   `POST /api/api-keys` takes a key for any of the three, and refuses one
-  for any other service.
+  for any other service. A save answers once the key is written and
+  held: a 500 is a failure to write, and no service is asked about the
+  key after the save.
 - **A CoinGecko key's type.** CoinGecko gives a free Demo key and the
   keys of its paid plans. It takes each at an address and in a header of
   its own, and refuses a key sent to the other type's address. So the
   type is saved beside the key, in plain text: `coingeckoKeyType`, `demo`
   or `paid`. On a save through the server, CoinGecko is asked about the
   key as a Demo key and then as a paid plan's (`coinGeckoKeyTypeOf`,
-  [`src/lib/coingecko-key.js`](../src/lib/coingecko-key.js)), and a key
-  it refuses as each is not saved. Each type's address and pace are
-  `coinGecko.demo` and `coinGecko.paid` in `price-services.json`.
+  [`src/server/api-key-save.js`](../src/server/api-key-save.js)), each at
+  LP Ranger's own address for that type (`askCoinGeckoAbout`,
+  [`src/lib/coingecko-key.js`](../src/lib/coingecko-key.js)). A key it
+  refuses as each is not saved. A type CoinGecko cannot be asked about
+  is passed over for the next, so a paid plan's key is still found
+  while CoinGecko's public api does not answer. When no type takes the
+  key and one could not be asked about, the save answers 502 and asks
+  for another try. Each type's address and pace are `coinGecko.demo` and
+  `coinGecko.paid` in `price-services.json`.
 - **A DexTools key's plan.** A DexTools key belongs to one of four
   plans: Trial, Standard, Advanced or Pro. Each plan is asked at an
   address of its own, the plan's name a part of it, and a key sent to
@@ -720,13 +737,34 @@ at a past moment (see [Historical Prices](#historical-prices)).
   ([`src/lib/price-service-keys.js`](../src/lib/price-service-keys.js)).
   The server calls it at the wallet's unlock. The headless bot calls it
   when it unlocks the wallet with a password. So both price with the
-  same keys. Each service is then asked about its key once
-  (`checkPriceServiceKeys`), and the log names a key its service
-  refuses. A headless bot run with `PRIVATE_KEY` has no password, so it
-  opens no key and prices with the services that need none.
+  same keys. It applies every key's switch before it holds the first
+  key, so a key switched off is never used, and it reads a key and its
+  type from one read of the file. Each service is then asked about its
+  key once (`checkPriceServiceKeys`), and the log names a key its
+  service refuses. A headless bot run with `PRIVATE_KEY` has no
+  password, so it opens no key and prices with the services that need
+  none.
+- **The server opens and saves the keys one at a time.** An unlock that
+  opens the keys and a `POST /api/api-keys` that saves one each wait
+  for the other to finish (`_keysLock`,
+  [`src/server/server-routes.js`](../src/server/server-routes.js)).
+  Otherwise an opening that read a key's entry before a save replaced
+  it would hold the replaced key after the save.
+- **A check of a key.** CoinGecko and Moralis are given
+  `keyChecks.timeoutSec` to answer a check, 15 seconds as shipped, and
+  DexTools `dexTools.requestTimeoutSec`. A key is called refused only
+  for an answer that refuses it: http 400, 401 or 403. A service that
+  cannot be reached, gives no answer in time, or answers with a failure
+  of its own says nothing of the key, and the check throws.
+- **No keyed request follows a redirect.** Each is sent with
+  `redirect: "error"`: a redirect to another host would carry the key's
+  header there.
 - **A refused key rests.** A service refuses a key with http 401 or 403
   when it does not take the key, and with 429 when the key has had too
-  many requests. The key is then left unused for ten seconds, and for
+  many requests. CoinGecko also refuses one with http 400 and a code of
+  its own for the key (`_codeIsTheKeys`,
+  [`src/bot/coingecko-request.js`](../src/bot/coingecko-request.js)).
+  The key is then left unused for ten seconds, and for
   twice as long after each further refusal in a row, two minutes at most
   ([`src/bot/price-key-rest.js`](../src/bot/price-key-rest.js)). The ten
   seconds are the first of `backoff.retryDelaysMs` in
@@ -736,10 +774,11 @@ at a past moment (see [Historical Prices](#historical-prices)).
   that is not a refusal ends the rest. A request CoinGecko refuses the
   key for is sent again without the key at once, to GeckoTerminal, so
   the refusal costs no price.
-- **Two refusals from CoinGecko are the request's, not the key's.** The
-  key's plan does not include the request, or the moment asked about is
-  older than the plan's history. Each is answered as "no price here",
-  with no rest and no second request (`_refusalIsTheRequests`,
+- **Three refusals from CoinGecko are the request's, not the key's.**
+  The key's plan does not include the request, the moment asked about
+  is older than the plan's history, or a parameter of the request is
+  wrong. Each is answered as "no price here", with no rest and no
+  second request (`_refusalIsTheRequests`,
   [`src/bot/coingecko-request.js`](../src/bot/coingecko-request.js)).
 - **A request DexTools does not answer rests DexTools itself.** DexTools
   requests wait their turn one behind another (see
@@ -753,8 +792,10 @@ at a past moment (see [Historical Prices](#historical-prices)).
   ([`src/bot/dextools-prices.js`](../src/bot/dextools-prices.js)).
 - **The state of each key** is what `GET /api/api-keys/status` answers,
   one word for each service: `none`, `locked`, `disabled`, `valid`,
-  `invalid`, `quota`, or `unsupported` where the active chain leaves the
-  key unused
+  `invalid`, `quota`, `unsupported` where the active chain leaves the
+  key unused, or `unanswered` when the service could not be asked about
+  the key. The dialog shows an unanswered key with no colour and no
+  warning, since nothing was learned of it
   ([`src/server/api-key-status.js`](../src/server/api-key-status.js)).
 
 A key is sent in a header, never in a url, and no log line holds one.
@@ -2849,6 +2890,17 @@ Whether a chain has one is
 [`src/lib/aggregator-in-use.js`](../src/lib/aggregator-in-use.js)'s answer,
 the same one the swap and the "Route:" badge act on.
 
+The order the price services are asked in is quoted the same way. The
+table holds each of the two rankings as a list of names
+(`currentOnlyPriceServices`, `currentAndHistoricalPriceServices`), and
+the place each service is asked in, for a price now and for a past price
+(`priceNowPlaceDextools`, `pastPricePlaceCoingecko` and the rest, each
+named after its service). The manual's Price Service Priorities table is
+built on them. They state the default order, as every figure states a
+default: the shipped ranking, or the operator's copy of
+`bot-config-defaults.json`. An order saved in the Price Services dialog
+is in `bot-config.json`, and the dialog is where it shows.
+
 [`src/server/resolved-settings.js`](../src/server/resolved-settings.js) resolves the
 values on the server in the bot's order: the shipped file, the
 operator's copy in `app-config/user-configurable/`, then `.env` (from
@@ -3549,7 +3601,7 @@ lp-ranger/
 │   │   ├── evm-rpc-response-codes.json  ← RPC error-classifier substrings
 │   │   ├── logging.json      ← log-to-file toggle + path, error-log path
 │   │   ├── lp-providers.json   ← LP-provider name keyed by <factory>_<positionManager> (EIP-55), with the chains each is verified on
-│   │   ├── price-services.json ← each price service's base url
+│   │   ├── price-services.json ← each price service's base url, and the figures it is asked by
 │   │   ├── setting-bounds.json ← the range each checked setting must fall in
 │   │   ├── setting-labels.json ← names the Activity Log's "Setting Saved" lines use for config keys
 │   │   ├── ui-defaults_layout.json  ← dashboard layout settings, built into its CSS
@@ -3565,7 +3617,8 @@ lp-ranger/
 │       ├── bot-config.backup.json  ← runtime (gitignored) — auto snapshot (config-stomp safety net)
 │       ├── wallet.json       ← runtime (gitignored) — encrypted wallet
 │       └── api-keys.json     ← runtime (gitignored) — encrypted API keys
-│                                (Moralis, Telegram bot token + chat ID)
+│                                (CoinGecko, DexTools, Moralis, Telegram
+│                                bot token + chat ID)
 └── app-data/                 ← per-install runtime data
     ├── README.md             ← tracked
     ├── rebalance_log.json    ← runtime (gitignored) — historical P&L events
@@ -3626,9 +3679,15 @@ One home for each kind of data:
   — tarball upgrades overwrite it.
 - **`app-defaults-for-user-configurable/price-services.json`** —
   Tracked shipped default. The base url of each price service's api
-  (DexScreener, GeckoTerminal, Moralis), version included where the url
-  carries one. Read once at module load by `src/lib/price-service-urls.js`,
-  which every price request is built through. Whether a service is asked
+  (DexScreener, DexTools, GeckoTerminal, CoinGecko's two, DefiLlama,
+  Moralis), version included where the url carries one, and every figure
+  the services are asked by: the pace kept with each, the backoff from
+  one that refuses, how far from a past moment a price may be, and the
+  time a request or a key check is given to answer. Three urls are read
+  once at module load by `src/lib/price-service-urls.js`: DexScreener's,
+  GeckoTerminal's and Moralis's. Every other url is read when a request
+  asks for it (`priceServiceBaseUrl`, in the same file), and so is every
+  figure (`src/lib/price-service-settings.js`). Whether a service is asked
   on a chain is per chain instead: `chains.json` → `priceServices` gives
   the chain's id at each service, or `""` for a service that does not
   cover the chain, which is then not asked.

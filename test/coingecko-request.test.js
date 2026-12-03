@@ -73,19 +73,35 @@ const KEY_REFUSALS = {
 
 let services;
 let fetchedUrls;
+let fetched;
 let realFetch;
 let restoreLog;
 let logged;
 
-/** Stand in for the services, and note every address asked. */
+/** The two headers a CoinGecko key goes in, one for each type of key. */
+const KEY_HEADERS = ["paid", "demo"].map((t) => coinGeckoKeyApi(t).header);
+
+/**
+ * Stand in for the services, and note every request made: its address,
+ * the headers it carried and whether it follows a redirect.
+ */
 function serve(answers) {
   services = standInForPriceServices(answers);
   const standIn = globalThis.fetch;
   globalThis.fetch = (url, options) => {
     fetchedUrls.push(String(url));
+    fetched.push({
+      url: String(url),
+      headers: options?.headers ?? {},
+      redirect: options?.redirect,
+    });
     return standIn(url, options);
   };
 }
+
+/** Whether a request carried a CoinGecko key in either of its headers. */
+const carriedKey = (request) =>
+  KEY_HEADERS.some((header) => request.headers[header] !== undefined);
 
 /** Hold a CoinGecko key of a type, switched on. */
 function holdKey(keyType) {
@@ -101,6 +117,7 @@ beforeEach(() => {
    */
   realFetch = globalThis.fetch;
   fetchedUrls = [];
+  fetched = [];
   _resetGeckoRateLimit();
   logged = [];
   restoreLog = _setSinkForTests({
@@ -126,6 +143,7 @@ describe("a request to CoinGecko with no key", () => {
     assert.equal(res.body.data.attributes.token_prices[TOKEN], "1.5");
     assert.deepEqual(fetchedUrls, [`${GECKO_TERMINAL_API}${PATH}`]);
     assert.deepEqual(services.names(), ["GeckoTerminal price now"]);
+    assert.equal(carriedKey(fetched[0]), false);
   });
 
   it("goes there too while the key's switch is off", async () => {
@@ -166,6 +184,26 @@ describe("a request to CoinGecko with the operator's key", () => {
     for (const text of [...fetchedUrls, ...logged])
       assert.ok(!text.includes(KEY), text);
   });
+
+  it("follows no redirect, which would carry the key to another address", async () => {
+    holdKey("paid");
+    serve({ now: { GeckoTerminal: { [TOKEN]: 1.5 } } });
+    await coinGeckoPoolsRequest(PATH);
+    assert.equal(carriedKey(fetched[0]), true);
+    assert.equal(fetched[0].redirect, "error");
+  });
+
+  it("never sends the key to GeckoTerminal, which takes none", async () => {
+    holdKey("paid");
+    serve({
+      now: { GeckoTerminal: { [TOKEN]: 1.5 } },
+      failing: { "CoinGecko price now": 401 },
+    });
+    await coinGeckoPoolsRequest(PATH);
+    assert.equal(fetched.length, 2);
+    assert.equal(fetched[1].url, `${GECKO_TERMINAL_API}${PATH}`);
+    assert.equal(carriedKey(fetched[1]), false);
+  });
 });
 
 describe("a request CoinGecko refuses the key for", () => {
@@ -199,6 +237,48 @@ describe("a request CoinGecko refuses the key for", () => {
       assert.equal(usableKey("coingecko"), null);
       assert.equal(services.asked.length, 2);
     });
+
+  /*-
+   *  A key sent to the other type's api, as after a change of plan, is
+   *  answered with http 400 and one of CoinGecko's codes for a key. Taken
+   *  as an answer, it would stop every CoinGecko lookup, where an install
+   *  with no key at all is answered by GeckoTerminal.
+   */
+  for (const why of [
+    "the key is of the other type",
+    "a Demo key at the paid api",
+    "no key was sent",
+  ])
+    it(`is the key's on http 400 when ${why}, and GeckoTerminal answers`, async () => {
+      holdKey("paid");
+      serve({
+        now: { GeckoTerminal: { [TOKEN]: 1.5 } },
+        failing: { "CoinGecko price now": 400 },
+        failingBody: { "CoinGecko price now": KEY_REFUSALS[why] },
+      });
+      const res = await coinGeckoPoolsRequest(PATH);
+      assert.equal(res.ok, true, "the answer is GeckoTerminal's");
+      assert.deepEqual(services.names(), [
+        "CoinGecko price now",
+        "GeckoTerminal price now",
+      ]);
+      assert.equal(usableKey("coingecko"), null, "the key rests");
+    });
+
+  it("gives nothing for a request only a key gets, on such a 400", async () => {
+    holdKey("paid");
+    const listed = "CoinGecko listed coin's hourly prices";
+    serve({
+      failing: { [listed]: 400 },
+      failingBody: { [listed]: KEY_REFUSALS["the key is of the other type"] },
+    });
+    const answer = await coinGeckoKeyedRequest(
+      `/coins/someplatform/contract/${TOKEN}/market_chart/range?from=1&to=2`,
+    );
+    assert.equal(answer, null);
+    assert.deepEqual(services.names(), [listed]);
+    assert.equal(usableKey("coingecko"), null, "the key rests");
+  });
 });
 
 describe("a refusal that is the request's, not the key's", () => {
@@ -239,6 +319,30 @@ describe("a refusal that is the request's, not the key's", () => {
 });
 
 describe("an answer that is not a refusal", () => {
+  it("is a 400 that carries no code of CoinGecko's, or one of the request's", async () => {
+    /*-
+     *  CoinGecko could not take the request. That says nothing against
+     *  the key, so the key stays in use and nothing is sent again.
+     */
+    holdKey("paid");
+    for (const body of [
+      {},
+      { error: "invalid vs_currency" },
+      REQUEST_REFUSALS["a parameter of the request is wrong"],
+      REQUEST_REFUSALS["the pools api's own refusal of an old moment"],
+    ]) {
+      serve({
+        failing: { "CoinGecko price now": 400 },
+        failingBody: { "CoinGecko price now": body },
+      });
+      const res = await coinGeckoPoolsRequest(PATH);
+      assert.equal(res.status, 400, JSON.stringify(body));
+      assert.notEqual(usableKey("coingecko"), null, JSON.stringify(body));
+      assert.deepEqual(services.names(), ["CoinGecko price now"]);
+      services.restore();
+    }
+  });
+
   it("comes back as it is, the key still in use", async () => {
     holdKey("paid");
     for (const status of [404, 500]) {

@@ -9,7 +9,9 @@
  * is open and its switch is off. Otherwise the service itself is asked
  * about the key (src/lib/price-service-keys.js): "valid", "invalid",
  * "quota" when the key is taken but out of calls, or "unsupported" where
- * the active chain leaves the key unused.
+ * the active chain leaves the key unused. "unanswered": the service
+ * could not be asked, or answered with a failure of its own. That says
+ * nothing of the key, so it is not told as a key the service refuses.
  */
 
 "use strict";
@@ -38,8 +40,12 @@ async function _stateOf(service) {
   try {
     return await pingPriceServiceKey(service);
   } catch (err) {
-    log.warn("[server] The %s key check failed: %s", service, err.message);
-    return "invalid";
+    log.warn(
+      "[server] The %s key check could not be made: %s",
+      service,
+      err.message,
+    );
+    return "unanswered";
   }
 }
 

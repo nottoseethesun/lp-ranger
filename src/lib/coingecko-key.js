@@ -14,18 +14,24 @@
  * by it (src/bot/coingecko-request.js).
  *
  * The types and their headers are those of the key store of
- * crypto-price-fetchers (`COINGECKO_KEY_TYPES`), whose own checks find a
- * new key's type when it is saved. The address of each type's api is
- * LP Ranger's setting, in price-services.json, as every price service's
- * address is; test/coingecko-key.test.js holds the shipped addresses to
- * the key store's.
+ * crypto-price-fetchers (`COINGECKO_KEY_TYPES`). The address of each
+ * type's api is LP Ranger's setting, in price-services.json, as every
+ * price service's address is, and so is the time a check of a key is
+ * given; test/coingecko-key.test.js holds the shipped addresses to the
+ * key store's. Every question LP Ranger puts to CoinGecko about a key
+ * goes through `askCoinGeckoAbout`, at those addresses.
  *
- * The server asks about a key when it is saved, when the keys are opened
- * and when the key dialog opens; the headless bot when it opens the
- * keys (src/lib/price-service-keys.js).
+ * The server asks about a key when it is saved, as each type in turn
+ * (src/server/api-key-save.js), when the keys are opened and when the
+ * key dialog asks for the keys' states; the headless bot when it opens
+ * the keys (src/lib/price-service-keys.js); and the bookkeeping report
+ * as it starts (util/bookkeeping/saved-keys.js).
  */
 
 const { COINGECKO_KEY_TYPES } = require("crypto-price-fetchers/api-key-store");
+const {
+  fetchWithinTimeLimit,
+} = require("crypto-price-fetchers/lib/time-limited-fetch");
 const { log } = require("./log");
 const { getApiKey, getApiKeyType } = require("./api-key-holder");
 const { priceServiceBaseUrl } = require("./price-service-urls");
@@ -41,6 +47,13 @@ const _SERVICE = "coinGecko";
 const COINGECKO_KEY_TYPE_NAMES = Object.freeze(
   Object.keys(COINGECKO_KEY_TYPES),
 );
+
+/*-
+ *  The http statuses CoinGecko refuses a key with at its ping. A status
+ *  of 500 or more, or no answer, is CoinGecko's own failure and says
+ *  nothing of the key.
+ */
+const _KEY_REFUSED = Object.freeze([400, 401, 403]);
 
 /**
  * Where a key of a type is taken, the header it goes in, and the pace
@@ -62,66 +75,77 @@ function coinGeckoKeyApi(keyType) {
 }
 
 /**
- * The type CoinGecko takes a new key as: the key is asked about as each
- * type in turn, with the key store's own checks.
+ * Ask CoinGecko whether it takes a key as a type: its ping, which names
+ * no coin, sent to the api of that type with the key in that type's
+ * header. The request follows no redirect, which would carry the key to
+ * another address, and is given the time a key check is given
+ * (`keyChecks.timeoutSec` in price-services.json).
  *
- * @param {string} key  The key.
- * @param {object} [options]  What the key store's checks take; a test
- *   passes its own `fetch`.
- * @returns {Promise<string|null>}  "demo" or "paid", or null when
- *   CoinGecko refuses the key as each.
- * @throws {Error} When CoinGecko does not answer a check, or answers so
- *   that neither can be told.
+ * @param {string} key      The key.
+ * @param {string} keyType  One of `COINGECKO_KEY_TYPE_NAMES`.
+ * @returns {Promise<string>}  "valid" when CoinGecko takes the key as
+ *   that type, "quota" when it refuses for too many requests (http 429),
+ *   or "invalid" when it refuses the key (http 400, 401 or 403).
+ * @throws {Error} When the answer says nothing of the key: CoinGecko
+ *   cannot be reached, gives no answer in time, or answers with any
+ *   other status, which the error carries as `status`.
  */
-async function coinGeckoKeyTypeOf(key, options = {}) {
-  for (const keyType of COINGECKO_KEY_TYPE_NAMES) {
-    const verdict = await COINGECKO_KEY_TYPES[keyType].check(key, options);
-    if (verdict === "valid") return keyType;
-  }
-  return null;
+async function askCoinGeckoAbout(key, keyType) {
+  const keyApi = coinGeckoKeyApi(keyType);
+  const url = `${keyApi.baseUrl}/ping`;
+  log.info("[coingecko] Checking a key as %s → GET %s", keyType, url);
+  const res = await fetchWithinTimeLimit(
+    url,
+    {
+      headers: { Accept: "application/json", [keyApi.header]: key },
+      redirect: "error",
+    },
+    {
+      timeoutMs: priceServiceNumber("keyChecks.timeoutSec") * 1000,
+      name: "CoinGecko",
+    },
+  );
+  if (res.ok) return "valid";
+  if (res.status === 429) return "quota";
+  if (_KEY_REFUSED.includes(res.status)) return "invalid";
+  throw Object.assign(
+    new Error(`CoinGecko answered the check of the key with ${res.status}`),
+    { status: res.status },
+  );
 }
 
 /**
  * Ask CoinGecko about the key held in memory, at the api of the key's
- * type. The request is CoinGecko's ping, which names no coin. It is made
- * here, and not by the key store's check, because that check does not
- * tell a key that is out of calls from a request that failed.
+ * type.
  *
  * @returns {Promise<string|null>}  "valid" when CoinGecko takes the key,
- *   "quota" when it refuses for too many requests (http 429), "invalid"
- *   for any other refusal or a key held with no type, or null with no
- *   key held.
+ *   "quota" when it refuses for too many requests, "invalid" when it
+ *   refuses the key or the key is held with no type, or null with no key
+ *   held.
+ * @throws {Error} When CoinGecko's answer says nothing of the key, as
+ *   `askCoinGeckoAbout` throws it.
  */
 async function pingCoinGecko() {
   const key = getApiKey("coingecko");
   if (key === null) return null;
-  const keyApi = coinGeckoKeyApi(getApiKeyType("coingecko"));
-  if (keyApi === null) {
+  const keyType = getApiKeyType("coingecko");
+  if (!COINGECKO_KEY_TYPE_NAMES.includes(keyType)) {
     log.warn(
       "[coingecko] The key is saved with no type, so it cannot be used: enter it again in Settings",
     );
     return "invalid";
   }
-  const url = `${keyApi.baseUrl}/ping`;
-  log.info("[coingecko] Validating key → GET %s", url);
-  const res = await fetch(url, {
-    headers: { Accept: "application/json", [keyApi.header]: key },
-  });
-  if (res.ok) {
-    log.info("[coingecko] Key valid (status %d)", res.status);
-    return "valid";
-  }
-  if (res.status === 429) {
+  const verdict = await askCoinGeckoAbout(key, keyType);
+  if (verdict === "valid") log.info("[coingecko] Key valid");
+  else if (verdict === "quota")
     log.warn("[coingecko] Key valid but out of calls (status 429)");
-    return "quota";
-  }
-  log.warn("[coingecko] Key INVALID (status %d)", res.status);
-  return "invalid";
+  else log.warn("[coingecko] Key INVALID: CoinGecko refused it");
+  return verdict;
 }
 
 module.exports = {
   COINGECKO_KEY_TYPE_NAMES,
   coinGeckoKeyApi,
-  coinGeckoKeyTypeOf,
+  askCoinGeckoAbout,
   pingCoinGecko,
 };

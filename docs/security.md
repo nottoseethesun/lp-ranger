@@ -208,7 +208,9 @@ stored and switched on; with none, its requests go to GeckoTerminal.
 A price service is sent a token's or a pool's address, and for a past
 price the moment or the block; none is sent a wallet address. A
 service's api key goes to that service alone, in a header and never in
-a url. An rpc endpoint you add yourself may be plain `http://`, which suits a node on
+a url. A request that carries a key follows no redirect: one to another
+host would carry the key's header there, so the request fails instead,
+as when the service cannot be reached. An rpc endpoint you add yourself may be plain `http://`, which suits a node on
 your own machine only: anything else would carry your transactions in
 the clear. The dashboard page itself makes outbound calls of its own,
 all https as shipped. When a wallet is imported, it asks the primary rpc
@@ -235,7 +237,8 @@ held to the pace of the key's type (`coinGecko.demo.callsPerMinute` and
 to DexTools waits its turn at the pace of the key's plan: so many a
 second and so many at one time (`dexTools.plans`,
 [`src/lib/dextools-key.js`](../src/lib/dextools-key.js)). A key its
-service refuses (http 401, 403 or 429) is left unused for ten seconds,
+service refuses (http 401, 403 or 429, and from CoinGecko a 400 with
+one of its codes for a key) is left unused for ten seconds,
 and for twice as long after each further refusal in a row, two minutes
 at most ([`src/bot/price-key-rest.js`](../src/bot/price-key-rest.js)),
 so a refused key is not sent again with every lookup. Each of these
@@ -609,9 +612,11 @@ each is bounded:
   environment, since the keys' password is the wallet's and a variable
   in a terminal's environment can be read by every program started from
   that terminal.
-- **The wallet is never opened.** The tool reads and writes only
-  `api-keys.json`. A password is checked against the keys already saved
-  there, not against the wallet.
+- **The wallet is never opened.** The one file of secrets the tool
+  reads and writes is `api-keys.json`. A password is checked against
+  the keys already saved there, not against the wallet. `serve` writes
+  one more file, its session file in `app-data/util/dev/api-keys/`: a
+  port and an access word, and no key.
 - **A key is saved only once its service takes it**, encrypted as the
   dashboard saves one.
 - **`serve` holds the keys, and hands none out.** It opens the saved
@@ -1141,10 +1146,11 @@ from GitHub. LP Ranger takes its key store from it, the module that
 asks for, checks, encrypts and reads api keys in LP Ranger's own key
 format, which the api-key tool calls (see
 [The Api-Key Tool](#the-api-key-tool)). The app itself takes three
-things from it: the types of a CoinGecko key with the check of each,
-the header a DexTools key goes in, and the function that holds a
-request to a time limit. Every figure the app runs by, that time limit
-included, is LP Ranger's own setting. `package.json` names the
+things from it: the types of a CoinGecko key with the header each goes
+in, the header a DexTools key goes in, and the function that holds a
+request to a time limit. Every address the app asks and every figure it
+runs by, each time limit included, is LP Ranger's own setting, the
+check of a CoinGecko key at its save among them. `package.json` names the
 repository's `main` branch, and the lockfile records the commit that
 was installed, so `npm ci` installs that commit and no newer one.
 

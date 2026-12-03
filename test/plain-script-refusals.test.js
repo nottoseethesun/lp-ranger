@@ -50,6 +50,14 @@ const REFUSING = [
   ["test/_bot-loop-helpers.js", /would write the operator's rebalance log/],
   ["test/server.test.js", /would write the operator's settings/],
   ["test/server-spa-fallback.test.js", /would write the operator's settings/],
+  [
+    "test/price-service-rankings-live.test.js",
+    /would write the operator's settings/,
+  ],
+  [
+    "util/test/coins-in-transactions-on-wallet-key-and-days.test.js",
+    /would write the operator's settings/,
+  ],
 ];
 
 /**

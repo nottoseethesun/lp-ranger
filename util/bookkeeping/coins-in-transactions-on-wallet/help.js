@@ -93,7 +93,9 @@ Api keys:
   key has CoinGecko take more requests a minute, and give a coin it
   lists a price older than 180 days. A Moralis key has Moralis asked,
   which prices a coin at the transaction's block. The report saves no
-  key, and a DexTools key is no part of it: DexTools gives no past price.
+  key, and has no use for a DexTools key: DexTools gives no past price.
+  The password opens every key saved, a DexTools key among them, and
+  that key is sent nowhere.
   With either key saved, a run asks for the wallet's password, typed in
   the terminal, which shows nothing as it is typed. The report needs
   neither the wallet nor its private key; the password opens only the

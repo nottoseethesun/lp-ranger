@@ -20,6 +20,18 @@ const assert = require("node:assert/strict");
 const fs = require("fs");
 const path = require("path");
 
+/*-
+ *  Refused outside the test runner, before anything of the app loads.
+ *  One case below writes bot-config.json and then deletes it. Under
+ *  `node --test` that file is this process's own
+ *  (src/lib/bot-config-v2.js); run as a plain script it would be the
+ *  operator's, with its managed positions.
+ */
+if (process.env.NODE_TEST_CONTEXT === undefined)
+  throw new Error(
+    "Run util/test/coins-in-transactions-on-wallet-key-and-days.test.js with node --test: it would write the operator's settings",
+  );
+
 const { cachePath } = require("../bookkeeping/usd-prices");
 const { PRICE_CACHE_LOCK_FILE } = require("../bookkeeping/price-cache-lock");
 const { openSavedKeys, noKeyNote } = require("../bookkeeping/saved-keys");

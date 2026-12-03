@@ -63,7 +63,7 @@ afterEach(() => {
 });
 
 describe("the page itself", () => {
-  it("holds no service, no order and no drop-down before the server answers", () => {
+  it("holds no ranking, no order and no drop-down before the server answers", () => {
     assert.equal(document.querySelectorAll("select").length, 0);
     assert.equal(el(`${CURRENT}Places`).children.length, 0);
     assert.equal(el(`${PAST}Places`).children.length, 0);
@@ -129,6 +129,30 @@ describe("the two rankings", () => {
     server.global[PAST] = ["moralis", "coingecko", "defillama"];
     await mod.refreshPriceServicesDialog();
     assert.deepEqual(shown(PAST), ["moralis", "coingecko", "defillama"]);
+  });
+
+  it("are shown before the keys' states are in, each key's switch held until then", async () => {
+    /*-
+     *  The keys' states wait on each service in use answering about its
+     *  key, which can take long when a service is failing. The order
+     *  waits for none of that: a failing service is when an operator
+     *  comes to change it.
+     */
+    server.states.moralis = "valid";
+    let letTheStatesAnswer;
+    server.statesWaitFor = new Promise((resolve) => {
+      letTheStatesAnswer = resolve;
+    });
+    const filling = mod.refreshPriceServicesDialog();
+    for (let i = 0; i < 20 && server.statusAsked === 0; i += 1)
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(server.statusAsked, 1, "the keys are being asked about");
+    assert.deepEqual(shown(PAST), SHIPPED[PAST]);
+    assert.deepEqual(shown(CURRENT), SHIPPED[CURRENT]);
+    assert.equal(el("moralisEnabledToggle").disabled, true, "held meanwhile");
+    letTheStatesAnswer();
+    await filling;
+    assert.equal(el("moralisEnabledToggle").disabled, false);
   });
 
   it("swap two services when one already placed is chosen, so each is named once", async () => {

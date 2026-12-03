@@ -19,9 +19,11 @@
  * `openPriceServiceKeys` is the one function that opens the saved keys.
  * Every program that prices calls it once it has the wallet's password:
  * the server at the wallet's unlock, and the headless bot when it unlocks
- * the wallet with a password. So each prices with the same keys. It opens
- * each saved key, holds it with its type and its switch applied, and
- * answers which it opened. `checkPriceServiceKeys` then has each service
+ * the wallet with a password. So each prices with the same keys. It
+ * applies every key's switch, then opens each saved key and holds it
+ * with its type, and answers which it opened. The switches come first,
+ * so a key switched off is never usable while the others are still being
+ * opened. `checkPriceServiceKeys` then has each service
  * check its key once, so an operator learns of a refused key from the
  * log before a price lookup fails on it. DexTools's check also finds the
  * key's plan, which decides where its requests go and is kept in memory
@@ -31,11 +33,7 @@
 const { log } = require("./log");
 const { readBotConfigDefaults } = require("./bot-config-defaults");
 const { SERVICE_NAMES } = require("./price-service-rankings");
-const {
-  hasEncryptedKey,
-  loadEncryptedKey,
-  savedKeyType,
-} = require("./api-key-store");
+const { loadEncryptedKeyAndType } = require("./api-key-store");
 const {
   setApiKey,
   setServiceEnabled,
@@ -70,6 +68,19 @@ const KEYED_SERVICES = Object.freeze({
 const KEYED_SERVICE_NAMES = Object.freeze(Object.keys(KEYED_SERVICES));
 
 /**
+ * The setting each key's switch is saved under, by the service's name:
+ * `{ coingecko: "coingeckoEnabled", … }`.
+ */
+const KEY_SWITCH_SETTINGS = Object.freeze(
+  Object.fromEntries(
+    KEYED_SERVICE_NAMES.map((service) => [
+      service,
+      KEYED_SERVICES[service].enabledSetting,
+    ]),
+  ),
+);
+
+/**
  * Whether a service's stored key is used: the operator's saved choice,
  * else the install's default.
  *
@@ -88,21 +99,6 @@ function keyEnabledIn(globalCfg, service) {
   const setting = KEYED_SERVICES[service].enabledSetting;
   const saved = globalCfg?.[setting];
   return typeof saved === "boolean" ? saved : readBotConfigDefaults()[setting];
-}
-
-/**
- * Every key's switch as applied, by the setting it is saved under.
- *
- * @param {object|undefined} globalCfg  bot-config.json's `global`.
- * @returns {Object<string, boolean>}  Such as `{ moralisEnabled: true }`.
- */
-function keySwitchesIn(globalCfg) {
-  return Object.fromEntries(
-    KEYED_SERVICE_NAMES.map((service) => [
-      KEYED_SERVICES[service].enabledSetting,
-      keyEnabledIn(globalCfg, service),
-    ]),
-  );
 }
 
 /**
@@ -129,12 +125,21 @@ function applyKeySwitches(globalCfg) {
  * @returns {Promise<string[]>}  The services whose keys were opened.
  */
 async function openPriceServiceKeys({ password, globalCfg }) {
+  /*-
+   *  The switches before the first key: a switch never set reads as on,
+   *  and each key takes a moment to decrypt, so a key held before its
+   *  switch is applied could be sent by a lookup made while the next key
+   *  is still being opened. Applied first, a key the operator switched
+   *  off is never usable, not even for that moment.
+   */
+  applyKeySwitches(globalCfg);
   const opened = [];
   for (const service of KEYED_SERVICE_NAMES) {
-    if (!hasEncryptedKey(service)) continue;
     try {
-      const key = await loadEncryptedKey(service, password);
-      setApiKey(service, key, savedKeyType(service));
+      // The key and its type from one read of the file.
+      const found = await loadEncryptedKeyAndType(service, password);
+      if (found === null) continue;
+      setApiKey(service, found.key, found.keyType);
       opened.push(service);
       log.info("[api-keys] Decrypted the %s key", SERVICE_NAMES[service]);
     } catch (err) {
@@ -145,12 +150,6 @@ async function openPriceServiceKeys({ password, globalCfg }) {
       );
     }
   }
-  /*-
-   *  Honour each saved switch as soon as its key is in memory, so an
-   *  operator who turned a key off does not get one round of calls on
-   *  the next unlock before the setting is noticed.
-   */
-  applyKeySwitches(globalCfg);
   return opened;
 }
 
@@ -201,8 +200,8 @@ async function checkPriceServiceKeys(services) {
 
 module.exports = {
   KEYED_SERVICE_NAMES,
+  KEY_SWITCH_SETTINGS,
   keyEnabledIn,
-  keySwitchesIn,
   applyKeySwitches,
   openPriceServiceKeys,
   pingPriceServiceKey,

@@ -23,7 +23,9 @@
  *   step it counts at; the two distances are read from the shipped
  *   price-services.json. Each case has a pool and a block of its own, so
  *   no case reads what another kept. Under `node --test` the caches are
- *   this process's own (src/lib/scan-cache-dir.js).
+ *   this process's own (src/lib/scan-cache-dir.js). A key Moralis refuses
+ *   on a past lookup, and the rest it then takes, is in
+ *   test/price-key-rest.test.js.
  */
 
 const { describe, it, beforeEach, afterEach } = require("node:test");
@@ -121,6 +123,7 @@ beforeEach(() => {
   _case += 1;
   pool = "0x" + String(_case).padStart(40, "0");
   block = 25_000_000 + _case;
+  // Also ends the rest of a key a case before had brought on.
   _resetGeckoRateLimit();
 });
 
@@ -181,13 +184,29 @@ describe("a pool's past prices: the price at the minute first", () => {
     ]);
     const moralis = services.asked.filter((a) => a.service === "Moralis");
     assert.deepEqual(
-      moralis.map((a) => [a.token, a.block, a.chain]),
+      moralis.map((a) => [a.token, a.block, a.chain, a.key]),
       [TOKEN0, TOKEN1].map((token) => [
         token,
         block,
         config.CHAIN.priceServices.moralisChain,
+        "a-stored-key",
       ]),
     );
+  });
+
+  it("sends Moralis its key in a header, and follows no redirect with it", async () => {
+    holdMoralisKey();
+    services = standInForPriceServices({
+      baseToken: TOKEN0,
+      atBlock: AT_BLOCK,
+    });
+    await pricesAtTheBlock();
+    const sent = services.sent.filter((s) => s.service === "Moralis");
+    assert.equal(sent.length, 2);
+    for (const request of sent) {
+      assert.equal(request.url.includes("a-stored-key"), false);
+      assert.equal(request.redirect, "error");
+    }
   });
 
   it("keeps what it found under the block", async () => {

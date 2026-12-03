@@ -4,9 +4,11 @@
  * @file test/dashboard-price-service-keys.test.js
  * @description The api keys in the Price Services dialog
  *   (src/client/web/js/dashboard-price-services.js): each key's switch,
- *   a key typed and saved, the dot beside the menu item, the check after
- *   an unlock, and Wallet Setup's optional key. The dialog's two
- *   rankings are in test/dashboard-price-services.test.js.
+ *   a key typed and saved, the dot beside the menu item, and the check
+ *   after an unlock. The dialog's two rankings are in
+ *   test/dashboard-price-services.test.js, and the dialog as the first
+ *   set-up runs it, with the page's own buttons, in
+ *   test/dashboard-price-services-setup.test.js.
  *
  *   Three services take a key: DexTools, CoinGecko and Moralis. Each key
  *   has a field and a "Use … Key" switch, which stops the key's use
@@ -22,7 +24,6 @@ require("global-jsdom/register");
 const { describe, it, before, beforeEach, afterEach } = require("node:test");
 const assert = require("node:assert/strict");
 
-const { indexHtmlDocument } = require("./helpers/index-html");
 const { SERVICE_NAMES } = require("../src/lib/price-service-rankings");
 const {
   CURRENT,
@@ -93,6 +94,23 @@ describe("each key's switch", () => {
     await mod.refreshPriceServicesDialog();
     assert.equal(el("dextoolsEnabledToggle").disabled, false);
     assert.equal(el("dextoolsEnabledToggle").checked, false);
+  });
+
+  it("is held while the keys are asked about again, so a flip is not put back by the answer", async () => {
+    server.states.moralis = "valid";
+    await mod.refreshPriceServicesDialog();
+    const box = el("moralisEnabledToggle");
+    assert.equal(box.disabled, false, "live after the first fill");
+    let letTheStatesAnswer;
+    server.statesWaitFor = new Promise((resolve) => {
+      letTheStatesAnswer = resolve;
+    });
+    const filling = mod.refreshPriceServicesDialog();
+    assert.equal(box.disabled, true, "held at once, before any answer");
+    letTheStatesAnswer();
+    await filling;
+    assert.equal(box.disabled, false, "live again once the answer is in");
+    assert.equal(box.checked, true);
   });
 
   it("writes nothing when it is flipped: only Save does", async () => {
@@ -365,33 +383,86 @@ describe("the keys after an unlock", () => {
   });
 });
 
-describe("Wallet Setup's optional key", () => {
-  it("is CoinGecko's, saved with the wallet's new password", async () => {
-    const page = indexHtmlDocument();
-    const field = page.getElementById("seedCoinGeckoKey");
-    assert.notEqual(field, null, "the setup tab has the field");
-    document.body.append(document.importNode(field, true));
-    el("seedCoinGeckoKey").value = " a-coingecko-key ";
-    await mod.saveSetupCoinGeckoKey("the new password");
-    assert.deepEqual(server.keyPosts, [
-      {
-        service: "coingecko",
-        key: "a-coingecko-key",
-        password: "the new password",
-      },
+describe("a key whose service could not be asked about it", () => {
+  it("is said to be stored and not checked, and gives the dot no colour", async () => {
+    server.states = {
+      coingecko: "unanswered",
+      dextools: "none",
+      moralis: "none",
+    };
+    await mod.checkPriceServiceKeyStatus();
+    const dot = el("priceServicesDot");
+    assert.equal(
+      dot.title,
+      "CoinGecko: key stored, its service could not be asked just now\n" +
+        "DexTools: no key\nMoralis: no key",
+    );
+    assert.equal(
+      [...dot.classList].some((c) => c.includes("api-dot--")),
+      false,
+      "neither valid nor refused",
+    );
+    assert.equal(el("coingeckoKeyInput").placeholder, "Paste replacement key");
+  });
+
+  it("keeps its switch usable, since the key exists", async () => {
+    server.states.moralis = "unanswered";
+    await mod.refreshPriceServicesDialog();
+    assert.equal(el("moralisEnabledToggle").disabled, false);
+    assert.equal(el("moralisEnabledToggle").checked, true);
+  });
+
+  it("is said to be saved and not checked, when the service cannot be asked after the save", async () => {
+    await mod.refreshPriceServicesDialog();
+    el("moralisKeyInput").value = "a-moralis-key";
+    globalThis.fetch = async (url, options) => {
+      const res = await answer(url, options);
+      if (String(url) === "/api/api-keys") server.states.moralis = "unanswered";
+      return res;
+    };
+    assert.equal(await mod.savePriceServices(), true, "saved all the same");
+    assert.deepEqual(logged().at(-1), [
+      "Moralis Key Not Checked",
+      "Saved, but Moralis could not be asked about the key just now",
     ]);
   });
 
-  it("saves nothing when none was typed", async () => {
-    await mod.saveSetupCoinGeckoKey("the new password");
-    assert.deepEqual(server.keyPosts, []);
+  it("is not said to be refused after an unlock", async () => {
+    server.states = {
+      coingecko: "unanswered",
+      dextools: "unanswered",
+      moralis: "unanswered",
+    };
+    await mod.validateKeysAfterUnlock();
+    assert.deepEqual(logged(), []);
+  });
+});
+
+describe("the dialog's Save, while a save is under way", () => {
+  it("is disabled until the save has settled, and usable again after", async () => {
+    await mod.refreshPriceServicesDialog();
+    el("dextoolsKeyInput").value = "a-dextools-key";
+    let letTheSaveAnswer;
+    const held = new Promise((resolve) => {
+      letTheSaveAnswer = resolve;
+    });
+    globalThis.fetch = async (url, options) => {
+      if (String(url) === "/api/api-keys") await held;
+      return answer(url, options);
+    };
+    const button = el("priceServicesSaveBtn");
+    const saving = mod.savePriceServices();
+    assert.equal(button.disabled, true, "at once, before any answer");
+    letTheSaveAnswer();
+    assert.equal(await saving, true);
+    assert.equal(button.disabled, false);
   });
 
-  it("has a field on each of the three setup tabs", () => {
-    const page = indexHtmlDocument();
-    assert.deepEqual(
-      [...page.querySelectorAll(".setupCoinGeckoKeyInput")].map((f) => f.id),
-      ["genCoinGeckoKey", "seedCoinGeckoKey", "keyCoinGeckoKey"],
-    );
+  it("is usable again when the save fails", async () => {
+    await mod.refreshPriceServicesDialog();
+    el("dextoolsKeyInput").value = "a-bad-key";
+    server.keySaves.dextools = { ok: false, error: "DexTools refused the key" };
+    assert.equal(await mod.savePriceServices(), false);
+    assert.equal(el("priceServicesSaveBtn").disabled, false);
   });
 });

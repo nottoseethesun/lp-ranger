@@ -11,6 +11,7 @@
 "use strict";
 
 const { ethers } = require("ethers");
+const { Mutex } = require("async-mutex");
 const { log } = require("../lib/log");
 const config = require("../lib/config");
 const {
@@ -86,6 +87,16 @@ function createRouteHandlers(deps) {
    *  launch's key step or an import, and forgotten by an import or a
    *  Clear. */
   let _sessionPassword = null;
+
+  /*-
+   *  One at a time: the opening of the price services' keys, at an
+   *  unlock, a launch or an import, and the save of one. Opening a key
+   *  reads its entry, then takes a moment to decrypt it. A save let in
+   *  between would write and hold its new key first, and the opener
+   *  would then hold the key it had read, the one just replaced, until
+   *  the next unlock.
+   */
+  const _keysLock = new Mutex();
 
   /**
    * Forget the session's wallet password, as a Clear does
@@ -530,11 +541,18 @@ function createRouteHandlers(deps) {
    */
   async function _handleApiKeySave(req, res) {
     const body = await readJsonBody(req);
-    const saved = await saveApiKey({
-      service: body.service,
-      key: body.key,
-      password: body.password || _sessionPassword,
-    });
+    /*-
+     *  In its turn with the opening of the keys (`_keysLock`): a save
+     *  that landed while a key was being decrypted would be followed by
+     *  the opener holding the key it had read before the save.
+     */
+    const saved = await _keysLock.runExclusive(() =>
+      saveApiKey({
+        service: body.service,
+        key: body.key,
+        password: body.password || _sessionPassword,
+      }),
+    );
     jsonResponse(res, saved.status, saved.body);
   }
 
@@ -570,10 +588,10 @@ function createRouteHandlers(deps) {
     await _tgHandlers.decryptTelegramKeys(password).catch((err) => {
       log.warn("[server] Failed to decrypt the Telegram keys: %s", err.message);
     });
-    const opened = await openPriceServiceKeys({
-      password,
-      globalCfg: diskConfig.global,
-    });
+    // In its turn with a save of a key (`_keysLock`).
+    const opened = await _keysLock.runExclusive(() =>
+      openPriceServiceKeys({ password, globalCfg: diskConfig.global }),
+    );
     /*-
      *  Each service is asked about its key, and a refused one is logged.
      *  Not waited for: a price service that is slow to answer must not

@@ -32,8 +32,9 @@
  * the shared rule (`collectBeforeDeposit`, src/bot/nft-move-rules.js), the
  * NFT's liquidity before the deposit is the running total of its events,
  * and the prices are those at the deposit's block, through the
- * historical-price cache (`compoundPricesFor`): Moralis's for that block
- * when a key is saved, else GeckoTerminal's for that day. A deposit with
+ * historical-price cache (`compoundPricesFor`), from the price services
+ * in the operator's order (src/bot/price-sources-historical.js). A
+ * deposit with
  * no collect before it is coins the owner added; it collected no fees, so
  * its share is 0.
  *

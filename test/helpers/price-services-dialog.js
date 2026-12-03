@@ -10,12 +10,15 @@
  *   menu item and the Activity Log, so a control the script looks up by
  *   an id the page does not have fails its test. The stand-in server
  *   holds the settings and each key's state as a case sets them, answers
- *   the four requests the dialog makes, and notes every one.
+ *   the four requests the dialog makes, and notes every one. As the real
+ *   server does, it refuses a request that changes anything unless the
+ *   request carries the server's token, which the page has to ask for.
  *
  *   A caller registers jsdom (`global-jsdom/register`) before using it.
  */
 
 const { indexHtmlDocument } = require("./index-html");
+const { CSRF_REFUSALS } = require("../../src/server/csrf-refusals");
 const SHIPPED = require("../../app-config/app-defaults-for-user-configurable/bot-config-defaults.json");
 
 /** The ranking of the services that give only a price now, by its setting. */
@@ -46,11 +49,38 @@ function standInServer() {
     configPosts: [],
     keyPosts: [],
     statusAsked: 0,
+    /*-
+     *  The token a request that changes anything must carry, as the real
+     *  server's does, and how often the page asked for it.
+     */
+    csrfToken: "the-token-this-server-gave",
+    tokenAsked: 0,
+    /*-
+     *  A case may hold back the answer about the keys' states, as a
+     *  price service that is slow to answer holds the real one: a
+     *  promise the answer waits for, or null to answer at once.
+     */
+    statesWaitFor: null,
+    /** True to have the request for the settings fail, as a server that is down. */
+    settingsUnreachable: false,
   };
 }
 
+/** An answer in the shape `fetch` resolves to, which can be read twice. */
+function _json(status, body) {
+  const answer = {
+    ok: status === 200,
+    status,
+    json: async () => body,
+    clone: () => answer,
+  };
+  return answer;
+}
+
 /**
- * Answer a request as a stand-in server does.
+ * Answer a request as a stand-in server does. A request that changes
+ * anything is refused without the server's token, as the real server
+ * refuses it, so a save sent without one saves nothing here either.
  * @param {object} server  As `standInServer` makes it.
  * @param {string} url
  * @param {object} [options]  The request's, as `fetch` takes them.
@@ -58,12 +88,22 @@ function standInServer() {
  */
 async function serve(server, url, options = {}) {
   const path = String(url);
-  const json = (body) => ({ ok: true, status: 200, json: async () => body });
+  const json = (body) => _json(200, body);
+  if (path === "/api/csrf-token") {
+    server.tokenAsked += 1;
+    return json({ token: server.csrfToken });
+  }
   if (path === "/api/api-keys/status") {
     server.statusAsked += 1;
+    if (server.statesWaitFor !== null) await server.statesWaitFor;
     return json(server.states);
   }
-  if (path === "/api/status") return json({ global: server.global });
+  if (path === "/api/status") {
+    if (server.settingsUnreachable) throw new Error("connection refused");
+    return json({ global: server.global });
+  }
+  if (options.headers?.["x-csrf-token"] !== server.csrfToken)
+    return _json(403, { ok: false, error: CSRF_REFUSALS.missing });
   if (path === "/api/config") {
     const patch = JSON.parse(options.body);
     server.configPosts.push(patch);
@@ -80,13 +120,20 @@ async function serve(server, url, options = {}) {
   throw new Error(`a request the dialog should not make: ${path}`);
 }
 
-/** The page's own menu item, dialog and Activity Log, mounted afresh. */
+/**
+ * The page's own menu item, dialog and Activity Log, mounted afresh, with
+ * the first set-up's dialog, which opens this one from a button.
+ */
 function mountPage() {
   const page = indexHtmlDocument();
   document.body.replaceChildren(
-    ...["priceServicesBtn", "priceServicesModal", "actList", "tplActItem"].map(
-      (id) => document.importNode(page.getElementById(id), true),
-    ),
+    ...[
+      "priceServicesBtn",
+      "priceServicesModal",
+      "walletModal",
+      "actList",
+      "tplActItem",
+    ].map((id) => document.importNode(page.getElementById(id), true)),
   );
 }
 
