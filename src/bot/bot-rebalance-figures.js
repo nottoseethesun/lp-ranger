@@ -22,7 +22,9 @@
  *   pool, which the Lifetime scan has just written, and, for a coin
  *   another running position holds too, what the running positions'
  *   deposits and moves show this rebalance took (`depositTakenAt`,
- *   src/bot/deposit-attribution-inputs.js);
+ *   src/bot/deposit-attribution-inputs.js), and whether one of them
+ *   rebalanced or compounded between an earlier drain and this
+ *   rebalance's mint (`anotherHolderMovedIn`);
  * - this install's own records of its rebalances, from the rebalance log
  *   (`readLog`, src/bot/rebalance-log.js, handed in by the scan pass,
  *   src/bot/bot-recorder.js);
@@ -46,7 +48,10 @@ const _epochCache = require("./epoch-cache");
 const { updateCachedEvents } = require("./pool-scanner");
 const { fetchHistoricalPriceGecko } = require("./price-fetcher");
 const { readBalanceAt } = require("./liquidity-pair-details");
-const { depositTakenAt } = require("./deposit-attribution-inputs");
+const {
+  depositTakenAt,
+  anotherHolderMovedIn,
+} = require("./deposit-attribution-inputs");
 const { scanLogCtx } = require("./bot-recorder-lifetime");
 const {
   finishRebalanceFigures,
@@ -151,15 +156,19 @@ function _context(o, lifetimeHodl, label) {
         emojiId(String(ev.newTokenId)),
         err.message,
       ),
+    anotherPositionMoved: (afterBlock, throughBlock) =>
+      anotherHolderMovedIn(o.botState, afterBlock, throughBlock),
     onDrainSettled: (ev, drainBlock, why) =>
       _logDrainSettled(ev, label, drainBlock, why),
   };
 }
 
 /**
- * One log line for an event whose rebalance found its NFT already empty:
- * whether its figures run from the earlier drain, or why they cover that
- * rebalance's own swaps alone.
+ * One log line for an event whose rebalance found its NFT already empty
+ * and whose drain was found: whether its figures run from that drain, or
+ * why they cover that rebalance's own swaps alone. A drain that was not
+ * found is said once, as the rebalance is recorded
+ * (src/bot/earlier-drain.js).
  *
  * @param {object} ev  The event.
  * @param {string} label  The position's two coins.

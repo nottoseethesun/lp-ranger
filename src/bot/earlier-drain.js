@@ -26,12 +26,15 @@
  *
  * What the NFT gave back, and when, is on the chain. As soon as such a
  * rebalance has minted, before its dollar values are worked out and
- * before anything is recorded, `applyEarlierDrain` searches back once:
+ * before its figures are recorded, `applyEarlierDrain` searches back
+ * once:
  *
- * 1. It reads the old NFT's `Collect` and `DecreaseLiquidity` history
- *    (`scanCollectAndDrain`, src/bot/position-history-scan-helpers.js),
- *    from that NFT's mint when the position's rebalance events name it,
- *    else from the pool's floor.
+ * 1. It reads the old NFT's newest `Collect` and `DecreaseLiquidity`
+ *    events (`scanNewestCollectAndDrain`,
+ *    src/bot/position-history-scan-helpers.js): from the chain's head
+ *    down, stopping at the first window of blocks that holds each. The
+ *    floor beneath the read is that NFT's mint when the position's
+ *    rebalance events name it, else the pool's floor.
  * 2. It puts the NFT's final `Collect` in as the coins collected. A
  *    rebuilt period takes its exit value from the same event
  *    (`finalCollectOf`), so the figure recorded live and one rebuilt from
@@ -51,16 +54,23 @@
  *
  * The search never stops the rebalance, which has already minted. It
  * runs under the rebalance lock, so another position's rebalance waits
- * for it. Each part that cannot be read leaves its record as it was and
- * says so in the log: the collected coins stay the wallet's, for Re-scan
- * Prices to work the period's exit value out again; the readings stay
- * the wallet as the rebalance began, so the entry's figures cover that
+ * for it, and a position re-opened with Manage is not saved as managed
+ * until it ends. That is why it reads from the head down. The drain is
+ * usually minutes or hours back, and the read ends at it. Read oldest
+ * first, it would walk the NFT's whole life, or the pool's when no mint
+ * is named, as for a re-opened position, whose rebalance runs before its
+ * first scan has named any.
+ *
+ * Each part that cannot be read leaves its record as it was and says so
+ * in the log: the collected coins stay the wallet's, for Re-scan Prices
+ * to work the period's exit value out again; the readings stay the
+ * wallet as the rebalance began, so the entry's figures cover that
  * rebalance's own swaps alone.
  */
 
 const ethers = require("ethers");
 const { log } = require("../lib/log");
-const { emojiId } = require("./logger");
+const { emojiId, abbrAddr } = require("./logger");
 const sendTx = require("./send-transaction");
 const { getTokenSymbol } = require("../lib/token-symbol-cache");
 const { coinsFromUnits, isCoinPair } = require("../lib/coin-value");
@@ -69,7 +79,7 @@ const { nftScanFromBlock } = require("./nft-mint-blocks");
 const { drainBefore } = require("./nft-move-rules");
 const { readBalanceUnitsAt } = require("./liquidity-pair-details");
 const {
-  scanCollectAndDrain,
+  scanNewestCollectAndDrain,
   resolveScanFromBlock,
   finalCollectOf,
 } = require("./position-history-scan-helpers");
@@ -87,11 +97,13 @@ function foundNftEmpty(result) {
 }
 
 /**
- * The block the read of the old NFT's history starts at: the NFT's own
- * mint, since it emitted nothing before it existed, when the position's
- * rebalance events name it; else the pool's floor. Either goes through
- * the one floor rule every per-NFT scan shares (`nftScanFromBlock`,
- * src/bot/nft-mint-blocks.js).
+ * The block the read of the old NFT's events goes no lower than: the
+ * NFT's own mint, since it emitted nothing before it existed, when the
+ * position's rebalance events name it; else the pool's floor. Either
+ * goes through the one floor rule every per-NFT scan shares
+ * (`nftScanFromBlock`, src/bot/nft-mint-blocks.js). The read starts at
+ * the chain's head and stops at the events it wants, so it reaches this
+ * block only for an NFT that has none.
  *
  * @param {string} tokenId  The NFT the rebalance found empty.
  * @param {object[]|undefined} events  The position's rebalance events,
@@ -107,60 +119,56 @@ async function _scanFloorOf(tokenId, events, provider) {
 }
 
 /**
- * The old NFT's `Collect` and `DecreaseLiquidity` history, from its mint
- * to the chain's head.
+ * The old NFT's newest `Collect` events and newest `DecreaseLiquidity`
+ * events, read from the chain's head down.
  *
  * @param {string} tokenId  The NFT the rebalance found empty.
  * @param {object[]|undefined} events  The position's rebalance events.
  * @param {object} provider  The read provider.
  * @returns {Promise<{collectEvents: object[], dlEvents: object[]}|null>}
- *   Null when the history could not be read, or holds no `Collect`.
+ *   Null when the NFT has no `Collect`.
+ * @throws {Error} When the floor's lookup or the read fails.
  */
 async function _historyOf(tokenId, events, provider) {
   const from = await _scanFloorOf(tokenId, events, provider);
-  return scanCollectAndDrain(tokenId, provider, from);
+  return scanNewestCollectAndDrain(tokenId, provider, from);
 }
 
 /**
  * Two coin amounts as a log line names them, each with its token's
- * symbol.
+ * symbol, or with the token's short address while no symbol is cached
+ * for it.
  *
  * @param {object} result  The rebalance result: the two tokens.
  * @param {{amount0: *, amount1: *}} coins  The amounts.
  * @returns {string}
  */
 function _coinsText(result, coins) {
-  const sym0 = getTokenSymbol(result.token0);
-  const sym1 = getTokenSymbol(result.token1);
+  const sym0 = getTokenSymbol(result.token0) ?? abbrAddr(result.token0);
+  const sym1 = getTokenSymbol(result.token1) ?? abbrAddr(result.token1);
   return `${coins.amount0} ${sym0} and ${coins.amount1} ${sym1}`;
 }
 
 /**
- * Two amounts in each token's smallest unit as whole coins.
+ * Two amounts in each token's smallest unit as whole coins, turned into
+ * coins the way the rebalance's own readings are.
+ *
+ * The result's decimals always can: they are the ones that made
+ * `atStart` (`_walletReadings`, src/bot/rebalancer-execute.js), without
+ * which no search runs (`foundNftEmpty`). The amounts are ones ethers
+ * decoded from the chain, each a whole number of at least zero.
  *
  * @param {object} result  The rebalance result: each token's decimals.
  * @param {bigint} units0  Token0, in its smallest unit.
  * @param {bigint} units1  Token1, in its smallest unit.
  * @returns {{amount0: number, amount1: number}}
- * @throws {Error} When the result's decimals cannot turn them into coins.
  */
 function _coins(result, units0, units1) {
-  const coins = coinsFromUnits(
-    units0,
-    units1,
-    result.decimals0,
-    result.decimals1,
-  );
-  if (coins === null)
-    throw new Error(
-      `the result's decimals (${result.decimals0}, ${result.decimals1}) cannot turn its amounts into coins`,
-    );
-  return coins;
+  return coinsFromUnits(units0, units1, result.decimals0, result.decimals1);
 }
 
 /**
- * The wallet's two coins at the end of a block, in whole coins, turned
- * into coins the way the rebalance's own readings are.
+ * The wallet's two coins at the end of a block, in whole coins.
  *
  * @param {number} block  The block.
  * @param {object} result  The rebalance result: wallet, tokens, decimals.
@@ -195,20 +203,8 @@ function _countCollected(result, history, nft) {
   const collect = finalCollectOf(history);
   result.amount0Collected = collect.amount0;
   result.amount1Collected = collect.amount1;
-  /*-
-   *  The amounts stand whatever the result's decimals are; only the log
-   *  line needs them, and names the smallest units without.
-   */
-  const coins = coinsFromUnits(
-    collect.amount0,
-    collect.amount1,
-    result.decimals0,
-    result.decimals1,
-  );
-  const gaveBack =
-    coins === null
-      ? `${collect.amount0} and ${collect.amount1}, in each token's smallest unit`
-      : _coinsText(result, coins);
+  const coins = _coins(result, collect.amount0, collect.amount1);
+  const gaveBack = _coinsText(result, coins);
   log.info(
     "[rebalance] %s was already empty when this rebalance began. Its final Collect, at block %d, gave back %s, which this rebalance counts as collected.",
     nft,
@@ -283,7 +279,7 @@ async function _searchBack(result, o, nft) {
   const provider = sendTx.getManagedReadProvider();
   const tokenId = String(result.oldTokenId);
   let history = null;
-  let why = "its history came back with no Collect, or not at all";
+  let why = "it has no Collect on the chain";
   try {
     history = await _historyOf(tokenId, o.events, provider);
   } catch (err) {

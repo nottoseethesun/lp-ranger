@@ -76,7 +76,7 @@ function _modules() {
  *  reached through another name.
  */
 const SCAN_CALLS =
-  /\b(scanNftEvents|detectCompoundsOnChain|scanCollectAndDrain|scanChainNftEvents|fetchChainNftEvents)\s*\(/;
+  /\b(scanNftEvents|detectCompoundsOnChain|scanCollectAndDrain|scanNewestCollectAndDrain|scanChainNftEvents|fetchChainNftEvents|fetchNewestNftEvents)\s*\(/;
 
 /*- The general shape, independent of any helper's name: a chunked scan
  *  whose label names a tokenId is by definition a per-NFT scan.

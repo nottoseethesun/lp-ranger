@@ -322,19 +322,36 @@ describe("finishPassRebalanceFigures", () => {
 
 describe("the pass's log line for a rebalance that found its NFT empty", () => {
   /*-
-   *  The same rebalance, had an earlier attempt made its drain at block
-   *  900 and swapped 500 of token0 for 490 of token1 before it stopped:
-   *  the wallet held 600 and 540 as the rebalance that minted began.
+   *  An earlier attempt made the drain at block 900 and swapped 500 of
+   *  token0 for 490 of token1 before it stopped, so the wallet held 600
+   *  and 540 as the rebalance that minted began. That rebalance swapped
+   *  100 more of token0 for 98 of token1, and held 500 and 638 before
+   *  its mint.
    */
-  const fromEmptied = () =>
+  const AT_START = Object.freeze({ amount0: 600, amount1: 540 });
+  const fromEmptied = (over = {}) =>
     due({
       walletReadings: {
         ...READINGS,
-        atStart: { amount0: 600, amount1: 540 },
+        atStart: AT_START,
+        beforeMint: { amount0: 500, amount1: 638 },
         drainBlock: 900,
+        ...over,
       },
       historical: { impermanentLossGainPct: null },
     });
+
+  /** The position's state, seeing the wallet's other running positions. */
+  function stateSeeing(...others) {
+    const me = {
+      _getConfig: () => undefined,
+      walletAddress: WALLET,
+      activePosition: { token0: TOKEN0, token1: TOKEN1 },
+      lifetimeHodlAmounts: lifetimeHodl,
+    };
+    me._walletDepositStates = () => [me, ...others];
+    return me;
+  }
 
   /** Run the pass on that event, and answer its lines about the empty NFT. */
   async function linesOf(o) {
@@ -366,18 +383,61 @@ describe("the pass's log line for a rebalance that found its NFT empty", () => {
   });
 
   it("says why they cover the rebalance's own swaps alone", async () => {
-    // 10 of token0 arrived at block 950, after the drain.
+    /*-
+     *  10 of token0 arrived at block 950, after the drain: the wallet
+     *  held 610 as the rebalance began and 510 before its mint.
+     */
     lifetimeHodl.deposits = [
       { raw0: "10", raw1: "0", block: 950, kind: "fresh", txHash: "0xlate" },
     ];
-    const o = passOpts([fromEmptied()]);
+    const atStart = { amount0: 610, amount1: 540 };
+    const beforeMint = { amount0: 510, amount1: 638 };
+    const o = passOpts([fromEmptied({ atStart, beforeMint })]);
     const told = await linesOf(o);
     assert.equal(told.length, 1);
     assert.match(told[0], /cover its own swaps alone/);
     assert.match(told[0], /because a deposit arrived after the drain/);
-    assert.deepEqual(o.events[0].walletReadings.afterDrain, {
-      amount0: 600,
-      amount1: 540,
+    assert.deepEqual(o.events[0].walletReadings.afterDrain, atStart);
+  });
+
+  it("covers its own swaps alone when another position that shares a coin rebalanced after the drain", async () => {
+    /*-
+     *  Another running position of the wallet holds token0 too. It
+     *  rebalanced at block 950, between this NFT's drain at 900 and this
+     *  mint at 1,000, and a rebalance mints with the wallet's whole
+     *  balance of its two coins.
+     */
+    const other = {
+      running: true,
+      walletAddress: WALLET,
+      activePosition: { token0: "0x" + "c2".repeat(20), token1: TOKEN0 },
+      rebalanceEvents: [{ blockNumber: 950 }],
+    };
+    const o = passOpts([fromEmptied()], { botState: stateSeeing(other) });
+    const told = await linesOf(o);
+    assert.equal(told.length, 1);
+    assert.match(told[0], /cover its own swaps alone/);
+    assert.match(
+      told[0],
+      /because another position that holds one of the two coins rebalanced or compounded after the drain/,
+    );
+    assert.deepEqual(o.events[0].beforeRebalance, AT_START);
+    assert.equal("drainBlock" in o.events[0].walletReadings, false);
+
+    // One that rebalanced before the drain, or shares no coin, changes nothing.
+    const earlier = { ...other, rebalanceEvents: [{ blockNumber: 880 }] };
+    const apart = {
+      ...other,
+      activePosition: {
+        token0: "0x" + "c2".repeat(20),
+        token1: "0x" + "d3".repeat(20),
+      },
+    };
+    const kept = passOpts([fromEmptied()], {
+      botState: stateSeeing(earlier, apart),
     });
+    const said = await linesOf(kept);
+    assert.match(said[0], /run from the earlier drain at block 900/);
+    assert.deepEqual(kept.events[0].beforeRebalance, READINGS.afterDrain);
   });
 });

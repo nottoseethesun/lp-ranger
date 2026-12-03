@@ -24,7 +24,10 @@
  * (`countedFor`). A deposit only this position holds the coin of comes
  * out the same either way. At the end of a scan pass, `depositTakenAt`
  * answers what one of its rebalances took, for that rebalance's Activity
- * Log figures (src/bot/rebalance-activity-figures.js).
+ * Log figures (src/bot/rebalance-activity-figures.js), and
+ * `anotherHolderMovedIn` answers whether another position that shares a
+ * coin rebalanced or compounded in a span of blocks, for the figures of
+ * a rebalance that found its NFT already empty.
  *
  * A deposit brings one of its pool's two coins, never both: a
  * transaction in which both come in is a drain or a fee collection, not
@@ -92,21 +95,46 @@ function _entriesOf(s) {
 }
 
 /**
+ * A state's pool's two coins, in lower case, or null while its state
+ * names none.
+ *
+ * @param {object} s  A bot state.
+ * @returns {string[]|null}
+ */
+function _coinsOf(s) {
+  const ap = s?.activePosition;
+  if (!ap?.token0 || !ap?.token1) return null;
+  return [ap.token0.toLowerCase(), ap.token1.toLowerCase()];
+}
+
+/**
+ * A state's compound records that this wallet paid for, each with the
+ * block it was made in. An addition another wallet paid for is in the
+ * compound list too, and moved none of this wallet's coins
+ * (`paidForByAnotherWallet`, src/bot/counted-deposits.js).
+ *
+ * @param {object} s  A bot state.
+ * @returns {object[]}
+ */
+function _ownCompoundsOf(s) {
+  const byAnother = paidForByAnotherWallet(s.lifetimeHodlAmounts?.deposits);
+  return (Array.isArray(s.compoundHistory) ? s.compoundHistory : []).filter(
+    (c) => isPlainObject(c) && Number.isInteger(c.blockNumber) && !byAnother(c),
+  );
+}
+
+/**
  * A state's compounds that take the wallet's coins: each with its block,
  * the coins its deposit took beyond its fees, and the wallet's two coins
- * before its collect when it read them. An addition another wallet paid
- * for is in the compound list too, and takes none of them
- * (`paidForByAnotherWallet`, src/bot/counted-deposits.js).
+ * before its collect when it read them. One whose record names no fees
+ * is left out, since what it took cannot be told.
  *
  * @param {object} s  A bot state.
  * @returns {object[]}
  */
 function _compoundsOf(s) {
   const out = [];
-  const byAnother = paidForByAnotherWallet(s.lifetimeHodlAmounts?.deposits);
-  for (const c of Array.isArray(s.compoundHistory) ? s.compoundHistory : []) {
-    if (!isPlainObject(c) || !Number.isInteger(c.blockNumber)) continue;
-    if (byAnother(c)) continue;
+  for (const c of _ownCompoundsOf(s)) {
     const fee0 = _unitsOrNull(c.amount0Compounded);
     const fee1 = _unitsOrNull(c.amount1Compounded);
     if (fee0 === null || fee1 === null) continue;
@@ -145,8 +173,8 @@ function holdersOf(states, self, selfEvents) {
   const holders = [];
   let selfId = null;
   states.forEach((s, i) => {
-    const ap = s.activePosition;
-    if (!ap?.token0 || !ap?.token1) return;
+    const coins = _coinsOf(s);
+    if (coins === null) return;
     const id = String(i);
     if (s === self) selfId = id;
     const deposits = [];
@@ -159,7 +187,7 @@ function holdersOf(states, self, selfEvents) {
       });
     holders.push({
       id,
-      coins: [ap.token0.toLowerCase(), ap.token1.toLowerCase()],
+      coins,
       deposits,
       mints: _mintsOf(
         s === self && selfEvents ? selfEvents : s.rebalanceEvents,
@@ -322,7 +350,48 @@ function depositTakenAt(botState, events, block, decimals) {
   };
 }
 
+/**
+ * Whether another running position of the wallet, one that holds either
+ * of this position's two coins, made a move in a span of blocks: a
+ * rebalance, at its new NFT's mint block, or a compound.
+ *
+ * A rebalance mints with the wallet's whole balance of its two coins, and
+ * a compound can take wallet coins beyond its fees. So either one, made
+ * by a position that shares a coin, moves that coin in the wallet for a
+ * reason that is not this position's. A rebalance that found its NFT
+ * already empty asks this of the blocks between that NFT's drain and its
+ * own mint, where its figures may run from the drain only if the coins
+ * it began with are the ones that drain left (`settledReadings`,
+ * src/bot/rebalance-activity-figures.js).
+ *
+ * Only a move with a record is seen. Another position's own attempt that
+ * drained in the span and has not minted yet is in neither list.
+ *
+ * @param {object} botState  The position's bot state.
+ * @param {number} afterBlock  The span starts after this block.
+ * @param {number} throughBlock  The span's last block.
+ * @returns {boolean}  False also when the position cannot see the running
+ *   positions, or its state names no coins.
+ */
+function anotherHolderMovedIn(botState, afterBlock, throughBlock) {
+  if (typeof botState?._walletDepositStates !== "function") return false;
+  const mine = _coinsOf(botState);
+  if (mine === null) return false;
+  const inSpan = (block) => block > afterBlock && block <= throughBlock;
+  return botState._walletDepositStates().some((s) => {
+    if (s === botState) return false;
+    const theirs = _coinsOf(s);
+    if (theirs === null || !theirs.some((coin) => mine.includes(coin)))
+      return false;
+    return (
+      _mintsOf(s.rebalanceEvents).some(inSpan) ||
+      _ownCompoundsOf(s).some((c) => inSpan(c.blockNumber))
+    );
+  });
+}
+
 module.exports = {
+  anotherHolderMovedIn,
   depositAttribution,
   depositTakenAt,
   holdersOf,

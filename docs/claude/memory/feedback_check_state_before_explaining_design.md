@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: feedback
   originSessionId: 5204a00a-4efb-4764-869d-4cdadbf354e2
-  modified: 2026-10-01T20:52:47.892Z
+  modified: 2026-12-03T08:27:16.924Z
 ---
 
 When the answer to "why does the code do X" is about to be
@@ -57,6 +57,40 @@ So when describing a mechanism a path skips, name the property it lacks
 rather than the function it omits. Resilience and selection are separate
 claims, and "does not call the failover function" collapses them
 ([[feedback_distinct_terms_for_distinct_things]]).
+
+## The same check before calling something a bug (2026-12-03)
+
+Before telling the user that something found in the code or in their
+data is an open bug, search what is already recorded about it: the
+roadmap pages (`docs/roadmap/`), docs/engineering.md, this folder's
+notes and the README's rows. A filed nice-to-have is not a bug, and its
+note may say not to implement it.
+
+**Why.** Reviewing a real rebalance on 2026-12-03, I saw that the
+install's event cache had no record of it, found the cause in the event
+scanner, and reported it to the user as "Open, found in the real case",
+with a fix offered. They answered: "Please go ahead and fix any bugs
+that are definitely bugs and that have a clear best fix." I wrote the
+fix, its tests and its proofs. Only when I went to update the docs did I
+find the paragraph in docs/engineering.md that describes this exact gap,
+its roadmap page "Record Rebalances Made Outside LP Ranger Without a
+Reload" (status: "Nice-to-have — not a bug"), with the same fix written
+down, and the note [[project_rebalance_data_lag]]: "Do not implement
+until user explicitly picks it up." The scanner's own comment and its
+log line had named the gap too. One grep of the docs for the log line
+would have shown all of it before I said "bug".
+
+**How to apply.**
+
+- Grep first, with the words the code itself uses: a log line, a
+  function name, a comment's phrase.
+- When it is filed, say so: "this is your filed nice-to-have X", with
+  what the case adds, and do not offer it as a bug.
+- A go-ahead the user gave on my wrong label is not their word on the
+  filed item. Tell them the label was wrong, take the work out of the
+  tree, keep it where it can be put back, and wait for their explicit
+  word ([[feedback_nice_to_haves_not_bugs]],
+  [[feedback_wait_for_signoff]]).
 
 Related: [[feedback_verify_before_claiming]],
 [[feedback_dont_invent_a_requirement]].

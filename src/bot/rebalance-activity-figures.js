@@ -63,13 +63,14 @@
  * the drain's block as `drainBlock`. The drain's readings are used only
  * when the coins the rebalance began with are the coins that drain left,
  * swapped or not (`settledReadings`): no deposit arrived after the
- * drain, and the wallet as it began holds what the drain left, or less
- * of one coin and more of the other. Otherwise `atStart` serves as both
- * drain readings, and the figures cover that rebalance's own swaps
- * alone, as they do when no drain was found. Deposits are final only
- * after the scan that follows, so the pass settles this and stores the
- * Historical figure then; until it does, the figure is unknown
- * (`historicalAtCreation`).
+ * drain, no other running position that holds one of the two coins
+ * rebalanced or compounded after it, and the wallet as it began holds
+ * what the drain left, or less of one coin and more of the other.
+ * Otherwise `atStart` serves as both drain readings, and the figures
+ * cover that rebalance's own swaps alone, as they do when no drain was
+ * found. Deposits are final only after the scan that follows, so the
+ * pass settles this and stores the Historical figure then; until it
+ * does, the figure is unknown (`historicalAtCreation`).
  *
  * **Finishing an entry.** A Rebalance event waiting for its figures
  * carries `figuresDue: true`: one the bot made, from the moment it
@@ -513,8 +514,11 @@ function _withFigure(historical) {
  * change them: not at all, or less of one coin and more of the other.
  *
  * Both coins lower, both higher, or one alone moved, is something else:
- * coins sent out or in, or another position's move of a coin both hold.
- * The drain then does not describe what the rebalance began with.
+ * coins sent out or in. The drain then does not describe what the
+ * rebalance began with. The shape alone cannot tell a swap from another
+ * position's move of a coin both hold, which can also leave less of one
+ * coin and more of the other; `settledReadings` asks that of the
+ * positions' own records.
  *
  * @param {{amount0: number, amount1: number}} afterDrain  The wallet at
  *   the end of the drain's block.
@@ -541,6 +545,11 @@ function _onlySwapsBetween(afterDrain, atStart) {
  * - no deposit arrived after the drain. One that did is in the wallet
  *   before the mint and was never in the wallet around the drain, where
  *   the deposit set aside is capped, so it would read as a gain;
+ * - no other running position that holds one of the two coins rebalanced
+ *   or compounded after the drain. A rebalance mints with the wallet's
+ *   whole balance of its two coins, so it takes what this position's
+ *   drain left of a coin both hold, and the drain would then be
+ *   measured against coins that went into another position;
  * - the wallet as the rebalance began holds what the drain left, or less
  *   of one coin and more of the other (`_onlySwapsBetween`). This is what
  *   keeps a position closed long ago, whose coins have since left the
@@ -554,13 +563,19 @@ function _onlySwapsBetween(afterDrain, atStart) {
  *   `beforeMint` and `drainBlock`.
  * @param {{amount0: number, amount1: number}} depositsSince  The deposits
  *   counted after the drain's block and up to the mint.
+ * @param {boolean} anotherMoved  Whether another running position that
+ *   holds one of the two coins rebalanced or compounded after the
+ *   drain's block and up to the mint.
  * @returns {{readings: object, why: string|null}}  The readings to finish
  *   from, and why they are not the drain's, or null when they are.
  */
-function settledReadings(readings, depositsSince) {
+function settledReadings(readings, depositsSince, anotherMoved) {
   let why = null;
   if (depositsSince.amount0 > 0 || depositsSince.amount1 > 0)
     why = "a deposit arrived after the drain";
+  else if (anotherMoved === true)
+    why =
+      "another position that holds one of the two coins rebalanced or compounded after the drain";
   else if (
     !isCoinPair(readings.afterDrain) ||
     !isCoinPair(readings.beforeDrain) ||
@@ -593,7 +608,9 @@ function _settle(readings, ev, ctx) {
     ctx.decimals1,
     ev.blockNumber,
   );
-  const settled = settledReadings(readings, depositsSince);
+  const anotherMoved =
+    ctx.anotherPositionMoved?.(readings.drainBlock, ev.blockNumber) === true;
+  const settled = settledReadings(readings, depositsSince, anotherMoved);
   ctx.onDrainSettled?.(ev, readings.drainBlock, settled.why);
   return settled.readings;
 }
@@ -666,10 +683,15 @@ async function _finishOne(ev, ctx) {
  * @param {Function} [ctx.onReadFailure]  Told of each failed reading.
  * @param {Function} [ctx.onFinishFailure]  Told of each event a failure
  *   left due, such as a price lookup that threw.
+ * @param {(afterBlock: number, throughBlock: number) => boolean}
+ *   [ctx.anotherPositionMoved]  Whether another running position that
+ *   holds one of the two coins rebalanced or compounded in those blocks
+ *   (`anotherHolderMovedIn`, src/bot/deposit-attribution-inputs.js).
  * @param {(ev: object, drainBlock: number, why: string|null) => void}
  *   [ctx.onDrainSettled]  Told, for each event whose rebalance found its
- *   NFT already empty, which readings it is finished from: `why` is null
- *   when they are the drain's, else why they are not (`settledReadings`).
+ *   NFT already empty and whose drain was found, which readings it is
+ *   finished from: `why` is null when they are the drain's, else why
+ *   they are not (`settledReadings`).
  * @returns {Promise<Map<string, object>>}  Finished records by
  *   transaction hash; an event left out stays due.
  */

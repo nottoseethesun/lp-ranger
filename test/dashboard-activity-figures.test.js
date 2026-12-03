@@ -352,6 +352,25 @@ describe("refreshActivityCurrent", () => {
     assert.equal(figuresLine(), "Current: -1% · Historical: -1%");
   });
 
+  it("fills in Historical too, for an entry whose Historical waits for the scan", () => {
+    /*-
+     *  A rebalance that found its position already emptied stores no
+     *  Historical figure when it is made: the scan that follows settles
+     *  which coins it started with, and stores the figure then.
+     */
+    const due = {
+      txHash: REBALANCE_TX,
+      figuresDue: true,
+      historical: { impermanentLossGainPct: null },
+    };
+    drawRebalance(due, stateAt(1, 1));
+    assert.equal(figuresLine(), "Current: — · Historical: —");
+    figs.refreshActivityCurrent({
+      [KEY]: stateAt(1, 1, { rebalanceEvents: [rebalanceRecord()] }),
+    });
+    assert.equal(figuresLine(), "Current: -1% · Historical: -1%");
+  });
+
   it("updates a compound's Current from its record", () => {
     drawCompound(compoundRecord(), stateAt(2, 1));
     figs.refreshActivityCurrent({

@@ -51,6 +51,14 @@
  * every event type ends at the same block, each NFT starting at its own
  * floor. The per-NFT path resolves it once per event type for the same
  * reason.
+ *
+ * ## One NFT's newest events
+ *
+ * `fetchNewestNftEvents` is the one read here that does not fetch a
+ * whole history. A caller that wants only an NFT's latest event of a
+ * type walks the windows from the head down and stops at the first that
+ * holds one. It shares the query, the decoder and the order with the
+ * batch read, so the two cannot disagree about a log.
  */
 
 const config = require("../lib/config");
@@ -206,7 +214,10 @@ function emptyEvents(names = EVENT_NAMES) {
  * The label names the group's first NFT and how many follow it, so the
  * progress lines of two reads running at once can be told apart.
  *
- * @param {object} o  Scan options shared by every group.
+ * @param {object} o  Scan options shared by every group. `direction` and
+ *   `onChunk`, when given, go to `scanChunked` as they are: a read of
+ *   an NFT's newest events walks from the head down and stops early
+ *   (`fetchNewestNftEvents`).
  * @param {string} name  Event type.
  * @param {string[]} groupIds  The group's token ids, in decimal.
  * @returns {Promise<object[]>}  Raw logs.
@@ -221,6 +232,8 @@ async function _scanGroup(o, name, groupIds) {
     fromBlock: o.fromBlock,
     toBlock: o.toBlock,
     chunkSize: o.chunkSize,
+    direction: o.direction,
+    onChunk: o.onChunk,
     label,
     query: (f, t) =>
       o.provider.getLogs({
@@ -355,6 +368,69 @@ async function fetchChainNftEvents(o) {
 }
 
 /**
+ * One NFT's newest events of each type asked for: the events in the
+ * newest window of blocks that holds any, in chain order.
+ *
+ * For a caller that wants an NFT's LATEST event of a type and not its
+ * whole history. A rebalance that found its NFT already empty wants that
+ * NFT's final `Collect` and its last `DecreaseLiquidity`
+ * (src/bot/earlier-drain.js). Both sit near the chain's head, while the
+ * floor sits at the NFT's mint, or at the pool's creation when no mint
+ * is named. Read oldest first, the walk pays for the NFT's whole life,
+ * or the pool's, to reach them. This walks each type's windows from the
+ * head down and stops at the first one that answers, so the cost is how
+ * long ago the event was, not how old the NFT is.
+ *
+ * Each type is walked on its own, so the two fields can come from
+ * different windows. A type with no event at or above the floor is
+ * walked to the floor, and its field is empty.
+ *
+ * @param {object} o
+ * @param {string|number} o.tokenId  The NFT.
+ * @param {number} o.fromBlock   The NFT's floor, which the caller takes
+ *   through src/bot/nft-mint-blocks.js as every per-NFT scan does.
+ * @param {object} o.provider    ethers provider.
+ * @param {object} o.iface       ethers Interface carrying the events.
+ * @param {string} o.address     NonfungiblePositionManager address.
+ * @param {number} [o.toBlock]   Head block. Resolved once when absent, so
+ *   every event type starts from the same block.
+ * @param {number} [o.chunkSize] Block-window width.
+ * @param {Function} o.parseLogs (iface, logs) -> decoded events.
+ * @param {Iterable<string>} [o.eventNames]  Event types to fetch;
+ *   defaults to all three. See `eventNamesOf`.
+ * @returns {Promise<object>}  One entry, shaped as `emptyEvents` shapes
+ *   it: a field for each event type asked for.
+ * @throws When a window's read fails.
+ */
+async function fetchNewestNftEvents(o) {
+  const names = eventNamesOf(o.eventNames);
+  const id = String(o.tokenId);
+  const head =
+    typeof o.toBlock === "number"
+      ? o.toBlock
+      : await o.provider.getBlockNumber();
+  const base = {
+    provider: o.provider,
+    iface: o.iface,
+    address: o.address,
+    fromBlock: o.fromBlock,
+    toBlock: head,
+    chunkSize: o.chunkSize,
+    direction: "desc",
+    onChunk: (found) => found.length > 0,
+  };
+  const scans = names.map((name) => _scanGroup(base, name, [id]));
+  const perName = await Promise.all(scans);
+  const entry = emptyEvents(names);
+  names.forEach((name, i) => {
+    const logs = [...perName[i]].sort(_byChainOrder);
+    entry[FIELD_OF[name]] = o.parseLogs(o.iface, logs);
+    if (name === "IncreaseLiquidity") entry.ilLogsCount = logs.length;
+  });
+  return entry;
+}
+
+/**
  * One read, shared by every consumer in a pass.
  *
  * The first call starts the read, and every later call gets the same
@@ -445,6 +521,7 @@ module.exports = {
   scanFloors,
   emptyEvents,
   fetchChainNftEvents,
+  fetchNewestNftEvents,
   scanChainNftEvents,
   shareRead,
   eventsFor,

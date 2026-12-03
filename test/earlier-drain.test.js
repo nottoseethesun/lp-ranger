@@ -28,6 +28,7 @@ const assert = require("node:assert/strict");
 const { format } = require("node:util");
 
 const { _setSinkForTests } = require("../src/lib/log");
+const { setTokenSymbol } = require("../src/lib/token-symbol-cache");
 const { finalCollectOf } = require("../src/bot/position-history-scan-helpers");
 
 const HELPERS = require.resolve("../src/bot/position-history-scan-helpers");
@@ -79,8 +80,9 @@ const BEFORE_MINT = Object.freeze({ amount0: 158000, amount1: 344000000 });
 const PRICES = Object.freeze({ price0: 0.002, price1: 0.0000008 });
 
 /**
- * The NFT's history as the chain gave it: two of its compounds' collects,
- * then the drain, whose Collect is the last.
+ * The NFT's newest events as the read from the head down gives them. One
+ * window held them all: two of its compounds' collects, then the drain,
+ * whose Collect is the last.
  */
 function nftHistory() {
   return {
@@ -185,14 +187,16 @@ function captureLog() {
 
 /**
  * Stand-ins for the search's reads of the chain, recording what each was
- * asked: the NFT's history, the pool's floor, and the wallet at a block.
+ * asked: the NFT's newest events, the pool's floor, and the wallet at a
+ * block. The read from the head down is tested on its own, against a
+ * node (test/nft-events-newest.test.js).
  * @param {object} [over]  Reads to replace, by name.
  * @returns {{asked: object, stand: object}}  `stand` by module path.
  */
 function reads(over = {}) {
   const asked = { history: [], floor: [], balances: [] };
   const all = {
-    scanCollectAndDrain: async (tokenId, _provider, from) => {
+    scanNewestCollectAndDrain: async (tokenId, _provider, from) => {
       asked.history.push({ tokenId, from });
       return nftHistory();
     },
@@ -242,7 +246,30 @@ describe("a rebalance that found its NFT already empty", () => {
     assert.equal(told.length, 1);
     assert.match(told[0], /NFT #100001/);
     assert.match(told[0], /at block 9000/);
-    assert.match(told[0], /gave back 300000 .* and 80000 /);
+    // No symbol is cached for these tokens: each goes by its short address.
+    assert.match(
+      told[0],
+      /gave back 300000 0xc0c0…0c0 and 80000 0xc1c1…1c1, which/,
+    );
+  });
+
+  it("names each coin by its token's symbol when one is cached", async () => {
+    const withSymbols = {
+      ...emptiedResult(),
+      token0: "0x" + "d0".repeat(20),
+      token1: "0x" + "d1".repeat(20),
+    };
+    setTokenSymbol(withSymbols.token0, "AAA");
+    setTokenSymbol(withSymbols.token1, "BBB");
+    const { stand } = reads({
+      scanNewestCollectAndDrain: async () => ({
+        ...nftHistory(),
+        dlEvents: [],
+      }),
+    });
+    const lines = await searchBack(stand, withSymbols, EVENTS);
+    const told = lines.filter((l) => l.includes("already empty"));
+    assert.match(told[0], /gave back 300000 AAA and 80000 BBB, which/);
   });
 
   it("keeps the wallet around the drain, with the drain's block, for the entry's figures", async () => {
@@ -265,7 +292,10 @@ describe("a rebalance that found its NFT already empty", () => {
     const told = lines.filter((l) => l.includes("its drain was at block"));
     assert.equal(told.length, 1);
     assert.match(told[0], /block 9000/);
-    assert.match(told[0], /500 .* and 600000 .* before it/);
+    assert.match(
+      told[0],
+      /held 500 0xc0c0…0c0 and 600000 0xc1c1…1c1 before it/,
+    );
   });
 
   it("reads from the pool's floor when the events do not name the NFT's mint", async () => {
@@ -277,8 +307,10 @@ describe("a rebalance that found its NFT already empty", () => {
     assert.equal(result.amount0Collected, GAVE_BACK.amount0);
   });
 
-  it("leaves the wallet's coins and readings, and says so, when the history cannot be read", async () => {
-    const { asked, stand } = reads({ scanCollectAndDrain: async () => null });
+  it("leaves the wallet's coins and readings, and says so, when the NFT has no Collect", async () => {
+    const { asked, stand } = reads({
+      scanNewestCollectAndDrain: async () => null,
+    });
     const result = emptiedResult();
     const lines = await searchBack(stand, result, EVENTS);
     assert.equal(result.amount0Collected, WALLET_AT_START.amount0);
@@ -288,7 +320,43 @@ describe("a rebalance that found its NFT already empty", () => {
     const told = lines.filter((l) => l.includes("could not be read"));
     assert.equal(told.length, 1);
     assert.match(told[0], /NFT #100001/);
+    assert.match(told[0], /it has no Collect on the chain/);
     assert.match(told[0], /Re-scan Prices/);
+  });
+
+  it("leaves them, and says why, when the read of the NFT's events fails", async () => {
+    const { asked, stand } = reads({
+      scanNewestCollectAndDrain: async () => {
+        throw new Error("rate limited");
+      },
+    });
+    const result = emptiedResult();
+    const lines = await searchBack(stand, result, EVENTS);
+    assert.equal(result.amount0Collected, WALLET_AT_START.amount0);
+    assert.deepEqual(result.walletReadings, AS_IT_BEGAN);
+    assert.deepEqual(asked.balances, []);
+    const told = lines.filter((l) => l.includes("could not be read"));
+    assert.equal(told.length, 1);
+    assert.match(told[0], /from the chain \(rate limited\)/);
+  });
+
+  it("leaves them, and does not throw, when what the read answers cannot be used", async () => {
+    // Events with no Collect among them: the read answers null for that.
+    const { stand } = reads({
+      scanNewestCollectAndDrain: async () => ({
+        collectEvents: [],
+        dlEvents: [],
+      }),
+    });
+    const result = emptiedResult();
+    const lines = await searchBack(stand, result, EVENTS);
+    assert.equal(result.amount0Collected, WALLET_AT_START.amount0);
+    assert.equal(result.amount1Collected, WALLET_AT_START.amount1);
+    assert.deepEqual(result.walletReadings, AS_IT_BEGAN);
+    const told = lines.filter((l) => l.includes("earlier drain failed"));
+    assert.equal(told.length, 1);
+    assert.match(told[0], /NFT #100001/);
+    assert.match(told[0], /What it had found by then stands/);
   });
 
   it("leaves them, and does not throw, when the floor's lookup fails", async () => {
@@ -306,7 +374,10 @@ describe("a rebalance that found its NFT already empty", () => {
 
   it("still counts what the NFT gave back when its history shows no drain", async () => {
     const { asked, stand } = reads({
-      scanCollectAndDrain: async () => ({ ...nftHistory(), dlEvents: [] }),
+      scanNewestCollectAndDrain: async () => ({
+        ...nftHistory(),
+        dlEvents: [],
+      }),
     });
     const result = emptiedResult();
     const lines = await searchBack(stand, result, EVENTS);
@@ -338,7 +409,7 @@ describe("a rebalance that drained its NFT itself", () => {
       throw new Error("no read is due for a rebalance that drained");
     };
     const { stand } = reads({
-      scanCollectAndDrain: unexpected,
+      scanNewestCollectAndDrain: unexpected,
       resolveScanFromBlock: unexpected,
       readBalanceUnitsAt: unexpected,
     });
@@ -403,8 +474,18 @@ describe("the step that records a rebalance", () => {
     return { out, logged, residuals };
   }
 
-  it("works the exit value out from what the NFT gave back, before anything is recorded", async () => {
-    const { out, logged, residuals } = await recordRebalance(reads().stand);
+  it("works the exit value out from what the NFT gave back, before its figures are recorded", async () => {
+    const { asked, stand } = reads();
+    const { out, logged, residuals } = await recordRebalance(stand);
+    /*-
+     *  The cycle hands the search the position's rebalance events, which
+     *  name the old NFT's mint. Without them every read's floor would be
+     *  the pool's.
+     */
+    assert.deepEqual(asked.history, [
+      { tokenId: "100001", from: OLD_MINT_BLOCK },
+    ]);
+    assert.deepEqual(asked.floor, []);
     assert.equal(out.rebalanced, true);
     assert.equal(logged.length, 1);
     assert.equal(logged[0].amount0Collected, GAVE_BACK.amount0);
@@ -434,7 +515,7 @@ describe("the step that records a rebalance", () => {
   });
 
   it("keeps the wallet's coins, and stores the Historical figure at once, when the NFT's history cannot be read", async () => {
-    const { stand } = reads({ scanCollectAndDrain: async () => null });
+    const { stand } = reads({ scanNewestCollectAndDrain: async () => null });
     const { logged } = await recordRebalance(stand);
     assert.equal(logged[0].amount0Collected, WALLET_AT_START.amount0);
     assert.equal(logged[0].exitValueUsd.toFixed(2), "592.00");

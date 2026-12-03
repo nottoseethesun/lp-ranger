@@ -353,17 +353,26 @@ whether the bot's own retry, a Rebalance Now or Manage on the closed
 position, drains nothing and works with the wallet's whole balance of
 the two coins, as every rebalance does. What it records as collected is
 not that balance but what the NFT gave back at its drain. As soon as it
-has minted, it reads the old NFT's `Collect` and `DecreaseLiquidity`
-history from the chain and takes the NFT's final `Collect`
-(`applyEarlierDrain`, `src/bot/earlier-drain.js`), the event a rebuilt
-period takes its exit value from (`finalCollectOf`,
+has minted, it reads the old NFT's newest `Collect` and
+`DecreaseLiquidity` events from the chain and takes the NFT's final
+`Collect` (`applyEarlierDrain`, `src/bot/earlier-drain.js`), the event a
+rebuilt period takes its exit value from (`finalCollectOf`,
 `src/bot/position-history-scan-helpers.js`). So the closing period's exit
 value, the rebalance log's entry and the wallet-leftover record leave
 out whatever else the wallet held and whatever the earlier attempt's
-swaps did. The read runs under the rebalance lock and never stops the
-rebalance. When it fails, the wallet's balance is recorded as before and
-the log says so; Re-scan Prices then works the exit value out again from
-the chain. The same search reads the wallet around that drain, for the
+swaps did. The read runs under the rebalance lock, so every other
+position's rebalance and compound waits for it, and a position re-opened
+with Manage is not saved as managed until it ends. So it walks from the
+chain's head down and stops at the first window of blocks that holds
+each event (`scanNewestCollectAndDrain`, over `fetchNewestNftEvents`,
+`src/bot/nft-events-batch.js`): its cost is how long ago the NFT was
+emptied, a request or two after a retry, not the NFT's age. Read oldest
+first it would cover the NFT's whole life, and the pool's for a
+re-opened position, whose rebalance runs before its first scan has
+named any mint: for a pool two years old, minutes of requests. The read
+never stops the rebalance. When it fails, the wallet's balance is
+recorded as before and the log says so; Re-scan Prices then works the
+exit value out again from the chain. The same search reads the wallet around that drain, for the
 rebalance's Activity Log entry
 ([Activity Log Figures](#activity-log-figures)).
 
@@ -2359,12 +2368,21 @@ rebalance began with are the coins that drain left, swapped or not
   Such a deposit is in the wallet before the mint and was never in the
   wallet around the drain, where the deposit set aside is capped, so it
   would read as a gain;
+- no other running position of the wallet that holds one of the two
+  coins rebalanced or compounded after the drain's block and up to the
+  mint (`anotherHolderMovedIn`, `src/bot/deposit-attribution-inputs.js`,
+  from each position's rebalance events and compound list). A rebalance
+  mints with the wallet's whole balance of its two coins, so another
+  position's takes what this drain left of a coin both hold. The two
+  coins then look as a swap leaves them, less of one and more of the
+  other, and the drain would be measured against coins that went into
+  another position;
 - the wallet as the rebalance began holds what the drain left, or less
   of one coin and more of the other. Both coins lower, both higher, or
   one alone moved, means something other than a swap moved them: coins
-  sent out or in, or another position's move of a coin both hold. This
-  keeps a position closed long ago, whose coins have since left the
-  wallet, from being measured against that old drain.
+  sent out or in. This keeps a position closed long ago, whose coins
+  have since left the wallet, from being measured against that old
+  drain.
 
 Otherwise `atStart` serves as both drain readings, the figures cover
 that rebalance's own swaps alone, and `drainBlock` is dropped. Deposits
@@ -2517,9 +2535,19 @@ reports, so the two rules that pair a move's transactions,
 
 ### Limitations of the Figures
 
-- A rebalance retried after an earlier attempt swapped and stopped
-  starts its readings after that first swap, so the first swap's cost
-  is not in its figure.
+- A rebalance that found its NFT already empty is measured from the
+  earlier drain only under the three conditions above. With a deposit
+  after that drain, or another position's rebalance or compound of a
+  shared coin, or a drain that could not be found or read, its figure
+  covers its own swaps alone, so the earlier attempt's swaps are not in
+  it. So does the entry of such a rebalance made before LP Ranger
+  searched for the drain: its record holds the wallet as it began as
+  both drain readings.
+- Another position's own attempt that drained after this NFT's drain and
+  is still waiting for its mint is in no list, so the second condition
+  does not see it. What it put in the wallet of a coin both hold goes
+  into this rebalance's mint and reads as a gain, unless the two coins'
+  shape gives it away.
 - A rebalance rebuilt from the chain whose old NFT was emptied well
   before the new mint, by hand or by another tool, is read around that
   earlier emptying, so its figure takes in whatever the wallet did in
@@ -2783,10 +2811,24 @@ The last takes its floor from `result.mintBlockNumber`, which
 `supplementFromEvents` fills from the rebalance events before any scan
 runs.
 
+A fourth reads a single NFT's newest events only. A rebalance that found
+its NFT already empty takes that NFT's final `Collect` and its last
+`DecreaseLiquidity` (`src/bot/earlier-drain.js`; see
+[Sequence View](#sequence-view), "A rebalance that finds the NFT already
+empty"). It has the same floor, the NFT's mint
+when the position's rebalance events name it and the pool's floor
+otherwise, and the same head. It walks the windows from the head down
+and stops at the first that holds each event (`fetchNewestNftEvents`,
+`src/bot/nft-events-batch.js`), because it runs while the rebalance lock
+is held and the events it wants are the newest. Its floor is reached
+only for an NFT that has no such event.
+
 `test/nft-scan-floor-coverage.test.js` enforces this. It identifies a
 per-NFT scan two ways — by helper name (`scanNftEvents`,
-`detectCompoundsOnChain`, `scanCollectAndDrain`, and the batched
-`scanChainNftEvents` / `fetchChainNftEvents`) and by shape, where a
+`detectCompoundsOnChain`, `scanCollectAndDrain`,
+`scanNewestCollectAndDrain`, and `scanChainNftEvents`,
+`fetchChainNftEvents` and `fetchNewestNftEvents` in the batch module)
+and by shape, where a
 chunked scan whose `label` interpolates a `tokenId` is per-NFT whatever
 the helper is called. The shape detector is what covers a helper the
 list does not yet name. Each matched file must either require

@@ -15,6 +15,7 @@
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const {
+  anotherHolderMovedIn,
   depositAttribution,
   depositTakenAt,
   holdersOf,
@@ -338,5 +339,107 @@ describe("depositTakenAt", () => {
 
   it("is null without the running positions in view", () => {
     assert.equal(depositTakenAt(selfState(), [], 200, DECIMALS), null);
+  });
+});
+
+describe("anotherHolderMovedIn", () => {
+  /*-
+   *  The asking position's NFT was drained at block 200, and the
+   *  rebalance that found it empty minted at block 300. Its figures may
+   *  run from that drain only if no other position that shares a coin
+   *  rebalanced or compounded in between: a rebalance mints with the
+   *  wallet's whole balance of its two coins.
+   */
+  const DRAIN = 200;
+  const MINT = 300;
+
+  /** The asking position, seeing itself and the others given. */
+  function seeing(...others) {
+    const self = selfState();
+    self._walletDepositStates = () => [self, ...others];
+    return self;
+  }
+  const moved = (...others) =>
+    anotherHolderMovedIn(seeing(...others), DRAIN, MINT);
+  /** A compound this wallet paid for, whose record names no fees. */
+  const compoundAt = (blockNumber) => ({ blockNumber, txHash: "0xcomp" });
+
+  it("is true when a position that shares a coin rebalanced in the span", () => {
+    assert.equal(
+      moved(otherState({ rebalanceEvents: [{ blockNumber: 250 }] })),
+      true,
+    );
+    // The mint's own block is in the span; the drain's is not.
+    assert.equal(
+      moved(otherState({ rebalanceEvents: [{ blockNumber: 300 }] })),
+      true,
+    );
+    assert.equal(
+      moved(otherState({ rebalanceEvents: [{ blockNumber: 200 }] })),
+      false,
+    );
+    assert.equal(
+      moved(otherState({ rebalanceEvents: [{ blockNumber: 301 }] })),
+      false,
+    );
+  });
+
+  it("is true when it compounded in the span, whether or not its record names the fees", () => {
+    assert.equal(
+      moved(otherState({ compoundHistory: [compoundAt(250)] })),
+      true,
+    );
+    assert.equal(
+      moved(otherState({ compoundHistory: [compoundAt(199)] })),
+      false,
+    );
+  });
+
+  it("is false for a compound another wallet paid for, which moved none of this wallet's coins", () => {
+    const other = otherState({
+      lifetimeHodlAmounts: {
+        deposits: [
+          entry(1),
+          {
+            raw0: "0",
+            raw1: "400",
+            block: 250,
+            kind: "external",
+            txHash: "0xadd",
+            tokenId: "2",
+          },
+        ],
+        lastBlock: 50,
+      },
+      compoundHistory: [{ blockNumber: 250, txHash: "0xADD" }],
+    });
+    assert.equal(moved(other), false);
+  });
+
+  it("is false when the position that moved shares neither coin", () => {
+    const apart = otherState({
+      activePosition: { token0: "0xY", token1: "0xZ", tokenId: "3" },
+      rebalanceEvents: [{ blockNumber: 250 }],
+    });
+    assert.equal(moved(apart), false);
+    // One that names no coins yet cannot be said to share one.
+    const unnamed = otherState({
+      activePosition: null,
+      rebalanceEvents: [{ blockNumber: 250 }],
+    });
+    assert.equal(moved(unnamed), false);
+  });
+
+  it("does not count the asking position's own moves", () => {
+    const self = selfState({
+      rebalanceEvents: [{ blockNumber: 250 }, { blockNumber: 300 }],
+      compoundHistory: [compoundAt(260)],
+    });
+    self._walletDepositStates = () => [self, otherState()];
+    assert.equal(anotherHolderMovedIn(self, DRAIN, MINT), false);
+  });
+
+  it("is false without the running positions in view", () => {
+    assert.equal(anotherHolderMovedIn(selfState(), DRAIN, MINT), false);
   });
 });

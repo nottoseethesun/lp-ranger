@@ -355,4 +355,45 @@ describe("readBalanceAt", () => {
     assert.equal(await readBalanceUnitsAt(args(ethersLib)), 2500000n);
     assert.deepEqual(ethersLib.asked, { decimals: 0, blockTags: [777] });
   });
+
+  it("asks the token named about the wallet named, through the provider given", async () => {
+    /*-
+     *  A ledger of two tokens and two wallets: the right answer comes
+     *  only from the right token's contract, asked about the right owner.
+     */
+    const TOKEN = "0x95B30398aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    const OTHER_TOKEN = "0x" + "77".repeat(20);
+    const OWNER = "0x4e448400000000000000000000000000000000Cd";
+    const held = {
+      [TOKEN]: { [OWNER]: 2500000n, other: 9n },
+      [OTHER_TOKEN]: { [OWNER]: 31n },
+    };
+    const provider = { name: "the read provider" };
+    const built = [];
+    const ethersLib = {
+      Contract: class {
+        constructor(address, _abi, prov) {
+          built.push({ address, prov });
+          this.address = address;
+        }
+        async balanceOf(owner) {
+          return held[this.address][owner];
+        }
+      },
+    };
+    const read = (tokenAddress) =>
+      readBalanceUnitsAt({
+        tokenAddress,
+        wallet: OWNER,
+        blockTag: 777,
+        provider,
+        ethersLib,
+      });
+    assert.equal(await read(TOKEN), 2500000n);
+    assert.equal(await read(OTHER_TOKEN), 31n);
+    assert.deepEqual(built, [
+      { address: TOKEN, prov: provider },
+      { address: OTHER_TOKEN, prov: provider },
+    ]);
+  });
 });
