@@ -14,6 +14,8 @@ const { scanChunked } = require("./get-logs-chunked");
  *     the foreign-mint case.
  *   - `resolveChainFirstMint` — the earliest NFT that arrived as a mint:
  *     the first link of the chain the app infers, which per-day P&L needs.
+ *   - `lastMintHeld` — the NFT minted last among those a cached scan
+ *     already holds, which a mint met alone by a later scan replaces.
  *
  * See the docstrings on each function for the design rationale.  The
  * enhancement was introduced 2026-07-18 by the
@@ -280,8 +282,53 @@ function resolveChainFirstMint(cachedEvents, transfers) {
   };
 }
 
+/**
+ * The NFT minted last among those a cached scan already holds: the one a
+ * new mint replaces when a later scan meets that mint alone.
+ *
+ * The scanner reads consecutive mints as successive rebalances, each new
+ * mint replacing the one before it (`pairTransfers`,
+ * src/bot/event-scanner.js). A scan that continues from a cache reads only
+ * the blocks it has not read, so the mint before the first one it meets
+ * is not among its transfers. It is the newest NFT the cache's rebalances
+ * name, or, while the cache holds no rebalance yet, the chain's first
+ * mint (`resolveChainFirstMint`). Without it, a rebalance that another
+ * install made, or the owner by hand, was never listed: its mint found
+ * no partner.
+ *
+ * A mint this window brings is passed over. A rebalance the bot made
+ * itself is appended to the cache before a scan reads its blocks
+ * (`appendToPoolCache`, src/bot/pool-scanner.js), so the cache can already
+ * name the very mint the window holds; the NFT before that one is then
+ * the one to pair it with, and the pair, being the rebalance the cache
+ * holds, is dropped by its transaction when the two lists are merged.
+ *
+ * @param {object[]} cachedEvents  The cache's rebalance events, with the
+ *   chain's first mint on the array when the cache named one.
+ * @param {object[]} transfers  This window's transfers.
+ * @returns {string|null}  The NFT's id, or null when the cache holds no
+ *   mint before this window's.
+ */
+function lastMintHeld(cachedEvents, transfers) {
+  const minted = (transfers || [])
+    .filter((t) => t.direction === "in" && t.from === ZERO)
+    .map((t) => String(t.tokenId));
+  const inWindow = new Set(minted);
+  const newestFirst = [...(cachedEvents || [])].sort(
+    (a, b) => b.timestamp - a.timestamp,
+  );
+  for (const e of newestFirst) {
+    const id = String(e.newTokenId);
+    if (!inWindow.has(id)) return id;
+  }
+  const first = cachedEvents?.chainFirstTokenId;
+  if (first === undefined || first === null) return null;
+  return inWindow.has(String(first)) ? null : String(first);
+}
+
 module.exports = {
   resolveFirstMintWithForeign,
   resolveChainFirstMint,
+  lastMintHeld,
   findOriginalMintOnChain,
 };

@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: feedback
   originSessionId: 5204a00a-4efb-4764-869d-4cdadbf354e2
-  modified: 2026-12-03T08:27:16.924Z
+  modified: 2026-12-03T19:52:22.147Z
 ---
 
 When the answer to "why does the code do X" is about to be
@@ -75,10 +75,21 @@ fix, its tests and its proofs. Only when I went to update the docs did I
 find the paragraph in docs/engineering.md that describes this exact gap,
 its roadmap page "Record Rebalances Made Outside LP Ranger Without a
 Reload" (status: "Nice-to-have — not a bug"), with the same fix written
-down, and the note [[project_rebalance_data_lag]]: "Do not implement
-until user explicitly picks it up." The scanner's own comment and its
+down, and its memory note (removed since, when the user had it built):
+"Do not implement until user explicitly picks it up." The scanner's own comment and its
 log line had named the gap too. One grep of the docs for the log line
 would have shown all of it before I said "bug".
+
+**The same day, the other way round: work the user asked for had a
+page too.** They asked for the Activity Log figures of a rebalance made
+from an emptied position, and I planned it from the code and their
+message. The work was their filed nice-to-have "Calculate the Activity
+Log's Loss/Gain When a Prior Rebalance Failed". Its page said their road
+was Manage, and under "To settle first": "a move of another managed
+position whose pool holds one of the same coins. The figure has to leave
+those out." The audit then found two bugs in my work, one on each of
+those two lines. So: before planning work the user asks for, grep
+`docs/roadmap/` for it. A page there holds what they already decided.
 
 **How to apply.**
 

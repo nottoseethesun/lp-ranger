@@ -30,6 +30,7 @@ const { getPoolCreationBlockCached } = require("./pool-creation-block");
 const {
   resolveFirstMintWithForeign,
   resolveChainFirstMint,
+  lastMintHeld,
 } = require("./event-scanner-mint-lookup");
 
 // Most seconds between a paired Transfer-out and Transfer-in.
@@ -103,10 +104,15 @@ async function fetchTimestamps(provider, blockNumbers) {
  *   2. Consecutive mints: When the rebalancer does not burn the old NFT
  *      (just removes liquidity), consecutive Transfer-in events from 0x0
  *      represent rebalances — each new mint replaces the previous position.
+ *      The first mint here replaces the last one an earlier scan read,
+ *      when the caller names it: a scan that continues from a cache does
+ *      not read that mint again.
  * @param {object[]} transfers - Sorted transfer descriptors.
+ * @param {string|null} [heldBefore] - The NFT minted last among those the
+ *   cache already holds (`lastMintHeld`), or null for none.
  * @returns {RebalanceEvent[]}
  */
-function pairTransfers(transfers) {
+function pairTransfers(transfers, heldBefore = null) {
   const results = [];
   const used = new Set();
   const ZERO = "0x0000000000000000000000000000000000000000";
@@ -141,16 +147,19 @@ function pairTransfers(transfers) {
     (t, i) => !used.has(i) && t.direction === "in" && t.from === ZERO,
   );
 
-  for (let i = 1; i < mints.length; i++) {
-    results.push({
-      index: 0,
-      timestamp: mints[i].timestamp,
-      dateStr: new Date(mints[i].timestamp * 1000).toISOString(),
-      oldTokenId: mints[i - 1].tokenId,
-      newTokenId: mints[i].tokenId,
-      txHash: mints[i].txHash,
-      blockNumber: mints[i].blockNumber,
-    });
+  let replaced = heldBefore;
+  for (const mint of mints) {
+    if (replaced !== null)
+      results.push({
+        index: 0,
+        timestamp: mint.timestamp,
+        dateStr: new Date(mint.timestamp * 1000).toISOString(),
+        oldTokenId: replaced,
+        newTokenId: mint.tokenId,
+        txHash: mint.txHash,
+        blockNumber: mint.blockNumber,
+      });
+    replaced = mint.tokenId;
   }
 
   results.sort((a, b) => a.timestamp - b.timestamp);
@@ -501,10 +510,15 @@ async function _processRawEvents(
     (t) => t.direction === "in" && t.from === ZERO,
   );
   const newOuts = transfers.filter((t) => t.direction === "out");
-  const paired = pairTransfers(transfers);
-  /*- Diagnostic: surface when a new mint landed but produced no pair
-   *  (e.g. a single drain+mint rebalance whose prior mint lives only
-   *  in cachedEvents, so Pass 2's mints[i-1] context is missing). */
+  /*-
+   *  The mint before this window's first is not among its transfers when
+   *  the scan continues from a cache, so the cache names it. Without it a
+   *  rebalance this install did not make itself was never listed.
+   */
+  const heldBefore = lastMintHeld(cachedEvents, transfers);
+  const paired = pairTransfers(transfers, heldBefore);
+  /*- Diagnostic: surface when a new mint landed but produced no pair,
+   *  as the chain's first mint does: no NFT came before it. */
   log.info(
     "[event-scanner] new transfers in window: mints=%d outs=%d → paired=%d",
     newMints.length,

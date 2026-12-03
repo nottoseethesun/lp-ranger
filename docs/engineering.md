@@ -1771,7 +1771,11 @@ through `scanPoolHistory` (`src/bot/pool-scanner.js`). In order:
      `rebalancePairingWindowSec` (five minutes as shipped);
    - each remaining NFT minted to the wallet, with the one minted before
      it: the way LP Ranger rebalances, draining the old NFT and keeping
-     it.
+     it. The first such mint a scan reads is paired with the NFT minted
+     last among those the entry already holds (`lastMintHeld`,
+     `src/bot/event-scanner-mint-lookup.js`): the newest NFT its records
+     name, or, while it holds no record, the first NFT minted to the
+     wallet in the pool.
 6. **Writing.** It merges the new records with the entry's, one per
    transaction, numbers them in time order, works out the first-mint
    fields, and writes the entry back with `lastBlock` set to the last
@@ -1784,26 +1788,49 @@ A span the endpoint fails to answer is skipped, so the scan can finish.
 `lastBlock` then stops just before the first span skipped, so the next
 scan reads from there.
 
-Step 5 pairs only the transfers this scan read. A scan that starts after
-`lastBlock` therefore cannot pair the first new mint it reads, since that
-mint's predecessor is in the file rather than among them. Rebalances
-this install makes are unaffected, because each adds its record itself
-([When a File Changes](#when-a-file-changes)). A rebalance made outside
-this install, by hand or by another install, gets no record when it is
-that first new mint. Nothing reads the pool's history again on its own,
-so the record stays missing until Reload Current Position clears the
-file; the scan that follows reads every mint from the floor and pairs
-it. The reload has two limits. It runs only for a managed position that
-has finished syncing: its dialog says so otherwise and points to Manage,
+**A rebalance made outside this install**, by hand or by another
+install, is recorded by the scan that reads its mint. A scan that starts
+after `lastBlock` reads only the new blocks, so that mint's predecessor
+is in the file and not among the transfers read; step 5 takes it from
+the file. Rebalances this install makes add their record themselves
+([When a File Changes](#when-a-file-changes)), before a scan reads
+their blocks. The file then already names the mint the scan reads, so
+the scan pairs that mint with the NFT before it and the pair, being the
+record the file holds, is dropped when the two are merged by
+transaction.
+
+A scan is started when LP Ranger starts, when a position is taken under
+management, after each rebalance this install makes, and by Re-scan
+Prices and Reload Current Position; a request for a managed position's
+lifetime figures starts one too (`positionLifetime`,
+`src/bot/position-views.js`). So a rebalance made outside is listed at
+the next of those for its pool, with no reload.
+
+Two things still need Reload Current Position, which clears the file so
+that the scan that follows reads every mint from the floor:
+
+- A file written before a scan could do this may have passed over such
+  a rebalance: its `lastBlock` is beyond that mint, so no later scan
+  reads it. The next mint read after it is then paired with the NFT
+  before the missed one.
+- A pool whose history holds both ways of step 5, an NFT sent out and
+  another arriving within the window, and plain mints, can pair a mint
+  differently when read whole than when read scan by scan. Read whole,
+  an NFT that arrived by the first way is not among the plain mints, so
+  the next plain mint is paired with the plain mint before that. Read
+  scan by scan, it is paired with the newest NFT the file names, which
+  is the NFT it replaced. LP Ranger never sends its old NFT out, so only
+  a history made by other tools has both.
+
+The reload has two limits. It runs only for a managed position that has
+finished syncing: its dialog says so otherwise and points to Manage,
 and the server answers an unmanaged one 404. And it loses the route of
 every rebalance this install added, so Routed Via shows a dash for
 those rows ([What a File Holds](#what-a-file-holds)). The User Manual's
 section "Rebalancing or Compounding Outside LP Ranger"
-(`src/client/web/help-and-user-manual.html#outside-lp-ranger`) advises operators
-to make their own moves from another wallet, and walks them through the
-reload. The roadmap tracks recording such a rebalance without a reload
-as
-[Record Rebalances Made Outside LP Ranger Without a Reload](roadmap/nice-to-haves/project_rebalance_data_lag.md).
+(`src/client/web/help-and-user-manual.html#outside-lp-ranger`) advises
+operators to make their own moves from another wallet, and says what
+LP Ranger does with those made from its own.
 
 ### When a File Changes
 

@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: feedback
   originSessionId: 01dbcc05-c2af-4091-ac37-493cbfdfa591
-  modified: 2026-12-02T04:17:32.913Z
+  modified: 2026-12-03T16:26:02.304Z
 ---
 
 # Explaining to the user
@@ -124,6 +124,20 @@ written could not happen.
   carries exactly that stamp, so it came back." My reading of the
   complaint, not the user's words: "names", "includes" and "that
   midnight" each stood for a step the reader had to rebuild.
+
+- An item that asks for a ruling carries its own explanation
+  (2026-12-03). In a list headed "Waiting for your word" I put three
+  items in two sentences each, in my own shorthand: "Another position's
+  move makes the entry fall back to its own swaps. It is not subtracted
+  so the figure could still run from the emptying."; "Another position's
+  own abandoned try, still waiting for its mint, is not seen."; "Entries
+  made before this change keep their figures". The user: *"Gibberish -
+  explain that again much better"*, and the same for the other two. What
+  each needed: the figure and the screen it is on, the terms defined
+  once, a worked example with times and amounts in numbered steps, what
+  the entry shows each way, then the choice. When that does not fit a
+  list, the item gets a section of its own. My reading, not the user's
+  words: I had asked them to decide things I had not let them see.
 
 Related: [[feedback_operator_sees_ui_not_logs]] (answer in badge and
 dialog terms, not log terms), [[feedback_no_internal_constants_in_design_talk]]
