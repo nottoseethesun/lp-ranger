@@ -1433,7 +1433,8 @@ reaching `main`.
 ## Test-Time State Protection
 
 `scripts/check.js` copies the operator's files — those in
-`app-config/user-configurable/`, `app-data/` and `app-data/scan-cache/`,
+`app-config/user-configurable/`, `app-data/`, `app-data/scan-cache/` and
+the LP Position Accounting Ledgers' folder inside it,
 except each directory's `README.md` — to a fresh temporary directory, wipes
 the live copies, runs the test suite against vanilla state, and restores
 the originals in a `finally` block. Until then SIGINT, SIGTERM and SIGHUP

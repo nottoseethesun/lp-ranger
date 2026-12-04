@@ -9,7 +9,9 @@
  * - **The scan-cache folder**, `app-data/scan-cache/`
  *   (src/lib/scan-cache-dir.js) — event scans, LP position enumeration, P&L
  *   epochs and the lifetime HODL amounts kept beside them, block
- *   timestamps, pool creation blocks, token symbols, fetched prices.
+ *   timestamps, pool creation blocks, token symbols, fetched prices; and
+ *   each position's LP Position Accounting Ledger, in the folder
+ *   `lp-position-accounting-ledgers/` inside it.
  * - **Scan-derived records for each position** in
  *   `app-data/position-records.json` — compounded totals, per-NFT gas
  *   and compound figures, the HODL baseline and amounts, and the
@@ -53,8 +55,10 @@ clear-blockchain-scan-cache — rebuild the scan caches from the chain
 
 USAGE
   npm run clear-blockchain-scan-cache             Delete every scan cache
-                                                  in app-data/scan-cache/
-                                                  and the scan-derived
+                                                  in app-data/scan-cache/,
+                                                  the LP Position
+                                                  Accounting Ledgers in
+                                                  it, and the scan-derived
                                                   values in the position
                                                   records. Refused while
                                                   LP Ranger runs.
@@ -70,6 +74,9 @@ scans from the chain again, at about an hour per position.
 const { loadConfig, saveConfig } = require("../src/lib/bot-config-v2");
 const { CHAIN_DERIVED_POSITION_KEYS } = require("../src/lib/bot-config-keys");
 const { scanCacheDir } = require("../src/lib/scan-cache-dir");
+const {
+  LEDGERS_FOLDER,
+} = require("../src/lib/lp-position-accounting-ledger-names");
 
 const ROOT = path.resolve(__dirname, "..");
 const PID_FILE = path.join(ROOT, "tmp", "lp-ranger.pid");
@@ -131,32 +138,52 @@ function human(bytes) {
 }
 
 /**
- * Delete every file in the scan-cache folder, optionally keeping some
- * by name. The folder holds nothing but the scan caches, so all of it
- * goes.
- *
- * @param {object} [opts]
- * @param {boolean} [opts.dryRun]      Report without deleting.
- * @param {string[]} [opts.preserve]   Bare filenames to keep.
- * @returns {{files: string[], kept: string[], removed: number, bytes: number}}
+ * The names of the files a folder holds, its subfolders left out; none
+ * for a folder that is not there.
+ * @param {string} dir
+ * @returns {string[]}
  */
-function clearScanCache({ dryRun = false, preserve = [] } = {}) {
-  const keep = new Set(preserve);
-  const dir = scanCacheDir();
-  let entries;
+function _fileNamesIn(dir) {
   try {
-    entries = fs
+    return fs
       .readdirSync(dir, { withFileTypes: true })
       .filter((e) => e.isFile())
       .map((e) => e.name);
   } catch {
-    return { files: [], kept: [], removed: 0, bytes: 0 };
+    return [];
   }
+}
+
+/**
+ * Delete every file in the scan-cache folder, optionally keeping some
+ * by name, and every LP Position Accounting Ledger in its folder inside
+ * it (src/lib/lp-position-accounting-ledger-names.js). The folder holds
+ * nothing but the scan caches, and a ledger is worked out from the
+ * blockchain as they are, so all of it goes. The ledgers' folder goes
+ * with its last file; the next scan makes it again.
+ *
+ * @param {object} [opts]
+ * @param {boolean} [opts.dryRun]      Report without deleting.
+ * @param {string[]} [opts.preserve]   Bare filenames to keep, of the
+ *   scan-cache folder's own files; no ledger is ever kept.
+ * @param {string} [opts.dir]          The scan-cache folder; the
+ *   install's unless a test names one of its own.
+ * @returns {{files: string[], kept: string[], removed: number, bytes: number}}
+ */
+function clearScanCache({
+  dryRun = false,
+  preserve = [],
+  dir = scanCacheDir(),
+} = {}) {
+  const keep = new Set(preserve);
+  const entries = _fileNamesIn(dir);
+  const ledgers = path.join(dir, LEDGERS_FOLDER);
 
   const kept = entries.filter((f) => keep.has(f));
-  const files = entries
-    .filter((f) => !keep.has(f))
-    .map((f) => path.join(dir, f));
+  const files = [
+    ...entries.filter((f) => !keep.has(f)).map((f) => path.join(dir, f)),
+    ..._fileNamesIn(ledgers).map((f) => path.join(ledgers, f)),
+  ];
 
   let bytes = 0;
   for (const f of files) {
@@ -178,6 +205,12 @@ function clearScanCache({ dryRun = false, preserve = [] } = {}) {
         `[clear-cache] Could not delete ${path.relative(ROOT, f)}: ${e.message}`,
       );
     }
+  }
+  try {
+    fs.rmdirSync(ledgers);
+  } catch {
+    /*- Not there, or not empty: a file that could not be deleted is
+     *  named above, and anything else in it is not this command's. */
   }
   return { files, kept, removed, bytes };
 }

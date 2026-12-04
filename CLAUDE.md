@@ -159,7 +159,7 @@ of 150,000 characters, so the detail lives in those files.
 
 **[The rpc endpoints, chain scans and caches](docs/claude/CLAUDE-ARCHITECTURE-RPC-AND-SCANS.md):** Unified RPC failover · Global RPC request pacing · Chunked log queries · Disk cache · Event scanner rate limiting · Per-NFT scan windows · Pool-age optimisation · Epoch cache (pool-keyed P&L) · Cache scoping pattern · Every other cache of chain data leads its keys with the chain
 
-**[P&L, prices, gas and deposits](docs/claude/CLAUDE-ARCHITECTURE-PNL-AND-PRICES.md):** USD pricing · Price services in the operator's order · The price services' api keys · DexTools, a price now with a key · P&L breakdown · Gas tracking · Activity Log figures · Lifetime P&L · Impermanent loss/gain · Deposit count · Wallet residual tracking · Idle-driven price-lookup pause · Balanced-band Telegram notification
+**[P&L, prices, gas and deposits](docs/claude/CLAUDE-ARCHITECTURE-PNL-AND-PRICES.md):** USD pricing · Price services in the operator's order · The price services' api keys · DexTools, a price now with a key · P&L breakdown · Gas tracking · Activity Log figures · Lifetime P&L · Impermanent loss/gain · Deposit count · Wallet residual tracking · LP Position Accounting Ledgers · Idle-driven price-lookup pause · Balanced-band Telegram notification
 
 **[Settings, their checks and their files](docs/claude/CLAUDE-ARCHITECTURE-SETTINGS.md):** Atomic config write · App-managed config layout · Dashboard values are checked on the server, not in the browser · Every setting is checked before the app starts · Bot config persistence (v2)
 

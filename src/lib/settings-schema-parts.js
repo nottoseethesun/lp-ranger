@@ -160,12 +160,15 @@ function _dotted(pointer) {
 
 const _under = (at, key) => (at === "" ? key : `${at}.${key}`);
 
+/** What a key its schema does not name is, in a settings file. */
+const _NOT_A_SETTING = "is not a setting LP Ranger reads";
+
 /** One error's place, and the words for it. */
-function _refusal(file, e) {
+function _refusal(file, e, unnamed) {
   const at = _dotted(e.instancePath);
   if (e.keyword === "additionalProperties") {
     const key = _under(at, e.params.additionalProperty);
-    return [key, `${file} → ${key} is not a setting LP Ranger reads`];
+    return [key, `${file} → ${key} ${unnamed}`];
   }
   if (e.keyword === "required") {
     const key = _under(at, e.params.missingProperty);
@@ -191,18 +194,26 @@ function _refusal(file, e) {
 /**
  * Every problem Ajv found in one file, one for each value at fault, in
  * the words its schema carries. A name refused by `propertyNames` is
- * reported once, by that error rather than by the one inside it.
+ * reported once, by that error rather than by the one inside it. A value
+ * that fails the rule an `if` selected for it is reported by that rule's
+ * own errors; the `if` carries no words of its own, so its error is
+ * passed over.
  *
  * @param {string} file  The file's name, which each line begins with.
  * @param {object[]} errors  Ajv's errors, verbose, so each carries its
  *   schema and value.
+ * @param {string} [unnamed]  What a key the schema does not name is, in
+ *   this file: for a settings file, a setting LP Ranger does not read.
+ *   A file that holds no settings says what its keys are instead
+ *   (src/lib/lp-position-accounting-ledger-schema.js).
  * @returns {string[]}
  */
-function problemsFromErrors(file, errors) {
+function problemsFromErrors(file, errors, unnamed = _NOT_A_SETTING) {
   const byPlace = new Map();
   for (const e of errors) {
     if (e.propertyName !== undefined) continue;
-    const [place, words] = _refusal(file, e);
+    if (e.keyword === "if") continue;
+    const [place, words] = _refusal(file, e, unnamed);
     if (!byPlace.has(place)) byPlace.set(place, words);
   }
   return [...byPlace.values()];

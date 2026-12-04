@@ -166,7 +166,10 @@ node util/diagnostic/validate-config-values-with-any-user-overrides.js
 It lists every problem, or says there are none, and exits non-zero when
 there are any. The test suite checks only the files that ship, so local
 and CI results agree; this is how your own copies, `.env` and
-`bot-config.json` are checked.
+`bot-config.json` are checked. It checks the LP Position Accounting
+Ledgers in `app-data/scan-cache/` too, which startup also refuses to
+start on when one is damaged
+([The Check at Startup](engineering.md#the-check-at-startup)).
 
 To see the values it checks:
 

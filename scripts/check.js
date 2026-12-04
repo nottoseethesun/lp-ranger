@@ -37,6 +37,9 @@ const { log } = require("../src/lib/log");
 const {
   removeLeftoverTestTempFolders,
 } = require("../src/lib/test-temp-folders");
+const {
+  LEDGERS_FOLDER,
+} = require("../src/lib/lp-position-accounting-ledger-names");
 const { runAsync } = require("./_run-async");
 const { keptFoldersOutcome } = require("./_kept-folders");
 const { folderSnapshot, snapshotChanges } = require("./_folder-snapshot");
@@ -63,7 +66,18 @@ const _USER_CFG_DIR = path.join("app-config", "user-configurable");
 const _APP_DATA_DIR = "app-data";
 // The scan caches (src/lib/scan-cache-dir.js), a folder inside app-data/.
 const _SCAN_CACHE_DIR = path.join("app-data", "scan-cache");
-const _OPERATOR_STATE_DIRS = [_USER_CFG_DIR, _APP_DATA_DIR, _SCAN_CACHE_DIR];
+/*-
+ *  The LP Position Accounting Ledgers, a folder inside the scan caches'
+ *  (src/lib/lp-position-accounting-ledger-names.js). Each folder's files
+ *  are set aside and not its subfolders, so it is listed on its own.
+ */
+const _LEDGERS_DIR = path.join(_SCAN_CACHE_DIR, LEDGERS_FOLDER);
+const _OPERATOR_STATE_DIRS = [
+  _USER_CFG_DIR,
+  _APP_DATA_DIR,
+  _SCAN_CACHE_DIR,
+  _LEDGERS_DIR,
+];
 
 /*-
  *  The folders no test may write, held to what they held before the
@@ -721,13 +735,19 @@ function listTestFiles() {
 }
 
 /** Copy every operator-state file in app-config/user-configurable/,
- *  app-data/ and app-data/scan-cache/ (except each dir's tracked
- *  README.md) to `backup`.  Operator-state contents are protected on
- *  the same footing as `.env`: tests must not silently destroy them. */
+ *  app-data/, app-data/scan-cache/ and the ledgers' folder inside it
+ *  (except each dir's tracked README.md) to `backup`.  Operator-state
+ *  contents are protected on the same footing as `.env`: tests must not
+ *  silently destroy them. */
 function backupProdFiles(backup) {
   for (const dir of _OPERATOR_STATE_DIRS) {
-    fs.mkdirSync(path.join(backup, dir), { recursive: true });
+    /*-
+     *  A folder the install does not have yet gets no copy, so the
+     *  restore makes none either: the ledgers' folder is made by the
+     *  first scan, and a run of the tests must not make it first.
+     */
     if (!fs.existsSync(dir)) continue;
+    fs.mkdirSync(path.join(backup, dir), { recursive: true });
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       if (!entry.isFile()) continue;
       if (_IS_README(entry.name)) continue;
@@ -740,8 +760,8 @@ function backupProdFiles(backup) {
 }
 
 /** Delete operator-state files (app-config/user-configurable/,
- *  app-data/ and app-data/scan-cache/ contents, except each dir's
- *  README.md) so tests see vanilla state. */
+ *  app-data/, app-data/scan-cache/ and the ledgers' folder inside it,
+ *  except each dir's README.md) so tests see vanilla state. */
 function wipeRuntimeFiles() {
   for (const dir of _OPERATOR_STATE_DIRS) {
     _wipeDir(dir, _IS_README);
@@ -775,7 +795,8 @@ function _restoreDir(srcDir, dstDir, accept) {
 }
 
 /** Restore operator-state directories (app-config/user-configurable/,
- *  app-data/ and app-data/scan-cache/) from `backup`. */
+ *  app-data/, app-data/scan-cache/ and the ledgers' folder inside it)
+ *  from `backup`. */
 function restoreProdFiles(backup) {
   // Wipe any test-created runtime files, then copy originals back.
   for (const dir of _OPERATOR_STATE_DIRS) {

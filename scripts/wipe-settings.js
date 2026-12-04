@@ -13,6 +13,9 @@
 const { log } = require("../src/lib/log");
 const fs = require("fs");
 const path = require("path");
+const {
+  LEDGERS_FOLDER,
+} = require("../src/lib/lp-position-accounting-ledger-names");
 
 const ROOT = path.resolve(__dirname, "..");
 process.chdir(ROOT);
@@ -31,8 +34,9 @@ if (fs.existsSync(BACKUP_DIR)) {
 fs.mkdirSync(BACKUP_DIR, { recursive: true });
 
 /** Fixed list of single-file backups: .env at the root. Files under
- *  app-config/user-configurable/, app-data/ and app-data/scan-cache/
- *  are handled via the directory loops near the end of this script. */
+ *  app-config/user-configurable/, app-data/, app-data/scan-cache/ and
+ *  the LP Position Accounting Ledgers' folder inside it are handled via
+ *  the directory loops near the end of this script. */
 const FILES = [".env"];
 
 let backed = 0;
@@ -65,14 +69,18 @@ for (const entry of fs.readdirSync(".")) {
 }
 
 // User-configurable overrides and runtime state — everything under
-// app-config/user-configurable/, app-data/ and the scan caches in
-// app-data/scan-cache/ EXCEPT each dir's tracked README.md.  These are
+// app-config/user-configurable/, app-data/, the scan caches in
+// app-data/scan-cache/ and the LP Position Accounting Ledgers in their
+// folder inside it, EXCEPT each dir's tracked README.md.  These are
 // the canonical homes for operator state, and preserving them across
-// the wipe/restore cycle mirrors the tarball-upgrade story.
+// the wipe/restore cycle mirrors the tarball-upgrade story.  Each
+// folder's files are taken and not its subfolders, so a folder inside
+// one is listed on its own.
 const _OPERATOR_STATE_DIRS = [
   path.join("app-config", "user-configurable"),
   "app-data",
   path.join("app-data", "scan-cache"),
+  path.join("app-data", "scan-cache", LEDGERS_FOLDER),
 ];
 for (const dir of _OPERATOR_STATE_DIRS) {
   if (!fs.existsSync(dir)) continue;

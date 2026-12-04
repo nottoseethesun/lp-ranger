@@ -138,10 +138,11 @@ The `app-config/app-defaults-for-user-configurable/` subdir (including the track
 - `lp-position-cache-*.json` — LP position enumeration results
 - `nft-mint-date-cache.json` — NFT mint timestamps
 - `token-symbol-cache.json` — token symbol lookups
+- `lp-position-accounting-ledgers/` — a folder of its own inside it: each position's LP Position Accounting Ledger, one file per position (`src/lib/lp-position-accounting-ledger-files.js`)
 
 ### How it works
 
-1. Before tests: `backupProdFiles()` copies every file under the operator-state dirs (`app-config/user-configurable/`, `app-data/` and `app-data/scan-cache/`, each preserving its tracked `README.md`) to a `mkdtempSync` directory, then `wipeRuntimeFiles()` deletes the originals so tests start from vanilla state
+1. Before tests: `backupProdFiles()` copies every file under the operator-state dirs (`app-config/user-configurable/`, `app-data/`, `app-data/scan-cache/` and the ledgers' folder inside it, each preserving its tracked `README.md`; a folder the install does not have yet is passed over, so the restore makes none) to a `mkdtempSync` directory, then `wipeRuntimeFiles()` deletes the originals so tests start from vanilla state
 2. Tests run. None may create, change or delete a file in those folders: the gate reads them before and after the tests and fails the run on any change, a file written and put back included (its "Folders kept" row).
 3. After tests (try/finally in `check.js`): `restoreProdFiles()` deletes any test-created files and copies the backed-up originals back into place
 
@@ -149,9 +150,9 @@ The backup is the safety net, not the way a test keeps clear of those files. Und
 
 ### `logs/`
 
-The backup pass covers `app-config/user-configurable/`, `app-data/` and
-`app-data/scan-cache/`. It does **not** cover `logs/`. The two files there are
-handled differently.
+The backup pass covers `app-config/user-configurable/`, `app-data/`,
+`app-data/scan-cache/` and the ledgers' folder inside it. It does
+**not** cover `logs/`. The two files there are handled differently.
 
 **`logs/error.log`.** Under `node --test` the error log is a file in a
 temp folder of the test process's own (`src/lib/error-log.js`, made the
@@ -201,7 +202,7 @@ Default/vanilla config values come from `.env.example` and the shipped JSON file
 
 ### Temp folders
 
-A test run leaves no folder behind. A test that needs a folder of its own takes one from `makeTestTempFolder(purpose)` (`src/lib/test-temp-folders.js`). It is made in the system's temp directory, named `lp-ranger-test-<purpose>-<pid>-<random>`, and removed when the test process exits, whether its tests passed or failed: one exit hook per process removes them all, so a file may make as many as it needs without Node's warning past ten exit hooks. The config folder above is one of these, and so are the records file's folder (`src/lib/util/position-records.js`), the rebalance log's (`src/lib/config.js`, when `LOG_FILE` names none), the error log's (`src/lib/error-log.js`), the scan-cache folder, today's rebalance counts' (`src/bot/pool-daily-counts-file.js`), the api-key store's folder (`src/lib/api-key-store.js`, when `API_KEYS_FILE_PATH` names no file) and the wallet's (`src/lib/wallet-manager.js`, when `WALLET_FILE_PATH` names none). A folder made any other way is removed by the test that made it, in a `finally` or an `after` hook.
+A test run leaves no folder behind. A test that needs a folder of its own takes one from `makeTestTempFolder(purpose)` (`src/lib/test-temp-folders.js`). It is made in the system's temp directory, named `lp-ranger-test-<purpose>-<pid>-<random>`, and removed when the test process exits, whether its tests passed or failed: one exit hook per process removes them all, so a file may make as many as it needs without Node's warning past ten exit hooks. The config folder above is one of these, and so are the records file's folder (`src/lib/util/position-records.js`), the rebalance log's (`src/lib/config.js`, when `LOG_FILE` names none), the error log's (`src/lib/error-log.js`), the scan-cache folder, with the LP Position Accounting Ledgers' folder inside it (`src/lib/lp-position-accounting-ledger-files.js`), today's rebalance counts' (`src/bot/pool-daily-counts-file.js`), the api-key store's folder (`src/lib/api-key-store.js`, when `API_KEYS_FILE_PATH` names no file) and the wallet's (`src/lib/wallet-manager.js`, when `WALLET_FILE_PATH` names none). A folder made any other way is removed by the test that made it, in a `finally` or an `after` hook.
 
 This list is the one home of what keeps a test off the operator's files; the other docs point here. A test that needs a file of its choosing names it in the variable for it (`WALLET_FILE_PATH`, `API_KEYS_FILE_PATH`, `LOG_FILE`, each asked on every read and write; `useRebalanceLog` in `test/helpers/rebalance-log.js` sets the last), or passes a `dir` to `loadConfig` / `saveConfig` (above). Under `node --test` no `.env` is read either (`envFilePath`, `src/lib/env-settings.js`). These are not redirected: the folder of the operator's copies of the settings files (`LP_RANGER_USER_CONFIG_DIR`), which a test points at a folder of its own when it must not read them; `logs/lp-ranger.log`, which only a test that turns logging to a file on opens, from a working folder of its own (see "`logs/`" above); and `app-data/` as the bookkeeping report sees it (`util/bookkeeping/coins-in-transactions-on-wallet/`, a tool beside the app that reads the bot's records and caches and writes a csv of a wallet's coin moves), whose tests name a folder of their own in `appDataDir`. The redirects follow the runner's marker (`NODE_TEST_CONTEXT`), so a test file run as a plain script (`node test/x.test.js`) would reach the operator's files. The files that would write them refuse to run so: `test/_bot-loop-helpers.js`, which the suites that run the poll cycle load, `test/server.test.js` and `test/server-spa-fallback.test.js`; `test/plain-script-refusals.test.js` holds them to it.
 

@@ -47,6 +47,12 @@ sequence.
   - [When a File Changes](#when-a-file-changes)
   - [What Reads the Files](#what-reads-the-files)
 - [Deposit Count](#deposit-count)
+- [LP Position Accounting Ledgers](#lp-position-accounting-ledgers)
+  - [Where the Ledgers Are](#where-the-ledgers-are)
+  - [What a Ledger File Holds](#what-a-ledger-file-holds)
+  - [How a Ledger Is Read and Written](#how-a-ledger-is-read-and-written)
+  - [The Check at Startup](#the-check-at-startup)
+  - [What the npm Commands Do with the Ledgers](#what-the-npm-commands-do-with-the-ledgers)
 - [Activity Log Figures](#activity-log-figures)
   - [Rebalance: Impermanent Loss/Gain](#rebalance-impermanent-lossgain)
   - [Compound: Percent Gain for Position](#compound-percent-gain-for-position)
@@ -2254,6 +2260,159 @@ readings alone to decide.
 
 ---
 
+## LP Position Accounting Ledgers
+
+A wallet's positions can share a coin: two pools that both hold WPLS,
+for one. A rebalance or a compound of one position uses the wallet's
+whole balance of its pool's two coins, the other position's coins
+included. So each managed position keeps a ledger: a list of every
+transfer of a group of coins into or out of that position's own coins
+in the wallet. What the position holds in the wallet is the sum of its
+entries. There is no slot for each coin.
+
+This section covers the ledgers' files. Nothing writes a ledger yet. The
+rules that say which entries a transaction makes, and the scan step
+that builds each ledger from the blockchain, come in the commits after
+this one, and this section grows with them.
+
+### Where the Ledgers Are
+
+Each position has one file, in a folder of its own inside the
+scan-cache folder, since a ledger is worked out from the blockchain:
+
+```text
+app-data/scan-cache/lp-position-accounting-ledgers/
+  lp-position-accounting-ledger_<chain>-<wallet>-<position manager>-<NFT id>.json
+```
+
+What follows the underscore is the position's key, the name the app
+keeps every position under (`compositeKey`, `src/lib/bot-config-v2.js`).
+The key ends in the NFT's id. A rebalance gives the position a new NFT,
+so the file is renamed then (`renameLedger`). The file holds no copy of
+the key: its name alone says whose it is. So the rename is one step of
+the file system, and the name and the contents cannot come to disagree.
+Naming a ledger for its position, not for its pool, leaves room for two
+positions in one pool later.
+
+The names are in `src/lib/lp-position-accounting-ledger-names.js`. Every
+read, write, rename and delete is in
+`src/lib/lp-position-accounting-ledger-files.js`.
+`test/data-homes.test.js` fails the build when another module spells
+the folder or the file prefix, or builds a path into the folder.
+
+### What a Ledger File Holds
+
+| Key | Holds |
+| --- | --- |
+| `schemaVersion` | The number of the layout, `1`. A file of another layout is refused. |
+| `lastBlock` | The last block the ledger was built to. The next scan reads on from there. |
+| `entries` | The entries, in the order the blockchain made them. |
+
+Every entry holds its `kind`, the `block` and the transaction
+(`txHash`) it is part of, the `coin` (an EIP-55 address) and the
+`amount`. The amount is in the coin's smallest unit and written in
+digits, since such an amount is too large for a JSON number. The kind
+says which way the coins went and what else the entry holds:
+
+| Kind | Coins | Written for | Also holds |
+| --- | --- | --- | --- |
+| `fromPosition` | in | Its liquidity removed; its fees collected | `tokenId` |
+| `intoPosition` | out | A mint; a compound's deposit | `tokenId` |
+| `swappedAway` | out | The coin a swap of its own sold | |
+| `swappedFor` | in | The coin a swap of its own bought | |
+| `fromDeposit` | in | A deposit that waited, used by it | `usd` |
+| `fromAnotherPosition` | in | Another position's coins, used by it | `position`, `usd` |
+| `toAnotherPosition` | out | Its coins, used by another position | `position`, `usd` |
+| `foundInWallet` | in | Coins in no ledger that it used or began with | |
+| `goneFromWallet` | out | Coins that left by a transaction that is no part of a rebalance or compound | |
+
+`tokenId` is the NFT the coins came out of or went into. `position` is
+the other position's key. `usd` is the coins' dollar value at that
+block's prices, and is left out while no price for it is known.
+
+The layout is a JSON Schema (draft 2020-12), compiled on the app's one
+Ajv instance (`src/lib/lp-position-accounting-ledger-schema.js`). It is
+strict as the settings' schemas are: each group names the keys it takes
+and refuses any other. Two rules a schema cannot state are checked
+beside it (`ledgerContentProblems`):
+
+- the entries are in block order, and none is past `lastBlock`;
+- the entries never take out more of a coin than they hold by then.
+
+### How a Ledger Is Read and Written
+
+- **Write** (`writeLedger`). The ledger is checked first, and one that
+  fails is not written. The file is then replaced whole through the
+  app's one writer of a whole file (`replaceJsonFile`,
+  `src/lib/shared-json-file.js`): the text goes into a new folder
+  beside the file and is renamed over it. A write cut short, by a full
+  disk or a killed process, leaves the ledger as it was.
+- **Read** (`readLedger`). A position with no file has no ledger yet,
+  which is no failure. A file that is there is held to the same check
+  on every read.
+- **Rename** (`renameLedger`) and **delete** (`deleteLedger`). A
+  position with no file has nothing to rename or delete.
+
+A ledger that cannot be read, written, renamed or deleted, or that
+fails the check, is a file failure ([File Failures](#file-failures)). It
+is told in the log with its cause, and LP Ranger stops. Its figures are
+worked out from the ledgers, and a figure from a damaged one would be
+wrong with nothing to show it.
+
+### The Check at Startup
+
+The server and the headless bot check every ledger before they read
+any setting, in the call that checks the settings
+(`refuseToStartOnBadSettings`, `src/lib/settings-check.js`; step 2 of
+[`src/server.js`](#srcserverjs)). Every file in the folder is checked,
+and every problem is printed at once. Each line names the file, the
+entry's place in the list, the field, what it must be and what it is:
+
+```text
+[config] LP Ranger cannot start. Found 2 problems in the LP Position Accounting Ledgers:
+  - app-data/scan-cache/lp-position-accounting-ledgers/lp-position-accounting-ledger_<key>.json → entries[3].amount must be a whole number above 0 written in digits, in the coin's smallest unit; it is "0"
+  - app-data/scan-cache/lp-position-accounting-ledgers/notes.json is not an LP Position Accounting Ledger: a ledger's file is named lp-position-accounting-ledger_<chain>-<wallet>-<contract>-<NFT id>.json
+A ledger is worked out from the blockchain. Delete each file named, and LP Ranger builds it again at its next scan. Then start it again.
+```
+
+Then the process exits with status 1. Nothing else has started by
+then: no server listens and no position runs, so there is nothing to
+wind down. A file in the folder whose name is not a ledger's is a
+problem, and so is a folder there. A folder whose name begins with a
+dot is passed over: the writer makes one beside a file for the moment
+of a write, and a killed process leaves it. No folder at all is no
+problem.
+
+When a setting is wrong too, the settings' problems are listed first
+and the ledgers' after them, in the one refusal. LP Ranger does not
+delete a damaged ledger itself. The operator does, having read what was
+wrong.
+
+`node util/diagnostic/validate-config-values-with-any-user-overrides.js`
+gives the same verdict without starting anything
+([Diagnostic Utilities](#diagnostic-utilities)).
+
+### What the npm Commands Do with the Ledgers
+
+The commands that delete the files of `app-data/scan-cache/`, or set
+them aside, take a folder's files and not its subfolders. So each names
+the ledgers' folder itself (`LEDGERS_FOLDER`).
+
+| Command | What it does with the ledgers |
+| --- | --- |
+| `npm run clear-blockchain-scan-cache` | Deletes every ledger, and the folder with its last file (`clearScanCache`) |
+| `npm run clean`, `npm run dev-clean` | The same, through `clearScanCache`. `dev-clean` keeps three price caches and no ledger |
+| `npm run delete-all-caches-and-logs`, `npm run build-and-start -- --delete-all-caches-and-logs` | The same, through `clearScanCache` |
+| `npm run wipe-settings`, `npm run restore-settings` | Move the ledgers aside with the other data, and back |
+| `npm run check` | Copies the ledgers aside before its tests, and back after them |
+| `npm run nuke`, `npm run reset-wallet` | Nothing: neither touches the scan caches |
+
+Under `node --test` the scan-cache folder is the test process's own
+(`src/lib/scan-cache-dir.js`), so no test reads or writes the
+operator's ledgers.
+
+---
+
 ## Activity Log Figures
 
 Each Rebalance and Compound entry in the Activity Log shows two figures
@@ -3305,10 +3464,12 @@ and each tool's own `argv` scanner are gone.
   `bot-config.json`. Its verdict is the server's and the bot's at
   startup, which refuse to start on any problem: both ask
   `src/lib/settings-check.js`, over the JSON Schemas the shipped-values test
-  uses.
+  uses. It checks every LP Position Accounting Ledger too, as startup
+  does ([The Check at Startup](#the-check-at-startup)).
   It reads files only, so it is safe while the server runs; run it from
-  the install's folder. Exit status 0 when every setting passes, 1
-  otherwise. See [Checking the Settings](configuration.md#checking-the-settings).
+  the install's folder. Exit status 0 when every setting and every
+  ledger passes, 1 otherwise. See
+  [Checking the Settings](configuration.md#checking-the-settings).
 - `print-resolved-settings.js` — Prints the settings the install runs
   on: the `.env` variables LP Ranger reads, with the environment over
   them, then each JSON settings file by name, the operator's copy over
@@ -3762,6 +3923,7 @@ lp-ranger/
     ├── rebalance_log.json    ← runtime (gitignored) — historical P&L events
     ├── position-records.json ← runtime (gitignored) — each position's records
     ├── scan-cache/           ← runtime (gitignored) — the scan caches
+    │   └── lp-position-accounting-ledgers/  ← runtime (gitignored) — each position's LP Position Accounting Ledger
     └── util/bookkeeping/     ← runtime (gitignored) — the bookkeeping reports, their prices in scan-cache/
 ```
 
@@ -3774,7 +3936,9 @@ One home for each kind of data:
   recorded about each position (`src/lib/util/position-records.js`).
 - **`app-data/scan-cache/`** — what was read from the blockchain or a
   price service; rebuilt if deleted, at about an hour per position
-  (`src/lib/scan-cache-dir.js`).
+  (`src/lib/scan-cache-dir.js`). Each position's LP Position Accounting
+  Ledger is in a folder of its own inside it
+  ([LP Position Accounting Ledgers](#lp-position-accounting-ledgers)).
 - **`app-data/util/bookkeeping/`** — the csv reports the bookkeeping
   tools in `util/bookkeeping/` write, one per wallet, range of days and
   time zone, and in `scan-cache/` the prices they fetched. The
@@ -4181,7 +4345,9 @@ page reads it through `uiSetting`.
    demand from the blockchain or an API) →
    `app-data/scan-cache/<name>.json`, its path from `scanCachePath`
    (`src/lib/scan-cache-dir.js`).  DO NOT put caches in `app-config/` or
-   `tmp/`.
+   `tmp/`.  A position's LP Position Accounting Ledger is the one file
+   there with a folder of its own, its path from `ledgerPath`
+   (`src/lib/lp-position-accounting-ledger-files.js`).
 
 ### One-Time Migration from the Legacy Layout
 
@@ -4211,7 +4377,9 @@ where a file could be lost to an interrupted move.
 
 `scripts/check.js` (which `npm run check` invokes) backs up every file
 under the two operator-state directories — `app-config/user-configurable/`
-and `app-data/` — before running tests, wipes them (preserving each
+and `app-data/`, with the scan caches in `app-data/scan-cache/` and the
+LP Position Accounting Ledgers in their folder inside it — before
+running tests, wipes them (preserving each
 dir's tracked `README.md`), runs the full test suite, then restores the
 originals in a `finally`, which an interrupt still reaches: SIGINT, SIGTERM and SIGHUP are caught until then. This prevents test-created fixtures from
 ever clobbering live user state. The shipped-defaults directory
@@ -4709,7 +4877,10 @@ What happens when the process starts, in order:
    opens the log file when one is asked for, and
    `refuseToStartOnBadSettings()`
    ([`src/lib/settings-check.js`](../src/lib/settings-check.js)) names
-   every setting that is wrong and stops the process if there is one.
+   every setting that is wrong, and every problem with an LP Position
+   Accounting Ledger
+   ([The Check at Startup](#the-check-at-startup)), and stops the
+   process if there is one.
    Right after it, the dashboard settings are read and kept for the life
    of the process (`readUiDefaults`, `src/lib/ui-defaults.js`), so an
    edit made while the server runs waits for the next start and its

@@ -94,7 +94,7 @@ Starting and stopping a running install.
 | Command | Flags | Description | Example |
 | ------- | ----- | ----------- | ------- |
 | `bot` | `--verbose`/`-v`, `--log-file [PATH]`, `--delete-pre-existing-log-file`, `--help`/`-h`, `--start-with-price-lookups-unpaused` | Headless bot, no dashboard. Requires `PRIVATE_KEY` in `.env` or an imported wallet. Price lookups start paused to conserve quota; the flag disables that for continuous P&L cache warming. The log flags: see [Logging to a File](#logging-to-a-file). | `npm run bot -- --log-file --delete-pre-existing-log-file` · `npm run bot -- --start-with-price-lookups-unpaused` · `npm run bot -- --help` |
-| `clear-blockchain-scan-cache` | `--dry-run`, `--help`/`-h` | Delete every blockchain scan cache in `app-data/scan-cache/`. Refuses to run while the server is up. `--dry-run` lists what would go without deleting. See [Wallet and Scan-Cache Resets](#wallet-and-scan-cache-resets). | `npm run clear-blockchain-scan-cache -- --dry-run` |
+| `clear-blockchain-scan-cache` | `--dry-run`, `--help`/`-h` | Delete every blockchain scan cache in `app-data/scan-cache/`, the LP Position Accounting Ledgers in it included. Refuses to run while the server is up. `--dry-run` lists what would go without deleting. See [Wallet and Scan-Cache Resets](#wallet-and-scan-cache-resets). | `npm run clear-blockchain-scan-cache -- --dry-run` |
 | `delete-all-caches-and-logs` | `--help`/`-h` | Delete all of LP Ranger's caches and logs, once you type `YES`, and start nothing after: the way to clear them when you run the headless bot, which you then start again with `npm run bot`. A running LP Ranger is stopped first, the server and then the headless bot, each once nothing is under way. It deletes what `npm run build-and-start -- --delete-all-caches-and-logs` deletes, which then builds and starts the server. See [Wallet and Scan-Cache Resets](#wallet-and-scan-cache-resets). | `npm run delete-all-caches-and-logs` |
 | `gentle-stop` | — | The recommended way to stop the server: asks it to stop once nothing is under way, then prints what it is still finishing until it exits. See [Stopping a Running Install](#stopping-a-running-install). | `npm run gentle-stop` |
 | `start` | `--verbose`/`-v`, `--log-file [PATH]`, `--delete-pre-existing-log-file`, `--help`/`-h`, `--unlock-at-terminal` | Start the dashboard server and, once the wallet is unlocked, every position saved as managed. `--unlock-at-terminal` asks for the wallet password at the terminal as the server starts. The dashboard is still served and can unlock the wallet meanwhile; with no password from either, the server exits. Does not build first; a `prestart` hook verifies the artifacts exist. The log flags: see [Logging to a File](#logging-to-a-file). | `npm start -- --log-file --delete-pre-existing-log-file` · `npm start -- --verbose` · `npm start -- --help` |
@@ -183,7 +183,8 @@ matching table row.
 
 **Caution — read before running any lint or test command.** While its
 tests run, `npm run check` moves your own files out of
-`app-config/user-configurable/`, `app-data/` and `app-data/scan-cache/`
+`app-config/user-configurable/`, `app-data/`, `app-data/scan-cache/` and
+the LP Position Accounting Ledgers' folder inside it
 (each folder's `README.md` stays) into a folder in the system's temp
 directory, whose path it prints first (`[check] Operator files backed up
 to … for the tests`), and copies them back once the tests end. A Ctrl+C
@@ -354,8 +355,10 @@ task.
   holds derived scan results only — event
   scans, LP position enumeration, P&L epochs and the lifetime HODL
   amounts kept beside them, block timestamps, pool creation
-  blocks, token symbols, fetched prices — all worked out again on the
-  next start, from the blockchain and the price services. This is the
+  blocks, token symbols, fetched prices, and each position's LP
+  Position Accounting Ledger in the folder
+  `lp-position-accounting-ledgers/` inside it — all worked out again on
+  the next start, from the blockchain and the price services. This is the
   command for testing scan behaviour from cold.
   Refuses while a server is running, because clearing the cache under a
   live process achieves nothing: it rewrites the files within seconds and
@@ -436,7 +439,8 @@ task.
   reinstall. Run `npm install` afterwards.
 - `npm run wipe-settings` — Back up all user settings/state (`.env`, every
   runtime file in `app-config/` and `app-data/`, every scan cache in
-  `app-data/scan-cache/`, `*.keyfile.json`) to `tmp/.settings-backup/` and
+  `app-data/scan-cache/`, every LP Position Accounting Ledger in its
+  folder inside it, `*.keyfile.json`) to `tmp/.settings-backup/` and
   remove them — simulates a fresh install. Also clear browser localStorage
   via Settings gear → "Clear Local Storage & Cookies" to complete the
   simulation.

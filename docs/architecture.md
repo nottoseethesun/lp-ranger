@@ -204,7 +204,12 @@ The bot persists its state to three locations:
    prices, block times, LP position lists, pool orientation). Deleting
    these forces a rebuild from the blockchain on next startup, which takes
    about an hour per position, so they live with the install's data
-   rather than in the disposable `tmp/`.
+   rather than in the disposable `tmp/`. A folder inside it,
+   `lp-position-accounting-ledgers/`, holds each position's LP Position
+   Accounting Ledger, one file per position: the list of the transfers
+   of coins into and out of that position's coins in the wallet, worked
+   out from the blockchain (docs/engineering.md §
+   "LP Position Accounting Ledgers").
 
 The dashboard persists its own state to browser `localStorage` — the position
 store (up to 300 entries), last-viewed position, realized gains, and initial
