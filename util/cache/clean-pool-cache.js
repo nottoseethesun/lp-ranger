@@ -28,6 +28,7 @@ const ethers = require("ethers");
 const config = require("../../src/lib/config");
 const { chainCacheTag } = require("../../src/lib/cache-store");
 const { HELP_TEXT } = require("./clean-pool-cache-help");
+const { wipeLedgers } = require("./clean-pool-cache-ledgers");
 const { scanCacheDir } = require("../../src/lib/scan-cache-dir");
 
 const CACHE_DIR = scanCacheDir();
@@ -601,6 +602,7 @@ async function main(argv = process.argv, opts = {}) {
   let epochCount = 0;
   let pairDetailsCount = 0;
   let lpPosCount = 0;
+  let ledgerCount = 0;
 
   if (!args.preserve) {
     const tokens = await paths.resolveTokens(args.pool);
@@ -615,6 +617,7 @@ async function main(argv = process.argv, opts = {}) {
     epochCount = _wipePnlEpochs({ chainKey, factory, tokens }, paths.epochPath);
     pairDetailsCount = _wipeLiquidityPairDetails(scope, paths.detailsPath);
     lpPosCount = _wipeLpPositionCache(scope, paths.dir);
+    ledgerCount = wipeLedgers(scope, paths.dir);
   }
 
   console.log("");
@@ -624,9 +627,10 @@ async function main(argv = process.argv, opts = {}) {
     evCount +
     epochCount +
     pairDetailsCount +
-    lpPosCount;
+    lpPosCount +
+    ledgerCount;
   console.log(
-    `Done. Removed ${total} entry(ies)/file(s) total across ${args.preserve ? 2 : 6} surface(s).`,
+    `Done. Removed ${total} entry(ies)/file(s) total across ${args.preserve ? 2 : 7} surface(s).`,
   );
 }
 

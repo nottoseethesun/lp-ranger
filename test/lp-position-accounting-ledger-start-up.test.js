@@ -165,7 +165,7 @@ describe("a start with LP Position Accounting Ledgers", () => {
         `  - ${a} → entries[0].coin must be an EIP-55 address; it is "${COIN.toLowerCase()}"\n` +
         `  - ${a} → entries[0].amount must be a whole number above 0 written in digits, in the coin's smallest unit; it is "0"\n` +
         `  - ${b} is not valid JSON: ${parserWords(notJson)}\n` +
-        `  - ${notes} is not an LP Position Accounting Ledger: a ledger's file is named lp-position-accounting-ledger_<chain>-<wallet>-<contract>-<NFT id>.json\n` +
+        `  - ${notes} is neither an LP Position Accounting Ledger nor a wallet's deposits that wait: a ledger's file is named lp-position-accounting-ledger_<chain>-<wallet>-<contract>-<NFT id>.json, and a wallet's deposits that wait lp-position-accounting-waiting-deposits_<chain>-<wallet>.json\n` +
         `${WAY_OUT} Then start it again.`,
     ]);
     assert.deepEqual(exits, [1]);

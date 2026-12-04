@@ -50,6 +50,9 @@ sequence.
 - [LP Position Accounting Ledgers](#lp-position-accounting-ledgers)
   - [Where the Ledgers Are](#where-the-ledgers-are)
   - [What a Ledger File Holds](#what-a-ledger-file-holds)
+  - [The Wallet's Deposits That Wait](#the-wallets-deposits-that-wait)
+  - [Which Entries a Transaction Makes](#which-entries-a-transaction-makes)
+  - [How the Ledgers Are Built](#how-the-ledgers-are-built)
   - [How a Ledger Is Read and Written](#how-a-ledger-is-read-and-written)
   - [The Check at Startup](#the-check-at-startup)
   - [What the npm Commands Do with the Ledgers](#what-the-npm-commands-do-with-the-ledgers)
@@ -2270,22 +2273,26 @@ transfer of a group of coins into or out of that position's own coins
 in the wallet. What the position holds in the wallet is the sum of its
 entries. There is no slot for each coin.
 
-This section covers the ledgers' files. Nothing writes a ledger yet. The
-rules that say which entries a transaction makes, and the scan step
-that builds each ledger from the blockchain, come in the commits after
-this one, and this section grows with them.
+This section covers the ledgers' files, the rules that say which
+entries a transaction makes, and the build that brings a wallet's
+ledgers up to date from the blockchain at the end of each scan pass. No
+figure reads a ledger yet. The Activity Log and the panels come to read
+them in the changes after this one, and this section grows with them.
 
 ### Where the Ledgers Are
 
 Each position has one file, in a folder of its own inside the
-scan-cache folder, since a ledger is worked out from the blockchain:
+scan-cache folder, since a ledger is worked out from the blockchain.
+Each wallet has one more file there, for its deposits that wait
+([The Wallet's Deposits That Wait](#the-wallets-deposits-that-wait)):
 
 ```text
 app-data/scan-cache/lp-position-accounting-ledgers/
   lp-position-accounting-ledger_<chain>-<wallet>-<position manager>-<NFT id>.json
+  lp-position-accounting-waiting-deposits_<chain>-<wallet>.json
 ```
 
-What follows the underscore is the position's key, the name the app
+What follows a ledger's underscore is the position's key, the name the app
 keeps every position under (`compositeKey`, `src/lib/bot-config-v2.js`).
 The key ends in the NFT's id. A rebalance gives the position a new NFT,
 so the file is renamed then (`renameLedger`). The file holds no copy of
@@ -2320,15 +2327,19 @@ says which way the coins went and what else the entry holds:
 | `intoPosition` | out | A mint; a compound's deposit | `tokenId` |
 | `swappedAway` | out | The coin a swap of its own sold | |
 | `swappedFor` | in | The coin a swap of its own bought | |
-| `fromDeposit` | in | A deposit that waited, used by it | `usd` |
+| `fromDeposit` | in | A deposit that waited, used by it | `depositTxHash`, `depositBlock`, `usd` |
 | `fromAnotherPosition` | in | Another position's coins, used by it | `position`, `usd` |
 | `toAnotherPosition` | out | Its coins, used by another position | `position`, `usd` |
 | `foundInWallet` | in | Coins in no ledger that it used or began with | |
 | `goneFromWallet` | out | Coins that left by a transaction that is no part of a rebalance or compound | |
 
 `tokenId` is the NFT the coins came out of or went into. `position` is
-the other position's key. `usd` is the coins' dollar value at that
-block's prices, and is left out while no price for it is known.
+the other position's key, as it was at that block. `depositTxHash` and
+`depositBlock` name the deposit the coins came from: its transaction
+and its block. `usd` is the coins' dollar value, and is left out while
+no price for it is known: a deposit's at the prices of the deposit's
+own block, and moved coins' at the prices of the block they moved in.
+The build enters no `usd` for moved coins yet.
 
 The layout is a JSON Schema (draft 2020-12), compiled on the app's one
 Ajv instance (`src/lib/lp-position-accounting-ledger-schema.js`). It is
@@ -2338,6 +2349,188 @@ beside it (`ledgerContentProblems`):
 
 - the entries are in block order, and none is past `lastBlock`;
 - the entries never take out more of a coin than they hold by then.
+
+### The Wallet's Deposits That Wait
+
+A deposit is coins sent to the wallet from outside it. It is no
+position's until one of them uses it, so it is in no ledger. Each
+wallet's deposits that wait are kept in one file beside its ledgers,
+built to the same block as they are:
+
+| Key | Holds |
+| --- | --- |
+| `schemaVersion` | The number of the layout, `1`. A file of another layout is refused. |
+| `lastBlock` | The last block the file was built to: the same block as the wallet's ledgers. |
+| `deposits` | The deposits that wait, the oldest first. |
+
+Each deposit holds its `coin`, the `amount` of it that still waits, and
+the transaction (`txHash`) and `block` it came in. `usd` is the dollar
+value of what still waits, at the prices of the deposit's own block,
+and is left out while no price for it is known. A transaction that uses
+part of a deposit leaves the rest in the file, and one that uses all of
+it takes it out. The entry made for the position then names the deposit
+(`fromDeposit`, above).
+
+The layout is a JSON Schema as a ledger's is (`WAITING_SCHEMA`), with
+one rule checked beside it (`waitingContentProblems`): the deposits are
+in block order, and none is past `lastBlock`.
+
+The wallet's other coins in no ledger have no file. They are what the
+wallet holds beyond its ledgers and its deposits that wait, and the
+build works that out from the wallet's balance
+([How the Ledgers Are Built](#how-the-ledgers-are-built)).
+
+### Which Entries a Transaction Makes
+
+A transaction names no position and says nothing of its purpose. Two
+modules with no files, no chain and no logging in them say what it was
+and whose coins it moved.
+
+**What a transaction was** is told from the coins it moved and the
+address they came from or went to (`ledgerTransactions`,
+`src/bot/lp-position-accounting-ledger-transactions.js`):
+
+- **A swap** takes one coin out of the wallet and brings another in,
+  and moves no third. It is told first.
+- **Coins out of a position** come into the wallet from that position's
+  pool: its liquidity removed, or its fees collected.
+- **Coins into a position** go from the wallet to that position's pool:
+  a mint, or a compound's deposit.
+- **A deposit** is one coin that comes in from anywhere else, in a
+  transaction that takes nothing out and that someone other than the
+  wallet sent. That is the rule the deposit count holds to
+  ([Deposit Count](#deposit-count)). A wrap of the chain's native coin
+  is a deposit too, of the wrapped coin.
+- **Anything else** that comes in arrived by hand, and anything else
+  that goes out left by hand. An unwrap is coins that left.
+
+**Whose coins it moved** is told by five rules (`ledgerEntriesFor`,
+`src/bot/lp-position-accounting-ledger-rules.js`):
+
+1. Coins that come out of a position go into its ledger.
+2. Coins a position's transaction sends out of the wallet are the coin
+   a swap sells, a mint and a compound's deposit. They come from one
+   owner at a time until the amount is covered:
+   1. the position's own ledger;
+   2. a deposit that waits, the oldest first;
+   3. the coins in no ledger that are no deposit;
+   4. another position's ledger, the largest holder of that coin first,
+      and then the next.
+
+   So as few ledgers as possible change.
+3. Coins its swap buys go into its ledger.
+4. A deposit waits in no ledger until rule 2 uses it.
+5. Coins rule 2 takes from another position's ledger are entered in
+   both: `toAnotherPosition` in the ledger that gave them, and
+   `fromAnotherPosition` in the ledger that used them.
+
+Four cases follow from those rules:
+
+- **A swap names no position.** LP Ranger swaps only between a pool's
+  own two coins, so a swap is the position's whose pool holds both. Two
+  positions can hold the same two coins, in pools of different fees.
+  The swap then goes with the mint or deposit that follows it, when no
+  removal or collect comes first. Otherwise it goes with the position
+  whose removal or collect came last with no mint or deposit of its own
+  after it. A swap of two coins no managed position's pool holds is the
+  owner's own: the coin sold left by hand, and the coin bought arrived
+  by hand.
+- **Coins the wallet held before a first mint** are in no ledger. The
+  first mint takes what it needs of them (`foundInWallet`) and leaves
+  the rest. So a wallet funded for two positions that share a coin
+  funds each from the coins in no ledger, and neither takes the
+  other's.
+- **Coins that arrive by hand** are in no ledger until rule 2 uses
+  them. **Coins that leave by hand** come out of the coins in no ledger
+  first, then out of the ledgers, the largest holder's first
+  (`goneFromWallet`), and last out of a deposit that waits.
+- **A position that is no longer managed** keeps its ledger. It makes
+  no move, so no swap is its own, and its coins go on leaving it as
+  other positions use them.
+
+### How the Ledgers Are Built
+
+A rebalance or a compound writes nothing to a ledger itself. The scan
+pass that follows it does: at the end of every pass, after the Lifetime
+scan and before the Rebalance entries' figures are finished, it builds
+the wallet's ledgers (`_scanAndReconstruct`, `src/bot/bot-recorder.js`,
+calling `buildWalletLedgers`,
+`src/bot/lp-position-accounting-ledger-build.js`).
+
+- **A wallet's ledgers are built together, to one block.** One
+  position's transaction can change another's ledger. So every ledger
+  of the wallet's running positions, and its file of deposits that
+  wait, is built to the chain's head as the build starts, and each
+  holds that block as its `lastBlock`. The next build reads on from the
+  block after it. When no block has passed, it does nothing.
+- **What it reads.** Every transfer of the positions' coins into and
+  out of the wallet in those blocks, and every wrap and unwrap of the
+  chain's wrapped native coin, grouped by transaction
+  (`walletMovesInWindow`, `src/bot/wallet-transfers.js`); the sender of
+  each transaction that may be a deposit; and the wallet's balance of
+  each coin at the block it builds to. The balance, less what the
+  transactions read brought in, less the ledgers and the deposits that
+  wait, is the coins in no ledger where the build starts.
+- **It builds from the first mint when the files are not whole.** That
+  is when a running position has no ledger, when the wallet has no file
+  of deposits that wait, or when the files' last blocks differ. The
+  wallet's files are then deleted and built again from the earliest
+  first mint among its running positions. So it is at the first build,
+  when a position is first managed, after Reload Current Position, and
+  after a write that was cut short between two files.
+- **It waits for every running position's scan.** A position is
+  described from what its scan pass leaves on its bot state: its pool's
+  address, its first mint, and each NFT it has had with its mint's
+  block (`src/bot/lp-position-accounting-ledger-positions.js`). It is
+  described only once its Lifetime scan is complete
+  (`lifetimeScanComplete`, the flag the Sync badge reads). Its state
+  holds its Lifetime results from the moment LP Ranger starts, restored
+  from its records, and its rebalance events only once a pass has read
+  them. Built in between, a position that has rebalanced would have the
+  one NFT it has now for its whole history. So while the badge of one
+  of the wallet's running positions reads Syncing, no ledger of the
+  wallet is built: after a start, until each position has been scanned;
+  after a rebalance, until the scan that follows it has read the new
+  NFT; and for as long as a position's scan keeps failing.
+- **A position that no longer runs** keeps its ledger through the
+  builds that read on. A build from the first mint drops it, since
+  nothing says any more which transactions were its own.
+- **One build runs at a time for a wallet.** The files are written in
+  one step, with no read of the chain in between, each ledger under its
+  position's key as it is then.
+
+Two other steps change a ledger's file:
+
+- **A rebalance** gives the position a new NFT and so a new key. The
+  step that moves the position to that key renames its ledger
+  (`updatePositionState`, `src/bot/position-states.js`).
+- **Reload Current Position** deletes the position's ledger
+  (`_performReset`, `src/bot/reload-position.js`). The scan it starts
+  then finds a running position without one, and builds every ledger of
+  the wallet again from the blockchain.
+
+Nothing in the build may stop a scan pass. A read of the chain that
+fails drops the build with a warning, and the ledgers stand as they
+were until the next pass. A file of the wallet's that is there and
+cannot be read stops the build too, and is left as it is: it is told as
+a file failure, and LP Ranger never replaces a damaged ledger by
+itself.
+
+A build that reads on costs two log reads for each coin, one for the
+transfers in and one for the transfers out, two more when the wrapped
+native coin is one of them, and one balance read for each coin, over
+the blocks since the last build. A build from the first mint reads the
+same over the wallet's whole history since that mint, chunked as every
+log read is. Each transaction that may be a deposit costs one more
+read, for its sender.
+
+The log says what each build did:
+
+```text
+[ledgers] pulsechain wallet 0x1111…111: the LP Position Accounting Ledgers are built to block 26001200, from block 26001101: 2 transaction(s) read, 5 entries added
+[ledgers] pulsechain wallet 0x1111…111: the LP Position Accounting Ledgers wait for the scan of 1 more running position(s)
+[ledgers] pulsechain wallet 0x1111…111: the LP Position Accounting Ledgers were not built, and stand as they were until the next scan: <the cause>
+```
 
 ### How a Ledger Is Read and Written
 
@@ -2353,9 +2546,13 @@ beside it (`ledgerContentProblems`):
 - **Rename** (`renameLedger`) and **delete** (`deleteLedger`). A
   position with no file has nothing to rename or delete.
 
-A ledger that cannot be read, written, renamed or deleted, or that
-fails the check, is a file failure ([File Failures](#file-failures)). It
-is told in the log with its cause, and LP Ranger stops. Its figures are
+A wallet's file of deposits that wait is read, written and deleted by
+the same code, held to its own layout (`readWaitingDeposits`,
+`writeWaitingDeposits`, `deleteWaitingDeposits`).
+
+A file that cannot be read, written, renamed or deleted, or that fails
+its check, is a file failure ([File Failures](#file-failures)). It is
+told in the log with its cause, and LP Ranger stops. Its figures are
 worked out from the ledgers, and a figure from a damaged one would be
 wrong with nothing to show it.
 
@@ -2365,19 +2562,21 @@ The server and the headless bot check every ledger before they read
 any setting, in the call that checks the settings
 (`refuseToStartOnBadSettings`, `src/lib/settings-check.js`; step 2 of
 [`src/server.js`](#srcserverjs)). Every file in the folder is checked,
-and every problem is printed at once. Each line names the file, the
-entry's place in the list, the field, what it must be and what it is:
+a ledger by a ledger's layout and a wallet's deposits that wait by
+theirs, and every problem is printed at once. Each line names the
+file, the entry's place in the list, the field, what it must be and
+what it is:
 
 ```text
 [config] LP Ranger cannot start. Found 2 problems in the LP Position Accounting Ledgers:
   - app-data/scan-cache/lp-position-accounting-ledgers/lp-position-accounting-ledger_<key>.json → entries[3].amount must be a whole number above 0 written in digits, in the coin's smallest unit; it is "0"
-  - app-data/scan-cache/lp-position-accounting-ledgers/notes.json is not an LP Position Accounting Ledger: a ledger's file is named lp-position-accounting-ledger_<chain>-<wallet>-<contract>-<NFT id>.json
+  - app-data/scan-cache/lp-position-accounting-ledgers/notes.json is neither an LP Position Accounting Ledger nor a wallet's deposits that wait: a ledger's file is named lp-position-accounting-ledger_<chain>-<wallet>-<contract>-<NFT id>.json, and a wallet's deposits that wait lp-position-accounting-waiting-deposits_<chain>-<wallet>.json
 A ledger is worked out from the blockchain. Delete each file named, and LP Ranger builds it again at its next scan. Then start it again.
 ```
 
 Then the process exits with status 1. Nothing else has started by
 then: no server listens and no position runs, so there is nothing to
-wind down. A file in the folder whose name is not a ledger's is a
+wind down. A file in the folder whose name is neither kind's is a
 problem, and so is a folder there. A folder whose name begins with a
 dot is passed over: the writer makes one beside a file for the moment
 of a write, and a killed process leaves it. No folder at all is no
@@ -2400,12 +2599,20 @@ the ledgers' folder itself (`LEDGERS_FOLDER`).
 
 | Command | What it does with the ledgers |
 | --- | --- |
-| `npm run clear-blockchain-scan-cache` | Deletes every ledger, and the folder with its last file (`clearScanCache`) |
+| `npm run clear-blockchain-scan-cache` | Deletes every file in the folder, each wallet's deposits that wait included, and the folder with its last file (`clearScanCache`) |
 | `npm run clean`, `npm run dev-clean` | The same, through `clearScanCache`. `dev-clean` keeps three price caches and no ledger |
 | `npm run delete-all-caches-and-logs`, `npm run build-and-start -- --delete-all-caches-and-logs` | The same, through `clearScanCache` |
-| `npm run wipe-settings`, `npm run restore-settings` | Move the ledgers aside with the other data, and back |
-| `npm run check` | Copies the ledgers aside before its tests, and back after them |
+| `npm run wipe-settings`, `npm run restore-settings` | Move the folder's files aside with the other data, and back |
+| `npm run check` | Copies the folder's files aside before its tests, and back after them |
 | `npm run nuke`, `npm run reset-wallet` | Nothing: neither touches the scan caches |
+
+`node util/cache/clean-pool-cache.js`, which is run with `node` and has
+no npm script, deletes the ledgers of one pool's positions, for every
+wallet ([Cache Utilities](#cache-utilities)). A ledger's file names its
+position and not its pool, so the tool tells the pool from what the
+ledger holds: it deletes a ledger of that chain and NFT contract whose
+every entry is in one of the pool's two coins. The scan that follows
+builds the wallet's ledgers again from the first mint.
 
 Under `node --test` the scan-cache folder is the test process's own
 (`src/lib/scan-cache-dir.js`), so no test reads or writes the
@@ -3790,7 +3997,13 @@ pool-address-keyed disk caches in `app-data/scan-cache/`.
   `lp-position-cache-*.json` so only entries matching this pool's
   (token0, token1, fee) are removed (other pools' entries in the same
   file are preserved; if the file's `positions[]` becomes empty after
-  filtering, the file itself is deleted). Token0, token1, and fee are
+  filtering, the file itself is deleted). It also deletes the LP
+  Position Accounting Ledger of every position in the pool
+  (`util/cache/clean-pool-cache-ledgers.js`): a ledger of that chain
+  and NFT contract whose every entry is in one of the pool's two coins,
+  whatever its wallet and the pool's fee
+  ([LP Position Accounting Ledgers](#lp-position-accounting-ledgers)).
+  Token0, token1, and fee are
   resolved via RPC (`pool.token0/1/fee()`). Caches that aren't
   pool-scoped (historical-price by token+block, nft-mint-date by
   tokenId, block-time by chain+block) are untouched.
@@ -3923,7 +4136,7 @@ lp-ranger/
     ├── rebalance_log.json    ← runtime (gitignored) — historical P&L events
     ├── position-records.json ← runtime (gitignored) — each position's records
     ├── scan-cache/           ← runtime (gitignored) — the scan caches
-    │   └── lp-position-accounting-ledgers/  ← runtime (gitignored) — each position's LP Position Accounting Ledger
+    │   └── lp-position-accounting-ledgers/  ← runtime (gitignored) — each position's LP Position Accounting Ledger, and each wallet's deposits that wait
     └── util/bookkeeping/     ← runtime (gitignored) — the bookkeeping reports, their prices in scan-cache/
 ```
 
@@ -5795,7 +6008,12 @@ permanently disable the escape hatch.
    (`_epochCache.clearCacheEntry(keyOpts)`). That drops its saved epochs,
    lifetime HODL amounts and fresh-deposit totals, so the fresh scan
    recomputes them.
-4. Clear the pool's event cache file (`clearPoolCache(position, wallet)`).
+4. Clear the pool's event cache file (`clearPoolCache(position, wallet)`),
+   and delete the position's LP Position Accounting Ledger
+   (`deleteLedger`). The scan this reload starts then finds a running
+   position without a ledger, and builds every ledger of the wallet
+   again from the blockchain
+   ([How the Ledgers Are Built](#how-the-ledgers-are-built)).
 5. Reset the same fields on the live bot state and set
    `_needsFullRescan = true`, `_needsEpochRebuild = true`,
    `_catastrophicScanError = null`, `lifetimeScanComplete = false`,

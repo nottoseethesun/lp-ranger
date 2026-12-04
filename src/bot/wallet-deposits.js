@@ -21,7 +21,7 @@
  * pool are dropped before that, since the bot's own collects, drains and
  * refunds come from them. A wrap of the chain's native coin is credited
  * from the wrapped coin's `Deposit` event instead, as explained above
- * `_scanWrapDeposits`.
+ * `scanWraps`.
  *
  * And a transaction the wallet sent itself is no deposit, whatever came
  * in (`_sentByOthers`). Every rebalance and compound the bot makes, for
@@ -44,7 +44,12 @@ const { scanChunked } = require("./get-logs-chunked");
 
 /**
  * The wallet's transfers of one coin within a block range, in both
- * directions, each with its transaction and block.
+ * directions, each with its transaction and block, and its place in the
+ * block: the transaction's index and the log's. A transfer in names the
+ * address the coins came from (`from`), a transfer out the one they went
+ * to (`to`), each as its 32-byte topic. The deposits use `from`; the LP
+ * Position Accounting Ledgers' read uses both, and the places
+ * (src/bot/wallet-transfers.js).
  *
  * @param {object} provider  ethers provider with `getLogs`.
  * @param {object} ethersLib  ethers, for `id` and `zeroPadValue`.
@@ -54,9 +59,10 @@ const { scanChunked } = require("./get-logs-chunked");
  * @param {number} toBlock  Last block read.
  * @param {string} label  Names the reader in the scan's progress lines.
  * @returns {Promise<Array<{txHash: string, block: number, amount: bigint,
- *   dir: "in"|"out", from?: string}>>}
+ *   dir: "in"|"out", from?: string, to?: string, txIndex: number,
+ *   logIndex: number}>>}
  */
-async function _scanTransfers(
+async function scanTransfers(
   provider,
   ethersLib,
   tokenAddr,
@@ -108,6 +114,7 @@ async function _scanTransfers(
       amount: BigInt(l.data),
       dir: "in",
       from: l.topics[1],
+      ..._placeOf(l),
     });
   for (const l of outLogs)
     out.push({
@@ -115,8 +122,21 @@ async function _scanTransfers(
       block: l.blockNumber,
       amount: BigInt(l.data),
       dir: "out",
+      to: l.topics[2],
+      ..._placeOf(l),
     });
   return out;
+}
+
+/**
+ * A log's place in its block: its transaction's index and its own. An
+ * endpoint that names neither leaves both at 0, the order they came in.
+ *
+ * @param {{transactionIndex?: number, index?: number}} l  A log.
+ * @returns {{txIndex: number, logIndex: number}}
+ */
+function _placeOf(l) {
+  return { txIndex: l.transactionIndex ?? 0, logIndex: l.index ?? 0 };
 }
 
 /**
@@ -164,7 +184,10 @@ function _isDeposit(group) {
 /**
  * The wallet's wraps of the native coin within a block range, by
  * transaction: what each wrapped, summed when one transaction wraps more
- * than once, and its block.
+ * than once, its block and its place in it. Asked for the `Withdrawal`
+ * event instead, it answers the wallet's unwraps the same way, which the
+ * LP Position Accounting Ledgers' read needs too
+ * (src/bot/wallet-transfers.js).
  *
  * @param {object} provider  ethers provider with `getLogs`.
  * @param {object} ethersLib  ethers, for `id` and `zeroPadValue`.
@@ -173,9 +196,12 @@ function _isDeposit(group) {
  * @param {number} fromBlock  First block read.
  * @param {number} toBlock  Last block read.
  * @param {string} label  Names the reader in the scan's progress lines.
- * @returns {Promise<Map<string, {wad: bigint, block: number}>>}
+ * @param {"Deposit"|"Withdrawal"} [event]  The wrapped coin's event: a
+ *   wrap's, or an unwrap's.
+ * @returns {Promise<Map<string, {wad: bigint, block: number,
+ *   txIndex: number, logIndex: number}>>}
  */
-async function _scanWrapDeposits(
+async function scanWraps(
   provider,
   ethersLib,
   wrappedAddr,
@@ -183,15 +209,17 @@ async function _scanWrapDeposits(
   fromBlock,
   toBlock,
   label,
+  event = "Deposit",
 ) {
   if (fromBlock > toBlock) return new Map();
   const padded = ethersLib.zeroPadValue(wallet, 32);
-  const topic0 = ethersLib.id("Deposit(address,uint256)");
+  const topic0 = ethersLib.id(`${event}(address,uint256)`);
+  const what = event === "Deposit" ? "wrap-deposits" : "unwraps";
   const logs = await scanChunked({
     provider,
     fromBlock,
     toBlock,
-    label: `${label} wrap-deposits for Token i.d. ${wrappedAddr}`,
+    label: `${label} ${what} for Token i.d. ${wrappedAddr}`,
     query: (from, to) =>
       provider.getLogs({
         address: wrappedAddr,
@@ -204,7 +232,13 @@ async function _scanWrapDeposits(
   for (const l of logs) {
     const held = m.get(l.transactionHash);
     const wad = BigInt(l.data) + (held ? held.wad : 0n);
-    m.set(l.transactionHash, { wad, block: l.blockNumber });
+    m.set(l.transactionHash, {
+      wad,
+      block: l.blockNumber,
+      ...(held
+        ? { txIndex: held.txIndex, logIndex: held.logIndex }
+        : _placeOf(l)),
+    });
   }
   return m;
 }
@@ -281,7 +315,7 @@ function _wrappedIndex(token0, token1, wrappedNativeAddress) {
  * holds to who sent it. One that brought nothing in makes no entry.
  *
  * @param {Map} byTx  From `_groupByTx`.
- * @param {Map} wraps  From `_scanWrapDeposits`, empty when the pool
+ * @param {Map} wraps  From `scanWraps`, empty when the pool
  *   holds no wrapped native coin.
  * @param {0|1|null} wrappedIdx  From `_wrappedIndex`.
  * @returns {{wrapped: object[], candidates: object[]}}  Entries
@@ -396,7 +430,7 @@ async function _sentByOthers(candidates, o) {
 async function depositsInWindow(o) {
   const label = o.label || "lifetime-hodl";
   const scan = (token) =>
-    _scanTransfers(
+    scanTransfers(
       o.provider,
       o.ethersLib,
       token,
@@ -431,7 +465,7 @@ async function depositsInWindow(o) {
   const wrappedIdx = _wrappedIndex(o.token0, o.token1, o.wrappedNativeAddress);
   let wraps = new Map();
   if (wrappedIdx !== null) {
-    wraps = await _scanWrapDeposits(
+    wraps = await scanWraps(
       o.provider,
       o.ethersLib,
       o.wrappedNativeAddress,
@@ -456,4 +490,4 @@ async function depositsInWindow(o) {
   return [...wrapped, ...sentByOthers].sort((a, b) => a.block - b.block);
 }
 
-module.exports = { depositsInWindow };
+module.exports = { depositsInWindow, scanTransfers, scanWraps };

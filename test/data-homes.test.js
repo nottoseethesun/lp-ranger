@@ -150,7 +150,7 @@ describe("where each kind of data is kept", () => {
     for (const [file, code] of MODULES) {
       const spelled = code
         .replace(/require\([^)]*\)/g, "")
-        .match(/["'`][^"'`\n]*lp-position-accounting-ledger[^"'`\n]*["'`]/g);
+        .match(/["'`][^"'`\n]*lp-position-accounting-[^"'`\n]*["'`]/g);
       if (file !== NAMES)
         assert.deepEqual(
           spelled ?? [],

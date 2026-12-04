@@ -3,10 +3,19 @@
  * @description
  * --help text for `clean-pool-cache.js`. Extracted to a sibling module
  * so the main CLI script stays under the 500-LOC cap as new cache
- * surfaces are documented. No behavior here — pure data.
+ * surfaces are documented. No behavior here — pure data. The names of
+ * the LP Position Accounting Ledgers' folder and files come from the
+ * one module that spells them
+ * (src/lib/lp-position-accounting-ledger-names.js).
  */
 
 "use strict";
+
+const {
+  LEDGERS_FOLDER,
+  LEDGER_FILE_PREFIX,
+  WAITING_FILE_PREFIX,
+} = require("../../src/lib/lp-position-accounting-ledger-names");
 
 const HELP_TEXT = `
 clean-pool-cache.js — wipe every cached entry for one pool
@@ -46,8 +55,9 @@ REQUIRED OPTIONS
 
 OPTIONS
   --preserve-pool-history
-        Skip the event-cache, P&L-epochs, liquidity-pair-details, and
-        lp-position-cache surfaces.  Only the small lookup caches
+        Skip the event-cache, P&L-epochs, liquidity-pair-details,
+        lp-position-cache, and LP Position Accounting Ledger
+        surfaces.  Only the small lookup caches
         (pool-creation-blocks, gecko-pool) are cleared.  Use this when
         you want to verify a cold pool-creation-block lookup WITHOUT
         triggering a full event re-scan or losing accumulated P&L
@@ -105,10 +115,27 @@ DEFAULT BEHAVIOUR (no options)
          positions[] becomes empty after filtering, the whole file is
          deleted.
 
+    7. ${LEDGERS_FOLDER}/
+       ${LEDGER_FILE_PREFIX}*.json   (one file per position)
+         Deletes the LP Position Accounting Ledger of every position
+         in this pool. A ledger's file names its position, not its
+         pool, so the pool is told from what the ledger holds: a
+         ledger of this chain + nft-factory is deleted when it holds
+         an entry and every entry it holds is in token0 or token1
+         (wallet wildcarded). That takes the ledger of a position in
+         a pool of the same two coins at another fee with it. LP
+         Ranger builds all of a wallet's ledgers again from the
+         blockchain at the next scan that finds a running position
+         without one. The wallet's file of deposits that wait
+         (${WAITING_FILE_PREFIX}*.json) is left
+         alone, since that rebuild writes it again.
+
   Match dimensions enforced TOGETHER across surfaces 3-6: blockchain,
-  nft-factory, token0, token1, fee. Wallet is the only intentionally
-  wildcarded dimension — every wallet's entry for the same pool
-  configuration is wiped.
+  nft-factory, token0, token1, fee. Surface 7 matches blockchain,
+  nft-factory, token0 and token1. Wallet is the only dimension
+  wildcarded on purpose in surfaces 3-6 — every wallet's entry for
+  the same pool configuration is wiped — and surface 7 wildcards the
+  fee too.
 
   Caches that are NOT touched (intentional — not pool-scoped):
     - historical-price-cache.json   keyed by chain + token + block or day
@@ -121,7 +148,7 @@ REQUIREMENTS
   each configured endpoint in turn (chains.json rpc.urls, overridable
   with RPC_URL / RPC_URL_FALLBACK / RPC_URL_FALLBACK_2 in .env).  If
   every endpoint is unreachable, default mode aborts with a
-  non-zero exit and surfaces 3-6 are NOT touched.  Use
+  non-zero exit and surfaces 3-7 are NOT touched.  Use
   --preserve-pool-history to clean only the lookup caches without
   needing RPC.
 
@@ -138,7 +165,8 @@ EXAMPLES
          --chain "PulseChain" \\
          --nft-factory 0xCC05bf158202b4F461Ede8843d76dcd7Bbad07f2
 
-  Lookup-caches only (preserves event cache + P&L epochs + lp-position cache):
+  Lookup-caches only (preserves event cache + P&L epochs + lp-position cache
+  + the ledgers):
     node util/cache/clean-pool-cache.js \\
          0xE8FdBb02cdfbDb43807E33190Ebcea809316f2B9 \\
          --chain pulsechain \\

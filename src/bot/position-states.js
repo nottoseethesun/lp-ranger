@@ -26,6 +26,7 @@ const {
 } = require("../lib/bot-config-v2");
 const { parseCompositeKey } = require("../lib/composite-key");
 const { RECORD_POSITION_KEYS } = require("../lib/bot-config-keys");
+const { renameLedger } = require("../lib/lp-position-accounting-ledger-files");
 const { walletStates } = require("./deposit-attribution-inputs");
 const { coinInOtherNfts } = require("./wallet-coin-share");
 const { joinOrLeave, wakeOthersSharingACoin } = require("./shared-coin-wake");
@@ -212,6 +213,10 @@ function updatePositionState(keyRef, patch, diskConfig, positionMgr, dir) {
     );
     migrateConfigKey(diskConfig, key, newKey);
     saveConfig(diskConfig, dir);
+    /*- The position's LP Position Accounting Ledger is named for its key,
+     *  so it follows the position to its new one: a rename, in one step
+     *  (src/lib/lp-position-accounting-ledger-files.js). */
+    renameLedger(key, newKey);
     // No epoch-cache migration needed — keyed by pool, not tokenId
     positionMgr.migrateKey(key, newKey, String(patch.activePositionId));
     state.forceRebalance = false;

@@ -523,9 +523,10 @@ test("main — full mode sweeps every surface and totals the removals", async ()
 
   const out = res.out.join("\n");
   assert.match(out, /full \(every pool-scoped surface\)/);
-  assert.match(out, /across 6 surface\(s\)/);
+  assert.match(out, /across 7 surface\(s\)/);
   /*- 1 pool-creation + 1 gecko + 1 event file + 1 epoch + 1 pair
-   *  detail + 1 lp position = 6. */
+   *  detail + 1 lp position = 6. The seventh surface, the ledgers, holds
+   *  none here (clean-pool-cache-ledgers.test.js). */
   assert.match(out, /Removed 6 entry\(ies\)\/file\(s\)/);
   assert.equal(fs.existsSync(evFile), false);
 });

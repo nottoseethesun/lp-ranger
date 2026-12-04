@@ -30,6 +30,7 @@ const config = require("../lib/config");
 const { saveConfig, getPositionConfig } = require("../lib/bot-config-v2");
 const { parseCompositeKey } = require("../lib/composite-key");
 const { CHAIN_DERIVED_POSITION_KEYS } = require("../lib/bot-config-keys");
+const { deleteLedger } = require("../lib/lp-position-accounting-ledger-files");
 const _epochCache = require("./epoch-cache");
 const { cancelPoolScan, clearPoolCache } = require("./pool-scanner");
 const { resolveLiveKey } = require("./server-key-resolver");
@@ -273,6 +274,12 @@ function _performReset(diskConfig, liveKey, state, position, wallet) {
   cancelPoolScan(position.token0, position.token1, position.fee, wallet);
   _clearDiskConfigForKey(diskConfig, liveKey);
   _epochCache.clearCacheEntry(_cacheKeyOpts(position, wallet));
+  /*- The position's LP Position Accounting Ledger goes too. The scan
+   *  started below then finds the wallet's ledgers without it, and
+   *  builds them all again from the blockchain, this position's from its
+   *  first mint and what the others hold of its coins with it
+   *  (src/bot/lp-position-accounting-ledger-build.js). */
+  deleteLedger(liveKey);
   if (state) _resetBotState(state);
   /*- Fire-and-forget event-cache wipe.  Safe to run concurrently with
    *  the scan: on-chain Transfer events are immutable, so a partial

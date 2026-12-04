@@ -69,6 +69,7 @@ function entry(kind, over = {}) {
   const also = {
     fromPosition: { tokenId: "157149" },
     intoPosition: { tokenId: "157149" },
+    fromDeposit: { depositTxHash: TX, depositBlock: 90 },
     fromAnotherPosition: { position: OTHER_KEY },
     toAnotherPosition: { position: OTHER_KEY },
   };
@@ -505,7 +506,7 @@ describe("every problem in the ledgers' folder", () => {
     fs.mkdirSync(path.join(dir, "old"));
     const problems = ledgerProblems(dir).sort();
     assert.deepEqual(problems, [
-      `${shown(path.join(dir, "notes.json"))} is not an LP Position Accounting Ledger: a ledger's file is named lp-position-accounting-ledger_<chain>-<wallet>-<contract>-<NFT id>.json`,
+      `${shown(path.join(dir, "notes.json"))} is neither an LP Position Accounting Ledger nor a wallet's deposits that wait: a ledger's file is named lp-position-accounting-ledger_<chain>-<wallet>-<contract>-<NFT id>.json, and a wallet's deposits that wait lp-position-accounting-waiting-deposits_<chain>-<wallet>.json`,
       `${shown(path.join(dir, "old"))} is not an LP Position Accounting Ledger: the folder holds ledger files and nothing else`,
     ]);
   });

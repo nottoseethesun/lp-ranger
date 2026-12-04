@@ -138,7 +138,7 @@ The `app-config/app-defaults-for-user-configurable/` subdir (including the track
 - `lp-position-cache-*.json` — LP position enumeration results
 - `nft-mint-date-cache.json` — NFT mint timestamps
 - `token-symbol-cache.json` — token symbol lookups
-- `lp-position-accounting-ledgers/` — a folder of its own inside it: each position's LP Position Accounting Ledger, one file per position (`src/lib/lp-position-accounting-ledger-files.js`)
+- `lp-position-accounting-ledgers/` — a folder of its own inside it: each position's LP Position Accounting Ledger, one file per position, and each wallet's deposits that wait, one file per wallet (`src/lib/lp-position-accounting-ledger-files.js`)
 
 ### How it works
 

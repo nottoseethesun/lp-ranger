@@ -51,6 +51,7 @@ const { prepareSharedRead, epochEventsFrom } = require("./shared-chain-read");
 const { ensureInitialResidualData } = require("./liquidity-pair-details");
 const { activityFieldsOf } = require("./rebalance-activity-figures");
 const { finishPassRebalanceFigures } = require("./bot-rebalance-figures");
+const { buildWalletLedgers } = require("./lp-position-accounting-ledger-build");
 const { readLog } = require("./rebalance-log");
 
 /**
@@ -460,6 +461,25 @@ async function _scanAndReconstruct(
     sharedRead,
     chainFound,
   );
+  /*-
+   *  The wallet's LP Position Accounting Ledgers are brought up to the
+   *  chain's head once the Lifetime scan has left this position's pool
+   *  and first mint on its state, which the build reads
+   *  (src/bot/lp-position-accounting-ledger-build.js). It waits while
+   *  the Lifetime scan of any running position of the wallet is not
+   *  complete, this one's included when this pass could not read its
+   *  rebalance history, and it never stops the pass.
+   */
+  if (botState !== null && botState !== undefined)
+    await buildWalletLedgers({
+      states:
+        typeof botState._walletDepositStates === "function"
+          ? botState._walletDepositStates()
+          : [botState],
+      wallet: address,
+      provider,
+      ethersLib,
+    });
   await finishPassRebalanceFigures({
     events,
     position,

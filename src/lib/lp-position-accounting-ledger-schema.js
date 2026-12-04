@@ -33,15 +33,25 @@
  * | `intoPosition`        | out   | a mint, a compound's deposit                  | `tokenId`           |
  * | `swappedAway`         | out   | the coin a swap of its own sold               |                     |
  * | `swappedFor`          | in    | the coin a swap of its own bought             |                     |
- * | `fromDeposit`         | in    | a deposit that waited, used by it             | `usd`               |
+ * | `fromDeposit`         | in    | a deposit that waited, used by it             | the deposit, `usd`  |
  * | `fromAnotherPosition` | in    | another position's coins, used by it          | `position`, `usd`   |
  * | `toAnotherPosition`   | out   | its coins, used by another position           | `position`, `usd`   |
  * | `foundInWallet`       | in    | coins in no ledger that it used or began with |                     |
  * | `goneFromWallet`      | out   | coins that left by no transaction of a move   |                     |
  *
- * `tokenId` is the NFT the coins came out of or went into, `position` the
- * other position's key, and `usd` the coins' dollar value at that block's
- * prices, left out while no price for it is known.
+ * `tokenId` is the NFT the coins came out of or went into, and `position`
+ * the other position's key as it was at that block, with the NFT it had
+ * then. An entry from a deposit names the deposit: its transaction
+ * (`depositTxHash`) and its block (`depositBlock`). `usd` is the coins'
+ * dollar value, left out while no price for it is known: at the
+ * deposit's own block's prices for coins from a deposit, at the entry's
+ * block's prices for coins moved between positions.
+ *
+ * A deposit waits in no ledger until a position's transaction uses it.
+ * The deposits a wallet's positions have not used yet are kept in one
+ * more file for the wallet, beside the ledgers, so the next scan knows
+ * them: its layout's number, the last block it was built to, and each
+ * deposit that waits, with what is left of it (`WAITING_SCHEMA`).
  *
  * The schema is strict in the way every schema here is: each group names
  * the keys it takes and refuses any other. Two rules a schema cannot say
@@ -102,7 +112,11 @@ const ENTRY_KINDS = Object.freeze({
   intoPosition: Object.freeze({ coins: "out", holds: { tokenId: _TOKEN_ID } }),
   swappedAway: Object.freeze({ coins: "out", holds: {} }),
   swappedFor: Object.freeze({ coins: "in", holds: {} }),
-  fromDeposit: Object.freeze({ coins: "in", holds: {}, priced: true }),
+  fromDeposit: Object.freeze({
+    coins: "in",
+    holds: { depositTxHash: _TX_HASH, depositBlock: _BLOCK },
+    priced: true,
+  }),
   fromAnotherPosition: Object.freeze({
     coins: "in",
     holds: { position: K.positionKey },
@@ -191,11 +205,58 @@ const LEDGER_SCHEMA = Object.freeze({
   additionalProperties: false,
 });
 
+/** What a key the schema does not name is, in a wallet's waiting deposits. */
+const _NOT_PART_OF_WAITING =
+  "is not part of a wallet's deposits that wait for a position to use them";
+
+/** A deposit that waits: its coin, what is left of it, and where it came from. */
+const _WAITING_DEPOSIT = Object.freeze({
+  type: "object",
+  description:
+    "a deposit that waits: its coin, what is left of it, its transaction and its block, as a group of keys",
+  properties: {
+    coin: K.address,
+    amount: _AMOUNT,
+    txHash: _TX_HASH,
+    block: _BLOCK,
+    usd: K.usd,
+  },
+  required: ["coin", "amount", "txHash", "block"],
+  additionalProperties: false,
+});
+
+/**
+ * The JSON Schema (draft 2020-12) of a wallet's file of deposits that
+ * wait. `usd` is what is left of the deposit's dollar value at its own
+ * block's prices, left out while no price for it is known.
+ */
+const WAITING_SCHEMA = Object.freeze({
+  type: "object",
+  description:
+    "a wallet's deposits that wait: its layout's number, the last block it was built to, and the deposits",
+  properties: {
+    schemaVersion: {
+      const: LEDGER_SCHEMA_VERSION,
+      description: `${LEDGER_SCHEMA_VERSION}, the number of the layout`,
+    },
+    lastBlock: _BLOCK,
+    deposits: {
+      type: "array",
+      items: _WAITING_DEPOSIT,
+      description: "a list of deposits",
+    },
+  },
+  required: ["schemaVersion", "lastBlock", "deposits"],
+  additionalProperties: false,
+});
+
 /*-
- *  The schema compiled, the first time a ledger is checked and kept from
- *  then on. Not as the module loads: a module's top level only declares.
+ *  Each schema compiled, the first time a file of its kind is checked and
+ *  kept from then on. Not as the module loads: a module's top level only
+ *  declares.
  */
 let _validate = null;
+let _validateWaiting = null;
 
 /**
  * Whether an entry's coins came into the position's coins in the wallet.
@@ -208,30 +269,47 @@ function coinsCameIn(entry) {
 }
 
 /**
- * Every problem with the order of a ledger's entries: each at or after
- * the block of the one before it, and none past the ledger's last block.
+ * Every problem with the order of a file's list: each one at or after the
+ * block of the one before it, and none past the file's last block.
  *
  * @param {string} file  The file, as each line names it.
- * @param {{lastBlock: number, entries: object[]}} ledger  A ledger the
- *   schema has passed.
+ * @param {{lastBlock: number}} value  A file's contents the schema has
+ *   passed.
+ * @param {{list: string, one: string, whose: string}} words  The list's
+ *   key, what one of the list is, and whose last block it is, as a line
+ *   words them.
  * @returns {string[]}
  */
-function _orderProblems(file, ledger) {
+function _orderProblems(file, value, { list, one, whose }) {
   const problems = [];
   let before = 0;
-  ledger.entries.forEach((entry, i) => {
-    if (entry.block < before)
+  value[list].forEach((item, i) => {
+    if (item.block < before)
       problems.push(
-        `${file} → entries[${i}].block must be at least ${before}, the block of the entry before it; it is ${entry.block}`,
+        `${file} → ${list}[${i}].block must be at least ${before}, the block of the ${one} before it; it is ${item.block}`,
       );
-    if (entry.block > ledger.lastBlock)
+    if (item.block > value.lastBlock)
       problems.push(
-        `${file} → entries[${i}].block must be at most ${ledger.lastBlock}, the ledger's lastBlock; it is ${entry.block}`,
+        `${file} → ${list}[${i}].block must be at most ${value.lastBlock}, ${whose} lastBlock; it is ${item.block}`,
       );
-    before = Math.max(before, entry.block);
+    before = Math.max(before, item.block);
   });
   return problems;
 }
+
+/** A ledger's entries, as a line about their order words them. */
+const _ENTRIES = Object.freeze({
+  list: "entries",
+  one: "entry",
+  whose: "the ledger's",
+});
+
+/** A wallet's waiting deposits, as a line about their order words them. */
+const _DEPOSITS = Object.freeze({
+  list: "deposits",
+  one: "deposit",
+  whose: "the file's",
+});
 
 /**
  * Every place a ledger's entries take out more of a coin than they hold
@@ -271,13 +349,37 @@ function ledgerContentProblems(file, value) {
   if (_validate === null) _validate = AJV.compile(LEDGER_SCHEMA);
   if (!_validate(value))
     return problemsFromErrors(file, _validate.errors, _NOT_PART);
-  return [..._orderProblems(file, value), ..._balanceProblems(file, value)];
+  return [
+    ..._orderProblems(file, value, _ENTRIES),
+    ..._balanceProblems(file, value),
+  ];
+}
+
+/**
+ * Every problem with what a wallet's file of deposits that wait holds,
+ * each worded in full.
+ *
+ * @param {string} file  The file, as each line names it.
+ * @param {*} value  What the file's JSON parsed to.
+ * @returns {string[]}  Empty when it holds what such a file holds.
+ */
+function waitingContentProblems(file, value) {
+  if (_validateWaiting === null) _validateWaiting = AJV.compile(WAITING_SCHEMA);
+  if (!_validateWaiting(value))
+    return problemsFromErrors(
+      file,
+      _validateWaiting.errors,
+      _NOT_PART_OF_WAITING,
+    );
+  return _orderProblems(file, value, _DEPOSITS);
 }
 
 module.exports = {
   LEDGER_SCHEMA_VERSION,
   LEDGER_SCHEMA,
+  WAITING_SCHEMA,
   ENTRY_KINDS,
   coinsCameIn,
   ledgerContentProblems,
+  waitingContentProblems,
 };
