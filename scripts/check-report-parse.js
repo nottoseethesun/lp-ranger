@@ -12,8 +12,8 @@
 
 /**
  * Parse ESLint `--format json-with-metadata` output.
- * Works with the v10 shape `{ results, metadata: { rulesMeta } }` and the
- * legacy plain-array shape.
+ * Works with the v10 shape `{ results, metadata: { rulesMeta } }` and a
+ * plain array of results.
  * @param {object|Array|null} json
  * @returns {{ files:number, errors:number, warnings:number, rules:number, fixable:number }}
  */

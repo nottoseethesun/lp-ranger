@@ -6,15 +6,16 @@
 
 ## What happens now
 
-The JSON settings files and `bot-config.json` are each checked at
-startup against a JSON Schema (Ajv, draft 2020-12, strict), and every
-group in them names the keys it takes and refuses any other. The files
-in `app-data/` are not:
+The JSON settings files, `bot-config.json`, and the LP Position
+Accounting Ledgers' files in `app-data/scan-cache/lp-position-accounting-ledgers/`
+are each checked at startup against a JSON Schema (Ajv, draft 2020-12,
+strict), and every group in them names the keys it takes and refuses
+any other. The other files in `app-data/` are not:
 
 - **The records file**, `app-data/position-records.json`, is held at
   startup to checks written in code (`src/lib/config-record-checks.js`),
   built from the same kinds of value the schemas use. A field no reader
-  knows is left alone, since an older release may have written it.
+  knows is left alone.
 - **The rebalance log**, `app-data/rebalance_log.json`, is read with no
   check of its entries. A file that is not a list is told as a failed
   read, as every caught file failure is (`src/lib/file-problem.js`), and
@@ -31,8 +32,8 @@ same Ajv instance.
 
 - The records file's schema replaces the checks in code, one schema per
   record. Whether a record refuses a field it does not name, as the
-  settings files do, is a decision for then: an older release may have
-  written such fields, so refusing them would need the migration tool
+  settings files do, is a decision for then: a records file can hold
+  such fields, so refusing them would need the migration tool
   (`node ./util/migration`) to drop them first.
 - The rebalance log gets a schema for an entry.
 - A scan cache that fails its schema could be set aside and rebuilt

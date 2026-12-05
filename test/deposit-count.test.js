@@ -2,45 +2,66 @@
  * @file test/deposit-count.test.js
  * @description The deposit count (src/bot/deposit-count.js): the deposits the
  *   owner made to the wallet since the last count, counted before each
- *   rebalance and compound, and when a poll sees the wallet's coins rise.
+ *   rebalance and compound, and at every poll, from the wallet's LP
+ *   Position Accounting Ledgers, which keep every deposit as it came in.
  *
  *   A move's count is the record: its deposits go into the pool's
  *   Lifetime results at their own blocks, each naming its transaction,
- *   with how far it read, and are priced into Total Lifetime Deposit. A
+ *   with how far it counted, and are priced into Total Lifetime Deposit. A
  *   poll's count only brings the figures up to date between moves: it is
- *   held in memory, and the next move's count reads the same blocks again
- *   and records its own answer in its place. A count starts after the
- *   latest of the last read, the newest mint the results cover and the
- *   current NFT's mint, and never stops the move it runs for.
+ *   held in memory, and the next move's count takes the same deposits
+ *   again and records its own answer in its place. A count starts after
+ *   the latest of the last count, the newest mint the results cover and
+ *   the current NFT's mint, and never stops the move it runs for.
  *
- *   The chain, the epoch cache and the price services are stand-ins, so
- *   nothing here reads the network or writes the operator's caches.
+ *   The count reads nothing from the chain. A poll that sees the wallet's
+ *   coins rise past what the ledgers hold asks for a scan pass, whose
+ *   Lifetime scan builds them, at every poll until its count covers the
+ *   rise.
+ *
+ *   The wallet's file of deposits is real, written to this test process's
+ *   own scan-cache folder (src/lib/scan-cache-dir.js); the chain's head,
+ *   the epoch cache and the price services are stand-ins, so nothing here
+ *   reads the network or writes the operator's caches.
  */
 
 "use strict";
 
 const { describe, it, beforeEach } = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
 const Module = require("module");
-const {
-  TRANSFER_TOPIC0,
-  mockProvider,
-  mockEthers,
-} = require("./helpers/lifetime-hodl-fixtures");
 
-const E = mockEthers();
-const WALLET = "0xW";
-const T0 = "0xT0";
-const T1 = "0xT1";
+const WALLET = "0x1111111111111111111111111111111111111111";
+const T0 = "0xA1077a294dDE1B09bB078844df40758a5D0f9a27";
+const T1 = "0x2b591e99afE9f32eAA6214f7B7629768c40Eeb39";
+const OTHER = "0x95B303987A60C71504D99Aa1b13B4DA07b0790ab";
+/** A transaction's hash, from one hex digit. */
+const hash = (d) => "0x" + d.repeat(64);
+const TX = { old: hash("d"), a: hash("a"), b: hash("b"), c: hash("c") };
 
-let provider = null;
-let windows = [];
+// The chain's head, as the poll's rise reads it; null makes the read fail.
+let head = 500;
 let lookups = 0;
 // Set to make every price lookup fail, as a price service that is down.
 let pricesDown = false;
 // Runs at each price lookup, standing in for what else happens meanwhile.
 let onLookup = () => {};
 const writes = { lifetime: [], fresh: [] };
+
+/*-
+ *  The count reads the chain's head for a rise, and nothing else: any
+ *  other read fails the case.
+ */
+const provider = {
+  getBlockNumber: async () => {
+    if (head === null) throw new Error("endpoint down");
+    return head;
+  },
+  getLogs: () => assert.fail("the count read the chain's logs"),
+  getTransaction: () => assert.fail("the count read a transaction"),
+  getTransactionReceipt: () => assert.fail("the count read a receipt"),
+};
 
 const _origRequire = Module.prototype.require;
 Module.prototype.require = function (id) {
@@ -81,42 +102,25 @@ const {
 } = require("../src/bot/deposit-count");
 Module.prototype.require = _origRequire;
 
-/** A token0 or token1 arrival in the wallet from outside. */
-function arrival(token, amount, block, tx) {
-  return {
-    address: token,
-    topics: [
-      TRANSFER_TOPIC0,
-      E.zeroPadValue("0xFriend", 32),
-      E.zeroPadValue(WALLET, 32),
-    ],
-    data: "0x" + BigInt(amount).toString(16).padStart(64, "0"),
-    blockNumber: block,
-    transactionHash: tx,
-  };
+const config = require("../src/lib/config");
+const {
+  waitingDeposits,
+  waitingPath,
+  writeWaitingDeposits,
+} = require("../src/bot/lp-position-accounting-waiting-deposits");
+
+/** A deposit of `coin` the wallet received, as the wallet's file keeps it. */
+function arrival(coin, amount, block, txHash) {
+  return { coin, amount: String(amount), txHash, block };
 }
 
-/**
- * A chain whose head is `head`, holding `logs`, noting each window read.
- * `whileReading` runs at the first read, standing in for whatever else
- * the bot does while a count waits on the chain.
- */
-function chain(head, logs, whileReading = () => {}, senders = {}) {
-  const inner = mockProvider({ logs });
-  let first = true;
-  provider = {
-    getBlockNumber: async () => head,
-    getLogs: (f) => {
-      if (first) whileReading();
-      first = false;
-      windows.push(f.fromBlock);
-      return inner.getLogs(f);
-    },
-    /*- An arrival is sent by its sender, 0xFriend, unless `senders`
-     *  names another for its transaction. */
-    getTransaction: (hash) =>
-      Promise.resolve({ hash, from: senders[hash] ?? "0xFriend" }),
-  };
+/** The wallet's ledgers built to `builtTo`, holding these deposits. */
+function ledgers(builtTo, received) {
+  writeWaitingDeposits(
+    config.CHAIN_NAME,
+    WALLET,
+    waitingDeposits(builtTo, [], received),
+  );
 }
 
 /*-
@@ -125,9 +129,9 @@ function chain(head, logs, whileReading = () => {}, senders = {}) {
  *  block 200 went into the mint.
  */
 const LOGS = [
-  arrival(T0, 100, 200, "0xold"),
-  arrival(T0, 500, 300, "0xa"),
-  arrival(T1, 600, 400, "0xb"),
+  arrival(T0, 100, 200, TX.old),
+  arrival(T0, 500, 300, TX.a),
+  arrival(T1, 600, 400, TX.b),
 ];
 
 /** The bot's deps for #100, with its Lifetime results as the scan left them. */
@@ -163,13 +167,13 @@ function deps(lifetime = {}) {
       { oldTokenId: "50", newTokenId: "100", blockNumber: 210 },
     ],
     _pnlTracker: { _epochKey: { wallet: WALLET } },
-    _ethersLib: E,
     updateBotState: (p) => emitted.push(p),
   };
 }
 
 beforeEach(() => {
-  windows = [];
+  fs.rmSync(waitingPath(config.CHAIN_NAME, WALLET), { force: true });
+  head = 500;
   lookups = 0;
   pricesDown = false;
   onLookup = () => {};
@@ -177,45 +181,9 @@ beforeEach(() => {
   writes.fresh = [];
 });
 
-describe("another managed pool's moves", () => {
-  it("record nothing, since the wallet sent them, while a deposit beside them still counts", async () => {
-    /*- As it would have reached the user's #164743: a pool holding
-     *  token1 too drains and swaps, paying token1 into the wallet in
-     *  transactions the wallet sent. Only the arrival someone else sent
-     *  is a deposit. */
-    const fromOtherPool = (amount, block, tx) => ({
-      ...arrival(T1, amount, block, tx),
-      topics: [
-        TRANSFER_TOPIC0,
-        E.zeroPadValue("0xOtherPool", 32),
-        E.zeroPadValue(WALLET, 32),
-      ],
-    });
-    chain(
-      500,
-      [
-        fromOtherPool(900, 300, "0xotherDrain"),
-        fromOtherPool(400, 350, "0xotherSwap"),
-        arrival(T0, 500, 400, "0xa"),
-      ],
-      () => {},
-      { "0xotherDrain": WALLET, "0xotherSwap": WALLET },
-    );
-    const d = deps();
-    await countDeposits(d, "move");
-    const lt = d._botState.lifetimeHodlAmounts;
-    assert.deepEqual(
-      lt.deposits.slice(1).map((e) => e.txHash),
-      ["0xa"],
-    );
-    assert.equal(lt.amount1, 20, "no token1 is put in");
-    assert.equal(lt.amount0, 15, "the five of token0 are");
-  });
-});
-
 describe("a move's count", () => {
   it("records each deposit since the current NFT's mint into the Lifetime results", async () => {
-    chain(500, LOGS);
+    ledgers(500, LOGS);
     const d = deps();
     const r = await countDeposits(d, "move");
     assert.deepEqual(r, { counted: true, added: true });
@@ -227,17 +195,17 @@ describe("a move's count", () => {
     assert.deepEqual(
       lt.deposits.slice(1).map((e) => [e.txHash, e.block, e.kind, e.usd]),
       [
-        ["0xa", 300, "fresh", 10],
-        ["0xb", 400, "fresh", 18],
+        [TX.a, 300, "fresh", 10],
+        [TX.b, 400, "fresh", 18],
       ],
       "each at its own block's price; the one before the mint is not counted",
     );
-    assert.equal(lt.countedThrough, 500);
+    assert.equal(lt.countedThrough, 500, "as far as the ledgers are built");
     assert.equal(d._botState.totalLifetimeDepositUsd, 108);
   });
 
-  it("saves the record to both caches, with how far it read, and again once priced", async () => {
-    chain(500, LOGS);
+  it("saves the record to both caches, with how far it counted, and again once priced", async () => {
+    ledgers(500, LOGS);
     await countDeposits(deps(), "move");
     assert.equal(writes.lifetime.length, 2);
     assert.equal(writes.fresh.length, 2);
@@ -254,30 +222,48 @@ describe("a move's count", () => {
     );
   });
 
-  it("starts after the last read, the newest mint covered, or the mint, whichever is latest", async () => {
+  it("starts after the last count, the newest mint covered, or the mint, whichever is latest", async () => {
+    ledgers(500, LOGS);
     for (const lifetime of [{ countedThrough: 350 }, { lastBlock: 350 }]) {
-      chain(500, LOGS);
-      windows = [];
       const d = deps(lifetime);
       await countDeposits(d, "move");
-      assert.deepEqual([...new Set(windows)], [351]);
       assert.deepEqual(
         d._botState.lifetimeHodlAmounts.deposits.slice(1).map((e) => e.txHash),
-        ["0xb"],
+        [TX.b],
       );
     }
-    chain(500, LOGS);
-    windows = [];
     const later = deps();
     later._rebalanceEvents = [
       { oldTokenId: "50", newTokenId: "100", blockNumber: 350 },
     ];
     await countDeposits(later, "move");
-    assert.deepEqual([...new Set(windows)], [351], "the mint at 350");
+    assert.deepEqual(
+      later._botState.lifetimeHodlAmounts.deposits
+        .slice(1)
+        .map((e) => e.txHash),
+      [TX.b],
+      "the mint at 350",
+    );
   });
 
-  it("records nothing new and still saves how far it read when nothing arrived", async () => {
-    chain(500, []);
+  it("takes only the pool's two coins, a deposit of both in one transaction as one", async () => {
+    ledgers(500, [
+      arrival(OTHER, 999, 300, TX.a),
+      arrival(T0, 500, 400, TX.b),
+      arrival(T1, 600, 400, TX.b),
+    ]);
+    const d = deps();
+    await countDeposits(d, "move");
+    assert.deepEqual(
+      d._botState.lifetimeHodlAmounts.deposits
+        .slice(1)
+        .map((e) => [e.txHash, e.raw0, e.raw1]),
+      [[TX.b, "500", "600"]],
+    );
+  });
+
+  it("records nothing new and still saves how far it counted when nothing arrived", async () => {
+    ledgers(500, []);
     const d = deps();
     const r = await countDeposits(d, "move");
     assert.deepEqual(r, { counted: true, added: false });
@@ -289,7 +275,7 @@ describe("a move's count", () => {
 
 describe("a poll's count", () => {
   it("holds what it finds in memory, outside the Lifetime results", async () => {
-    chain(500, LOGS);
+    ledgers(500, LOGS);
     const d = deps();
     const r = await countDeposits(d, "poll");
     assert.deepEqual(r, { counted: true, added: true });
@@ -300,110 +286,51 @@ describe("a poll's count", () => {
     assert.deepEqual(
       held.entries.map((e) => [e.txHash, e.usd]),
       [
-        ["0xa", 10],
-        ["0xb", 18],
+        [TX.a, 10],
+        [TX.b, 18],
       ],
     );
   });
 
   it("goes on from where the last poll's ended", async () => {
-    chain(500, LOGS);
+    ledgers(500, LOGS);
     const d = deps();
     d._botState._depositOverlay = {
       through: 350,
       entries: [
-        { raw0: "500", raw1: "0", block: 300, kind: "fresh", txHash: "0xa" },
+        { raw0: "500", raw1: "0", block: 300, kind: "fresh", txHash: TX.a },
       ],
     };
     await countDeposits(d, "poll");
-    assert.deepEqual([...new Set(windows)], [351]);
     assert.deepEqual(
       d._botState._depositOverlay.entries.map((e) => e.txHash),
-      ["0xa", "0xb"],
+      [TX.a, TX.b],
     );
   });
 
   it("is replaced by the next move's count, which keeps the prices it fetched", async () => {
-    chain(500, LOGS);
+    ledgers(500, LOGS);
     const d = deps();
     await countDeposits(d, "poll");
     assert.equal(lookups, 2);
-    chain(600, [...LOGS, arrival(T0, 300, 550, "0xc")]);
-    windows = [];
+    ledgers(600, [...LOGS, arrival(T0, 300, 550, TX.c)]);
     const r = await countDeposits(d, "move");
-    assert.deepEqual([...new Set(windows)], [211], "the same blocks again");
     assert.equal(d._botState._depositOverlay, null);
     assert.deepEqual(
       d._botState.lifetimeHodlAmounts.deposits.slice(1).map((e) => e.txHash),
-      ["0xa", "0xb", "0xc"],
+      [TX.a, TX.b, TX.c],
+      "the same deposits again, and the new one",
     );
     assert.equal(lookups, 3, "only the new deposit's price is looked up");
     assert.deepEqual(r, { counted: true, added: true });
   });
 
   it("leaves a move's count nothing to add when it had found everything", async () => {
-    chain(500, LOGS);
+    ledgers(500, LOGS);
     const d = deps();
     await countDeposits(d, "poll");
     const r = await countDeposits(d, "move");
     assert.deepEqual(r, { counted: true, added: false });
-  });
-});
-
-describe("what changed while a count read the chain", () => {
-  it("a Reload that cleared the Lifetime results drops the move's count", async () => {
-    const d = deps();
-    chain(500, LOGS, () => {
-      d._botState.lifetimeHodlAmounts = null;
-    });
-    assert.deepEqual(await countDeposits(d, "move"), {
-      counted: false,
-      added: false,
-    });
-    assert.equal(d._botState.lifetimeHodlAmounts, null, "the rebuild's to do");
-    assert.equal(writes.lifetime.length + writes.fresh.length, 0);
-  });
-
-  it("a Reload that cleared them drops a poll's count too", async () => {
-    const d = deps();
-    chain(500, LOGS, () => {
-      d._botState.lifetimeHodlAmounts = null;
-    });
-    assert.equal((await countDeposits(d, "poll")).counted, false);
-    assert.equal(d._botState._depositOverlay, undefined);
-  });
-
-  it("newer results a scan wrote take the deposits, once", async () => {
-    /*-
-     *  A Rebalance Now during a Lifetime scan: the scan wrote its results
-     *  while the count read, one of the two deposits among them already,
-     *  saved by an earlier count.
-     */
-    const d = deps();
-    const newer = {
-      amount0: 15,
-      amount1: 20,
-      raw0: "500",
-      raw1: "0",
-      lastBlock: 210,
-      deposits: [
-        { raw0: "500", raw1: "0", block: 300, kind: "fresh", txHash: "0xA" },
-      ],
-      poolAddress: "0xPOOL",
-      countedThrough: 320,
-    };
-    chain(500, LOGS, () => {
-      d._botState.lifetimeHodlAmounts = newer;
-    });
-    await countDeposits(d, "move");
-    const lt = d._botState.lifetimeHodlAmounts;
-    assert.deepEqual(
-      lt.deposits.map((e) => e.txHash),
-      ["0xA", "0xb"],
-    );
-    assert.equal(lt.amount0, 15, "the five are not counted twice");
-    assert.equal(lt.amount1, 26);
-    assert.equal(lt.countedThrough, 500);
   });
 });
 
@@ -415,7 +342,7 @@ describe("what changed while a count's deposits were priced", () => {
      *  count's deposits are being priced, so they must be in the cache
      *  by then, not only in memory.
      */
-    chain(500, LOGS);
+    ledgers(500, LOGS);
     const inCache = [];
     onLookup = () => inCache.push(writes.fresh.at(-1)?.deposits.length);
     await countDeposits(deps(), "move");
@@ -424,7 +351,7 @@ describe("what changed while a count's deposits were priced", () => {
 
   it("a Reload that cleared the results then leaves them cleared", async () => {
     const d = deps();
-    chain(500, LOGS);
+    ledgers(500, LOGS);
     onLookup = () => {
       d._botState.lifetimeHodlAmounts = null;
     };
@@ -440,7 +367,7 @@ describe("what changed while a count's deposits were priced", () => {
 describe("a price service that is down", () => {
   it("leaves a move's deposits recorded, unpriced", async () => {
     pricesDown = true;
-    chain(500, LOGS);
+    ledgers(500, LOGS);
     const d = deps();
     const r = await countDeposits(d, "move");
     assert.deepEqual(r, { counted: true, added: true });
@@ -448,8 +375,8 @@ describe("a price service that is down", () => {
     assert.deepEqual(
       lt.deposits.slice(1).map((e) => [e.txHash, e.usd]),
       [
-        ["0xa", undefined],
-        ["0xb", undefined],
+        [TX.a, undefined],
+        [TX.b, undefined],
       ],
     );
     assert.equal(lt.amount0, 15, "the coins count all the same");
@@ -458,7 +385,7 @@ describe("a price service that is down", () => {
 
   it("leaves a poll's deposits held, unpriced", async () => {
     pricesDown = true;
-    chain(500, LOGS);
+    ledgers(500, LOGS);
     const d = deps();
     assert.equal((await countDeposits(d, "poll")).counted, true);
     assert.equal(d._botState._depositOverlay.entries.length, 2);
@@ -467,30 +394,25 @@ describe("a price service that is down", () => {
 
 describe("a count that cannot run", () => {
   it("waits while the Lifetime results do not exist yet", async () => {
-    chain(500, LOGS);
+    ledgers(500, LOGS);
     const d = deps();
     d._botState.lifetimeHodlAmounts = null;
     assert.deepEqual(await countDeposits(d, "move"), {
       counted: false,
       added: false,
     });
-    assert.equal(windows.length, 0);
+    assert.equal(writes.lifetime.length + writes.fresh.length, 0);
   });
 
   it("waits while the current NFT's mint block is unknown", async () => {
-    chain(500, LOGS);
+    ledgers(500, LOGS);
     const d = deps();
     d._rebalanceEvents = [];
     assert.equal((await countDeposits(d, "move")).counted, false);
-    assert.equal(windows.length, 0);
+    assert.equal(writes.lifetime.length + writes.fresh.length, 0);
   });
 
-  it("is answered as not counted when a read fails, never thrown", async () => {
-    provider = {
-      getBlockNumber: async () => {
-        throw new Error("endpoint down");
-      },
-    };
+  it("waits while the wallet's ledgers are not built yet", async () => {
     const d = deps();
     const before = d._botState.lifetimeHodlAmounts;
     assert.deepEqual(await countDeposits(d, "move"), {
@@ -500,56 +422,126 @@ describe("a count that cannot run", () => {
     assert.equal(d._botState.lifetimeHodlAmounts, before);
     assert.equal(writes.lifetime.length + writes.fresh.length, 0);
   });
+
+  it("is answered as not counted when it fails, never thrown", async () => {
+    ledgers(500, LOGS);
+    const d = deps();
+    // No wallet's address: the file cannot even be named.
+    d.address = "not an address";
+    assert.deepEqual(await countDeposits(d, "move"), {
+      counted: false,
+      added: false,
+    });
+    assert.equal(writes.lifetime.length + writes.fresh.length, 0);
+  });
 });
 
-describe("a poll's count on a rise in the wallet's coins", () => {
+describe("a poll's count, and a rise in the wallet's coins", () => {
   const coins = (raw0, raw1) => ({ raw0, raw1 });
 
-  it("runs on the first poll, then only when the coins rise", async () => {
-    chain(500, LOGS);
+  /** Deps whose bot loop notes each scan pass asked for. */
+  function withPasses() {
     const d = deps();
+    const asked = [];
+    d._botState._triggerScan = async () => asked.push("pass");
+    return { d, asked };
+  }
+
+  it("asks for a scan pass at every poll until the ledgers hold the rise, and counts what they hold at each", async () => {
+    ledgers(500, LOGS);
+    const { d, asked } = withPasses();
+    // The first poll sees the coins for the first time, at block 600.
+    head = 600;
     await countDepositsOnRise(d, coins(500n, 600n));
-    assert.ok(windows.length > 0, "the first poll counts");
-    windows = [];
-    await countDepositsOnRise(d, coins(500n, 600n));
+    assert.deepEqual(d._botState._depositWalletSeen, {
+      raw0: 500n,
+      raw1: 600n,
+      riseBlock: 600,
+    });
+    assert.equal(d._botState._depositOverlay.entries.length, 2);
+    assert.equal(asked.length, 1, "the ledgers end at 500");
+    // No rise, and the ledgers still end at 500: asked again.
+    head = 610;
     await countDepositsOnRise(d, coins(400n, 600n));
-    assert.equal(windows.length, 0, "no rise, no count");
-    assert.deepEqual(d._botState._depositWalletSeen, coins(400n, 600n));
-    chain(600, [...LOGS, arrival(T1, 1, 550, "0xc")]);
-    windows = [];
+    assert.equal(asked.length, 2);
+    assert.equal(d._botState._depositWalletSeen.riseBlock, 600);
+    // A pass built them to 650, with a deposit at 550: counted, and no ask.
+    ledgers(650, [...LOGS, arrival(T1, 1, 550, TX.c)]);
+    await countDepositsOnRise(d, coins(400n, 600n));
+    assert.equal(asked.length, 2);
+    assert.equal(d._botState._depositOverlay.entries.at(-1).txHash, TX.c);
+    await countDepositsOnRise(d, coins(400n, 600n));
+    assert.equal(asked.length, 2, "nothing past the ledgers to ask about");
+    // A new rise, at block 700.
+    head = 700;
     await countDepositsOnRise(d, coins(400n, 601n));
-    assert.deepEqual(
-      [...new Set(windows)],
-      [501],
-      "a rise counts the new blocks",
-    );
-    assert.equal(d._botState._depositOverlay.entries.at(-1).txHash, "0xc");
+    assert.equal(d._botState._depositWalletSeen.riseBlock, 700);
+    assert.equal(asked.length, 3);
   });
 
-  it("counts on the first poll after a move's count, even when the wallet fell", async () => {
+  it("sees a rise on the first poll after a move's count, even when the wallet fell", async () => {
     /*-
      *  The poll before the move saw 500 and 600. The move took most of
-     *  those coins, and one of token0 arrived after its count read the
-     *  chain: the wallet now holds less than that poll saw, and the
-     *  deposit is still counted.
+     *  those coins, and one of token0 may have arrived after its count:
+     *  the wallet now holds less than that poll saw, and the ledgers are
+     *  still asked to reach the head.
      */
-    chain(500, LOGS);
-    const d = deps();
+    ledgers(500, LOGS);
+    const { d, asked } = withPasses();
     await countDepositsOnRise(d, coins(500n, 600n));
+    ledgers(650, LOGS);
+    await countDepositsOnRise(d, coins(500n, 600n));
+    asked.length = 0;
     await countDeposits(d, "move");
-    chain(600, [...LOGS, arrival(T0, 1, 550, "0xc")]);
-    windows = [];
+    head = 700;
     await countDepositsOnRise(d, coins(30n, 40n));
-    assert.deepEqual([...new Set(windows)], [501]);
-    assert.equal(d._botState._depositOverlay.entries.at(-1).txHash, "0xc");
+    assert.equal(d._botState._depositWalletSeen.riseBlock, 700);
+    assert.equal(asked.length, 1);
   });
 
-  it("keeps the old reading when the count could not run, so the next poll asks again", async () => {
-    chain(500, LOGS);
-    const d = deps();
-    d._botState._depositWalletSeen = coins(1n, 1n);
+  it("keeps no reading when the chain's head cannot be read, so the next poll sees the rise again", async () => {
+    ledgers(500, LOGS);
+    const { d, asked } = withPasses();
+    d._botState._depositWalletSeen = { raw0: 1n, raw1: 1n, riseBlock: 0 };
+    head = null;
+    assert.deepEqual(await countDepositsOnRise(d, coins(9n, 9n)), {
+      counted: false,
+      added: false,
+    });
+    assert.deepEqual(d._botState._depositWalletSeen, {
+      raw0: 1n,
+      raw1: 1n,
+      riseBlock: 0,
+    });
+    assert.equal(asked.length, 0);
+  });
+
+  it("asks for no pass while the count cannot run, and keeps the rise for when it can", async () => {
+    ledgers(500, LOGS);
+    const { d, asked } = withPasses();
+    const results = d._botState.lifetimeHodlAmounts;
     d._botState.lifetimeHodlAmounts = null;
+    head = 600;
     await countDepositsOnRise(d, coins(9n, 9n));
-    assert.deepEqual(d._botState._depositWalletSeen, coins(1n, 1n));
+    assert.equal(asked.length, 0);
+    assert.equal(d._botState._depositWalletSeen.riseBlock, 600);
+    d._botState.lifetimeHodlAmounts = results;
+    await countDepositsOnRise(d, coins(9n, 9n));
+    assert.equal(asked.length, 1, "the rise at 600 is past the ledgers' 500");
+  });
+
+  it("asks nothing before the bot loop can start a pass, and logs a pass that failed", async () => {
+    ledgers(500, LOGS);
+    const d = deps();
+    head = 600;
+    await countDepositsOnRise(d, coins(9n, 9n));
+    assert.equal(d._botState._depositOverlay.entries.length, 2);
+    let failed = false;
+    d._botState._triggerScan = async () => {
+      failed = true;
+      throw new Error("the pass failed");
+    };
+    await countDepositsOnRise(d, coins(9n, 9n));
+    assert.equal(failed, true, "asked, and the failure did not reach the poll");
   });
 });

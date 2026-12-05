@@ -130,7 +130,7 @@ describe("the records the bot keeps", () => {
       RECORD_POSITION_KEYS.toSorted(),
     );
     assert.deepEqual(problemsWith(AS_WRITTEN), []);
-    // A price the mint lookup could not find, and an older release's date.
+    // A price the mint lookup could not find, and an ISO date.
     const older = {
       ...AS_WRITTEN.hodlBaseline,
       token0UsdPrice: null,

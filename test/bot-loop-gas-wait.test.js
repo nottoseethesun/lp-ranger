@@ -5,12 +5,11 @@
  * @description A rebalance that waited for gas waits `gasDeferRetrySec`
  *   before the bot looks again, not the poll interval.
  *
- *   The wait was lost once already. The scheduler copied the poll
- *   interval when the bot loop built it, and the loop went on writing a
- *   gas wait into a variable nothing read, so a deferred rebalance was
+ *   A scheduler that copied the poll interval when the bot loop built it
+ *   would let a gas wait go unread, and a deferred rebalance would be
  *   looked at again on every poll while the log promised an hour. The
- *   rule now lives in one pure function, `nextCheckDelayMs`, which each
- *   poll asks with its own result. The first cases pin the rule; the last
+ *   rule lives in one pure function, `nextCheckDelayMs`, which each poll
+ *   asks with its own result. The first cases pin the rule; the last
  *   pins that the loop asks it, with the poll's own gas deferral, since no
  *   test here can start a real bot loop.
  */

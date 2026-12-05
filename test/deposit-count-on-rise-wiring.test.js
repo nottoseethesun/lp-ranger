@@ -6,9 +6,10 @@
  *   count (src/bot/bot-loop.js).
  *
  *   A poll already reads the wallet's two coins for the Wallet Residual.
- *   When they have risen since the last poll, the deposit count runs
- *   (src/bot/deposit-count.js), and what it finds must be in that poll's own
- *   Lifetime figures: coins that arrived are credited to the position
+ *   The deposit count takes them, counts what the wallet's ledgers hold,
+ *   and asks for a scan pass when the coins rose past what the ledgers
+ *   hold (src/bot/deposit-count.js). What it finds must be in that poll's
+ *   own Lifetime figures: coins that arrived are credited to the position
  *   there at once, so a deposit counted a poll later would read as a gain
  *   until then.
  *

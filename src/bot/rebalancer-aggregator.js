@@ -379,8 +379,8 @@ async function _handleSwapError(
      *  No cancel failure may rethrow from here.  An error leaving this
      *  function carries no `nonceUnsettled`, and the caller's router
      *  fallback reads an unflagged error as "no swap happened" and sends a
-     *  second swap of the same balance — the defect this whole path
-     *  exists to prevent, reached through the cancel instead of the swap.
+     *  second swap of the same balance — what this whole path exists to
+     *  prevent, reached through the cancel instead of the swap.
      *
      *  Every way the cancel can fail is the same fact: this nonce is
      *  unexamined.  "Nonce too low" says something mined at this nonce,

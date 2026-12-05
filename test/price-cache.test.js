@@ -150,7 +150,7 @@ describe("price-cache", () => {
   });
 
   it("migrates legacy date@block keys to bare @block keys", () => {
-    // Seed cache with two legacy entries for the same block on different dates.
+    // Seed cache with two date@block entries for the same block on different dates.
     // Earlier cachedAt should win on collision (it's the original historical fetch).
     fs.mkdirSync(path.dirname(_CACHE_PATH), { recursive: true });
     const legacy = {

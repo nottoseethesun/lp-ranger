@@ -45,7 +45,7 @@ const {
 const { withFreshPricesAllowed } = require("./price-fetcher-gate");
 const { mintBlocksByTokenId } = require("./nft-mint-blocks");
 const { isPlainObject } = require("../lib/plain-object");
-const { emojiId } = require("./logger");
+const { scanLogCtx } = require("./logger");
 const { writeErrorLog, getErrorLogPath } = require("../lib/error-log");
 const {
   resolvePoolCreationBlockForPosition,
@@ -63,7 +63,7 @@ const { actualGasCostUsd: _actualGasCostUsd } = require("./bot-pnl-updater");
 const { isTokenDecimals } = require("./pool-state-validate");
 const { hasCompoundedTotal } = require("../lib/bot-config-keys");
 const { compoundedCoinsByNft, namesNoFeesOn } = require("./compounded-coins");
-const { walletSwapsFor } = require("./compound-fees-on-chain");
+const { ledgerReadsFor } = require("./lp-position-accounting-ledger-reads");
 
 /**
  * Add the chain's historical compound gas to the P&L tracker.
@@ -417,8 +417,8 @@ function _resolveDiskState(botState, epochKey) {
    *
    *  `compoundHistory` does NOT count, though every bot scan writes it
    *  alongside the coins. It records the standalone compounds only, so
-   *  a config carrying history but no coins is one written by the old
-   *  model — exactly the case that must re-classify. Accepting it here
+   *  a config carrying history but no coins has never had its coins
+   *  classified — exactly the case that must re-classify. Accepting it here
    *  would leave those positions with no coins to price and report
    *  every one of them as zero compounded. */
   const savedAmount0 = get ? get("compoundedAmount0") : undefined;
@@ -427,24 +427,6 @@ function _resolveDiskState(botState, epochKey) {
   const hasCompoundData = hasCompoundedTotal(savedAmount0, savedAmount1);
   const hasDepositData = (diskDeposit || 0) > 0;
   return { cachedHodl, hasCompoundData, hasDepositData };
-}
-
-/**
- * Build a logging-context bundle (symbols + tokenId + emoji) for a
- * position's scan log lines.
- *
- * @param {object} position  Live position.
- * @returns {{t0Sym: string, t1Sym: string, tokenIdStr: string,
- *   tokenEmoji: string}}
- */
-function scanLogCtx(position) {
-  const tokenIdStr = String(position.tokenId ?? "");
-  return {
-    t0Sym: position.token0Symbol || "Token0",
-    t1Sym: position.token1Symbol || "Token1",
-    tokenIdStr,
-    tokenEmoji: emojiId(tokenIdStr),
-  };
 }
 
 /**
@@ -609,7 +591,7 @@ function lifetimeScanPlan(botState, epochKey, position, rebalanceEvents) {
   const revalue = botState?._needsPriceRevalue === true;
   const reclassify = botState?._needsCompoundReclassify === true;
   /*- The open NFT holds a compound whose entry names no fees put back,
-   *  as one made before 0.9.11 or outside LP Ranger does: a rebuild of
+   *  as one made outside LP Ranger does: a rebuild of
    *  the compound list works them out from the chain and keeps them on
    *  the entry (src/bot/compound-fees-on-chain.js), so this asks once. */
   const feesUnnamed = namesNoFeesOn(
@@ -703,14 +685,14 @@ function _depositsBehind(cachedHodl, position, rebalanceEvents) {
  *
  * Whether the resume buffer can be trusted is decided when the read runs,
  * so a full rescan flagged after preparation still discards the buffer.
- * So is whether the read uses it at all. The buffer carries one lifetime
- * scan across a failure, and a scan's success releases it. A read that
- * runs while the plan finds no lifetime figures to work out has no scan
- * to carry, and can run after that release: one prepared for a waiting
- * Rebalance event's Activity Log figures alone does
- * (src/bot/shared-chain-read.js). It uses no buffer, since one refilled then
- * would stay held into a later scan, with reads that stop short of the
- * head.
+ * So is whether the read uses it at all: the plan is asked again as the
+ * read starts, since the position's state can have changed since the
+ * read was prepared (src/bot/shared-chain-read.js). The buffer carries one
+ * lifetime scan across a failure, and a scan's success releases it. A
+ * read that starts while the plan finds no lifetime figures to work out
+ * has no scan to carry, and can run after that release. It uses no
+ * buffer, since one refilled then would stay held into a later scan, with
+ * reads that stop short of the head.
  *
  * @param {object} position  Live position.
  * @param {object} botState  Live per-position bot state.
@@ -842,6 +824,16 @@ function _keepHeldResults(botState, cachedHodl) {
  *   failed, so `rebalanceEvents` may fall short of the chain. The pass is
  *   then not complete, whether or not the lifetime figures are saved:
  *   the position is not marked synced, and the 30-minute rescan retries.
+ * @param {(() => Promise<boolean>)|null} [buildLedgers]  The scan's first
+ *   step, every pass whose rebalance history was read: brings the
+ *   wallet's LP Position Accounting Ledgers up to the chain's head, the
+ *   one read of the wallet's coin moves, and answers whether they are up
+ *   to date (src/bot/lp-position-accounting-ledger-build.js). The scan
+ *   takes its deposits, the payer of an addition and a compound's swaps
+ *   from them, so while they are not up to date it works out no figure:
+ *   the Sync badge stays on Syncing, and the next scan tries again.
+ *   Figures already saved are kept as they are. Without it, as in a test
+ *   of the scan alone, no build runs.
  * @returns {Promise<void>}
  */
 async function _scanLifetimePoolData(
@@ -854,6 +846,7 @@ async function _scanLifetimePoolData(
   epochKey,
   preparedRead,
   chainFound = true,
+  buildLedgers,
 ) {
   const ctx = scanLogCtx(position);
   const plan = lifetimeScanPlan(botState, epochKey, position, rebalanceEvents);
@@ -886,6 +879,8 @@ async function _scanLifetimePoolData(
     );
     return;
   }
+  const ledgersReady =
+    typeof buildLedgers === "function" ? await buildLedgers() : true;
   if (!plan.needed) {
     /*-
      *  Nothing to compute, but readiness must still be recorded. Every
@@ -902,6 +897,13 @@ async function _scanLifetimePoolData(
       ctx.tokenEmoji,
     );
     _recordScanSuccess(botState, updateState, ctx, plan);
+    return;
+  }
+  if (!ledgersReady) {
+    log.info(
+      "[bot] %s: The Lifetime figures wait for the wallet's LP Position Accounting Ledgers, which this pass did not bring up to date; the next scan works them out",
+      `${ctx.t0Sym}/${ctx.t1Sym} NFT #${ctx.tokenIdStr} ${ctx.tokenEmoji}`,
+    );
     return;
   }
   log.info(
@@ -981,7 +983,12 @@ async function _scanLifetimePoolData(
         cachedHodl,
         revalue,
       ),
-      walletSwaps: walletSwapsFor(position, walletAddress),
+      /*-
+       *  What the scan takes from the wallet's ledgers, which its first
+       *  step built: the deposits, who paid for an addition, and a
+       *  compound's swaps (`depositsIn`, `walletPaid`, `walletSwaps`).
+       */
+      ...ledgerReadsFor(position, walletAddress),
     };
     const ids = chainRead.ids;
     if (rebuildCompounds)
@@ -1062,7 +1069,6 @@ module.exports = {
   lifetimeFiguresSaved,
   lifetimeScanPlan,
   prepareLifetimeRead,
-  scanLogCtx,
   _applyCompoundGas,
   _classifyAllCompounds,
   _scanLifetimePoolData,

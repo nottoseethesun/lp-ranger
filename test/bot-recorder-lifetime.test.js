@@ -1,6 +1,6 @@
 /**
  * @file test/bot-recorder-lifetime.test.js
- * @description Regression tests for `_scanLifetimePoolData`'s early-exit
+ * @description Tests for `_scanLifetimePoolData`'s early-exit
  *   logic.  Disk values for `compoundedAmount0`/`compoundedAmount1` are
  *   treated as source-of-truth — once present, classification must NOT
  *   re-run; the compound and rebalance paths keep the saved coins

@@ -4,16 +4,14 @@
  * @file util/migration/from-0.9.10/retire-price-move-retries.js
  * @description
  * A migration step: take out the settings for retrying a rebalance the
- * price outran, which releases up to 0.9.10 read.
+ * price outran, which LP Ranger does not read.
  *
  * The price can leave a rebalance's new range before its mint, with the
- * old position already emptied. Those releases then tried the rebalance
- * again after a wait that grew with each such stop, and gave up after a
- * set number of them. This release does not try again: it holds the
- * position for the owner to weigh the impermanent loss and, if it is
- * acceptable, click Rebalance Now. It checks every setting at startup
- * and stops on one it does not read, so the old settings would stop the
- * server:
+ * old position already emptied. LP Ranger does not try again then: it
+ * holds the position for the owner to weigh the impermanent loss and, if
+ * it is acceptable, click Rebalance Now. It checks every setting at
+ * startup and stops on one it does not read, so these settings would
+ * stop the server:
  *
  *   - app-runtime.json: `tx.retrySwapLimit`, `tx.swapBackoffBaseMs` and
  *     `tx.swapBackoffMaxMs`, and the note describing them, come out of

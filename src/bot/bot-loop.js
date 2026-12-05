@@ -164,6 +164,19 @@ function _needsLifetimeRescan(botState) {
    *  understate until the next restart. */
   if (botState._epochHistoryIncomplete === true)
     reasons.push("epochHistoryIncomplete=true");
+  /*- A Rebalance entry still waits for its Activity Log figures. They
+   *  come from the position's LP Position Accounting Ledger, and a build
+   *  of the wallet's ledgers waits while a managed position has no
+   *  records yet, and writes nothing when a file changed while it read
+   *  the chain: the pass that follows a rebalance can end with the ledger
+   *  not built to its mint. Only a pass of this position finishes its
+   *  entries, and none of the conditions above would start one once its
+   *  own figures are settled. */
+  if (
+    Array.isArray(botState.rebalanceEvents) &&
+    botState.rebalanceEvents.some((e) => e?.figuresDue === true)
+  )
+    reasons.push("rebalanceFiguresDue=true");
   if (!reasons.length && (botState.totalLifetimeDepositUsd || 0) <= 0)
     reasons.push("deposit-total=$0");
   return { needed: reasons.length > 0, reason: reasons.join(" ") };
@@ -286,8 +299,8 @@ async function startBotLoop(opts) {
   log.info(`[bot] Wallet: ${address}`);
   /*- `provider` is the managed-read provider when we built the wallet
    *  ourselves above; for test paths it's whatever was injected.  Either
-   *  way it handles its own failover, so the per-attempt callbacks
-   *  are no longer needed at this call site. */
+   *  way it handles its own failover, so this call site passes no
+   *  per-attempt callbacks. */
   const position = await _detectPosition(
     provider,
     address,

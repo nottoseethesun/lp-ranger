@@ -451,9 +451,8 @@ describe("bot-config.json", () => {
 
   it("starts on the single rpc address older releases saved", () => {
     /*-
-     *  Releases up to 0.9.2.1 saved `rpcUrl` whenever the rpc field
-     *  changed or a preset was clicked, and nothing has removed it
-     *  since, so an upgraded install may hold one it never typed.
+     *  An install's settings can hold an `rpcUrl` its operator never
+     *  typed.
      */
     const problems = problemsOf({
       botConfig: { global: { rpcUrl: "https://rpc.pulsechain.com" } },

@@ -4,29 +4,28 @@
  * @file util/migration/from-0.9.9/update-099-setting-copies.js
  * @description
  * A migration step: bring the operator's copies of the shipped settings
- * files, as release 0.9.9 laid them out, up to this release's layout.
+ * files up to their layout.
  *
  * An operator overrides a shipped settings file by putting a copy of it,
- * whole or in part, in `app-config/user-configurable/`; 0.9.9's README
- * suggested copying the whole file. This release checks every copy
- * against its file's JSON Schema at startup, so a key 0.9.9 read and
- * this release does not would stop the server. This step makes each
- * change this release made to a file 0.9.9 shipped:
+ * whole or in part, in `app-config/user-configurable/`. LP Ranger checks
+ * every copy against its file's JSON Schema at startup, so a key it does
+ * not read would stop the server. This step changes a copy wherever it
+ * holds:
  *
- *   - bot-config-defaults.json: the ranges of the gas fee limit and the
- *     Impermanent Loss Guard moved to setting-bounds.json, which no copy
- *     overrides, so their four keys come out;
- *   - app-runtime.json: the aggregator moved to each chain's entry in
- *     chains.json, and takes no api key, so the `aggregator` group comes
+ *   - bot-config-defaults.json: the four keys of the gas fee limit's and
+ *     the Impermanent Loss Guard's ranges, which live in
+ *     setting-bounds.json, which no copy overrides; they come out;
+ *   - app-runtime.json: an `aggregator` group, since the aggregator is in
+ *     each chain's entry in chains.json and takes no api key; it comes
  *     out;
- *   - chains.json: each chain's swap router became a group holding its
- *     address and name, so an address on its own moves into one, and the
- *     aggregator's `blockchain`, now part of its url, comes out;
- *   - dust-threshold.json: each price-source token's `chain` is now
- *     named `moralisChain`;
- *   - setting-labels.json: the labels of two settings the dashboard no
- *     longer saves come out;
- *   - ui-defaults.json split in three: the dialog height moves to
+ *   - chains.json: a swap router given as an address on its own, which
+ *     moves into a group holding its address and name; and the
+ *     aggregator's `blockchain`, part of its url, which comes out;
+ *   - dust-threshold.json: a price-source token's `chain`, named
+ *     `moralisChain`;
+ *   - setting-labels.json: the labels of two settings the dashboard does
+ *     not save, which come out;
+ *   - ui-defaults.json, split in three: the dialog height moves to
  *     ui-defaults_layout.json, and the first-visit settings to
  *     ui-defaults_non-layout_for-server-up-scenario.json. A value the
  *     operator already set in a new file is kept.
@@ -93,8 +92,8 @@ function _dustChanges(copy, v) {
 }
 
 /*-
- *  Each change to a file 0.9.9 shipped, over an operator's copy of it:
- *  the copy changed in place, and a line for each change.
+ *  Each change, over an operator's copy of a settings file: the copy
+ *  changed in place, and a line for each change.
  */
 const _CHANGES = Object.freeze({
   "bot-config-defaults.json": (copy, v) =>
@@ -128,8 +127,8 @@ const _CHANGES = Object.freeze({
 });
 
 /*-
- *  Where each of 0.9.9's ui-defaults.json settings lives now. Any other
- *  key, which 0.9.9 did not read either, stays in the copy kept in tmp/.
+ *  Where each ui-defaults.json setting lives. Any other key stays in the
+ *  copy kept in tmp/.
  */
 const _LAYOUT = "ui-defaults_layout.json";
 const _SERVER_UP = "ui-defaults_non-layout_for-server-up-scenario.json";
@@ -142,7 +141,7 @@ const _UI_SPLIT = Object.freeze({
   privacyUsdAmountThreshold: _SERVER_UP,
 });
 
-/** The values of 0.9.9's ui-defaults.json, by the file each moves to. */
+/** The values of a ui-defaults.json copy, by the file each moves to. */
 function _uiValuesByFile(copy) {
   const into = {};
   if (!isGroup(copy)) return into;
@@ -151,7 +150,7 @@ function _uiValuesByFile(copy) {
   return into;
 }
 
-/** Split 0.9.9's ui-defaults.json copy into this release's files. */
+/** Split a ui-defaults.json copy into the three files. */
 function _splitUiDefaults(root, o) {
   const old = path.join(root, USER_DIR, "ui-defaults.json");
   const into = {};
@@ -190,8 +189,7 @@ function _splitUiDefaults(root, o) {
 }
 
 /**
- * Bring the install's copies of 0.9.9's settings files up to this
- * release's layout.
+ * Bring the install's copies of the settings files up to their layout.
  * @param {object} o
  * @param {string} o.root     The install's folder.
  * @param {boolean} o.dryRun  Report what would change, and change nothing.

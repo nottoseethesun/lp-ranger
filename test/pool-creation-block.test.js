@@ -164,9 +164,9 @@ describe("pool-creation-block", () => {
   });
 
   it("re-throws AbortError so cancellation propagates to the caller", async () => {
-    /*- Regression: an earlier version of the cached wrapper swallowed
-        AbortError in its generic catch block and returned 0, hiding the
-        cancel from event-scanner's downstream abort checks. */
+    /*- A wrapper that swallowed AbortError in its generic catch block
+        and returned 0 would hide the cancel from event-scanner's
+        downstream abort checks. */
     const provider = {
       getBlockNumber: async () => {
         const err = new Error("aborted");

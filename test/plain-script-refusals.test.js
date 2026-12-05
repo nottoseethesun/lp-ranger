@@ -48,6 +48,18 @@ function loadedModulesPreload() {
 // Each file that refuses, and the words its refusal must carry.
 const REFUSING = [
   ["test/_bot-loop-helpers.js", /would write the operator's rebalance log/],
+  [
+    "test/bot-rebalance-figures.test.js",
+    /would write the operator's LP Position Accounting Ledgers/,
+  ],
+  [
+    "test/lp-position-accounting-ledger-hooks.test.js",
+    /would write the operator's LP Position Accounting Ledgers/,
+  ],
+  [
+    "test/bot-recorder-scan-rebalance-figures.test.js",
+    /would write the operator's LP Position Accounting Ledgers/,
+  ],
   ["test/server.test.js", /would write the operator's settings/],
   ["test/server-spa-fallback.test.js", /would write the operator's settings/],
   [

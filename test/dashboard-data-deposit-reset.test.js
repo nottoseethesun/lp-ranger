@@ -181,9 +181,8 @@ describe("Round-trip: save then Return to Automatic Detection is equivalent to n
 describe("Cancel button is not a reset — it never touches the stored value", () => {
   it("closes the wrap without deleting the localStorage key", () => {
     /*- Cancel exists purely for visual reassurance / dialog collapse
-     *  (see feedback-inline-edit-dialog-button-set memory).  Regression
-     *  guard: a future refactor must not silently make Cancel do a
-     *  reset. */
+     *  (see feedback-inline-edit-dialog-button-set memory), and must
+     *  never reset. */
     const key = "9mm_deposit_pool_x";
     localStorage.setItem(key, "500");
     const wrap = _mountWrap("cancel-test-wrap");

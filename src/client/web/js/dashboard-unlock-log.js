@@ -12,10 +12,10 @@
  * All logs are namespaced `[lp-ranger] [unlock]`.  The namespace is
  * inlined into every format string via a template literal so that
  * `dashboard-log.js`'s `_withTimestamp` sees a literal `[` at the
- * start and can route the timestamp injection correctly.  An earlier
- * version passed NS as a `%s` substitution argument, which produced
- * `[<timestamp>] [lp-ranger] [unlock] ...` (timestamp first — wrong)
- * because the `%s` placeholder defeated tag detection.  See
+ * start and can route the timestamp injection correctly.  NS passed as
+ * a `%s` substitution argument would give
+ * `[<timestamp>] [lp-ranger] [unlock] ...` (timestamp first — wrong),
+ * because the `%s` placeholder defeats tag detection.  See
  * [[feedback-no-classlist-for-state]]'s sibling principle: keep the
  * data the logger needs to make routing decisions in the format
  * string itself, not behind a substitution.

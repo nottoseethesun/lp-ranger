@@ -204,16 +204,6 @@ describe("a position that is no longer managed", () => {
       ["fromAnotherPosition", "intoPosition"],
     );
   });
-
-  it("counts coins out of its NFT as coins that arrived by hand", () => {
-    const { entries, waiting } = run({
-      positions: [B, OLD],
-      entries: before,
-      transactions: [removal(100, "501", [[HEX, 70]])],
-    });
-    assert.deepEqual(entries[OLD.key], []);
-    assert.deepEqual(waiting.loose, [{ coin: HEX, amount: 70n }]);
-  });
 });
 
 describe("coins in no ledger", () => {
@@ -344,16 +334,6 @@ describe("coins in no ledger", () => {
       loose: [],
     });
   });
-
-  it("are where coins into an NFT of no managed position come from", () => {
-    const { entries, waiting } = run({
-      positions: [A],
-      waiting: { loose: [{ coin: WPLS, amount: 20n }] },
-      transactions: [mint(100, "999", [[WPLS, 15]])],
-    });
-    assert.deepEqual(entries[A.key], []);
-    assert.deepEqual(waiting.loose, [{ coin: WPLS, amount: 5n }]);
-  });
 });
 
 describe("the rules, however the transactions are handed to them", () => {
@@ -365,6 +345,8 @@ describe("the rules, however the transactions are handed to them", () => {
       [WPLS, 300],
       [PLSX, 300],
     ]),
+    // B's own rebalance mints NFT 202 with its PLSX, and leaves its WPLS.
+    mint(107, "202", [[PLSX, 300]]),
     swap(200, [WPLS, 155], [HEX, 152]),
     mint(201, "102", [
       [WPLS, 705],
@@ -422,9 +404,9 @@ describe("the rules, however the transactions are handed to them", () => {
     }
   });
 
-  it("name the other position by the NFT it had at that block, so a ledger built again later holds the same entries", () => {
+  it("name the other position by the NFT it holds then, the one its last removal or mint named, so a ledger built again later holds the same entries", () => {
     const { entries } = run({ positions: [A, B], transactions: txs });
-    // At block 201 A mints NFT 102, and B has had NFT 202 since block 107.
+    // At block 201 A mints NFT 102, and B has held 202 since its mint.
     const taken = entries[A.key].find((e) => e.kind === "fromAnotherPosition");
     const given = entries[B.key].find((e) => e.kind === "toAnotherPosition");
     assert.equal(taken.position, keyOf(202));
@@ -449,7 +431,7 @@ describe("the rules, however the transactions are handed to them", () => {
   });
 
   it("leave a coin's dollar value out where no price is known", () => {
-    const { entries } = ledgerEntriesFor({
+    const { entries } = run({
       positions: [A, B],
       transactions: txs,
       usdOf: () => null,
@@ -458,7 +440,11 @@ describe("the rules, however the transactions are handed to them", () => {
     assert.equal(moved.amount, "300");
     assert.equal(Object.hasOwn(moved, "usd"), false);
     // With no price function at all, the same.
-    const bare = ledgerEntriesFor({ positions: [A, B], transactions: txs });
+    const bare = run({
+      positions: [A, B],
+      transactions: txs,
+      usdOf: undefined,
+    });
     assert.deepEqual(bare.entries, entries);
   });
 

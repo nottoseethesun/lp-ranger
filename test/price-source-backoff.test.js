@@ -212,10 +212,9 @@ describe("the schedule and the cap are the settings', as shipped", () => {
 
 describe("both GeckoTerminal callers share one penalty", () => {
   it("a pool-info refusal slows the OHLCV calls", () => {
-    /*- The defect this replaced: `gecko-pool-cache.js` retried on its
-     *  own schedule and told the limiter nothing, so its refusals were
-     *  invisible to `price-fetcher.js` and vice versa. Both name the
-     *  same source now, so one refusal is every caller's refusal. */
+    /*- `gecko-pool-cache.js` and `price-fetcher.js` name the same
+     *  source, so one refusal is every caller's refusal; a caller on its
+     *  own schedule would hide its refusals from the other. */
     note429("gecko", 5000);
     assert.ok(
       penaltyWaitMs("gecko") > 0,

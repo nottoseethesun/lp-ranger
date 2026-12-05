@@ -111,9 +111,9 @@ describe("once the chain is known", () => {
 
   it("reads the active position's figure under its full key", () => {
     /*-
-     *  Through the Current panel's own readers. The keys older releases
-     *  wrote, the NFT number alone, hold other figures, so a reader that
-     *  looked there fails.
+     *  Through the Current panel's own readers. A key that is the NFT
+     *  number alone holds other figures, so a reader that looked there
+     *  fails.
      */
     activate({});
     const full = `pulsechain-testnet_${WALLET.toLowerCase()}_${PM.toLowerCase()}_162249`;

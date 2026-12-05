@@ -29,8 +29,8 @@ describe("pickEarliestDate", () => {
   });
 
   it("REGRESSION: prefers older mintDate over fresher firstEpochDateUtc", () => {
-    /*- Mirrors the prod bug: NFT minted in 2024 but firstEpochDateUtc
-        reflects when the bot first picked it up in 2026. */
+    /*- NFT minted in 2024 but firstEpochDateUtc reflects when the bot
+        first picked it up in 2026. */
     const result = pickEarliestDate([
       "2026-04-25", // pnlSnapshot.firstEpochDateUtc (bot adoption)
       "2024-06-21", // hodlBaseline.mintDate (true on-chain mint)
@@ -59,9 +59,9 @@ describe("pickEarliestDate", () => {
   });
 
   it("truncates ISO timestamps to the date prefix", () => {
-    /*- _patchMintTimestamp historically wrote ISO strings like
-        "2026-04-24T18:00:00.000Z" to mintDate.  We accept these by
-        truncating to YYYY-MM-DD. */
+    /*- A mintDate can be an ISO string like
+        "2026-04-24T18:00:00.000Z".  We accept these by truncating to
+        YYYY-MM-DD. */
     assert.equal(
       pickEarliestDate(["2026-04-24T18:00:00.000Z", "2026-04-25"]),
       "2026-04-24",

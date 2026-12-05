@@ -107,6 +107,29 @@ describe("_needsLifetimeRescan()", () => {
     );
   });
 
+  it("fires while a Rebalance entry still waits for its Activity Log figures, and says so", () => {
+    /*- Its figures come from the position's ledger. The pass after the
+     *  rebalance can end with that ledger short of the mint, when its
+     *  build failed, wrote nothing or waited, and nothing else here would
+     *  start another once this position's own figures are settled. */
+    const waiting = _needsLifetimeRescan({
+      ...settled(),
+      rebalanceEvents: [
+        { txHash: "0xdone" },
+        { txHash: "0xdue", figuresDue: true },
+      ],
+    });
+    assert.strictEqual(waiting.needed, true);
+    assert.strictEqual(waiting.reason, "rebalanceFiguresDue=true");
+    // Finished entries, and a position with no rebalance yet, ask for none.
+    for (const rebalanceEvents of [[{ txHash: "0xdone" }], [], undefined, null])
+      assert.strictEqual(
+        _needsLifetimeRescan({ ...settled(), rebalanceEvents }).needed,
+        false,
+        JSON.stringify(rebalanceEvents),
+      );
+  });
+
   it("lets a specific cause outrank a zero deposit total", () => {
     /*- A position that has never scanned has BOTH a zero total and an
      *  incomplete scan. Reporting the total would name the symptom and

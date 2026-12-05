@@ -184,9 +184,8 @@ export function _applyCurrentKpis(d) {
 
 /** Position age + mint date. */
 function _applyPosDuration(d) {
-  /*- Tolerate both Unix-seconds (canonical) and ISO-string (legacy)
-      mintTimestamp shapes via toMintTsSeconds.  See
-      dashboard-date-utils.js for shape history. */
+  /*- Tolerate both Unix-seconds (canonical) and ISO-string
+      mintTimestamp shapes via toMintTsSeconds (dashboard-date-utils.js). */
   const ts = toMintTsSeconds(d.mintTimestamp);
   if (!ts) return;
   const dur = g("kpiPosDuration");

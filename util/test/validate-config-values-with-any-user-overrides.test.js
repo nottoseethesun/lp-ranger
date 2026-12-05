@@ -91,7 +91,18 @@ describe("validate-config-values-with-any-user-overrides", () => {
       "0xCC05bf158202b4F461Ede8843d76dcd7Bbad07f2-157149.json";
     fs.writeFileSync(
       path.join(where.ledgersDir, name),
-      JSON.stringify({ schemaVersion: 1, lastBlock: 5, entries: [], note: 1 }),
+      JSON.stringify({
+        schemaVersion: 2,
+        lastBlock: 5,
+        pool: {
+          address: "0x3333333333333333333333333333333333333333",
+          token0: "0xA1077a294dDE1B09bB078844df40758a5D0f9a27",
+          token1: "0x2b591e99afE9f32eAA6214f7B7629768c40Eeb39",
+          fee: 10000,
+        },
+        entries: [],
+        note: 1,
+      }),
     );
     const { status, text } = run(where);
     assert.equal(status, 1);

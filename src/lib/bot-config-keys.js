@@ -28,9 +28,9 @@ const GLOBAL_KEYS = [
    *  old address.  That belongs to a fresh install.  See
    *  docs/configuration.md § "Contract Addresses".
    *
-   *  A value left in an existing bot-config.json from before is retired
-   *  (`RETIRED_GLOBAL_KEYS`): nothing reads it, the next save drops it,
-   *  and POST /api/config will no longer accept a new one. */
+   *  A value in bot-config.json is retired (`RETIRED_GLOBAL_KEYS`):
+   *  nothing reads it, the next save drops it, and POST /api/config does
+   *  not accept one. */
   "rpcUrls",
   /*-
    *  Whether the stored Moralis key may be used.  Separate from whether
@@ -189,15 +189,15 @@ const RECORD_POSITION_KEYS = Object.freeze([
 ]);
 
 /**
- * Position-config keys the app no longer reads or writes.
+ * Position-config keys the app does not read or write.
  *
- * The first three stored a **dollar total** for compounded fees. The app
- * now stores the coins instead (`compoundedAmount0` / `compoundedAmount1`,
+ * The first three hold a **dollar total** for compounded fees. The app
+ * keeps the coins instead (`compoundedAmount0` / `compoundedAmount1`,
  * `nftCompoundedAmountsByTokenId`) and prices them where they are
  * displayed, because a saved dollar figure is true only at the price
  * that computed it — an error that grows with the position's age. The
- * rest are three retired settings and a copy of the pool's lifetime HODL
- * amounts that nothing read back; each says why where it is listed.
+ * rest are three settings and a copy of the pool's lifetime HODL
+ * amounts that nothing reads; each says why where it is listed.
  *
  * Nothing reads these, so leaving them would be dead weight in a file
  * operators open and read. `saveConfig` drops them from every slot on
@@ -215,41 +215,36 @@ const RETIRED_POSITION_KEYS = Object.freeze([
   "nftCompoundedUsdByTokenId",
   "collectedFeesUsd",
   /*-
-   *  The single per-position slippage, left behind when the Slippage
-   *  row became two per-token rows. Dropped rather than migrated: it
-   *  was one number covering both sides, and there is no honest way to
-   *  split it into two — the two exist because the sides differ. A
-   *  position that had it falls back to the default until the operator
-   *  sets each token's own, which is where the dashboard has been
-   *  pointing them since the row was split.
+   *  A single per-position slippage. Slippage is two per-token
+   *  settings, and one number covering both sides has no honest split
+   *  into two — the two exist because the sides differ — so it is
+   *  dropped, not migrated. A position that holds it falls back to the
+   *  default until the operator sets each token's own.
    */
   "slippagePct",
   /*-
-   *  Gas Strategy. Its row offered Auto, Fast and Economy, but the
-   *  server refused all but Auto and the bot never read the setting,
-   *  so no choice changed anything. The row is gone and so is the
-   *  value.
+   *  Gas Strategy: the dashboard sets none and the bot reads none.
    */
   "gasStrategy",
   /*-
    *  A position's own Check Interval. How often the bot checks is one
    *  global setting, `checkIntervalSec` in bot-config-defaults.json
    *  (or `CHECK_INTERVAL_SEC` in `.env`), because the dashboard's idle
-   *  and wake timing are all built on that one value. The bot never
-   *  scheduled a check by a position's own value, so dropping it
-   *  changes nothing that runs.
+   *  and wake timing are all built on that one value. The bot schedules
+   *  no check by a position's own value, so dropping it changes nothing
+   *  that runs.
    */
   "checkIntervalSec",
   /*-
    *  The pool's lifetime HODL amounts. They live in the epoch cache
    *  (app-data/scan-cache/pnl-epochs-cache.json), and the position's bot state is built
-   *  from them there; a copy in the slot was never read back.
+   *  from them there; a copy in the slot is never read back.
    */
   "lifetimeHodlAmounts",
 ]);
 
 /**
- * Global-section keys the app no longer reads or writes, dropped from
+ * Global-section keys the app does not read or write, dropped from
  * `bot-config.json` on the next save on the same terms as
  * `RETIRED_POSITION_KEYS`: nothing reads them, and nothing is carried
  * over from them.

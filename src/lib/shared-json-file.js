@@ -14,7 +14,7 @@
  * mid-write would otherwise leave cut short, for the next start to stop
  * on; today's rebalance counts (src/bot/pool-daily-counts-file.js); and
  * each position's LP Position Accounting Ledger
- * (src/lib/lp-position-accounting-ledger-files.js).
+ * (src/bot/lp-position-accounting-ledger-writes.js).
  * The text goes first into a folder of its own, which `fs.mkdtempSync`
  * makes beside the file. Node asks the operating system for it, which
  * adds six random characters to the name and creates the folder in the

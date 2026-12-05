@@ -423,7 +423,8 @@ function _entryOf(compound, saved, chainFigures, amount, fees) {
  * compounds on one day are two lookups, each cached under its block.
  *
  * A compound whose record and entry name no fees put back has them worked
- * out from the chain: its collect, its swap and its deposit
+ * out from what the Lifetime scan read: its collect and its deposit from
+ * its NFT's events, its swap from the position's ledger
  * (src/bot/compound-fees-on-chain.js). The entry keeps them, so later
  * rebuilds read them from the list.
  *
@@ -435,7 +436,8 @@ function _entryOf(compound, saved, chainFigures, amount, fees) {
  *   worked out at; `savedCompoundHistory`, a getter for the list as saved
  *   at the moment it is asked; `readStartedAt`, when the rebuild's chain
  *   read began, in milliseconds; and `walletSwaps`, the wallet's swaps
- *   between two blocks (`walletSwapsBetween` with its chain reads bound).
+ *   between two blocks, from the position's LP Position Accounting Ledger
+ *   (`ledgerReadsFor`, src/bot/lp-position-accounting-ledger-reads.js).
  * @returns {Promise<object[]>}  The list to save.
  */
 async function compoundHistoryFrom(allCompounds, allNftEvents, opts) {

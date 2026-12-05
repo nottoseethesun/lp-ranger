@@ -84,7 +84,7 @@ function buildProvider({ collect = [], dl = [], head = 1000 }) {
 
 describe("lifetimeFeeAmounts — the formula", () => {
   it("counts fees that a compound already swept back into liquidity", () => {
-    /*- The regression in one case.  100 minted; a compound collects 30
+    /*- One case.  100 minted; a compound collects 30
      *  of fees and re-deposits them; the drain releases 130 of
      *  principal plus 5 of fees still unclaimed.  True fees = 35. */
     const collect = [
@@ -301,9 +301,9 @@ describe("per-day IL — a difference, with no fees in it", () => {
   });
 
   it("leaves fees counted exactly once in Profit", () => {
-    /*- Profit is fees - gas + IL. With IL now fee-free that is
-     *  30 - 1 + (-20) = 9. Before the fix IL carried the 30 as well
-     *  and the same row read 39. */
+    /*- Profit is fees - gas + IL. With IL fee-free that is
+     *  30 - 1 + (-20) = 9. An IL carrying the 30 as well would make the
+     *  same row read 39. */
     const [day] = _buildDailyPnl([epoch(30, 210)], null);
     assert.equal(day.feePnl - day.gasCost + day.il, 9);
   });

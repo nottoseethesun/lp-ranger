@@ -71,12 +71,11 @@ function createPositionManager(opts) {
 
   /*- Shared wallet singleton — app-wide, one chain + one wallet at a
    *  time.  All managed positions sign through the SAME NonceManager so
-   *  per-position counters cannot drift against each other (the root
-   *  cause of the 2026-04-24 "nonce too low" storm on #159064 after
-   *  #159065's rebalance bumped the chain nonce ~16 positions ahead of
-   *  #159064's stale per-position NonceManager counter).  The
-   *  rebalance-lock serialises TX submission, so a shared NonceManager
-   *  is race-free.  First call wins; subsequent calls return the cached
+   *  per-position counters cannot drift against each other: one
+   *  position's rebalance moves the chain's nonce ahead of every other
+   *  position's counter, and their next sends fail as "nonce too low".
+   *  The rebalance-lock serialises TX submission, so a shared
+   *  NonceManager is race-free.  First call wins; subsequent calls return the cached
    *  {provider, signer, address}. */
   let _sharedPromise = null;
   async function getSharedSigner(signerOpts) {

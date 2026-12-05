@@ -9,8 +9,7 @@
  * Background: 9mm Pro defines non-standard fee tiers (notably fee=20000 →
  * tickSpacing=400) that aren't in the upstream Uniswap V3 hardcoded map,
  * so the rebalancer must read spacing fresh from the factory on every
- * call rather than relying on a static fee→spacing table.  See git log
- * for the on-chain bug that motivated this.
+ * call rather than relying on a static fee→spacing table.
  */
 
 const { describe, it } = require("node:test");

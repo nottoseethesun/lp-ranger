@@ -24,8 +24,9 @@
  *   pool: a mint, or a compound's deposit.
  * - **A deposit** is one coin that comes in from anywhere else, in a
  *   transaction that takes nothing out and that someone other than the
- *   wallet sent: the rule the deposit count holds to
- *   (src/bot/wallet-deposits.js). A wrap of the chain's native coin is a
+ *   wallet sent (`_mayBeDeposit`): the one deposit rule, which the
+ *   Lifetime scan and the deposit count take their deposits by, from the
+ *   wallet's file of them. A wrap of the chain's native coin is a
  *   deposit too, of the wrapped coin, though the wallet sends it.
  * - **Anything else** that comes in arrived by hand, and anything else
  *   that goes out left by hand; an unwrap is coins that left.
@@ -33,10 +34,20 @@
  * A swap is told first: the pool a position's own swap goes through
  * pays the wallet and is paid by it, as a removal and a mint are.
  *
- * The NFT a removal or a mint names is the one its position had at that
- * block. Whether a transaction was sent by the wallet is the one thing
- * its moves do not say; `sendersNeeded` names the transactions it
- * decides, and the caller reads those.
+ * **The NFT a transaction names** is found by the transaction itself, as
+ * the transactions are told in chain order. Coins into a position's pool
+ * go into the NFT the position's records name for that transaction: a
+ * rebalance's mint, or a compound's deposit. With no such record, in a
+ * block the pool's history scan has read, they go into the NFT the
+ * position holds, since that scan found no mint there. Only in a block it
+ * has not read yet, as when another position's rebalance is told before
+ * its record is written, does the caller read which NFTs that block
+ * minted to the wallet (`nftReadsNeeded`). Coins out of a position's pool
+ * come out of the NFT it holds: the one its last mint went into.
+ *
+ * Two things a transaction's moves do not say, and the caller reads:
+ * whether the wallet sent it (`sendersNeeded`), and which NFT it minted,
+ * where no record says.
  *
  * Pure: no files, no chain, no logging.
  */
@@ -59,18 +70,40 @@ function _sums(moves) {
 }
 
 /**
- * The NFT a position had at a block: the last one minted by then, or its
- * first when the block is before them all.
+ * Whether a transaction's coins into a position's pool leave the NFT they
+ * went into to a read of the block's mints: no record names it, and the
+ * pool's history scan has not read the block.
  *
- * @param {{nfts: Array<{tokenId: string, fromBlock: number}>}} pos  The
- *   position, its NFTs oldest first.
- * @param {number} block  The block.
- * @returns {string}
+ * @param {object} pos  The position.
+ * @param {{txHash: string, block: number}} tx  The transaction.
+ * @returns {boolean}
  */
-function _nftAt(pos, block) {
-  let tokenId = pos.nfts[0].tokenId;
-  for (const nft of pos.nfts) if (nft.fromBlock <= block) tokenId = nft.tokenId;
-  return String(tokenId);
+function _unrecorded(pos, tx) {
+  return !pos.mints.has(_lower(tx.txHash)) && tx.block > pos.scannedTo;
+}
+
+/**
+ * The NFT a transaction's coins into a position's pool went into: the one
+ * the position's records name for it; else, in a block its pool's history
+ * scan has read, the one it holds; else the one the read of the block's
+ * mints found minted in it, and the one it holds when none was.
+ *
+ * @param {object} pos  The position.
+ * @param {{txHash: string, block: number}} tx  The transaction.
+ * @param {object} ctx  From `_context`.
+ * @returns {string}
+ * @throws {Error} When the block's mints were to be read and were not.
+ */
+function _intoNft(pos, tx, ctx) {
+  const hash = _lower(tx.txHash);
+  const named = pos.mints.get(hash);
+  if (named !== undefined) return named;
+  if (!_unrecorded(pos, tx)) return ctx.held.get(pos.key);
+  if (!ctx.minted.has(hash))
+    throw new Error(
+      `the NFTs minted in transaction ${tx.txHash} were not read, so which NFT its coins went into is not known`,
+    );
+  return ctx.minted.get(hash) ?? ctx.held.get(pos.key);
 }
 
 /**
@@ -182,15 +215,28 @@ function _kindsOf(tx, moves, ctx) {
   const { own, rest } = _sorted(moves, ctx);
   const out = [];
   for (const [pos, g] of own) {
-    const tokenId = _nftAt(pos, tx.block);
+    const position = pos.key;
     if (g.ins.length > 0)
-      out.push({ kind: "fromPosition", tokenId, coins: _sums(g.ins) });
-    if (g.outs.length > 0)
-      out.push({ kind: "intoPosition", tokenId, coins: _sums(g.outs) });
+      out.push({
+        kind: "fromPosition",
+        position,
+        tokenId: ctx.held.get(position),
+        coins: _sums(g.ins),
+      });
+    if (g.outs.length > 0) {
+      const tokenId = _intoNft(pos, tx, ctx);
+      ctx.held.set(position, tokenId);
+      out.push({
+        kind: "intoPosition",
+        position,
+        tokenId,
+        coins: _sums(g.outs),
+      });
+    }
   }
   const deposit = _mayBeDeposit(moves, ctx) && ctx.sentByAnother(tx.txHash);
   for (const c of _sums(rest.filter((m) => m.dir === "in")))
-    out.push(deposit ? ctx.depositOf(tx, c) : { kind: "arrived", ...c });
+    out.push(deposit ? ctx.depositOf(c) : { kind: "arrived", ...c });
   for (const c of _sums(rest.filter((m) => m.dir === "out")))
     out.push({ kind: "left", ...c });
   return out;
@@ -198,8 +244,10 @@ function _kindsOf(tx, moves, ctx) {
 
 /**
  * What the transactions are told with: the managed positions by their
- * pools, the position manager, and what the caller read of the senders
- * and of the deposits' dollar values.
+ * pools, the NFT each holds as the transactions go, the position manager,
+ * and what the caller read of the senders and of the NFTs minted. A
+ * deposit carries no dollar value: the deposit count prices each one as
+ * it records it (src/bot/deposit-count.js).
  *
  * @param {object} o  `ledgerTransactions`' options.
  * @returns {object}
@@ -210,6 +258,10 @@ function _context(o) {
   return {
     positions,
     byPool: new Map(positions.map((p) => [_lower(p.pool), p])),
+    held: new Map(positions.map((p) => [p.key, String(p.nft)])),
+    minted: new Map(
+      [...(o.minted ?? new Map())].map(([hash, nft]) => [_lower(hash), nft]),
+    ),
     manager: _lower(o.positionManager),
     sentByAnother(txHash) {
       const sender = o.senders?.get(txHash);
@@ -219,11 +271,7 @@ function _context(o) {
         );
       return _lower(sender) !== wallet;
     },
-    depositOf: (tx, c) => ({
-      kind: "deposit",
-      ...c,
-      usd: o.depositUsd?.get(_lower(tx.txHash)) ?? null,
-    }),
+    depositOf: (c) => ({ kind: "deposit", ...c, usd: null }),
   };
 }
 
@@ -248,27 +296,56 @@ function sendersNeeded(o) {
 }
 
 /**
+ * The transactions whose block's mints decide which NFT their coins went
+ * into: coins into a managed position's pool that no record of the
+ * position names, in a block its pool's history scan has not read. The
+ * caller reads which NFTs each block minted to the wallet.
+ *
+ * @param {object} o  As for `ledgerTransactions`, without `senders` and
+ *   `minted`.
+ * @returns {Array<{txHash: string, block: number}>}  Each once.
+ */
+function nftReadsNeeded(o) {
+  const ctx = _context(o);
+  const needed = new Map();
+  for (const tx of o.txs) {
+    const moves = tx.moves.filter((m) => !m.wrap);
+    if (_swapOf(moves) !== null) continue;
+    for (const [pos, g] of _sorted(moves, ctx).own)
+      if (g.outs.length > 0 && _unrecorded(pos, tx))
+        needed.set(tx.txHash, { txHash: tx.txHash, block: tx.block });
+  }
+  return [...needed.values()];
+}
+
+/**
  * The wallet's transactions as the ledgers' rules take them, in the
  * order given.
  *
  * @param {object} o
  * @param {object[]} o.txs  The wallet's transactions with their moves, in
  *   chain order, from `walletMovesInWindow`.
- * @param {Array<{coins: string[], pool?: string, nfts: Array<{tokenId:
- *   string, fromBlock: number}>}>} o.positions  The wallet's positions.
- *   One that names its pool's address is managed, and names its NFTs,
- *   oldest first; one that names none takes no transaction.
+ * @param {Array<{key: string, coins: string[], pool?: string, nft?: string,
+ *   mints?: Map<string, string>, scannedTo?: number}>} o.positions  The
+ *   wallet's positions. One that names its pool's address is managed, and
+ *   names the NFT it holds where the transactions start (`nft`), the NFT
+ *   each of its recorded transactions minted or went into, by the
+ *   transaction's hash, lower-cased (`mints`), and the last block its
+ *   pool's history scan has read (`scannedTo`). One that names no pool
+ *   takes no transaction.
  * @param {string} o.positionManager  The position manager's address.
  * @param {string} o.wallet  The wallet's address.
  * @param {Map<string, string>} [o.senders]  Who sent each transaction
  *   `sendersNeeded` names, by its hash.
- * @param {Map<string, number>} [o.depositUsd]  The dollar value of a
- *   deposit at its own block's prices, by its transaction's hash,
- *   lower-cased, where one is known.
+ * @param {Map<string, (string|null)>} [o.minted]  The NFT minted to the
+ *   wallet in each transaction `nftReadsNeeded` names, by its hash, or
+ *   null for one that minted none.
  * @returns {object[]}  Each with its `block`, `txHash` and `kind`, as
- *   `ledgerEntriesFor` takes them.
+ *   `ledgerEntriesFor` takes them; a removal and a mint also name the
+ *   position (`position`, its key) and the NFT (`tokenId`).
  * @throws {Error} When a transaction `sendersNeeded` names has no sender
- *   in `o.senders`.
+ *   in `o.senders`, or one `nftReadsNeeded` names is missing from
+ *   `o.minted`.
  */
 function ledgerTransactions(o) {
   const ctx = _context(o);
@@ -279,7 +356,7 @@ function ledgerTransactions(o) {
     const moves = tx.moves.filter((m) => !m.wrap);
     // A wrap is a deposit of the wrapped coin, whoever sent it.
     for (const c of _sums(wraps.filter((m) => m.dir === "in")))
-      out.push({ ...at, ...ctx.depositOf(tx, c) });
+      out.push({ ...at, ...ctx.depositOf(c) });
     for (const kind of _kindsOf(tx, moves, ctx)) out.push({ ...at, ...kind });
     for (const c of _sums(wraps.filter((m) => m.dir === "out")))
       out.push({ ...at, kind: "left", ...c });
@@ -287,4 +364,4 @@ function ledgerTransactions(o) {
   return out;
 }
 
-module.exports = { ledgerTransactions, sendersNeeded };
+module.exports = { ledgerTransactions, sendersNeeded, nftReadsNeeded };

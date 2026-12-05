@@ -13,16 +13,15 @@
  *     - `_computeCoreAlertDispatch(allStates, dedup)` — dashboard-alerts
  *     - `_computePostRebalanceDispatch(allStates, dedup)` — post-rebalance-modal
  *
- *   Bug history: the "Rebalance Failed" / "Rebalance Paused" /
- *   "Position Recovered" / "Range Width Adjusted" / "Residual Above
- *   Threshold" modals all labeled their body via `_posContextHtml`,
- *   which read `posStore.getActive()` — the currently-VIEWED tab, NOT
- *   the position the server event was about.  A failure on position
- *   A while viewing position B would show a dialog labeled "Position
- *   B".  The fix walks `_allPositionStates`, fires one modal per
- *   position whose state matches the trigger, and derives the label
- *   from each iterated key+state — the dispatch tests here pin that
- *   each fired alert carries the correct KEY, not the viewed tab.
+ *   The "Rebalance Failed" / "Rebalance Paused" / "Position Recovered"
+ *   / "Range Width Adjusted" / "Residual Above Threshold" modals label
+ *   their body from the position the server event was about, never the
+ *   currently-VIEWED tab: a failure on position A while viewing
+ *   position B must not show a dialog labeled "Position B".  The
+ *   dispatch walks `_allPositionStates`, fires one modal per position
+ *   whose state matches the trigger, and derives the label from each
+ *   iterated key+state — the dispatch tests here pin that each fired
+ *   alert carries the correct KEY, not the viewed tab.
  */
 
 require("global-jsdom/register");

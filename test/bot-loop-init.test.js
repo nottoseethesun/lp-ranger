@@ -410,8 +410,8 @@ describe("bot-loop _detectPosition", () => {
   it("retries on transient detector miss before throwing", async () => {
     // Simulates RPC saturation: detector returns 'unknown' (instead of
     // 'nft') for the first two attempts, then recovers. Without retry,
-    // a single transient blip during Manage surfaced to users as the
-    // cryptic "No V3 NFT position found" error.  See PR fix-no-nft-found-error.
+    // a single transient blip during Manage would surface to users as
+    // the cryptic "No V3 NFT position found" error.
     _mockType = "unknown";
     _detectCallCount = 0;
     _mockPositions = [{ tokenId: "42", fee: 3000, liquidity: 100n }];

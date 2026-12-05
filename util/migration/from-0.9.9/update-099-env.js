@@ -3,22 +3,21 @@
 /**
  * @file util/migration/from-0.9.9/update-099-env.js
  * @description
- * A migration step: bring `.env`, as release 0.9.9 read it, up to how
- * this release reads it.
+ * A migration step: bring `.env` up to how LP Ranger reads it.
  *
- * This release checks `.env` at startup against the list of variables
- * it reads, and reads each one by a strict rule, so two kinds of line
- * 0.9.9 took would stop the server:
+ * LP Ranger checks `.env` at startup against the list of variables it
+ * reads, and reads each one by a strict rule, so two kinds of line would
+ * stop the server:
  *
- *   - a variable this release no longer reads: `SLIPPAGE_PCT`, since
- *     slippage is two settings of each position now, and
- *     `AGGREGATOR_API_KEY`, since no aggregator takes a key. The line
- *     becomes a comment, so its value stays in the file to be seen;
+ *   - a variable LP Ranger does not read: `SLIPPAGE_PCT`, since slippage
+ *     is two settings of each position, and `AGGREGATOR_API_KEY`, since
+ *     no aggregator takes a key. The line becomes a comment, so its
+ *     value stays in the file to be seen;
  *   - `DRY_RUN` or `VERBOSE` written other than `true` or `false`. Each
- *     is written as 0.9.9 read it: 0.9.9 ran dry for 1, true or yes, in
- *     any letter case, and logged verbosely only for 1. So an install
- *     that ran dry still runs dry, and one that sent transactions still
- *     sends them.
+ *     is written `true` for 1, true or yes in any letter case
+ *     (`DRY_RUN`), or for 1 (`VERBOSE`), and `false` otherwise. So an
+ *     install that ran dry still runs dry, and one that sent
+ *     transactions still sends them.
  *
  * The file is read and rewritten by util/migration/env-file.js, which
  * keeps each changed line as a comment, makes no copy of the file, since
@@ -27,13 +26,13 @@
 
 const { valueOf, retiredVariable, rewriteEnv } = require("../env-file");
 
-/** The variables 0.9.9 read and this release does not, and why. */
+/** The variables LP Ranger does not read, and why. */
 const _RETIRED = Object.freeze({
   SLIPPAGE_PCT: "slippage is two settings of each position now",
   AGGREGATOR_API_KEY: "no aggregator takes a key now",
 });
 
-/** How 0.9.9 read each on/off variable: on for these, off otherwise. */
+/** How each on/off variable's value is taken: on for these, off otherwise. */
 const _ON_IN_099 = Object.freeze({
   DRY_RUN: (t) => ["1", "true", "yes"].includes(t.toLowerCase()),
   VERBOSE: (t) => t === "1",
@@ -62,7 +61,7 @@ function _change(line, s, v) {
 }
 
 /**
- * Bring the install's `.env` up to how this release reads it.
+ * Bring the install's `.env` up to how LP Ranger reads it.
  * @param {object} o
  * @param {string} o.root     The install's folder.
  * @param {boolean} o.dryRun  Report what would change, and change nothing.

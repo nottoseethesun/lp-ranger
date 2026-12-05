@@ -80,20 +80,23 @@ function _isChainName(blockchain) {
 }
 
 /**
- * The name of a wallet's file of deposits that wait.
+ * Whether a chain's name and a wallet's address can name a wallet's file
+ * of deposits that wait: each as a position's key holds it. The bot names
+ * the file from the two (`waitingFileName`,
+ * src/bot/lp-position-accounting-waiting-deposits.js), and the start-up
+ * check reads them back from a file's name (`walletOfWaitingFile`), both
+ * by this one rule.
  *
- * @param {string} blockchain  The chain's name.
- * @param {string} wallet  The wallet's address, as its positions' keys
- *   hold it.
- * @returns {string}
- * @throws {Error} When either is not what a position's key holds.
+ * @param {*} blockchain  The chain's name.
+ * @param {*} wallet  The wallet's address.
+ * @returns {boolean}
  */
-function waitingFileName(blockchain, wallet) {
-  if (!_isChainName(blockchain) || !_WALLET.test(wallet))
-    throw new Error(
-      `A wallet's file of deposits that wait is named for a chain and a wallet's address; ${JSON.stringify(blockchain)} and ${JSON.stringify(wallet)} are not those`,
-    );
-  return `${WAITING_FILE_PREFIX}${blockchain}-${wallet}${LEDGER_FILE_SUFFIX}`;
+function isWaitingFileOwner(blockchain, wallet) {
+  return (
+    _isChainName(blockchain) &&
+    typeof wallet === "string" &&
+    _WALLET.test(wallet)
+  );
 }
 
 /**
@@ -115,7 +118,7 @@ function walletOfWaitingFile(fileName) {
   const cut = named.lastIndexOf("-");
   const blockchain = named.slice(0, Math.max(cut, 0));
   const wallet = named.slice(cut + 1);
-  if (!_isChainName(blockchain) || !_WALLET.test(wallet)) return null;
+  if (!isWaitingFileOwner(blockchain, wallet)) return null;
   return { blockchain, wallet };
 }
 
@@ -155,11 +158,12 @@ function positionKeyOfLedgerFile(fileName) {
 module.exports = {
   LEDGERS_FOLDER,
   LEDGER_FILE_PREFIX,
+  LEDGER_FILE_SUFFIX,
   LEDGER_FILE_SHAPE,
   WAITING_FILE_PREFIX,
   WAITING_FILE_SHAPE,
   ledgerFileName,
   positionKeyOfLedgerFile,
-  waitingFileName,
+  isWaitingFileOwner,
   walletOfWaitingFile,
 };

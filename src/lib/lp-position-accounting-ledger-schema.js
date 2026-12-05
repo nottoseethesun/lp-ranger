@@ -15,12 +15,25 @@
  * coins into or out of its own coins in the wallet, and what the position
  * holds there is the sum of them. There is no slot for each coin.
  *
- * A ledger file holds three things:
+ * A ledger file holds four things:
  *
  * - `schemaVersion`, the number of this layout;
  * - `lastBlock`, the last block the ledger was built to, where the next
  *   scan reads on from;
+ * - `pool`, the position's pool: its `address`, its two coins (`token0`,
+ *   `token1`) and its `fee`, written when the ledger is first built.
+ *   Every NFT of a position is in that one pool, so it never changes, and
+ *   the build knows the position from its ledger whether or not its bot
+ *   loop has started;
  * - `entries`, in the order the blockchain made them.
+ *
+ * And one mark, only when it is set: `rebuildRequested`, true when the
+ * ledger is to be built again from the blockchain. A build sets it on the
+ * ledger of a position that is no longer managed, whose own moves it can
+ * only enter as coins moved by hand, and Reload Current Position sets it
+ * on the position it reloads. The next build that covers the position
+ * builds the wallet's ledgers again from the first mint, and writes each
+ * one whole and unmarked.
  *
  * Every entry names its `kind`, the `block` and transaction (`txHash`) it
  * is part of, the `coin` and the `amount`, in the coin's smallest unit and
@@ -50,8 +63,13 @@
  * A deposit waits in no ledger until a position's transaction uses it.
  * The deposits a wallet's positions have not used yet are kept in one
  * more file for the wallet, beside the ledgers, so the next scan knows
- * them: its layout's number, the last block it was built to, and each
- * deposit that waits, with what is left of it (`WAITING_SCHEMA`).
+ * them: its layout's number, the last block it was built to, each deposit
+ * that waits, with what is left of it, and every deposit the wallet
+ * received, as it came in (`WAITING_SCHEMA`). A deposit a position used
+ * is entered in its ledger only as the part it took, and a part that left
+ * the wallet by hand is entered nowhere, so the deposits as they came in
+ * are kept apart: the Lifetime scan and the deposit count take them from
+ * there, and read none from the chain.
  *
  * The schema is strict in the way every schema here is: each group names
  * the keys it takes and refuses any other. Two rules a schema cannot say
@@ -61,18 +79,20 @@
  * A problem is worded in full, for an operator to act on: the file, the
  * entry's place in the list, the field, what it must be and what it is,
  * as "… → entries[3].amount must be a whole number above 0 written in
- * digits; it is "0"" (`problemsFromErrors`, src/lib/settings-schema-parts.js).
+ * digits, in the coin's smallest unit; it is "0"" (`problemsFromErrors`,
+ * src/lib/settings-schema-parts.js).
  * The same check serves the start-up check, which refuses to start on a
  * damaged ledger (src/lib/settings-check.js), and every read and write of
  * a ledger while LP Ranger runs
- * (src/lib/lp-position-accounting-ledger-files.js).
+ * (src/lib/lp-position-accounting-ledger-files.js,
+ * src/bot/lp-position-accounting-ledger-writes.js).
  */
 
 const { AJV } = require("./value-kinds");
 const { K, problemsFromErrors } = require("./settings-schema-parts");
 
 /** The number of this layout. A file of another layout is refused. */
-const LEDGER_SCHEMA_VERSION = 1;
+const LEDGER_SCHEMA_VERSION = 2;
 
 /** What a key the schema does not name is, in a ledger. */
 const _NOT_PART = "is not part of an LP Position Accounting Ledger";
@@ -100,6 +120,30 @@ const _TOKEN_ID = Object.freeze({
   type: "string",
   pattern: "^[0-9]+$",
   description: "an NFT's id written in digits",
+});
+
+/** A pool's fee as the position manager names it: 10000 is 1%. */
+const _FEE = Object.freeze({
+  type: "integer",
+  minimum: 0,
+  maximum: 16777215,
+  description:
+    "a pool's fee in millionths of what is swapped, a whole number from 0 to 16777215",
+});
+
+/** The position's pool, as its ledger keeps it. */
+const _POOL = Object.freeze({
+  type: "object",
+  description:
+    "the position's pool: its address, its two coins and its fee, as a group of keys",
+  properties: {
+    address: K.address,
+    token0: K.address,
+    token1: K.address,
+    fee: _FEE,
+  },
+  required: ["address", "token0", "token1", "fee"],
+  additionalProperties: false,
 });
 
 /*-
@@ -188,20 +232,26 @@ const _ENTRY_SCHEMA = Object.freeze({
 const LEDGER_SCHEMA = Object.freeze({
   type: "object",
   description:
-    "a ledger: its layout's number, the last block it was built to, and its entries",
+    "a ledger: its layout's number, the last block it was built to, the position's pool, and its entries",
   properties: {
     schemaVersion: {
       const: LEDGER_SCHEMA_VERSION,
       description: `${LEDGER_SCHEMA_VERSION}, the number of the ledger's layout`,
     },
     lastBlock: _BLOCK,
+    pool: _POOL,
+    rebuildRequested: {
+      const: true,
+      description:
+        "true, which marks the ledger to be built again from the blockchain",
+    },
     entries: {
       type: "array",
       items: _ENTRY_SCHEMA,
       description: "a list of entries",
     },
   },
-  required: ["schemaVersion", "lastBlock", "entries"],
+  required: ["schemaVersion", "lastBlock", "pool", "entries"],
   additionalProperties: false,
 });
 
@@ -225,15 +275,32 @@ const _WAITING_DEPOSIT = Object.freeze({
   additionalProperties: false,
 });
 
+/** A deposit as it came in: its coin, its whole amount, and where from. */
+const _RECEIVED_DEPOSIT = Object.freeze({
+  type: "object",
+  description:
+    "a deposit as it came in: its coin, its whole amount, its transaction and its block, as a group of keys",
+  properties: {
+    coin: K.address,
+    amount: _AMOUNT,
+    txHash: _TX_HASH,
+    block: _BLOCK,
+  },
+  required: ["coin", "amount", "txHash", "block"],
+  additionalProperties: false,
+});
+
 /**
  * The JSON Schema (draft 2020-12) of a wallet's file of deposits that
  * wait. `usd` is what is left of the deposit's dollar value at its own
- * block's prices, left out while no price for it is known.
+ * block's prices, left out while no price for it is known. `received` is
+ * every deposit the wallet received, as it came in, from the first mint
+ * the wallet's ledgers are built from.
  */
 const WAITING_SCHEMA = Object.freeze({
   type: "object",
   description:
-    "a wallet's deposits that wait: its layout's number, the last block it was built to, and the deposits",
+    "a wallet's deposits that wait: its layout's number, the last block it was built to, the deposits that wait, and every deposit as it came in",
   properties: {
     schemaVersion: {
       const: LEDGER_SCHEMA_VERSION,
@@ -245,8 +312,13 @@ const WAITING_SCHEMA = Object.freeze({
       items: _WAITING_DEPOSIT,
       description: "a list of deposits",
     },
+    received: {
+      type: "array",
+      items: _RECEIVED_DEPOSIT,
+      description: "a list of deposits as they came in",
+    },
   },
-  required: ["schemaVersion", "lastBlock", "deposits"],
+  required: ["schemaVersion", "lastBlock", "deposits", "received"],
   additionalProperties: false,
 });
 
@@ -311,6 +383,13 @@ const _DEPOSITS = Object.freeze({
   whose: "the file's",
 });
 
+/** A wallet's deposits as they came in, as a line about their order words them. */
+const _RECEIVED = Object.freeze({
+  list: "received",
+  one: "deposit",
+  whose: "the file's",
+});
+
 /**
  * Every place a ledger's entries take out more of a coin than they hold
  * by then: the first such entry for each coin.
@@ -371,7 +450,10 @@ function waitingContentProblems(file, value) {
       _validateWaiting.errors,
       _NOT_PART_OF_WAITING,
     );
-  return _orderProblems(file, value, _DEPOSITS);
+  return [
+    ..._orderProblems(file, value, _DEPOSITS),
+    ..._orderProblems(file, value, _RECEIVED),
+  ];
 }
 
 module.exports = {

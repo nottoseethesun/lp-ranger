@@ -11,22 +11,21 @@
  * loop cannot spin. That claim holds only while every attempt reaches
  * the wire, because the queue is entered inside the patched `send()`.
  *
- * ethers' own request cache broke it. `AbstractProvider` holds each
- * request's promise briefly and hands the same one back to an identical
- * request arriving inside that window — and a REJECTED promise is
- * cached like any other. The retry loop retries with identical
- * arguments, so a failed read was answered from memory, instantly, for
- * as long as the entry lived.
+ * ethers' own request cache would break it. `AbstractProvider` holds
+ * each request's promise briefly and hands the same one back to an
+ * identical request arriving inside that window — and a REJECTED
+ * promise is cached like any other. The retry loop retries with
+ * identical arguments, so a failed read would be answered from memory,
+ * instantly, for as long as the entry lived.
  *
- * Two things followed. The loop spun, unpaced, because a cached answer
- * never reaches `send()`. And every turn reported another failure to
- * `src/bot/rpc-out-of-service.js`, so one refusal by one endpoint was
- * counted hundreds of times and what decides failover became the loop's
- * iteration count rather than the endpoint's failure rate. Production
- * 2026-09-30 logged 678 numbered retries against one endpoint inside a
- * single second, from one refusal.
+ * Two things would follow. The loop would spin, unpaced, because a
+ * cached answer never reaches `send()`. And every turn would report
+ * another failure to `src/bot/rpc-out-of-service.js`, so one refusal by
+ * one endpoint would be counted hundreds of times, and the loop's
+ * iteration count rather than the endpoint's failure rate would decide
+ * failover.
  *
- * `buildProvider` now passes `cacheTimeout: -1`.
+ * So `buildProvider` passes `cacheTimeout: -1`.
  *
  * A real socket rather than a stub provider, for the reason the sibling
  * file `rpc-outage-no-unpaced-detection.test.js` gives — the behaviour
@@ -197,10 +196,10 @@ describe("every read retry is a real, paced request", () => {
 
   it("does not count a retry that never left the process", () => {
     assert.ok(arrivals.length > 0, "the dead endpoint was never called");
-    /*- The heart of it. Before `cacheTimeout: -1` this ran twelve
-     *  retries against a single request, and on Production 678 — each
-     *  one reported to the out-of-service decider as though the
-     *  endpoint had refused again. */
+    /*- The heart of it. Without `cacheTimeout: -1` this runs a dozen
+     *  retries against a single request — each one reported to the
+     *  out-of-service decider as though the endpoint had refused
+     *  again. */
     assert.ok(
       retryLines.length <= arrivals.length + 1,
       `${retryLines.length} retries logged but only ${arrivals.length} requests ` +

@@ -41,6 +41,7 @@ const { scanCachePath } = require("./scan-cache-dir");
  * @property {function(string): Promise<boolean>}         delete - Remove a single entry.
  * @property {function(): Promise<void>}                  clear  - Remove all entries.
  * @property {function(): number}                         size   - Number of entries (including expired).
+ * @property {function(): Array<[string, *]>}             entries - Every entry not expired, key and value, changing nothing.
  */
 
 /**
@@ -156,7 +157,21 @@ function createCacheStore(opts) {
     return store.size;
   }
 
-  return { get, set, delete: del, clear, size };
+  /**
+   * Every entry not expired, each as `[key, value]`, for a reader that
+   * does not know the keys a file holds. Unlike `get`, it changes nothing:
+   * an expired entry is left out, not removed, so a read never writes.
+   * @returns {Array<[string, *]>}
+   */
+  function entries() {
+    _load();
+    const now = Date.now();
+    return [...store]
+      .filter(([, entry]) => now <= entry.expiresAt)
+      .map(([key, entry]) => [key, entry.value]);
+  }
+
+  return { get, set, delete: del, clear, size, entries };
 }
 
 /**
@@ -258,12 +273,29 @@ function liquidityPairScopeKey({
   token1,
   fee,
 }) {
+  const t0 = (token0 || "").slice(2, 10).toLowerCase();
+  const t1 = (token1 || "").slice(2, 10).toLowerCase();
+  return `${walletScopeKey({ blockchain, factory, wallet })}-${t0}-${t1}-${fee}`;
+}
+
+/**
+ * The part of a liquidity-pair scope key that names the chain, the NFT
+ * factory and the wallet, `{cacheTag}-{factory:6hex}-{wallet:6hex}`: what
+ * every one of a wallet's `event-cache-*.json` names begins with. The
+ * hex parts are short, so two wallets can share them; a reader keeps the
+ * entries whose own keys name the wallet in full.
+ *
+ * @param {object} args
+ * @param {string} args.blockchain   The chain's key in chains.json.
+ * @param {string} args.factory      NFT factory / position manager address.
+ * @param {string} args.wallet       Owner wallet address.
+ * @returns {string}
+ */
+function walletScopeKey({ blockchain, factory, wallet }) {
   const bc = chainCacheTag(blockchain);
   const pm = (factory || "").slice(2, 8).toLowerCase();
   const w = (wallet || "").slice(2, 8).toLowerCase();
-  const t0 = (token0 || "").slice(2, 10).toLowerCase();
-  const t1 = (token1 || "").slice(2, 10).toLowerCase();
-  return `${bc}-${pm}-${w}-${t0}-${t1}-${fee}`;
+  return `${bc}-${pm}-${w}`;
 }
 
 /**
@@ -295,6 +327,7 @@ module.exports = {
   cacheKey,
   eventCachePath,
   liquidityPairScopeKey,
+  walletScopeKey,
   chainCacheTag,
   cacheTagProblem,
 };

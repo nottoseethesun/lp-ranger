@@ -6,7 +6,9 @@
  *   what one holds, and every read, write, rename and delete
  *   (src/lib/lp-position-accounting-ledger-names.js,
  *   src/lib/lp-position-accounting-ledger-schema.js,
- *   src/lib/lp-position-accounting-ledger-files.js).
+ *   src/lib/lp-position-accounting-ledger-files.js, and the writes and
+ *   the rename, which only the bot makes,
+ *   src/bot/lp-position-accounting-ledger-writes.js).
  *
  *   Each managed position keeps a ledger of every transfer of a group of
  *   coins into or out of its coins in the wallet, as a JSON file named
@@ -43,14 +45,16 @@ const {
 const {
   ledgersDir,
   ledgerPath,
-  emptyLedger,
   ledgerProblems,
   ledgerKeys,
   readLedger,
-  writeLedger,
-  renameLedger,
   deleteLedger,
 } = require("../src/lib/lp-position-accounting-ledger-files");
+const {
+  emptyLedger,
+  writeLedger,
+  renameLedger,
+} = require("../src/bot/lp-position-accounting-ledger-writes");
 
 const WALLET = "0x1111111111111111111111111111111111111111";
 const MANAGER = "0xCC05bf158202b4F461Ede8843d76dcd7Bbad07f2";
@@ -63,6 +67,13 @@ const OTHER_KEY = `pulsechain-${WALLET}-${MANAGER}-200001`;
 const COIN_A = "0xA1077a294dDE1B09bB078844df40758a5D0f9a27";
 const COIN_B = "0x2b591e99afE9f32eAA6214f7B7629768c40Eeb39";
 const TX = "0x" + "ab".repeat(32);
+/** The position's pool, as its ledger keeps it. */
+const POOL = Object.freeze({
+  address: "0x3333333333333333333333333333333333333333",
+  token0: COIN_A,
+  token1: COIN_B,
+  fee: 10000,
+});
 
 /** An entry of a kind, with what that kind also holds. */
 function entry(kind, over = {}) {
@@ -89,6 +100,7 @@ function ledger() {
   return {
     schemaVersion: LEDGER_SCHEMA_VERSION,
     lastBlock: 300,
+    pool: { ...POOL },
     entries: [
       entry("fromPosition", { block: 100, amount: "1000" }),
       entry("swappedAway", { block: 110, amount: "400" }),
@@ -152,10 +164,11 @@ describe("the ledgers' folder", () => {
 
 describe("what a ledger holds", () => {
   it("passes an empty ledger and one with every kind of entry", () => {
-    assert.deepEqual(ledgerContentProblems("L", emptyLedger(50)), []);
+    assert.deepEqual(ledgerContentProblems("L", emptyLedger(50, POOL)), []);
     const all = {
       schemaVersion: LEDGER_SCHEMA_VERSION,
       lastBlock: 900,
+      pool: POOL,
       entries: [
         entry("foundInWallet", { amount: "5000" }),
         entry("fromPosition"),
@@ -222,7 +235,7 @@ describe("what a ledger holds", () => {
 
   it("takes a dollar value only where coins came from a deposit or moved between positions", () => {
     for (const kind of Object.keys(ENTRY_KINDS)) {
-      const priced = { ...emptyLedger(200), entries: [] };
+      const priced = { ...emptyLedger(200, POOL), entries: [] };
       // Coins in first, so that no kind takes out more than is held.
       priced.entries.push(entry("foundInWallet", { amount: "9000" }));
       priced.entries.push(entry(kind, { usd: 4 }));
@@ -231,7 +244,7 @@ describe("what a ledger holds", () => {
       assert.equal(problems.length, takesIt ? 0 : 1, kind);
       if (!takesIt) assert.match(problems[0], /entries\[1\]\.usd is not part/);
     }
-    const negative = { ...emptyLedger(200), entries: [] };
+    const negative = { ...emptyLedger(200, POOL), entries: [] };
     negative.entries.push(entry("fromDeposit", { usd: -1 }));
     assert.deepEqual(ledgerContentProblems("L", negative), [
       "L → entries[0].usd must be a number of dollars, at least 0; it is -1",
@@ -239,17 +252,45 @@ describe("what a ledger holds", () => {
   });
 
   it("refuses another layout, a ledger that is no group, and a missing part", () => {
+    // Layout 1, before the ledger kept its position's pool.
     assert.deepEqual(
-      ledgerContentProblems("L", { ...emptyLedger(5), schemaVersion: 2 }),
+      ledgerContentProblems("L", { ...emptyLedger(5, POOL), schemaVersion: 1 }),
       [
-        "L → schemaVersion must be 1, the number of the ledger's layout; it is 2",
+        "L → schemaVersion must be 2, the number of the ledger's layout; it is 1",
       ],
     );
     assert.match(ledgerContentProblems("L", [])[0], /^L must be a ledger: /);
     assert.deepEqual(
-      ledgerContentProblems("L", { schemaVersion: 1, entries: [] }),
-      ["L → lastBlock is missing"],
+      ledgerContentProblems("L", { schemaVersion: 2, entries: [] }),
+      ["L → lastBlock is missing", "L → pool is missing"],
     );
+  });
+
+  it("takes a mark to be built again only as true", () => {
+    assert.deepEqual(
+      ledgerContentProblems("L", { ...ledger(), rebuildRequested: true }),
+      [],
+    );
+    assert.deepEqual(
+      ledgerContentProblems("L.json", { ...ledger(), rebuildRequested: false }),
+      [
+        "L.json → rebuildRequested must be true, which marks the ledger to be built again from the blockchain; it is false",
+      ],
+    );
+  });
+
+  it("names a damaged part of the position's pool", () => {
+    const damaged = ledger();
+    damaged.pool.token1 = COIN_B.toLowerCase();
+    damaged.pool.fee = 0.3;
+    delete damaged.pool.address;
+    damaged.pool.tickSpacing = 200;
+    assert.deepEqual(ledgerContentProblems("L.json", damaged), [
+      "L.json → pool.address is missing",
+      "L.json → pool.tickSpacing is not part of an LP Position Accounting Ledger",
+      `L.json → pool.token1 must be an EIP-55 address; it is "${COIN_B.toLowerCase()}"`,
+      "L.json → pool.fee must be a pool's fee in millionths of what is swapped, a whole number from 0 to 16777215; it is 0.3",
+    ]);
   });
 
   it("holds its entries in block order, none past its last block", () => {
@@ -312,12 +353,13 @@ describe("a ledger's file", () => {
      *  file (`replaceJsonFile`, src/lib/shared-json-file.js), which
      *  writes into a folder of its own beside the file and renames the
      *  result over it. Here that writer runs on a disk that takes half
-     *  the text and then is full. The files module is loaded again so
-     *  that it takes the writer as it stands for this case.
+     *  the text and then is full. The module that writes a ledger is
+     *  loaded again so that it takes the writer as it stands for this
+     *  case.
      */
     const WRITER = require.resolve("../src/lib/shared-json-file");
     const FILES =
-      require.resolve("../src/lib/lp-position-accounting-ledger-files");
+      require.resolve("../src/bot/lp-position-accounting-ledger-writes");
     const real = require(WRITER);
     const halfWritten = [];
     const fullDisk = {
@@ -412,7 +454,7 @@ describe("a ledger's file", () => {
 
   it("lists the positions that have one, whatever else the folder holds", () => {
     writeLedger(KEY, ledger(), dir);
-    writeLedger(OTHER_KEY, emptyLedger(9), dir);
+    writeLedger(OTHER_KEY, emptyLedger(9, POOL), dir);
     fs.writeFileSync(path.join(dir, "notes.txt"), "mine");
     assert.deepEqual(ledgerKeys(dir).sort(), [KEY, OTHER_KEY].sort());
     assert.deepEqual(ledgerKeys(path.join(dir, "not-there")), []);
@@ -461,7 +503,7 @@ describe("every problem in the ledgers' folder", () => {
     fs.writeFileSync(ledgerPath(KEY, dir), JSON.stringify(ledger()));
     fs.writeFileSync(
       ledgerPath(OTHER_KEY, dir),
-      JSON.stringify(emptyLedger(4)),
+      JSON.stringify(emptyLedger(4, POOL)),
     );
     assert.deepEqual(ledgerProblems(dir), []);
   });
@@ -507,7 +549,7 @@ describe("every problem in the ledgers' folder", () => {
     const problems = ledgerProblems(dir).sort();
     assert.deepEqual(problems, [
       `${shown(path.join(dir, "notes.json"))} is neither an LP Position Accounting Ledger nor a wallet's deposits that wait: a ledger's file is named lp-position-accounting-ledger_<chain>-<wallet>-<contract>-<NFT id>.json, and a wallet's deposits that wait lp-position-accounting-waiting-deposits_<chain>-<wallet>.json`,
-      `${shown(path.join(dir, "old"))} is not an LP Position Accounting Ledger: the folder holds ledger files and nothing else`,
+      `${shown(path.join(dir, "old"))} is not a file: the ledgers' folder holds the positions' ledgers and the wallets' deposits that wait, each a file, and nothing else`,
     ]);
   });
 

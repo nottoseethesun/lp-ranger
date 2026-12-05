@@ -5,11 +5,10 @@
  *
  *   A move's count saves each deposit into the pool's Lifetime results,
  *   naming its transaction; a poll's count holds what it finds in memory
- *   until the next move's. The Current IL/G and the Impermanent Loss Guard
- *   add the coins deposited since the current NFT's mint; the Lifetime
- *   figures, which hold the moves' counts already, add only what polls
- *   found since. And a Lifetime scan that ran while a count was saved
- *   keeps that count rather than writing over it.
+ *   until the next move's. The Lifetime figures, which hold the moves'
+ *   counts already, add only what polls found since. And a Lifetime scan
+ *   that ran while a count was saved keeps that count rather than writing
+ *   over it.
  */
 
 "use strict";
@@ -20,7 +19,6 @@ const {
   isAdditionEntry,
   paidForByAnotherWallet,
   isCountedEntry,
-  countedCoinsAfter,
   pollDeposits,
   plusDeposits,
   nftMintBlock,
@@ -72,35 +70,6 @@ describe("the deposit count's records", () => {
     assert.equal(isAdditionEntry(addition), true);
     assert.equal(isCountedEntry(addition), false);
     assert.equal(isAdditionEntry(LIFETIME.deposits[1]), false);
-    const withAddition = {
-      ...LIFETIME,
-      deposits: [...LIFETIME.deposits, addition],
-    };
-    assert.deepEqual(countedCoinsAfter(withAddition, null, 200, 2, 2), {
-      amount0: 2,
-      amount1: 3,
-    });
-  });
-
-  it("add, after a block, the moves' counts and the polls' since", () => {
-    assert.deepEqual(countedCoinsAfter(LIFETIME, OVERLAY, 200, 2, 2), {
-      amount0: 2,
-      amount1: 8,
-    });
-  });
-
-  it("add nothing from the Lifetime scan's own entries, nor before the block", () => {
-    assert.deepEqual(countedCoinsAfter(LIFETIME, null, 100, 2, 2), {
-      amount0: 3,
-      amount1: 3,
-    });
-  });
-
-  it("stop at a last block when given one", () => {
-    assert.deepEqual(countedCoinsAfter(LIFETIME, OVERLAY, 100, 2, 2, 250), {
-      amount0: 3,
-      amount1: 3,
-    });
   });
 
   it("give the Lifetime figures only what polls found after the newest mint covered", () => {

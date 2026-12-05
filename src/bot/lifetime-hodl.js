@@ -9,10 +9,13 @@
  *
  * A rebalance mints with the wallet's whole balance, so each mint after
  * the first takes in whatever the wallet received from outside since the
- * mint before it: the fresh deposits, read from the wallet's transfers in
- * that window (`depositsInWindow`, src/bot/wallet-deposits.js). Each is
- * entered on its own, at its transaction's block and naming that
- * transaction, so Total Lifetime Deposit prices it at its own block.
+ * mint before it: the fresh deposits, taken from the wallet's LP Position
+ * Accounting Ledgers, which keep every deposit as it came in
+ * (`depositsIn`, src/bot/lp-position-accounting-ledger-reads.js). The
+ * Lifetime scan builds them as its first step, the one read of the
+ * wallet's coin moves, so the tally reads nothing from the chain. Each
+ * deposit is entered on its own, at its transaction's block and naming
+ * that transaction, so Total Lifetime Deposit prices it at its own block.
  *
  * The deposit count (src/bot/deposit-count.js) records deposits earlier, as
  * they arrive, the same way, into the same results. A window this scan
@@ -26,12 +29,13 @@
  * block (`_additionsPutIn`). One the wallet paid for took coins already
  * counted: a deposit counted when it reached the wallet, or the
  * position's own coins, which Lifetime Net P&L counts as the Wallet
- * Residual and the Initial Wallet Residual. The addition's receipt says
- * which: whether its transaction moved either of the pool's coins out of
- * the wallet.
+ * Residual and the Initial Wallet Residual. The position's ledger says
+ * which: whether it holds the wallet's coins going into the pool in the
+ * addition's transaction (`walletPaid`).
  *
  * Receives pre-fetched NFT events (from `fetchAllNftEvents`,
- * src/bot/bot-recorder-scan-helpers.js) + provider for Transfer scanning.
+ * src/bot/bot-recorder-scan-helpers.js) and the readers of the wallet's
+ * ledgers.
  */
 
 "use strict";
@@ -39,7 +43,6 @@
 const { log } = require("../lib/log");
 const { coinDecimals } = require("./coin-decimals");
 const { _filterRebalances } = require("./compounder");
-const { depositsInWindow } = require("./wallet-deposits");
 const { isAdditionEntry, isCountedEntry } = require("./counted-deposits");
 const { recordedCompounds } = require("./compounded-coins");
 
@@ -72,74 +75,30 @@ function _buildChainOrder(currentTokenId, rebalanceEvents) {
 }
 
 /**
- * What reading an addition's receipt needs, or null when this scan has
- * no provider, wallet or pool coins to read it with.
- *
- * @param {object} opts  `computeLifetimeHodl`'s options.
- * @param {boolean} canScan  Whether all of them were given.
- * @returns {{provider: object, coins: Set<string>, walletTopic: string,
- *   transferTopic: string}|null}  The coins and topics lower-cased.
- */
-function _receiptReader(opts, canScan) {
-  if (!canScan) return null;
-  const e = opts.ethersLib;
-  return {
-    provider: opts.provider,
-    coins: new Set([
-      opts.position.token0.toLowerCase(),
-      opts.position.token1.toLowerCase(),
-    ]),
-    walletTopic: e.zeroPadValue(opts.walletAddress, 32).toLowerCase(),
-    transferTopic: e.id("Transfer(address,address,uint256)").toLowerCase(),
-  };
-}
-
-/**
- * Whether a transaction moved either of the pool's coins out of the
- * wallet. The position manager takes an addition's coins from whoever
- * calls it, so they leave the wallet only when the wallet paid: calling
- * the position manager itself, or through a contract it sent them to.
- *
- * @param {object[]|undefined} logs  The transaction receipt's logs.
- * @param {object} reader  From `_receiptReader`.
- * @returns {boolean}
- */
-function _movedFromWallet(logs, reader) {
-  return (Array.isArray(logs) ? logs : []).some(
-    (l) =>
-      reader.coins.has(String(l.address).toLowerCase()) &&
-      Array.isArray(l.topics) &&
-      String(l.topics[0]).toLowerCase() === reader.transferTopic &&
-      String(l.topics[1]).toLowerCase() === reader.walletTopic,
-  );
-}
-
-/**
- * Whether the wallet paid for one addition, from its receipt.
+ * Whether the wallet paid for one addition, from the position's ledger.
+ * The position manager takes an addition's coins from whoever calls it,
+ * so the wallet's coins go into the pool only when the wallet paid.
  *
  * An addition that cannot be judged stops the scan. Counted one way or
  * the other on a guess, it would be saved as fact; failed, the scan is
  * tried again.
  *
  * @param {object} il  The addition's IncreaseLiquidity event.
- * @param {object|null} reader  From `_receiptReader`.
- * @returns {Promise<boolean>}
+ * @param {Function|undefined} walletPaid  `(txHash, block) => boolean`,
+ *   from `ledgerReadsFor` (src/bot/lp-position-accounting-ledger-reads.js);
+ *   it throws when the ledger falls short of the block.
+ * @returns {boolean}
  */
-async function _walletPaidFor(il, reader) {
-  if (reader === null)
+function _walletPaidFor(il, walletPaid) {
+  if (typeof walletPaid !== "function")
     throw new Error(
-      `the addition of liquidity in block ${il.blockNumber} needs its receipt, and the Lifetime scan has no provider, wallet or pool coins to read it with`,
+      `the addition of liquidity in block ${il.blockNumber} needs the position's LP Position Accounting Ledger, which the Lifetime scan was not given`,
     );
   if (typeof il.txHash !== "string" || il.txHash === "")
     throw new Error(
-      `the addition of liquidity in block ${il.blockNumber} names no transaction, so who paid for it cannot be read`,
+      `the addition of liquidity in block ${il.blockNumber} names no transaction, so who paid for it cannot be known`,
     );
-  const receipt = await reader.provider.getTransactionReceipt(il.txHash);
-  if (receipt === null || receipt === undefined)
-    throw new Error(
-      `no receipt came back for the addition of liquidity in transaction ${il.txHash}, so who paid for it is not known`,
-    );
-  return _movedFromWallet(receipt.logs, reader);
+  return walletPaid(il.txHash, il.blockNumber);
 }
 
 /**
@@ -151,32 +110,32 @@ async function _walletPaidFor(il, reader) {
  * An addition the wallet paid for is never money put in, whoever made
  * it. Its coins were counted already: as a deposit when they reached the
  * wallet, or they are the position's own, a rebalance's leftovers or
- * fees. Its receipt says whether the wallet paid (`_walletPaidFor`). A
- * compound LP Ranger recorded as it made it (`recorded`) paid from the
- * wallet, so its receipt is not read. An addition within
- * `compound.repositionWindowSec` (app-runtime.json, 500000 seconds as
- * shipped) after liquidity was removed from the same NFT is a
- * reposition (`_filterRebalances`), not money put in.
+ * fees. The position's ledger says whether the wallet paid
+ * (`_walletPaidFor`). A compound LP Ranger recorded as it made it
+ * (`recorded`) paid from the wallet, so the ledger is not asked. An
+ * addition within `compound.repositionWindowSec` (app-runtime.json,
+ * 500000 seconds as shipped) after liquidity was removed from the same
+ * NFT is a reposition (`_filterRebalances`), not money put in.
  *
  * @param {{ilEvents: object[], dlEvents: object[]}} events  The NFT's
  *   IncreaseLiquidity events in chain order, the first its mint, and its
  *   DecreaseLiquidity events.
  * @param {Map<string, object>} recorded  The compounds LP Ranger
  *   recorded, from `recordedCompounds`.
- * @param {object|null} reader  From `_receiptReader`.
+ * @param {Function|undefined} walletPaid  From `ledgerReadsFor`.
  * @param {string} tokenId  The NFT, which each entry names, so the
  *   Current panel can add its own to Initial Deposit for This LP
  *   (src/bot/current-lp-deposit.js).
- * @returns {Promise<Array<{raw0: string, raw1: string, block: number,
- *   kind: "external", txHash: string, tokenId: string}>>}
+ * @returns {Array<{raw0: string, raw1: string, block: number,
+ *   kind: "external", txHash: string, tokenId: string}>}
  */
-async function _additionsPutIn(events, recorded, reader, tokenId) {
+function _additionsPutIn(events, recorded, walletPaid, tokenId) {
   const { ilEvents, dlEvents } = events;
   if (ilEvents.length <= 1) return [];
   const entries = [];
   for (const il of _filterRebalances(ilEvents.slice(1), dlEvents)) {
     if (recorded.has(String(il.txHash ?? "").toLowerCase())) continue;
-    if (await _walletPaidFor(il, reader)) continue;
+    if (_walletPaidFor(il, walletPaid)) continue;
     entries.push({
       raw0: String(il.amount0),
       raw1: String(il.amount1),
@@ -228,50 +187,25 @@ function _savedAdditions(deposits) {
  * transaction, at its own block and naming it, as the deposit count
  * records them.
  *
- * The window's deposits come from `depositsInWindow`. Those the results
- * hold already are left out: the deposit count put them in when they
- * arrived, and counting them again here would count them twice.
+ * The window's deposits come from the wallet's ledgers (`depositsIn`).
+ * Those the results hold already are left out: the deposit count put
+ * them in when they arrived, and counting them again here would count
+ * them twice.
  *
- * @param {object} provider  ethers provider with `getLogs`.
- * @param {object} ethersLib  ethers library.
- * @param {string} token0  The pool's token0.
- * @param {string} token1  The pool's token1.
- * @param {string} wallet  The wallet.
+ * @param {Function} depositsIn  `(after, through) => deposits`, from
+ *   `ledgerReadsFor` (src/bot/lp-position-accounting-ledger-reads.js): the
+ *   deposits of the pool's two coins, one for each transaction, amounts
+ *   as bigints. It throws when the ledgers fall short of `through`.
  * @param {number} prevMintBlock  The mint before this one.
  * @param {number} nextMintBlock  This mint.
- * @param {string[]} [excludeFromAddrs]  Senders whose transfers are the
- *   bot's own (the position manager and the pool).
- * @param {string} [wrappedNativeAddress]  The wrapped native coin, whose
- *   wraps count as deposits.
  * @param {Set<string>} [countedTx]  Transactions the results hold
  *   already, lower-cased.
- * @returns {Promise<{f0: bigint, f1: bigint, entries: Array<{raw0: string,
- *   raw1: string, block: number, kind: "fresh", txHash: string}>}>}  The
+ * @returns {{f0: bigint, f1: bigint, entries: Array<{raw0: string,
+ *   raw1: string, block: number, kind: "fresh", txHash: string}>}}  The
  *   window's totals and its entries, in block order.
  */
-async function _freshDeposits(
-  provider,
-  ethersLib,
-  token0,
-  token1,
-  wallet,
-  prevMintBlock,
-  nextMintBlock,
-  excludeFromAddrs,
-  wrappedNativeAddress,
-  countedTx,
-) {
-  const entries = await depositsInWindow({
-    provider,
-    ethersLib,
-    token0,
-    token1,
-    wallet,
-    fromBlock: prevMintBlock + 1,
-    toBlock: nextMintBlock,
-    excludeFromAddrs,
-    wrappedNativeAddress,
-  });
+function _freshDeposits(depositsIn, prevMintBlock, nextMintBlock, countedTx) {
+  const entries = depositsIn(prevMintBlock, nextMintBlock);
   let f0 = 0n;
   let f1 = 0n;
   let already = 0;
@@ -310,32 +244,18 @@ async function _freshDeposits(
  * @param {number} i  This NFT's place in `ordered`.
  * @param {object} mintIl  This NFT's first IncreaseLiquidity: its mint.
  * @param {Set<string>} countedTx  Transactions the results hold already.
- * @returns {Promise<{f0: bigint, f1: bigint, entries: object[]}>}  From
+ * @returns {{f0: bigint, f1: bigint, entries: object[]}}  From
  *   `_freshDeposits`.
  */
-async function _rebalanceFresh(
-  opts,
-  allNftEvents,
-  ordered,
-  i,
-  mintIl,
-  countedTx,
-) {
-  const { provider, ethersLib, position, walletAddress } = opts;
-  // Use the previous NFT's first IL (mint) block as the scan start
+function _rebalanceFresh(opts, allNftEvents, ordered, i, mintIl, countedTx) {
+  // The previous NFT's first IL (its mint) opens the window.
   const prevEvents = allNftEvents.get(ordered[i - 1]);
   const prevMint = prevEvents?.ilEvents?.[0];
   if (!prevMint) return { f0: 0n, f1: 0n, entries: [] };
   return _freshDeposits(
-    provider,
-    ethersLib,
-    position.token0,
-    position.token1,
-    walletAddress,
+    opts.depositsIn,
     prevMint.blockNumber,
     mintIl.blockNumber,
-    opts.excludeFromAddrs,
-    opts.wrappedNativeAddress,
     countedTx,
   );
 }
@@ -348,9 +268,8 @@ async function _rebalanceFresh(
  * its block.
  *
  * The blocks the saved list holds are those of its entries that name no
- * transaction: this one, and a window an earlier version summed into one
- * entry at its mint's block. An entry naming its transaction is not
- * among them, since one landing in the mint's block is not the mint.
+ * transaction, this one among them. An entry naming its transaction is
+ * not among them, since one landing in the mint's block is not the mint.
  *
  * @param {object} ctx  The tally under way.
  * @param {object} mintIl  The first NFT's mint: its first
@@ -372,7 +291,7 @@ function _addFirstMint(ctx, mintIl) {
  * Process one NFT in the rebalance chain: the deposits its mint took in,
  * and the additions to it another wallet paid for.
  */
-async function _processNft(i, tid, allNftEvents, ordered, opts, ctx) {
+function _processNft(i, tid, allNftEvents, ordered, opts, ctx) {
   const events = allNftEvents.get(tid);
   if (!events || events.ilEvents.length === 0) {
     log.info("[hodl] #%s (idx=%d): no IL events, skip", tid, i);
@@ -390,7 +309,7 @@ async function _processNft(i, tid, allNftEvents, ordered, opts, ctx) {
     ctx.total1 += mintIl.amount1;
     _addFirstMint(ctx, mintIl);
   } else if (ctx.canScan && mintIl.blockNumber > ctx.cachedBlock) {
-    const { f0, f1, entries } = await _rebalanceFresh(
+    const { f0, f1, entries } = _rebalanceFresh(
       opts,
       allNftEvents,
       ordered,
@@ -411,12 +330,7 @@ async function _processNft(i, tid, allNftEvents, ordered, opts, ctx) {
     ctx.deposits.push(...entries);
     if (mintIl.blockNumber > ctx.maxBlock) ctx.maxBlock = mintIl.blockNumber;
   }
-  const additions = await _additionsPutIn(
-    events,
-    ctx.recorded,
-    ctx.reader,
-    tid,
-  );
+  const additions = _additionsPutIn(events, ctx.recorded, opts.walletPaid, tid);
   for (const a of additions) {
     log.info(
       "[hodl] #%s addition another wallet paid for, block %d, TX %s: raw0=%s raw1=%s",
@@ -437,8 +351,9 @@ async function _processNft(i, tid, allNftEvents, ordered, opts, ctx) {
  *
  * Classification per IncreaseLiquidity event:
  * - 1st IL on first NFT  → original mint  → full amounts
- * - 1st IL on Nth NFT    → rebalance mint → fresh deposits via Transfer
- *   scan, an entry for each at its own block
+ * - 1st IL on Nth NFT    → rebalance mint → the fresh deposits the
+ *   wallet's ledgers hold since the mint before it, an entry for each at
+ *   its own block
  * - Later IL within `compound.repositionWindowSec` (app-runtime.json)
  *   after liquidity was removed from the same NFT → 0, a reposition
  * - Later IL the wallet paid for → 0, whoever made it
@@ -447,22 +362,22 @@ async function _processNft(i, tid, allNftEvents, ordered, opts, ctx) {
  * The saved results (`cachedFreshDeposits`) carry the deposits counted
  * so far, the deposit count's among them, and how far the count has
  * read (`countedThrough`), which the new results keep. Their additions
- * are worked out again from the receipts, keeping only each one's
- * price. A list an earlier version saved keeps its windows as that
- * version summed them, one entry at each mint's block, until it is built
- * again from the chain.
+ * are worked out again from the position's ledger, keeping only each
+ * one's price. A saved entry that names no transaction is kept as it is
+ * until the list is built again from the chain.
+ *
+ * Without `depositsIn` the tally counts no fresh deposits, and keeps the
+ * saved ones as they are.
  *
  * @param {Map<string, {ilEvents, collectEvents, dlEvents}>} allNftEvents
  * @param {object} opts
  * @param {object[]} opts.rebalanceEvents
  * @param {object}   opts.position  { tokenId, decimals0, decimals1, token0, token1 }
- * @param {string}   opts.walletAddress
- * @param {object}   [opts.provider]   ethers provider (required for Transfer scan)
- * @param {object}   [opts.ethersLib]  ethers library (required for Transfer scan)
- * @param {string[]} [opts.excludeFromAddrs]  Addresses to exclude (PM, pool contract)
- * @param {string}   [opts.wrappedNativeAddress]  Wrapped-native ERC-20 address
- *                                                (e.g. WPLS).  Enables Deposit-event
- *                                                scan for native→wrapped wraps.
+ * @param {Function} [opts.depositsIn]  `(after, through) => deposits`, the
+ *   wallet's deposits of the pool's two coins (`ledgerReadsFor`,
+ *   src/bot/lp-position-accounting-ledger-reads.js).
+ * @param {Function} [opts.walletPaid]  `(txHash, block) => boolean`,
+ *   whether the wallet paid for an addition, from the same readers.
  * @param {object}   [opts.cachedFreshDeposits]  { raw0: string, raw1: string,
  *   lastBlock: number, deposits: object[], countedThrough?: number }
  * @param {object[]} [opts.compoundHistory]  The position's compound list,
@@ -472,8 +387,7 @@ async function _processNft(i, tid, allNftEvents, ordered, opts, ctx) {
  *   countedThrough?: number }>}
  */
 async function computeLifetimeHodl(allNftEvents, opts) {
-  const { rebalanceEvents, position, provider, ethersLib, walletAddress } =
-    opts;
+  const { rebalanceEvents, position } = opts;
   const ordered = _buildChainOrder(position.tokenId, rebalanceEvents);
   const { d0, d1 } = coinDecimals(
     position,
@@ -482,24 +396,16 @@ async function computeLifetimeHodl(allNftEvents, opts) {
   );
   const cached = opts.cachedFreshDeposits;
   const cachedDeps = cached?.deposits ? [...cached.deposits] : [];
-  /*- Each scan works the additions out again from their receipts, so the
+  /*- Each scan works the additions out again from the ledger, so the
    *  saved ones are set aside, kept only for the price each was given. */
   const others = cachedDeps.filter((d) => !isAdditionEntry(d));
   /*- A saved deposit naming its transaction, the deposit count's or this
-   *  scan's own, is left out of a window that holds it; the first mint,
-   *  and a window an earlier version summed at its mint's block, are
-   *  known by their block. */
+   *  scan's own, is left out of a window that holds it; one that names
+   *  none, as the first mint's does, is known by its block. */
   const byBlock = others.filter((d) => !isCountedEntry(d));
   const byTx = others.filter(isCountedEntry);
-  const canScan = !!(
-    provider &&
-    ethersLib &&
-    walletAddress &&
-    position.token0 &&
-    position.token1
-  );
   const ctx = {
-    canScan,
+    canScan: typeof opts.depositsIn === "function",
     cachedBlock: cached?.lastBlock || 0,
     fresh0: cached ? BigInt(cached.raw0) : 0n,
     fresh1: cached ? BigInt(cached.raw1) : 0n,
@@ -510,12 +416,11 @@ async function computeLifetimeHodl(allNftEvents, opts) {
     _cachedBlocks: new Set(byBlock.map((d) => d.block)),
     countedTx: new Set(byTx.map((d) => d.txHash.toLowerCase())),
     recorded: recordedCompounds(opts.compoundHistory),
-    reader: _receiptReader(opts, canScan),
     savedAdditions: _savedAdditions(cachedDeps),
   };
 
   for (let i = 0; i < ordered.length; i++)
-    await _processNft(i, ordered[i], allNftEvents, ordered, opts, ctx);
+    _processNft(i, ordered[i], allNftEvents, ordered, opts, ctx);
 
   ctx.total0 += ctx.fresh0;
   ctx.total1 += ctx.fresh1;

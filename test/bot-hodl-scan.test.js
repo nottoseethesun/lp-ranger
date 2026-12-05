@@ -1,6 +1,6 @@
 /**
  * @file test/bot-hodl-scan.test.js
- * @description Regression tests for the lifetime-HODL scan helpers:
+ * @description Tests for the lifetime-HODL scan helpers:
  *  1. `computeAndCacheHodl` attaches `hodl.poolAddress` BEFORE calling
  *     `setCachedLifetimeHodl`, so persisted cache entries always have it
  *     (without this, subsequent bot restarts would load a poolAddress-less
@@ -181,13 +181,15 @@ describe("computeAndCacheHodl — poolAddress ordering", () => {
 
 // ── A deposit count saved while the scan ran ──────────────────────────────
 
-describe("computeAndCacheHodl — the compounds this install made", () => {
+describe("computeAndCacheHodl — what the tally is handed", () => {
   /*-
-   *  The tally reads no receipt for a compound LP Ranger recorded, which
-   *  paid from the wallet (src/bot/lifetime-hodl.js), so it is handed the
-   *  compound list as saved
-   *  when it runs: after this pass's rebuild of it, which keeps every
-   *  compound the bot recorded.
+   *  The tally asks the ledger nothing for a compound LP Ranger recorded,
+   *  which paid from the wallet (src/bot/lifetime-hodl.js), so it is
+   *  handed the compound list as saved when it runs: after this pass's
+   *  rebuild of it, which keeps every compound the bot recorded. It takes
+   *  its deposits and each addition's payer from the wallet's LP Position
+   *  Accounting Ledgers, through the readers the Lifetime scan hands in,
+   *  and is handed nothing to read the chain with.
    */
   let computeAndCacheHodl;
 
@@ -200,11 +202,13 @@ describe("computeAndCacheHodl — the compounds this install made", () => {
 
   afterEach(_restoreMocks);
 
-  it("hands the tally the compound list as saved when it runs", async () => {
+  it("is the compound list as saved when it runs, the ledgers' readers, and no provider", async () => {
     const saved = [{ txHash: "0xc", trigger: "auto" }];
+    const depositsIn = () => [];
+    const walletPaid = () => true;
     let handed;
     const computeFn = async (_events, o) => {
-      handed = o.compoundHistory;
+      handed = o;
       return {
         amount0: 1,
         amount1: 2,
@@ -219,11 +223,21 @@ describe("computeAndCacheHodl — the compounds this install made", () => {
       [],
       [],
       { token0: "0xA", token1: "0xB", fee: 500, tokenId: 2 },
-      { decimals0: 18, decimals1: 18, savedCompoundHistory: () => saved },
+      {
+        decimals0: 18,
+        decimals1: 18,
+        savedCompoundHistory: () => saved,
+        depositsIn,
+        walletPaid,
+      },
       "0xW",
       null,
     );
-    assert.strictEqual(handed, saved);
+    assert.strictEqual(handed.compoundHistory, saved);
+    assert.strictEqual(handed.depositsIn, depositsIn);
+    assert.strictEqual(handed.walletPaid, walletPaid);
+    for (const key of ["provider", "ethersLib", "excludeFromAddrs"])
+      assert.equal(Object.hasOwn(handed, key), false, key);
   });
 });
 

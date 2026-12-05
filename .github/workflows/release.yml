@@ -2,10 +2,8 @@
 #
 # Trigger: `release: published` — fires when a release is published
 # via the Actions UI, `gh release create`, API, or the repository web
-# UI.  (Earlier revisions also watched `push: tags` as a backstop for
-# a one-time dropped release event; removed 2026-04-20 after the
-# dropped-event scenario stopped recurring and the duplicate run was
-# causing cosmetic red "cancelled" annotations on every release.)
+# UI.  It does not also watch `push: tags`: the duplicate run would put
+# a red "cancelled" annotation on every release.
 #
 # Idempotent: softprops/action-gh-release overwrites an existing
 # asset with the same filename, so re-publishing a release safely

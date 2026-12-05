@@ -14,7 +14,9 @@
  *   in the wrong ledger, or counts money put in that never was.
  *
  *   Position A is WPLS/HEX and position B is WPLS/PLSX, each with a pool
- *   of its own, in one wallet.
+ *   of its own, in one wallet. The NFT a removal or a mint names comes
+ *   from what the scans recorded of the position, by the transaction, and
+ *   from the one read of a block's mints where nothing is recorded yet.
  */
 
 const { describe, it } = require("node:test");
@@ -23,6 +25,7 @@ const assert = require("node:assert/strict");
 const {
   ledgerTransactions,
   sendersNeeded,
+  nftReadsNeeded,
 } = require("../src/bot/lp-position-accounting-ledger-transactions");
 
 // With letters in both cases: an address is the same in any case.
@@ -38,24 +41,34 @@ const WPLS = "0xA1077a294dDE1B09bB078844df40758a5D0f9a27";
 const HEX = "0x2b591e99afE9f32eAA6214f7B7629768c40Eeb39";
 const PLSX = "0x95B303987A60C71504D99Aa1b13B4DA07b0790ab";
 
-/** Position A, WPLS/HEX: NFT 101, then 102 from its mint at block 201. */
-const A = {
-  coins: [WPLS, HEX],
-  pool: POOL_A,
-  nfts: [
-    { tokenId: "101", fromBlock: 1 },
-    { tokenId: "102", fromBlock: 201 },
-  ],
-};
-/** Position B, WPLS/PLSX: NFT 201. */
-const B = {
-  coins: [WPLS, PLSX],
-  pool: POOL_B,
-  nfts: [{ tokenId: "201", fromBlock: 1 }],
-};
-
 /** A transaction's hash, made from its block. */
 const hashAt = (block) => "0x" + String(block).padStart(64, "0");
+
+/** The key of the wallet's position whose NFT has this id. */
+const keyOf = (tokenId) => `pulsechain-${WALLET}-${MANAGER}-${tokenId}`;
+
+/**
+ * Position A, WPLS/HEX: it holds NFT 101, and its pool's history records
+ * its rebalance's mint of 102 at block 201, by that transaction. The scan
+ * has read its pool's history to block 1000.
+ */
+const A = {
+  key: keyOf(102),
+  coins: [WPLS, HEX],
+  pool: POOL_A,
+  nft: "101",
+  mints: new Map([[hashAt(201), "102"]]),
+  scannedTo: 1000,
+};
+/** Position B, WPLS/PLSX: NFT 201, with nothing minted since. */
+const B = {
+  key: keyOf(201),
+  coins: [WPLS, PLSX],
+  pool: POOL_B,
+  nft: "201",
+  mints: new Map(),
+  scannedTo: 1000,
+};
 
 /**
  * A transaction at a block with its moves, each
@@ -112,6 +125,7 @@ describe("coins out of a position and into one", () => {
     ]);
     assert.deepEqual(kindOf(removal), {
       kind: "fromPosition",
+      position: A.key,
       tokenId: "101",
       coins: [
         { coin: WPLS, amount: 1007n },
@@ -129,14 +143,17 @@ describe("coins out of a position and into one", () => {
         [HEX, "out", 642, POOL_A],
       ]),
     ]);
+    // No record names block 150's, and the scan read that block: no mint.
     assert.deepEqual(kindOf(deposit), {
       kind: "intoPosition",
+      position: A.key,
       tokenId: "101",
       coins: [{ coin: HEX, amount: 10n }],
     });
-    // At its mint's own block the position has its new NFT.
+    // The record of the rebalance names the NFT its mint made.
     assert.deepEqual(kindOf(mint), {
       kind: "intoPosition",
+      position: A.key,
       tokenId: "102",
       coins: [
         { coin: WPLS, amount: 645n },
@@ -157,6 +174,7 @@ describe("coins out of a position and into one", () => {
     assert.deepEqual(kinds, [
       {
         kind: "fromPosition",
+        position: B.key,
         tokenId: "201",
         coins: [
           { coin: WPLS, amount: 300n },
@@ -165,6 +183,7 @@ describe("coins out of a position and into one", () => {
       },
       {
         kind: "intoPosition",
+        position: A.key,
         tokenId: "101",
         coins: [
           { coin: WPLS, amount: 300n },
@@ -185,6 +204,7 @@ describe("coins out of a position and into one", () => {
     ]);
     assert.deepEqual(kindOf(both), {
       kind: "fromPosition",
+      position: A.key,
       tokenId: "101",
       coins: [
         { coin: WPLS, amount: 5n },
@@ -195,7 +215,7 @@ describe("coins out of a position and into one", () => {
   });
 
   it("are no position's when the position names no pool, or the pool is no managed position's", () => {
-    const old = { coins: [WPLS, HEX], nfts: [] };
+    const old = { key: keyOf(99), coins: [WPLS, HEX] };
     const kinds = told(
       [
         tx(110, [
@@ -218,6 +238,55 @@ describe("coins out of a position and into one", () => {
       { kind: "arrived", coin: WPLS, amount: 2n },
       { kind: "arrived", coin: HEX, amount: 3n },
     ]);
+  });
+});
+
+describe("the NFT a removal or a mint names", () => {
+  const into = (block) =>
+    tx(block, [
+      [WPLS, "out", 645, POOL_A],
+      [HEX, "out", 642, POOL_A],
+    ]);
+  const outOf = (block) => tx(block, [[WPLS, "in", 9, POOL_A]]);
+
+  it("is the one the last mint went into, for a removal after it", () => {
+    const [, removal] = told([into(201), outOf(300)]);
+    assert.equal(removal.tokenId, "102");
+    assert.equal(removal.position, A.key);
+  });
+
+  it("is read from the block's mints only for coins into the pool, with no record, in a block the pool's scan has not read", () => {
+    const txs = [into(201), into(900), into(1100), outOf(1200)];
+    const o = {
+      txs,
+      positions: [A, B],
+      positionManager: MANAGER,
+      wallet: WALLET,
+    };
+    // Block 201's mint has its record, and the scan read block 900.
+    assert.deepEqual(nftReadsNeeded(o), [
+      { txHash: hashAt(1100), block: 1100 },
+    ]);
+
+    // Another position's rebalance, told before its record was written.
+    const minted = told(txs, { minted: new Map([[hashAt(1100), "103"]]) });
+    assert.deepEqual(
+      minted.map((t) => t.tokenId),
+      ["102", "102", "103", "103"],
+    );
+    // A block that minted nothing: a deposit into the NFT it holds.
+    const none = told(txs, { minted: new Map([[hashAt(1100), null]]) });
+    assert.deepEqual(
+      none.map((t) => t.tokenId),
+      ["102", "102", "102", "102"],
+    );
+  });
+
+  it("is not told while the mints of such a block were not read", () => {
+    assert.throws(
+      () => told([into(1100)]),
+      /the NFTs minted in transaction 0x0+1100 were not read/,
+    );
   });
 });
 
@@ -278,6 +347,24 @@ describe("a swap", () => {
       { kind: "arrived", coin: PLSX, amount: 3n },
       { kind: "left", coin: WPLS, amount: 500n },
     ]);
+
+    // Two coins that both come in, or both go out, are no swap either.
+    const oneWay = told([
+      tx(121, [
+        [WPLS, "in", 500, ROUTER],
+        [HEX, "in", 490, ROUTER],
+      ]),
+      tx(122, [
+        [WPLS, "out", 500, ROUTER],
+        [HEX, "out", 490, ROUTER],
+      ]),
+    ]).map(kindOf);
+    assert.deepEqual(oneWay, [
+      { kind: "arrived", coin: WPLS, amount: 500n },
+      { kind: "arrived", coin: HEX, amount: 490n },
+      { kind: "left", coin: WPLS, amount: 500n },
+      { kind: "left", coin: HEX, amount: 490n },
+    ]);
   });
 });
 
@@ -285,18 +372,14 @@ describe("coins that come in from elsewhere", () => {
   const depositTx = tx(130, [[WPLS, "in", 60, OWNER]]);
 
   it("are a deposit when one coin comes in, nothing goes out, and someone else sent the transaction", () => {
-    const [deposit] = told([depositTx], {
-      sender: OWNER,
-      depositUsd: new Map([[hashAt(130), 48]]),
-    });
+    const [deposit] = told([depositTx], { sender: OWNER });
+    // With no dollar value: the deposit count prices each deposit.
     assert.deepEqual(kindOf(deposit), {
       kind: "deposit",
       coin: WPLS,
       amount: 60n,
-      usd: 48,
+      usd: null,
     });
-    // With no dollar value known for it, none.
-    assert.equal(told([depositTx], { sender: OWNER })[0].usd, null);
   });
 
   it("arrived by hand when the wallet sent the transaction itself", () => {
@@ -376,12 +459,12 @@ describe("coins that come in from elsewhere", () => {
 
 describe("a wrap and an unwrap of the native coin", () => {
   it("are a deposit of the wrapped coin, though the wallet sent it, and coins that left", () => {
-    const kinds = told(
-      [tx(140, [[WPLS, "wrap", 700]]), tx(150, [[WPLS, "unwrap", 200]])],
-      { depositUsd: new Map([[hashAt(140), 7]]) },
-    ).map(kindOf);
+    const kinds = told([
+      tx(140, [[WPLS, "wrap", 700]]),
+      tx(150, [[WPLS, "unwrap", 200]]),
+    ]).map(kindOf);
     assert.deepEqual(kinds, [
-      { kind: "deposit", coin: WPLS, amount: 700n, usd: 7 },
+      { kind: "deposit", coin: WPLS, amount: 700n, usd: null },
       { kind: "left", coin: WPLS, amount: 200n },
     ]);
   });

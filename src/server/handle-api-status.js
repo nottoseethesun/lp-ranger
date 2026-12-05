@@ -137,11 +137,9 @@ function createApiStatusHandler(deps) {
          *  (composite factory+positionManager-keyed map, also served
          *  by GET /api/lp-providers for the dashboard NFT panel and
          *  read by src/lib/telegram-notifications/telegram.js for the
-         *  Telegram header). Look it up here so the legacy `pmName`
+         *  Telegram header). Look it up here so the `pmName`
          *  consumers (Activity log, alerts, baseline) stay in sync
-         *  without holding a duplicate copy of the string.  Field
-         *  name stays `positionManagerName` to avoid rippling the
-         *  rename through every consumer in this refactor. */
+         *  without holding a duplicate copy of the string. */
         positionManagerName:
           getLpProviderDisplayName(config.FACTORY, config.POSITION_MANAGER) ||
           "",

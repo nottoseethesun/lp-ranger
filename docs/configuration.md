@@ -415,9 +415,9 @@ Both rows show that default until you save your own. No environment
 variable sets it.
 
 **The figures in those rows are what the bot uses — for rebalances and
-for compounds alike.** A single slippage value an older release saved per
-position is no longer read, and is removed from your config file the next
-time the app writes it. If you had one, both tokens use the default until
+for compounds alike.** A single slippage value saved for a position, in
+place of the two rows, is not read, and the app drops it from your config
+file the next time it writes it. Both tokens then use the default until
 you set the two rows.
 
 ### What the dashboard accepts
@@ -528,9 +528,8 @@ the old `app-config/user-configurable/` and `app-data/scan-cache/`
 contents across with `migrate-app-state.js`, since those are exactly the
 files scoped to the addresses you are leaving behind.
 
-A `positionManager` or `factory` value left in an existing
-`bot-config.json` from an older release is inert: nothing reads it, and
-`POST /api/config` no longer accepts either key.
+A `positionManager` or `factory` value in `bot-config.json` is inert:
+nothing reads it, and `POST /api/config` does not accept either key.
 
 ### What a Chain's Entry Describes
 
@@ -836,7 +835,7 @@ In `app-runtime.json`.
 | `tx.cancelPhaseFloorSec` | `10` | The least time a sped-up transaction gets to confirm before the cancel goes out. |
 | `tx.midwayRetryLimit` | `4` | How many times a rebalance left mid-way, its coins in the wallet, is tried again before the bot aborts and asks you to act. 1 to 20. |
 | `poll.afterActionMs` | `2000` | How soon the bot looks again after a rebalance, compound or cancel, so the dashboard shows the result. |
-| `poll.lifetimeRescanCheckMs` | `1800000` | How often the bot checks whether a position's lifetime figures need their scan run again, and runs it if so. |
+| `poll.lifetimeRescanCheckMs` | `1800000` | How often the bot checks whether a position's lifetime figures need their scan run again, or a Rebalance entry still waits for its Activity Log figures, and runs the scan if so. |
 | `retire.drainedAfterMs` | `1800000` | How long LP Ranger waits before it stops managing a drained position. The wait runs from the first check that finds it drained with no rebalance under way or asked for, and no retry coming of a rebalance left mid-way (`tx.midwayRetryLimit`). A later rebalance or retry holds the stop off, its time still counted. A rebalance aborted after its drain counts. One found drained when the saved positions are started, once the wallet is unlocked, is taken off the managed list at once. One minute to two days. |
 | `shutdown.exitTimeoutMs` | `3000` | How long the server spends stopping before it exits regardless. One second to one minute. |
 | `shutdown.stopKillMarginMs` | `2000` | How much longer `npm stop` waits, after that, before it falls back to SIGKILL. Half a second to one minute. |

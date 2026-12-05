@@ -8,7 +8,8 @@
  * money put in, when more than one of them holds the deposited coin.
  *
  * A deposit is a transaction that brings one of a pool's coins into the
- * wallet from outside (src/bot/wallet-deposits.js). Each managed position
+ * wallet from outside (`_mayBeDeposit`,
+ * src/bot/lp-position-accounting-ledger-transactions.js). Each managed position
  * finds the deposits of its own two coins, so a deposit of a coin two
  * positions hold is in both positions' deposit lists. Counted in full by
  * each, it would be money put in twice for coins that arrived once.
@@ -147,24 +148,16 @@ function _compoundShare(waiting, take, walletBefore) {
  * Move a share of every waiting deposit to the position that took it.
  *
  * @param {Map} state  Each deposit's waiting fraction and positions' parts.
- * @param {Map} deposits  From `_depositsOf`.
  * @param {object} event  The move.
  * @param {number} share  Of each waiting deposit, from 0 to 1.
- * @returns {{raw: number, usd: number}}  What it took.
  */
-function _take(state, deposits, event, share) {
-  let raw = 0;
-  let usd = 0;
-  for (const [key, t] of state) {
+function _take(state, event, share) {
+  for (const t of state.values()) {
     if (!(t.waiting > 0)) continue;
     const moved = t.waiting * share;
     _add(t.parts, event.holder, moved);
     t.waiting -= moved;
-    const d = deposits.get(key);
-    raw += d.raw * moved;
-    usd += (d.usd ?? 0) * moved;
   }
-  return { raw, usd };
 }
 
 /**
@@ -177,15 +170,13 @@ function _take(state, deposits, event, share) {
  *   each coin).
  * @param {string} coin  The coin, lower-cased.
  * @returns {{deposits: Map<string, {raw: number, usd: number|null,
- *   waiting: number, parts: Map<string, number>}>, takes: Array<{holder:
- *   string, block: number, kind: string, raw: number, usd: number}>}}
- *   Each deposit with the fraction of it still waiting and each
- *   position's part of the rest; and each move with what it took.
+ *   waiting: number, parts: Map<string, number>}>}}  Each deposit with
+ *   the fraction of it still waiting and each position's part of the
+ *   rest.
  */
 function attributeCoin(holders, coin) {
   const deposits = _depositsOf(holders, coin);
   const state = new Map();
-  const takes = [];
   for (const ev of _eventsOf(holders, coin, deposits)) {
     if (ev.kind === "deposit") {
       state.set(ev.key, { waiting: 1, parts: new Map() });
@@ -198,12 +189,11 @@ function attributeCoin(holders, coin) {
         ? 1
         : _compoundShare(waiting, ev.take, ev.walletBefore);
     if (!(waiting > 0) || !(share > 0)) continue;
-    const taken = _take(state, deposits, ev, share);
-    takes.push({ holder: ev.holder, block: ev.block, kind: ev.kind, ...taken });
+    _take(state, ev, share);
   }
   const out = new Map();
   for (const [key, d] of deposits) out.set(key, { ...d, ...state.get(key) });
-  return { deposits: out, takes };
+  return { deposits: out };
 }
 
 /**
@@ -228,21 +218,4 @@ function countedFor(result, holder, share) {
   return { raw, usd };
 }
 
-/**
- * The deposits one position's rebalance took at its mint block, for the
- * Activity Log entry's figures (src/bot/rebalance-activity-figures.js).
- *
- * @param {object} result  From `attributeCoin`.
- * @param {string} holder  The position.
- * @param {number} block  The rebalance's mint block.
- * @returns {number}  In the coin's smallest unit.
- */
-function takenAt(result, holder, block) {
-  let raw = 0;
-  for (const t of result.takes)
-    if (t.holder === holder && t.block === block && t.kind === "rebalance")
-      raw += t.raw;
-  return raw;
-}
-
-module.exports = { attributeCoin, countedFor, takenAt };
+module.exports = { attributeCoin, countedFor };

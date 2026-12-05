@@ -203,7 +203,7 @@ describe("lp-position-cache — clear", () => {
   });
 
   it("tells a delete that fails for a reason other than the file being gone (permissions, etc.)", () => {
-    /*- Operator-visibility regression guard: a permission/disk-full
+    /*- Operator visibility: a permission/disk-full
      *  failure must not masquerade as a successful clear.  ENOENT
      *  stays silent (normal first-rebalance / already-cleared path);
      *  any other error is told as every caught file failure is

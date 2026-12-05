@@ -58,8 +58,8 @@ describe("an endpoint is out of service by rate, not by one error", () => {
   });
 
   it("does not retire an endpoint for a single refusal", () => {
-    /*- The production defect, stated as its cause: one 502 used to be
-     *  sufficient, and three of them an hour apart froze the bot. */
+    /*- One 502 must not be sufficient: three of them an hour apart would
+     *  freeze the bot. */
     report(URL_A, true, 20);
     noteRpcResult(URL_A, false);
     assert.equal(decideIfCurrentRPCIsOutOfService(URL_A), false);

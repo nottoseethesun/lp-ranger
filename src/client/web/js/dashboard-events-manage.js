@@ -246,7 +246,7 @@ const _REOPEN_CHECK = { title: "Checking position for re-open\u2026" };
 
 /**
  * Format a brief position specification for user-facing failure messages.
- * Returns e.g. "NFT #159289 (HEX/WPLS \u00B7 0.25%)" — falls back to
+ * Returns e.g. "NFT #157149 (HEX/WPLS \u00B7 0.25%)" — falls back to
  * partial fields when symbols/fee aren't yet resolved on `active`.
  *
  * @param {object} active  Active position from posStore.

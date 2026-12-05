@@ -6,22 +6,14 @@
  *
  * `tx.wait()` polls the provider the transaction object was built with.
  * It never asks which endpoint is current, so it cannot follow the
- * failover — and until `_receiptAcrossEndpoints` it did not try. The
- * error propagated out of `_waitOrSpeedUp` and killed the whole move.
+ * failover; `_receiptAcrossEndpoints` does. Without it, a wait still
+ * asking an endpoint the failover has left gets that endpoint's error,
+ * which propagates out of `_waitOrSpeedUp` and kills the whole move:
+ * a fee collection already mined leaves its fees in the wallet instead
+ * of the position, and its gas unrecorded, since gas is written on the
+ * success path only.
  *
- * Production, 2026-09-30, on a compound:
- *
- *   13:23:09  collect: TX not confirmed after 120s — speeding up
- *   13:23:10  RPC failover engaged: g4mm4 → rpc.pulsechain.com
- *   13:23:13  collect speedup: 'nonce too low' — original TX likely mined
- *   13:23:13  Compound failed: server response 502 Bad Gateway (g4mm4)
- *
- * The failover had moved three seconds earlier and the wait was still
- * asking the endpoint it had left. The fee collection was mined; the
- * fees sat in the wallet instead of the position, and their gas went
- * unrecorded because gas is written on the success path only.
- *
- * What the fix claims, and what these cases check: a receipt is a READ.
+ * What these cases check: a receipt is a READ.
  * Nothing is re-sent — the transaction is already broadcast — so the
  * only thing needed is to ask a different endpoint the same question.
  */
@@ -453,8 +445,8 @@ describe("a receipt survives the endpoint that broadcast it going down", () => {
      *  Selection only advances when the decider crosses, and the
      *  decider only crosses on reported failures — so selection sitting
      *  on the second endpoint is proof the first one's receipt waits
-     *  were counted. Before the fix the error propagated instead, and
-     *  selection never moved at all. */
+     *  were counted. Had the error propagated instead, selection would
+     *  never move at all. */
     sendTx.init(
       { urls: [PRI, FALL] },
       makeLib({

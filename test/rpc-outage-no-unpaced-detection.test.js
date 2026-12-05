@@ -2,15 +2,10 @@
  * @file test/rpc-outage-no-unpaced-detection.test.js
  * @description
  * What the app must do when every RPC endpoint refuses at once: stop
- * sending, and wait.
+ * sending, and wait, rather than grow for hours until it is killed.
  *
- * It did not. On 2026-09-27 all three PulseChain endpoints began
- * answering 502 together, and the process was killed hours later having
- * grown to several gigabytes. These assertions guard against that
- * returning.
- *
- * How it got out is worth following, because it decides how the test has
- * to be built.  Every JSON-RPC request the app makes is meant to pass
+ * How it could get out decides how the test has to be built.  Every
+ * JSON-RPC request the app makes is meant to pass
  * through one process-wide queue, `src/bot/rpc-request-manager.js`.  The
  * queue paces requests, and when failover runs out of endpoints it holds
  * every one of them for an hour — the halt.  It is wired into ethers at
@@ -35,12 +30,12 @@
  * `staticNetwork` from chains.json, so detection answers from config and
  * never reaches the wire.
  *
- * Hence a real socket here rather than a stub provider.  The defect
+ * Hence a real socket here rather than a stub provider.  The behaviour
  * lives in the seam between ethers' internals and the pacing wrapper,
- * and a stub has no such seam — it never detects at all.  Against the
- * unfixed tree the three assertions below fail by orders of magnitude:
- * thousands of requests sent, and thousands of reads left queued, inside
- * a window of a second and a half.
+ * and a stub has no such seam — it never detects at all.  Without the
+ * `staticNetwork`, the three assertions below fail by orders of
+ * magnitude: thousands of requests sent, and thousands of reads left
+ * queued, inside a window of a second and a half.
  */
 
 "use strict";

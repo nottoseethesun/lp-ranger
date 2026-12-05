@@ -51,7 +51,7 @@ describe("migrateAppConfig", () => {
   });
 
   it("upgrade: moves every legacy root file into its new home", () => {
-    // Seed legacy root files with unique content so we can verify identity.
+    // Seed root files with unique content so we can verify identity.
     const contents = {};
     for (const m of _MIGRATIONS) {
       contents[m.src] = `content of ${m.src}`;

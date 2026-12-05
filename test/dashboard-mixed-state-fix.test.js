@@ -7,12 +7,12 @@
  *
  *     1. `posStore.add()` dedup branch in
  *        `src/client/web/js/dashboard-positions-store.js` refreshes pool-identity
- *        fields (via the now-exported `_refreshDuplicateEntry`).
+ *        fields (via the exported `_refreshDuplicateEntry`).
  *     2. `_applyLiqAndTicks` / `_applyPoolFields` / `_applySymbols` in
  *        `src/client/web/js/dashboard-active-sync.js` propagate pool identity +
  *        symbols from `data.activePosition` to the posStore active
- *        entry.  All three are now exported.
- *     3. `_activeMatches` in `src/client/web/js/dashboard-unmanaged.js` (also now
+ *        entry.  All three are exported.
+ *     3. `_activeMatches` in `src/client/web/js/dashboard-unmanaged.js` (also
  *        exported) drops stale pending fetches and stale in-flight
  *        phase1 results when posStore's active tokenId no longer
  *        matches.  Server-side `_activePosSummary` still ships symbols.

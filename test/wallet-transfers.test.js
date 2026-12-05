@@ -204,6 +204,21 @@ describe("a wrap and an unwrap of the native coin", () => {
     );
   });
 
+  it("count as one move of their sum where one transaction wraps more than once", async () => {
+    const chain = fakeChain(WALLET);
+    const both = chain.tx(110, WALLET, [
+      [WPLS, "wrap", 300],
+      [WPLS, "wrap", 400],
+    ]);
+
+    const txs = await read(chain);
+
+    assert.deepEqual(
+      txs.map((t) => [t.txHash, t.moves.map((m) => [...brief(m), m.wrap])]),
+      [[both, [[WPLS, "in", 700n, null, true]]]],
+    );
+  });
+
   it("are not read when the wrapped native coin is none of the coins", async () => {
     const chain = fakeChain(WALLET);
     chain.tx(110, WALLET, [[WPLS, "wrap", 700]]);

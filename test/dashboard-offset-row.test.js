@@ -76,7 +76,7 @@ describe("resetOffset — the No Offset button", () => {
   });
 
   it("persists NOTHING — only Save writes config", () => {
-    /*- The regression this file exists for.  Clicking No Offset must
+    /*- What this file exists for.  Clicking No Offset must
      *  leave the saved config untouched until the user commits with
      *  Save, matching the Price Range Extension row's Default button. */
     mod.resetOffset();

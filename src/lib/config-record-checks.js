@@ -19,8 +19,8 @@
  * would have written passes.
  *
  * A record's fields are checked where present, and the ones its readers
- * cannot do without are required. A field no reader knows is left alone,
- * since an older release may have written it. A refusal names the field
+ * cannot do without are required. A field no reader knows is left alone.
+ * A refusal names the field
  * and says what it must be, in the words the tests fail with.
  */
 
@@ -116,7 +116,7 @@ const RECORD_CHECKS = Object.freeze({
   /*-
    *  The coins the held NFT was minted with, and their worth at its mint
    *  (src/bot/hodl-baseline.js, src/bot/bot-recorder-baseline.js). The mint time
-   *  is Unix seconds, or an ISO date an older release wrote.
+   *  is Unix seconds or an ISO date.
    */
   hodlBaseline: _record(
     {

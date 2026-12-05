@@ -6,20 +6,18 @@
  *   `_handleRebalance` in `src/client/web/js/dashboard-data-events.js`:
  *   `_shouldTriggerRebalanceScan(lastRebalanceAt, trackedAt)` and
  *   `_shouldCommitRebalanceScan(scanResult, at, trackedAt, ev)`.
- *   The prior test file mirrored the whole orchestrator; the extracts
- *   pin the exact "advance-tracker-AFTER-success, retry-on-failure"
- *   contract that was the point of the fix.
+ *   The extracts pin the exact "advance-tracker-AFTER-success,
+ *   retry-on-failure" contract.
  *
- *   Bug the gates prevent: during burn-in a managed-but-unfocused
- *   position that rebalanced while the user was away/idle showed up
- *   in the LP Browser as "old NFT closed, new NFT missing" until a
- *   manual scan.  Root cause: the silent scan triggered on
- *   `lastRebalanceAt` change was fire-and-forget AND `_lastRebAt` was
- *   advanced BEFORE the scan ran, so a transient failure left the
- *   tracker masking the rebalance forever — no retry on next poll.
+ *   What the gates prevent: a managed-but-unfocused position that
+ *   rebalanced while the user was away/idle showing in the LP Browser
+ *   as "old NFT closed, new NFT missing" until a manual scan. Were
+ *   `_lastRebAt` advanced BEFORE the silent scan ran, a transient
+ *   failure would leave the tracker masking the rebalance forever, with
+ *   no retry on the next poll.
  *
- *   Fix: trigger the scan first, and only advance `_lastRebAt` (which
- *   ALSO gates the Activity Log entry) inside the `.then()` after
+ *   So the scan is triggered first, and `_lastRebAt` (which ALSO gates
+ *   the Activity Log entry) is advanced only inside the `.then()` after
  *   `r.ok`.  Concurrent in-flight scans dedupe via a second check on
  *   the same tracker.  Failed scans leave the tracker unset and
  *   naturally retry on the next 3 s `/api/status` poll.

@@ -21,12 +21,13 @@ const {
   compositeKey,
   saveConfig,
   getPositionConfig,
+  managedKeys,
   removeManagedPosition,
   migratePositionKey: migrateConfigKey,
 } = require("../lib/bot-config-v2");
 const { parseCompositeKey } = require("../lib/composite-key");
 const { RECORD_POSITION_KEYS } = require("../lib/bot-config-keys");
-const { renameLedger } = require("../lib/lp-position-accounting-ledger-files");
+const { renameLedger } = require("./lp-position-accounting-ledger-writes");
 const { walletStates } = require("./deposit-attribution-inputs");
 const { coinInOtherNfts } = require("./wallet-coin-share");
 const { joinOrLeave, wakeOthersSharingACoin } = require("./shared-coin-wake");
@@ -215,7 +216,7 @@ function updatePositionState(keyRef, patch, diskConfig, positionMgr, dir) {
     saveConfig(diskConfig, dir);
     /*- The position's LP Position Accounting Ledger is named for its key,
      *  so it follows the position to its new one: a rename, in one step
-     *  (src/lib/lp-position-accounting-ledger-files.js). */
+     *  (src/bot/lp-position-accounting-ledger-writes.js). */
     renameLedger(key, newKey);
     // No epoch-cache migration needed — keyed by pool, not tokenId
     positionMgr.migrateKey(key, newKey, String(patch.activePositionId));
@@ -229,13 +230,39 @@ function updatePositionState(keyRef, patch, diskConfig, positionMgr, dir) {
 }
 
 /**
+ * The keys of the positions saved as managed on this chain and position
+ * manager, for one wallet, or for any wallet when none is named: those the
+ * start-up starts (src/bot/auto-start.js), and those a wallet's LP
+ * Position Accounting Ledgers cover, started yet or not
+ * (src/bot/lp-position-accounting-ledger-build.js).
+ * @param {object} cfg  The settings, with their `positions`.
+ * @param {string|null|undefined} wallet  The wallet.
+ * @returns {string[]}
+ */
+function managedKeysFor(cfg, wallet) {
+  const same = (a, b) => a.toLowerCase() === b.toLowerCase();
+  const anyWallet = wallet === null || wallet === undefined;
+  return managedKeys(cfg).filter((key) => {
+    const k = parseCompositeKey(key);
+    return (
+      k !== null &&
+      k.blockchain === config.CHAIN_NAME &&
+      same(k.contract, config.POSITION_MANAGER) &&
+      (anyWallet || same(k.wallet, wallet))
+    );
+  });
+}
+
+/**
  * Attach multi-position deps (lock, daily cap, scan lock) to a bot state.
  * bot-loop.js reads them during pollCycle and startBotLoop, except the
  * scan locks, which no module reads.
  * @param {object} botState      Per-position bot state.
  * @param {object} positionMgr   Position manager instance.
+ * @param {object} [diskConfig]  The settings, whose managed list the
+ *   scan pass hands the wallet's ledgers' build.
  */
-function attachMultiPosDeps(botState, positionMgr) {
+function attachMultiPosDeps(botState, positionMgr, diskConfig) {
   botState._rebalanceLock = positionMgr.getRebalanceLock();
   botState._scanLock = positionMgr.getScanLock();
   botState._getPoolScanLock = positionMgr.getPoolScanLock;
@@ -262,6 +289,10 @@ function attachMultiPosDeps(botState, positionMgr) {
    *  (src/bot/wallet-coin-share.js). */
   botState._coinInOtherNfts = (coin) =>
     coinInOtherNfts(_positionBotStates.values(), botState, coin);
+  /*- The positions saved as managed on a wallet, which its LP Position
+   *  Accounting Ledgers cover (src/bot/lp-position-accounting-ledger-build.js). */
+  if (diskConfig !== undefined && diskConfig !== null)
+    botState._managedKeys = (wallet) => managedKeysFor(diskConfig, wallet);
 }
 
 /**
@@ -379,6 +410,7 @@ function buildStatusPositions(diskConfig, posDefaults, positionMgr, cfg) {
 
 module.exports = {
   createPerPositionBotState,
+  managedKeysFor,
   attachMultiPosDeps,
   attachPoolKeys,
   buildStatusPositions,

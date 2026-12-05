@@ -180,9 +180,9 @@ const run = (cachedEpochs) => {
 describe("the unmanaged details response", () => {
   it("carries the Current-panel figures for a position with no epochs", async () => {
     /*-
-     *  The regression this guards: keying the snapshot on the epoch count
-     *  left a never-managed position without one, and the two Current
-     *  rows rendered as dashes with nothing in the log to say why.
+     *  Keying the snapshot on the epoch count would leave a
+     *  never-managed position without one, and the two Current rows
+     *  would render as dashes with nothing in the log to say why.
      */
     const { r } = await run();
     assert.ok(r.pnlSnapshot, "a snapshot must be returned, epochs or not");

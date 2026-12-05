@@ -48,7 +48,6 @@ const {
   ensureInitialResidualData,
   loadInitialResidualData,
   readBalanceAt,
-  readBalanceUnitsAt,
   _resetForTest,
   _CACHE_PATH,
 } = require("../src/bot/liquidity-pair-details");
@@ -329,13 +328,12 @@ describe("readBalanceAt", () => {
       formatUnits: _makeEthersStub({}).formatUnits,
     };
   }
-  const args = (ethersLib, more = {}) => ({
+  const args = (ethersLib) => ({
     tokenAddress: "0x95B30398aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     wallet: "0x4e448400000000000000000000000000000000Cd",
     blockTag: 777,
     provider: {},
     ethersLib,
-    ...more,
   });
 
   it("reads the balance at the end of the block, in whole coins", async () => {
@@ -344,29 +342,17 @@ describe("readBalanceAt", () => {
     assert.deepEqual(ethersLib.asked, { decimals: 1, blockTags: [777] });
   });
 
-  it("does not ask the token its decimals when the caller knows them", async () => {
-    const ethersLib = countingEthers();
-    assert.equal(await readBalanceAt(args(ethersLib, { decimals: 3 })), 2500);
-    assert.equal(ethersLib.asked.decimals, 0);
-  });
-
-  it("gives the same balance in the token's smallest unit, asking no decimals", async () => {
-    const ethersLib = countingEthers();
-    assert.equal(await readBalanceUnitsAt(args(ethersLib)), 2500000n);
-    assert.deepEqual(ethersLib.asked, { decimals: 0, blockTags: [777] });
-  });
-
   it("asks the token named about the wallet named, through the provider given", async () => {
     /*-
-     *  A ledger of two tokens and two wallets: the right answer comes
-     *  only from the right token's contract, asked about the right owner.
+     *  Two tokens and two holders: the right answer comes only from the
+     *  right token's contract, asked about the right owner.
      */
     const TOKEN = "0x95B30398aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
     const OTHER_TOKEN = "0x" + "77".repeat(20);
     const OWNER = "0x4e448400000000000000000000000000000000Cd";
     const held = {
       [TOKEN]: { [OWNER]: 2500000n, other: 9n },
-      [OTHER_TOKEN]: { [OWNER]: 31n },
+      [OTHER_TOKEN]: { [OWNER]: 31000000n },
     };
     const provider = { name: "the read provider" };
     const built = [];
@@ -379,18 +365,22 @@ describe("readBalanceAt", () => {
         async balanceOf(owner) {
           return held[this.address][owner];
         }
+        async decimals() {
+          return 6;
+        }
       },
+      formatUnits: _makeEthersStub({}).formatUnits,
     };
     const read = (tokenAddress) =>
-      readBalanceUnitsAt({
+      readBalanceAt({
         tokenAddress,
         wallet: OWNER,
         blockTag: 777,
         provider,
         ethersLib,
       });
-    assert.equal(await read(TOKEN), 2500000n);
-    assert.equal(await read(OTHER_TOKEN), 31n);
+    assert.equal(await read(TOKEN), 2.5);
+    assert.equal(await read(OTHER_TOKEN), 31);
     assert.deepEqual(built, [
       { address: TOKEN, prov: provider },
       { address: OTHER_TOKEN, prov: provider },

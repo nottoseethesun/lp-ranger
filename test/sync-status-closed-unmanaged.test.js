@@ -3,11 +3,10 @@
 /**
  * @file test/sync-status-closed-unmanaged.test.js
  * @description Tests the pure `_computeSyncStatus` decision extracted
- *   from `_syncStatus` in `src/client/web/js/dashboard-data.js`.  The prior file
- *   mirrored the decision inline; the extract lets the tests drive the
- *   real module directly under jsdom.
+ *   from `_syncStatus` in `src/client/web/js/dashboard-data.js`.  The
+ *   extract lets the tests drive the real module directly under jsdom.
  *
- *   The fix under test: unmanaged-closed positions short-circuit
+ *   Under test: unmanaged-closed positions short-circuit
  *   phase 2 of the unmanaged detail fetch (dashboard-unmanaged.js:
  *   phase 1 detects drained → closed view → phase 2 skipped).  Phase 2
  *   is the only path that writes rebalanceScanComplete on the server
@@ -69,10 +68,9 @@ describe("_computeSyncStatus: position-state combinations", () => {
     "open + managed + rebalanceScan complete but lifetime NOT complete → " +
       "Syncing (managed positions must clear both scans)",
     () => {
-      /*- Regression pin: the earlier mirror in this test file did NOT
-       *  cover the lifetimeScanComplete gate, so it silently drifted
-       *  away from the real module's contract.  Extract-then-test
-       *  eliminates that drift. */
+      /*- Tests the real module, not a mirror of it in this file, which
+       *  could drift silently from the module's contract, the
+       *  lifetimeScanComplete gate included. */
       const r = mod._computeSyncStatus({
         ..._base,
         positionManaged: true,

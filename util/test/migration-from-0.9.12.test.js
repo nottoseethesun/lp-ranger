@@ -1,19 +1,19 @@
 /**
  * @file util/test/migration-from-0.9.12.test.js
- * @description Tests for the migration's step for an install updated
- *   from 0.9.12 (util/migration/from-0.9.12/): each reference token of
- *   the dust threshold, in the operator's copy of dust-threshold.json,
- *   takes a `priceServices` group for its ids at the price services. Such
- *   an install starts once the migration has run.
+ * @description Tests for the migration's from-0.9.12 step
+ *   (util/migration/from-0.9.12/): each reference token of the dust
+ *   threshold, in the operator's copy of dust-threshold.json, takes a
+ *   `priceServices` group for its ids at the price services. Such an
+ *   install starts once the migration has run.
  *
  *   The dust threshold is counted in units of a reference asset, and
  *   `priceSourceTokens` lists the tokens its price is read from, each
- *   with the ids of its own chain at the price services. 0.9.12 kept two
- *   such ids on the token itself. This release keeps one id for each
- *   service in a group, the same group a chain has in chains.json.
+ *   with the ids of its own chain at the price services. LP Ranger keeps
+ *   one id for each service in a group, the same group a chain has in
+ *   chains.json.
  *
  *   The install a case builds holds a whole copy of dust-threshold.json,
- *   made from the file this release ships with 0.9.12's layout put back,
+ *   made from the shipped file with two ids put back on each token itself,
  *   and an operator's own threshold. Each case's install is in a temp
  *   folder of its own, so no operator file is in reach.
  */
@@ -39,14 +39,14 @@ const SHIPPED = path.join(
 const USER = "app-config/user-configurable";
 const DUST = `${USER}/dust-threshold.json`;
 
-/** The ids 0.9.12 kept on a token itself. */
+/** The ids a token can carry on itself, outside the group. */
 const NAMED_0912 = ["dexScreenerChain", "moralisChain"];
 
-/** A file this release ships, parsed afresh, so a case may change it. */
+/** A shipped file, parsed afresh, so a case may change it. */
 const shipped = (file) =>
   JSON.parse(fs.readFileSync(path.join(SHIPPED, file), "utf8"));
 
-/** A whole copy of 0.9.12's dust-threshold.json, with an operator's own threshold. */
+/** A whole copy of dust-threshold.json with the ids on each token, and an operator's own threshold. */
 function dustFrom0912() {
   const dust = shipped("dust-threshold.json");
   dust.thresholdUnits = 0.0005;
@@ -79,7 +79,7 @@ const problemsAt = (root) =>
     recordsFile: path.join(root, "app-data", "position-records.json"),
   });
 
-/** A token's ids as the step leaves them: those 0.9.12 named, "" for the rest. */
+/** A token's ids as the step leaves them: those it named, "" for the rest. */
 const idsKept = (ids) =>
   Object.fromEntries(
     PRICE_SERVICE_ID_KEYS.map((key) => [

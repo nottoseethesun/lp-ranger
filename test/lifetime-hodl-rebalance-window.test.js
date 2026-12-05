@@ -6,13 +6,15 @@
  * A rebalance mints with the wallet's whole balance of both pool tokens
  * (`src/bot/rebalancer.js`, steps 5 and 7), so coins that arrived in the
  * wallet since the previous mint are deposits in the new NFT. Finding
- * them means scanning the wallet's transfers between the two mints, and
- * these tests pin both halves of that: the coins are counted, and only
- * the one new boundary is scanned when the earlier ones are saved. Each
- * deposit found is entered on its own, at its own block and naming its
- * transaction, as the deposit count records one, so Total Lifetime
- * Deposit prices it at its own block and a rebuild from the chain enters
- * what the count recorded.
+ * them means taking the wallet's deposits between the two mints from its
+ * LP Position Accounting Ledgers (`depositsIn`,
+ * src/bot/lp-position-accounting-ledger-reads.js), and these tests pin
+ * both halves of that: the coins are counted, and only the one new
+ * window is asked for when the earlier ones are saved. Each deposit found
+ * is entered on its own, at its own block and naming its transaction, as
+ * the deposit count records one, so Total Lifetime Deposit prices it at
+ * its own block and a rebuild from the chain enters what the count
+ * recorded.
  */
 
 "use strict";
@@ -23,31 +25,25 @@ const assert = require("node:assert/strict");
 const { computeLifetimeHodl } = require("../src/bot/lifetime-hodl");
 const { totalLifetimeDeposit } = require("../src/bot/bot-deposit");
 const {
-  TRANSFER_TOPIC0,
   ilEvent,
   colEvent,
   dlEvent,
-  mockProvider,
-  mockEthers,
 } = require("./helpers/lifetime-hodl-fixtures");
+
+/**
+ * A deposit of token0 the wallet's ledgers hold, in its own transaction,
+ * as `depositsIn` gives one.
+ */
+function arrival(amount, block, txHash) {
+  return { txHash, block, raw0: BigInt(amount), raw1: 0n };
+}
 
 /*-
  *  Three NFTs: #1 minted at block 10, #2 at 1010, #3 at 5010 — the newest
  *  rebalance. Seven of token0 reached the wallet at block 3000, between
  *  the last two mints, and that rebalance's mint swept them in.
  */
-const e = mockEthers();
-const DEPOSIT = {
-  address: "0xT0",
-  topics: [
-    TRANSFER_TOPIC0,
-    e.zeroPadValue("0xExt", 32),
-    e.zeroPadValue("0xW", 32),
-  ],
-  data: "0x" + 7n.toString(16).padStart(64, "0"),
-  blockNumber: 3000,
-  transactionHash: "0xdeposit",
-};
+const DEPOSIT = arrival(7, 3000, "0xdeposit");
 
 /** The saved windows a rebalance leaves behind: everything up to #2. */
 const SAVED_WINDOWS = {
@@ -78,16 +74,6 @@ function chain() {
   return events;
 }
 
-/** A transfer of token0 to the wallet from outside, in its own transaction. */
-function arrival(amount, block, tx) {
-  return {
-    ...DEPOSIT,
-    data: "0x" + BigInt(amount).toString(16).padStart(64, "0"),
-    blockNumber: block,
-    transactionHash: tx,
-  };
-}
-
 /**
  * A deposit's entry of its own, at its block and naming its transaction:
  * the deposit count records one this way as the deposit arrives, and the
@@ -103,17 +89,15 @@ function entry(amount, block, tx) {
   };
 }
 
-/** Run the computation, recording every block range it scanned. */
-async function run(cachedFreshDeposits, logs = [DEPOSIT]) {
+/**
+ * Run the computation over ledgers holding `received`, recording every
+ * window of blocks it asked them for.
+ */
+async function run(cachedFreshDeposits, received = [DEPOSIT]) {
   const ranges = [];
-  const inner = mockProvider({ logs });
-  const provider = {
-    getLogs: (f) => {
-      ranges.push(`${f.fromBlock}-${f.toBlock}`);
-      return inner.getLogs(f);
-    },
-    /*- Every transfer here arrives from outside, sent by its sender. */
-    getTransaction: (hash) => Promise.resolve({ hash, from: "0xExt" }),
+  const depositsIn = (after, through) => {
+    ranges.push(`${after + 1}-${through}`);
+    return received.filter((d) => d.block > after && d.block <= through);
   };
   const r = await computeLifetimeHodl(chain(), {
     rebalanceEvents: [
@@ -127,13 +111,11 @@ async function run(cachedFreshDeposits, logs = [DEPOSIT]) {
       decimals0: 0,
       decimals1: 0,
     },
-    provider,
-    ethersLib: e,
     walletAddress: "0xW",
-    excludeFromAddrs: ["0xPM", "0xPOOL"],
+    depositsIn,
     cachedFreshDeposits,
   });
-  return { r, ranges: [...new Set(ranges)] };
+  return { r, ranges };
 }
 
 describe("computeLifetimeHodl — the scan a rebalance triggers", () => {
@@ -198,15 +180,15 @@ describe("computeLifetimeHodl — the scan a rebalance triggers", () => {
     assert.strictEqual(r.raw0, "11");
   });
 
-  it("scans only the newest boundary when the earlier ones are saved", async () => {
+  it("asks only for the newest window when the earlier ones are saved", async () => {
     const { ranges } = await run(SAVED_WINDOWS);
     assert.deepStrictEqual(ranges, ["1011-5010"]);
   });
 
-  it("scans every boundary when nothing is saved", async () => {
+  it("asks for every window when nothing is saved", async () => {
     const { r, ranges } = await run(null);
     assert.deepStrictEqual(ranges, ["11-1010", "1011-5010"]);
-    assert.strictEqual(r.amount0, 107, "same answer, more reading");
+    assert.strictEqual(r.amount0, 107, "same answer, more windows");
   });
 });
 
@@ -232,10 +214,10 @@ describe("computeLifetimeHodl — deposits the deposit count recorded", () => {
     assert.strictEqual(r.amount0, 107, "the first mint plus the seven, once");
     assert.strictEqual(r.raw0, "7");
     assert.deepStrictEqual(r.deposits, COUNTED.deposits, "no second entry");
-    assert.strictEqual(r.countedThrough, 4000, "how far the count read");
+    assert.strictEqual(r.countedThrough, 4000, "how far the count went");
   });
 
-  it("still counts what arrived after the count's last read", async () => {
+  it("still counts what arrived after the count's last block", async () => {
     const { r } = await run(COUNTED, [DEPOSIT, arrival(5, 4500, "0xlater")]);
     assert.strictEqual(r.amount0, 112);
     assert.strictEqual(r.raw0, "12");
@@ -265,7 +247,7 @@ describe("computeLifetimeHodl — deposits the deposit count recorded", () => {
      *  from the chain. Each deposit the count recorded must come back
      *  where the count put it, at its own block, so Total Lifetime
      *  Deposit prices it as before. */
-    const logs = [DEPOSIT, arrival(5, 4500, "0xlater")];
+    const received = [DEPOSIT, arrival(5, 4500, "0xlater")];
     const saved = {
       raw0: "12",
       raw1: "0",
@@ -277,8 +259,8 @@ describe("computeLifetimeHodl — deposits the deposit count recorded", () => {
       ],
       countedThrough: 5005,
     };
-    const counted = await run(saved, logs);
-    const rebuilt = await run(null, logs);
+    const counted = await run(saved, received);
+    const rebuilt = await run(null, received);
     assert.deepStrictEqual(rebuilt.r.deposits, counted.r.deposits);
     assert.strictEqual(rebuilt.r.raw0, counted.r.raw0);
     assert.strictEqual(rebuilt.r.amount0, counted.r.amount0);

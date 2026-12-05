@@ -232,8 +232,8 @@ logVersionBanner("[server]");
 
 // ── app-config migration ─────────────────────────────
 /*-
- *  One-time move of legacy root-level config files into app-config/.
- *  Idempotent: a no-op after the first successful run. See
+ *  Move runtime files found at the project root into app-config/ and
+ *  app-data/. Idempotent: a no-op once none is left at the root. See
  *  src/lib/migrate-app-config.js and "The app-config Directory" in
  *  docs/engineering.md.
  */
@@ -661,10 +661,9 @@ _stopParts.server = server;
  *  Verified: a 3-second handler under a 1-second requestTimeout still
  *  returns its response intact.
  *
- *  It was previously raised to two hours "so lifetime P&L scans don't
- *  get cut off", which it cannot do. Raising it only weakened the
- *  guard. A scan that runs for hours is unaffected either way, so
- *  there is nothing here to tune. */
+ *  Raising it cannot keep a lifetime P&L scan from being cut off, and
+ *  only weakens the guard. A scan that runs for hours is unaffected
+ *  either way, so there is nothing here to tune. */
 
 /**
  * Start the server on the configured port and host.

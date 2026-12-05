@@ -4,18 +4,17 @@
  * @file test/nft-events-newest.test.js
  * @description One NFT's newest events, read from the chain's head down
  *   (`fetchNewestNftEvents`, src/bot/nft-events-batch.js, and
- *   `scanNewestCollectAndDrain`,
- *   src/bot/position-history-scan-helpers.js).
+ *   `scanNewestCollect`, src/bot/position-history-scan-helpers.js).
  *
  *   A rebalance that found its NFT already empty wants that NFT's final
- *   Collect and its last DecreaseLiquidity, and reads them while it holds
- *   the rebalance lock (src/bot/earlier-drain.js). Both sit near the
- *   head. Read oldest first, the walk covers the NFT's whole life, or
- *   the pool's when no mint is named, before it reaches them: for an old
- *   pool, minutes of requests with every other position waiting. What
- *   needs pinning is that the walk starts at the head, stops at the
- *   first window that answers, goes no lower than its floor, and answers
- *   the same two events the whole history does.
+ *   Collect, and reads it while it holds the rebalance lock
+ *   (src/bot/earlier-drain.js). It sits near the head. Read oldest
+ *   first, the walk covers the NFT's whole life, or the pool's when no
+ *   mint is named, before it reaches it: for an old pool, minutes of
+ *   requests with every other position waiting. What needs pinning is
+ *   that the walk starts at the head, stops at the first window that
+ *   answers, goes no lower than its floor, and answers the same final
+ *   Collect the whole history does.
  *
  *   The node here filters as a real one does, and the real interface and
  *   decoder are used (test/helpers/nft-log-fixtures.js).
@@ -27,10 +26,9 @@ const assert = require("node:assert/strict");
 const { fetchNewestNftEvents } = require("../src/bot/nft-events-batch");
 const {
   scanCollectAndDrain,
-  scanNewestCollectAndDrain,
+  scanNewestCollect,
   finalCollectOf,
 } = require("../src/bot/position-history-scan-helpers");
-const { drainBefore } = require("../src/bot/nft-move-rules");
 const {
   IFACE,
   PM,
@@ -194,7 +192,6 @@ describe("an NFT's final Collect and its drain, read from the head down", () => 
   const E = (n) => BigInt(n) * 10n ** 18n;
   /** The NFT's mint, and the mint of the NFT that replaced it. */
   const NFT_MINT = 2_000;
-  const NEW_MINT = 61_500;
   const HEAD = 61_520;
 
   /**
@@ -210,37 +207,41 @@ describe("an NFT's final Collect and its drain, read from the head down", () => 
     encodedLog("Collect", "999", [RECIPIENT, E(50), E(50)], 61_400, 0),
   ];
 
-  it("answers the same two events the whole history does, in far fewer requests", async () => {
+  it("answers the same final Collect the whole history does, in far fewer requests", async () => {
     const whole = makeProvider(LOGS, HEAD);
     const full = await scanCollectAndDrain("100", whole, NFT_MINT);
     const newest = makeProvider(LOGS, HEAD);
-    const last = await scanNewestCollectAndDrain("100", newest, NFT_MINT);
+    const last = await scanNewestCollect("100", newest, NFT_MINT);
 
     assert.equal(full.collectEvents.length, 3);
+    assert.deepEqual(Object.keys(last), ["collectEvents"]);
     assert.equal(last.collectEvents.length, 1, "the drain's Collect alone");
     assert.deepEqual(finalCollectOf(last), finalCollectOf(full));
     assert.equal(finalCollectOf(last).amount0, E(99));
-    assert.deepEqual(
-      drainBefore(last.dlEvents, NEW_MINT),
-      drainBefore(full.dlEvents, NEW_MINT),
-    );
-    assert.equal(drainBefore(last.dlEvents, NEW_MINT).blockNumber, 61_000);
 
-    const count = (p) => p.calls.filter((c) => c.method === "getLogs").length;
-    // One window each for the two types, against the NFT's whole life.
-    assert.equal(count(newest), 2);
-    assert.ok(count(whole) > 10, `the whole history took ${count(whole)}`);
+    const logReads = (p) => p.calls.filter((c) => c.method === "getLogs");
+    /*-
+     *  One window, of Collects alone, against the NFT's whole life: the
+     *  read asks for no DecreaseLiquidity, which nothing uses.
+     */
+    assert.equal(logReads(newest).length, 1);
+    assert.equal(logReads(newest)[0].topics[0], COLLECT);
+    assert.equal(asked(newest, DECREASE).length, 0);
+    assert.ok(
+      logReads(whole).length > 10,
+      `the whole history took ${logReads(whole).length}`,
+    );
   });
 
   it("is null for an NFT with no Collect at or above its floor", async () => {
     const p = makeProvider(LOGS, HEAD);
-    assert.equal(await scanNewestCollectAndDrain("555", p, NFT_MINT), null);
+    assert.equal(await scanNewestCollect("555", p, NFT_MINT), null);
     // The one Collect below the floor is not this read's to find.
     const q = makeProvider(
       [encodedLog("Collect", "100", [RECIPIENT, E(3), E(1)], 8_000, 0)],
       HEAD,
     );
-    assert.equal(await scanNewestCollectAndDrain("100", q, 9_000), null);
+    assert.equal(await scanNewestCollect("100", q, 9_000), null);
   });
 
   it("says why when the read fails, where the whole-history read answers null", async () => {
@@ -248,9 +249,6 @@ describe("an NFT's final Collect and its drain, read from the head down", () => 
     p.getLogs = async () => {
       throw new Error("rate limited");
     };
-    await assert.rejects(
-      scanNewestCollectAndDrain("100", p, NFT_MINT),
-      /rate limited/,
-    );
+    await assert.rejects(scanNewestCollect("100", p, NFT_MINT), /rate limited/);
   });
 });

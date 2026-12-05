@@ -2,13 +2,9 @@
  * @file test/bot-cycle-opts.test.js
  * @description Tests for `buildRebalanceOpts` in `src/bot/bot-cycle-opts.js`.
  *
- * Focus: the persistent per-position range-width override.  The seam
- * moved on 2026-07-11 (per the "Migrate Rebalance UI dialog into Bot
- * Settings" plan) from `state.customRangeWidthPct` (one-shot,
- * stamped by /api/rebalance body-parsing, cleared after use) to
- * `deps._getConfig("rebalanceRangeWidthPct")` (persistent,
- * per-position, read every rebalance).  These tests lock in the new
- * source of the value so a future refactor doesn't regress it.
+ * Focus: the persistent per-position range-width override, read every
+ * rebalance from `deps._getConfig("rebalanceRangeWidthPct")`.  These
+ * tests lock in that source of the value.
  */
 
 "use strict";
@@ -20,8 +16,8 @@ const { buildRebalanceOpts } = require("../src/bot/bot-cycle-opts");
 const { loadShippedDefaults } = require("../src/lib/load-merged-defaults");
 
 /*- Minimal deps: only the fields buildRebalanceOpts actually reads.
- *  `state` is passed through (kept in the signature for callers that
- *  still hand it in) but no longer read for range-width. */
+ *  `state` is passed through (kept in the signature for its callers)
+ *  but not read for range-width. */
 function makeDeps(getConfig) {
   return {
     position: {
@@ -136,7 +132,7 @@ describe("buildRebalanceOpts — per-token slippage source", () => {
   });
 
   it("omits both when unset (legacy single-slippage path)", () => {
-    /*- Regression guard: when neither per-token field is set, the opts
+    /*- When neither per-token field is set, the opts
      *  MUST NOT carry either key.  The presence of either key is what
      *  the resolver uses to detect opt-in.  A stray `undefined` value
      *  wouldn't switch the mode (isFinite check) but would still make
@@ -155,10 +151,8 @@ describe("buildRebalanceOpts — per-token slippage source", () => {
   });
 
   it("carries no single slippage figure at all", () => {
-    /*- Slippage is two settings and nothing else. `opts.slippagePct`
-     *  used to be a third — read from the position, passed into the
-     *  rebalance opts, ignored by the rebalance swap and honoured by
-     *  the compound one. A position could swap at two different
+    /*- Slippage is two settings and nothing else. A third,
+     *  `opts.slippagePct`, would let a position swap at two different
      *  slippages depending on which move it was making. */
     const deps = makeDeps((k) => {
       if (k === "slippagePct") return 2.5;
@@ -217,9 +211,9 @@ describe("buildRebalanceOpts — the Range section's No Override toggle", () => 
   });
 
   it("pins the offset to centred even when a skewed one is saved", () => {
-    /*- The bug this closes: `_computeRange` passes the offset into BOTH
-     *  branches, so before the toggle a saved non-centred offset shifted
-     *  the range through preserveRange() even with no width override.
+    /*- `_computeRange` passes the offset into BOTH branches, so without
+     *  the pin a saved non-centred offset would shift the range through
+     *  preserveRange() even with no width override.
      *  "Re-use the existing range" has to mean exactly that. */
     const opts = buildRebalanceOpts(
       makeRangeDeps({ rangeOverrideEnabled: false, offsetToken0Pct: 0 }),

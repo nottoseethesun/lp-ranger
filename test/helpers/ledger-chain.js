@@ -9,15 +9,17 @@
  *   A test adds transactions (`tx`), each a block, its sender, and its
  *   moves of coins. The chain keeps their `Transfer` logs, the wrapped
  *   native coin's `Deposit` and `Withdrawal` logs for a wrap and an
- *   unwrap, each transaction's sender, and the wallet's balance of each
- *   coin after every block. `provider` answers `getLogs`, `getTransaction`
- *   and `getBlockNumber` from them, counting each request, and
- *   `ethersLib` is the slice of ethers the reads use: the real `id` and
- *   `zeroPadValue`, and a `Contract` whose `balanceOf` answers the
- *   balance as of a block.
+ *   unwrap, the position manager's `Transfer` of an NFT minted to the
+ *   wallet (`mintNft`), each transaction's sender, and the wallet's
+ *   balance of each coin after every block. `provider` answers `getLogs`,
+ *   `getTransaction` and `getBlockNumber` from them, counting each
+ *   request, and `ethersLib` is the slice of ethers the reads use: the
+ *   real `id` and `zeroPadValue`, and a `Contract` whose `balanceOf`
+ *   answers the wallet's balance as of a block, nothing for any other
+ *   holder, and refuses to be built with no provider.
  */
 
-const { id, zeroPadValue } = require("ethers");
+const { id, zeroPadValue, toBeHex } = require("ethers");
 
 const TRANSFER = id("Transfer(address,address,uint256)");
 const WRAP = id("Deposit(address,uint256)");
@@ -42,12 +44,14 @@ function _topicsMatch(topics, filter) {
  * A faked chain for one wallet.
  *
  * @param {string} wallet  The wallet's address.
- * @returns {object}  `tx`, `holds`, `provider`, `ethersLib`, `requests`
- *   and `failNextRead`.
+ * @returns {object}  `tx`, `holds`, `mintNft`, `hashOf`, `head`,
+ *   `provider`, `ethersLib`, `requests` and `failNextRead`.
  */
 function fakeChain(wallet) {
   const logs = [];
   const senders = new Map();
+  /** The first transaction of each block, by the block. */
+  const firstOfBlock = new Map();
   /** Each change to the wallet's balance of a coin: `[block, by]`. */
   const changes = new Map();
   const requests = { getLogs: 0, getTransaction: 0 };
@@ -104,6 +108,7 @@ function fakeChain(wallet) {
     tx(block, sender, moves, { txIndex = 0 } = {}) {
       const transactionHash = "0x" + String(++made).padStart(64, "0");
       senders.set(transactionHash, sender);
+      if (!firstOfBlock.has(block)) firstOfBlock.set(block, transactionHash);
       head = Math.max(head, block);
       moves.forEach((move, index) =>
         logs.push(
@@ -116,6 +121,38 @@ function fakeChain(wallet) {
         ),
       );
       return transactionHash;
+    },
+
+    /**
+     * The position manager's mint of an NFT to the wallet, in a
+     * transaction the test added: its `Transfer` from the zero address,
+     * the NFT's id in its last topic.
+     */
+    mintNft(transactionHash, block, tokenId, manager) {
+      logs.push({
+        address: manager,
+        topics: [
+          TRANSFER,
+          pad(ZERO),
+          pad(wallet),
+          zeroPadValue(toBeHex(BigInt(tokenId)), 32),
+        ],
+        data: "0x",
+        blockNumber: block,
+        transactionHash,
+        transactionIndex: 0,
+        index: 99,
+      });
+    },
+
+    /** The hash of the first transaction the test added at a block. */
+    hashOf(block) {
+      return firstOfBlock.get(block);
+    },
+
+    /** The chain's head: its last block with a transaction. */
+    head() {
+      return head;
     },
 
     /** Make the next read of logs fail, as a refused query does. */
@@ -149,11 +186,19 @@ function fakeChain(wallet) {
     ethersLib: {
       id,
       zeroPadValue,
+      /*-
+       *  As a node answers: the balance of the holder asked about, which
+       *  for any address but the wallet is nothing here, and only for a
+       *  contract built with a provider to read through.
+       */
       Contract: class {
-        constructor(address) {
+        constructor(address, _abi, provider) {
+          if (typeof provider?.getBlockNumber !== "function")
+            throw new Error("a contract needs a provider to read through");
           this._coin = address;
         }
-        async balanceOf(_wallet, opts = {}) {
+        async balanceOf(holder, opts = {}) {
+          if (String(holder).toLowerCase() !== wallet.toLowerCase()) return 0n;
           return balanceAt(this._coin, opts.blockTag ?? head);
         }
       },

@@ -3,16 +3,15 @@
 /**
  * @file util/migration/from-0.9.9/move-scan-caches.js
  * @description
- * A migration step: move the scan caches an older release kept in
- * `tmp/` into `app-data/scan-cache/`, where this release keeps them
+ * A migration step: move scan caches found in `tmp/` into
+ * `app-data/scan-cache/`, where LP Ranger keeps them
  * (src/lib/scan-cache-dir.js), so an updated install starts warm rather than
  * re-reading every position's history from the blockchain.
  *
- * The names are the caches those releases wrote, fixed as they were; a
- * file of any other name in `tmp/` is not a cache and stays. A cache
- * already in `app-data/scan-cache/` was written by this release and is
- * kept, and the older copy stays in `tmp/` beside the other disposable
- * files.
+ * The names below are those caches' names, fixed; a file of any other
+ * name in `tmp/` is not a cache and stays. A cache already in
+ * `app-data/scan-cache/` is kept, and the copy in `tmp/` stays beside
+ * the other disposable files.
  *
  * Runs on Node built-ins only, like the rest of the migration.
  */
@@ -33,7 +32,7 @@ const _CACHE_NAMES = Object.freeze([
 ]);
 const _CACHE_FAMILIES = Object.freeze(["event-cache-", "lp-position-cache-"]);
 
-/** Whether `name` is one of the caches an older release kept in tmp/. */
+/** Whether `name` is one of the scan caches this step moves from tmp/. */
 function isOldScanCache(name) {
   if (_CACHE_NAMES.includes(name)) return true;
   return (

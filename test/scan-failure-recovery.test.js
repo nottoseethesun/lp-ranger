@@ -55,9 +55,8 @@ function rendered(r) {
 
 describe("a failed position scan must not freeze the dashboard", () => {
   it("treats an errored scan as terminal, not as still-running", () => {
-    /*- The regression this exists for: "error" read as "not ready"
-     *  leaves the badge pulsing and the panels blurred with nothing
-     *  left to arrive. */
+    /*- "error" read as "not ready" would leave the badge pulsing and
+     *  the panels blurred with nothing left to arrive. */
     const r = sync._computeSyncStatus({
       ...STARTUP,
       positionScan: { status: "error" },
@@ -104,9 +103,9 @@ describe("a failed position scan must not freeze the dashboard", () => {
 });
 
 describe("the scan handler records a terminal status when it fails", () => {
-  /*- Drives the REAL handler.  An earlier version of this test rebuilt
-   *  the handler's try/catch locally, which proves nothing about the
-   *  handler: the copy would keep passing after the real one changed. */
+  /*- Drives the REAL handler: a copy of its try/catch rebuilt here would
+   *  prove nothing about the handler, and would keep passing after the
+   *  real one changed. */
   const { createScanHandlers } = require("./_bot-route-adapters");
   const sendTx = require("../src/bot/send-transaction");
 

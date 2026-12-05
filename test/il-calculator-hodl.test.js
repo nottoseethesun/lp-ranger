@@ -1,8 +1,8 @@
 /**
  * @file test/il-calculator-hodl.test.js
  * @description Unit tests for `computeHodlIL` in src/bot/il-calculator.js,
- * including the residual-credit fix that closed the user-reported
- * "Wallet Residual is not included in overall profit-loss" omission.
+ * including the credit of the Wallet Residual in the overall profit and
+ * loss.
  */
 
 "use strict";
@@ -73,13 +73,10 @@ describe("computeHodlIL — base behaviour", () => {
 });
 
 describe("computeHodlIL — residual credit (Wallet Residual fix)", () => {
-  /*- Regression test: per the user-reported issue, "Wallet Residual is
-   *  not included in overall profit-loss - an oversight from our
-   *  earlier work that is not visible with the bigger tokens since
-   *  those swaps are always easy to do."  The fix credits the
-   *  pool-scoped wallet residual to the LP-side of the HODL
-   *  comparison.  Initial-mint residual is deliberately NOT mixed in
-   *  here — see computeHodlIL JSDoc. */
+  /*- The pool-scoped wallet residual is credited to the LP-side of the
+   *  HODL comparison, so the overall profit and loss includes it.
+   *  Initial-mint residual is deliberately NOT mixed in here — see
+   *  computeHodlIL JSDoc. */
 
   it("credits residualValueUsd to the LP-side", () => {
     const ilWithoutResidual = computeHodlIL({

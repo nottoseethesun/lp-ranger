@@ -1181,11 +1181,10 @@ export function buildParamHelp(f) {
     },
 
     /*-
-     *  The `inPM` and `inFactory` entries are gone along with their
-     *  fields.  Both promised "Restart the app for the change to take
-     *  effect", which was never true: the addresses come from .env /
-     *  chains.json, and nothing ever read the saved values back.  They
-     *  are not editable from the dashboard by design — both scope the
+     *  There are no `inPM` and `inFactory` entries: the position
+     *  manager's and the factory's addresses come from .env /
+     *  chains.json, and are not editable from the dashboard by design —
+     *  both scope the
      *  on-disk caches, so changing one mid-life orphans every cache keyed
      *  to the old address.  docs/configuration.md documents where they live
      *  and why changing them means a fresh install.
@@ -2309,7 +2308,7 @@ export function buildParamHelp(f) {
                 "the V3 Router."
               : "LP Ranger uses one aggregator, the " +
                 f.aggregatorName +
-                " (formerly the 9mm DEX Aggregator). There are other good " +
+                ". There are other good " +
                 'ones as well, such as <a href="https://switch.win/" ' +
                 'target="_blank" rel="noopener noreferrer">Switch</a> and ' +
                 '<a href="https://piteas.io/" target="_blank" ' +

@@ -48,11 +48,10 @@ const sendTx = require("./send-transaction");
 const {
   getPositionConfig,
   saveConfig,
-  managedKeys,
   removeManagedPosition,
 } = require("../lib/bot-config-v2");
 const { startBotLoop } = require("./bot-loop");
-const { createOnRetire } = require("./position-states");
+const { createOnRetire, managedKeysFor } = require("./position-states");
 const { parseCompositeKey } = require("../lib/composite-key");
 const { notify } = require("../lib/telegram-notifications/telegram");
 const { isContractRevert } = require("./rpc-error-classifier");
@@ -242,7 +241,7 @@ function createAutoStartManagedPositions(deps) {
       diskConfig.global,
       pc,
     );
-    attachMultiPosDeps(perPositionBotState, positionMgr);
+    attachMultiPosDeps(perPositionBotState, positionMgr, diskConfig);
     getAllPositionBotStates().set(key, perPositionBotState);
     try {
       const kRef = { current: key };
@@ -372,29 +371,6 @@ function createAutoStartManagedPositions(deps) {
   }
 
   /**
-   * The saved positions this launch is for: those on the chain the app
-   * runs, under its position manager, and in the loaded wallet. One saved
-   * under another chain or wallet belongs to that chain's or wallet's own
-   * launch, so it is neither started nor taken off the list here.
-   * @param {string|null} wAddr  The loaded wallet; with none known, every
-   *   wallet's.
-   * @returns {string[]}
-   */
-  function _keysForThisLaunch(wAddr) {
-    const same = (a, b) => a.toLowerCase() === b.toLowerCase();
-    const anyWallet = wAddr === null || wAddr === undefined;
-    return managedKeys(diskConfig).filter((key) => {
-      const k = parseCompositeKey(key);
-      return (
-        k !== null &&
-        k.blockchain === config.CHAIN_NAME &&
-        same(k.contract, config.POSITION_MANAGER) &&
-        (anyWallet || same(k.wallet, wAddr))
-      );
-    });
-  }
-
-  /**
    * The start-up: each position saved as managed, started one at a time
    * and spread over a poll interval. While it runs, src/bot/app-phase.js
    * says so, which refuses a request that would start positions and
@@ -407,7 +383,12 @@ function createAutoStartManagedPositions(deps) {
    */
   return async function _autoStartManagedPositions({ forImport = false } = {}) {
     const wAddr = walletManager.getAddress();
-    const keys = _keysForThisLaunch(wAddr);
+    /*- The saved positions this launch is for: those on the chain the app
+     *  runs, under its position manager, and in the loaded wallet, or any
+     *  wallet's when none is known. One saved under another chain or wallet
+     *  belongs to that chain's or wallet's own launch, so it is neither
+     *  started nor taken off the list here. */
+    const keys = managedKeysFor(diskConfig, wAddr);
     if (!beginStartUp(keys.length, { forImport })) {
       log.info(
         "[bot] Not starting the managed positions: a start-up or a wallet import is under way, or LP Ranger is stopping",

@@ -39,12 +39,9 @@ The server log shows the queries moving in lockstep, which is the tell:
 03:50:14  history DecreaseLiquidity #156966: 50/168 chunks scanned
 ```
 
-Measured on a cold rebuild, before chain reads were batched: one
-132-rebalance chain at 168 chunks per NFT, two queries per chunk —
-44,352 paced requests, roughly two and three quarter hours at the
-default 222 ms interval. Batching has since cut a whole-chain read to
-about 1,000 requests for a chain that size: three event types, two id
-groups. Merging the types would cut that to about a third.
+A whole-chain read of a 132-rebalance chain takes about 1,000 requests:
+three event types, two id groups. Merging the types would cut that to
+about a third.
 
 This is a different duplication from
 [Derive Per-NFT Fees From One Scan Instead of Two](project_consolidate_fee_scans.md).
@@ -85,8 +82,7 @@ a silent miscount there would overwrite real numbers with wrong ones. A
 rebuild from cold is rare, so spending that risk to shorten a scan
 nobody waits on is a poor trade while stability outranks speed.
 
-A cheaper lever on the same problem has since been pulled. In the run
-above, `_findMintEvent` in `src/bot/hodl-baseline.js` walked a pool's entire
-history, 944 chunks, for a mint that sat in the last 44. It now walks
-newest-first and stops at the first hit (`direction: "desc"`,
-`onChunk`).
+A cheaper lever on the same problem: `_findMintEvent` in
+`src/bot/hodl-baseline.js` walks a pool's history newest-first and stops
+at the first hit (`direction: "desc"`, `onChunk`), so a mint near the
+head costs a few chunks, not the pool's whole history.

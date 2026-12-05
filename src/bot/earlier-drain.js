@@ -4,8 +4,8 @@
  * @file src/bot/earlier-drain.js
  * @module earlier-drain
  * @description
- * What an NFT gave back when it was emptied, and the wallet around that
- * moment, for a rebalance that found the NFT already empty.
+ * What an NFT gave back when it was emptied, for a rebalance that found
+ * the NFT already empty.
  *
  * A rebalance empties its NFT, swaps, and mints a new one. When it stops
  * after the first step (the price moved after a swap, or a swap or the
@@ -13,44 +13,31 @@
  * The rebalance that later goes through, whether the bot's own retry, a
  * Rebalance Now or a Manage on the closed position, finds nothing to
  * drain. Its removal step reads the wallet instead (`_walletBalances`,
- * src/bot/rebalancer-execute.js), so two of its records start from the
- * wallet as that rebalance began, not from the position:
+ * src/bot/rebalancer-execute.js), so what it hands back as collected is
+ * the wallet's whole balance of the pool's two coins: whatever else the
+ * wallet held is in it, and so is whatever the earlier attempt's swaps
+ * did to the coins.
  *
- * - what it hands back as collected is the wallet's whole balance of the
- *   pool's two coins: whatever else the wallet held is in it, and so is
- *   whatever the earlier attempt's swaps did to the coins;
- * - its readings of the wallet "before the drain" and "after the drain"
- *   are that same balance, so its Activity Log entry compares the wallet
- *   with itself after the last swaps, and the earlier attempt's swaps are
- *   left out (src/bot/rebalance-activity-figures.js).
+ * What the NFT gave back is on the chain. As soon as such a rebalance has
+ * minted, before its dollar values are worked out and before it is
+ * recorded, `applyEarlierDrain` searches back once:
  *
- * What the NFT gave back, and when, is on the chain. As soon as such a
- * rebalance has minted, before its dollar values are worked out and
- * before its figures are recorded, `applyEarlierDrain` searches back
- * once:
- *
- * 1. It reads the old NFT's newest `Collect` and `DecreaseLiquidity`
- *    events (`scanNewestCollectAndDrain`,
- *    src/bot/position-history-scan-helpers.js): from the chain's head
- *    down, stopping at the first window of blocks that holds each. The
- *    floor beneath the read is that NFT's mint when the position's
- *    rebalance events name it, else the pool's floor.
+ * 1. It reads the old NFT's newest `Collect` events
+ *    (`scanNewestCollect`, src/bot/position-history-scan-helpers.js):
+ *    from the chain's head down, stopping at the first window of blocks
+ *    that holds one. The floor beneath the read is that NFT's mint when
+ *    the position's rebalance events name it, else the pool's floor.
  * 2. It puts the NFT's final `Collect` in as the coins collected. A
  *    rebuilt period takes its exit value from the same event
  *    (`finalCollectOf`), so the figure recorded live and one rebuilt from
  *    the chain agree. The closing period's exit value, the rebalance
  *    log's entry and the wallet-leftover record all follow from those
  *    coins (src/bot/bot-cycle.js, src/bot/bot-recorder.js).
- * 3. It finds the drain, the NFT's last `DecreaseLiquidity` at or before
- *    the new mint (`drainBefore`, src/bot/nft-move-rules.js), and reads the
- *    wallet's two coins at the end of the block before it and of its own
- *    block. LP Ranger waits for each transaction to be mined before it
- *    sends the next, so those two blocks fall just before the drain and
- *    just after it. They go into the result's readings as `beforeDrain`
- *    and `afterDrain`, with the drain's block as `drainBlock`, beside the
- *    wallet as the rebalance began (`atStart`). The scan pass that
- *    follows decides whether the entry's figures run from the drain
- *    (`settledReadings`, src/bot/rebalance-activity-figures.js).
+ *
+ * The Activity Log entry of such a rebalance needs nothing from here. Its
+ * figures come from the position's LP Position Accounting Ledger, which
+ * holds the earlier attempt's swaps with this rebalance's own
+ * (src/bot/rebalance-ledger-coins.js).
  *
  * The search never stops the rebalance, which has already minted. It
  * runs under the rebalance lock, so another position's rebalance waits
@@ -61,11 +48,8 @@
  * is named, as for a re-opened position, whose rebalance runs before its
  * first scan has named any.
  *
- * Each part that cannot be read leaves its record as it was and says so
- * in the log: the collected coins stay the wallet's, for Re-scan Prices
- * to work the period's exit value out again; the readings stay the
- * wallet as the rebalance began, so the entry's figures cover that
- * rebalance's own swaps alone.
+ * When it cannot be read, the collected coins stay the wallet's, and the
+ * log says so: Re-scan Prices works the period's exit value out again.
  */
 
 const ethers = require("ethers");
@@ -76,10 +60,8 @@ const { getTokenSymbol } = require("../lib/token-symbol-cache");
 const { coinsFromUnits, isCoinPair } = require("../lib/coin-value");
 const { nftMintBlock } = require("./counted-deposits");
 const { nftScanFromBlock } = require("./nft-mint-blocks");
-const { drainBefore } = require("./nft-move-rules");
-const { readBalanceUnitsAt } = require("./liquidity-pair-details");
 const {
-  scanNewestCollectAndDrain,
+  scanNewestCollect,
   resolveScanFromBlock,
   finalCollectOf,
 } = require("./position-history-scan-helpers");
@@ -119,19 +101,19 @@ async function _scanFloorOf(tokenId, events, provider) {
 }
 
 /**
- * The old NFT's newest `Collect` events and newest `DecreaseLiquidity`
- * events, read from the chain's head down.
+ * The old NFT's newest `Collect` events, read from the chain's head
+ * down.
  *
  * @param {string} tokenId  The NFT the rebalance found empty.
  * @param {object[]|undefined} events  The position's rebalance events.
  * @param {object} provider  The read provider.
- * @returns {Promise<{collectEvents: object[], dlEvents: object[]}|null>}
- *   Null when the NFT has no `Collect`.
+ * @returns {Promise<{collectEvents: object[]}|null>}  Null when the NFT
+ *   has no `Collect`.
  * @throws {Error} When the floor's lookup or the read fails.
  */
 async function _historyOf(tokenId, events, provider) {
   const from = await _scanFloorOf(tokenId, events, provider);
-  return scanNewestCollectAndDrain(tokenId, provider, from);
+  return scanNewestCollect(tokenId, provider, from);
 }
 
 /**
@@ -168,31 +150,6 @@ function _coins(result, units0, units1) {
 }
 
 /**
- * The wallet's two coins at the end of a block, in whole coins.
- *
- * @param {number} block  The block.
- * @param {object} result  The rebalance result: wallet, tokens, decimals.
- * @param {object} provider  The read provider.
- * @returns {Promise<{amount0: number, amount1: number}>}
- * @throws {Error} When a balance cannot be read as of that block.
- */
-async function _walletAt(block, result, provider) {
-  const read = (tokenAddress) =>
-    readBalanceUnitsAt({
-      tokenAddress,
-      wallet: result.wallet,
-      blockTag: block,
-      provider,
-      ethersLib: ethers,
-    });
-  const [units0, units1] = await Promise.all([
-    read(result.token0),
-    read(result.token1),
-  ]);
-  return _coins(result, units0, units1);
-}
-
-/**
  * Put the NFT's final `Collect` in as the coins the rebalance collected.
  *
  * @param {object} result  The rebalance result, changed in place.
@@ -210,60 +167,6 @@ function _countCollected(result, history, nft) {
     nft,
     collect.blockNumber,
     gaveBack,
-  );
-}
-
-/**
- * Put the wallet's readings around the NFT's drain into the result's
- * readings, with the drain's block. Left as they were when the history
- * shows no drain at or before the mint, or the wallet cannot be read as
- * of the drain.
- *
- * @param {object} result  The rebalance result, changed in place.
- * @param {{dlEvents: object[]}} history  The old NFT's history.
- * @param {object} provider  The read provider.
- * @param {string} nft  The position and the NFT, as the log names them.
- * @returns {Promise<void>}
- */
-async function _readAroundDrain(result, history, provider, nft) {
-  const drain = drainBefore(history.dlEvents, result.blockNumber);
-  if (drain === null) {
-    log.warn(
-      "[rebalance] %s: its history shows no drain at or before this mint, so the Activity Log entry's figures cover this rebalance's own swaps alone.",
-      nft,
-    );
-    return;
-  }
-  let beforeDrain;
-  let afterDrain;
-  try {
-    [beforeDrain, afterDrain] = await Promise.all([
-      _walletAt(drain.blockNumber - 1, result, provider),
-      _walletAt(drain.blockNumber, result, provider),
-    ]);
-  } catch (err) {
-    log.warn(
-      "[rebalance] %s: the wallet as of its drain at block %d could not be read (%s), so the Activity Log entry's figures cover this rebalance's own swaps alone.",
-      nft,
-      drain.blockNumber,
-      err.message,
-    );
-    return;
-  }
-  result.walletReadings = {
-    ...result.walletReadings,
-    beforeDrain,
-    afterDrain,
-    drainBlock: drain.blockNumber,
-  };
-  const before = _coinsText(result, beforeDrain);
-  const after = _coinsText(result, afterDrain);
-  log.info(
-    "[rebalance] %s: its drain was at block %d. The wallet held %s before it and %s after it, kept for the Activity Log entry's figures.",
-    nft,
-    drain.blockNumber,
-    before,
-    after,
   );
 }
 
@@ -287,28 +190,24 @@ async function _searchBack(result, o, nft) {
   }
   if (history === null) {
     log.warn(
-      "[rebalance] %s was already empty when this rebalance began, and what it gave back could not be read from the chain (%s). The wallet's own balance of the two coins is counted as collected, so the closing period's exit value is off by whatever else the wallet held and by what earlier swaps did. Re-scan Prices works it out again. The Activity Log entry's figures cover this rebalance's own swaps alone.",
+      "[rebalance] %s was already empty when this rebalance began, and what it gave back could not be read from the chain (%s). The wallet's own balance of the two coins is counted as collected, so the closing period's exit value is off by whatever else the wallet held and by what earlier swaps did. Re-scan Prices works it out again.",
       nft,
       why,
     );
     return;
   }
   _countCollected(result, history, nft);
-  await _readAroundDrain(result, history, provider, nft);
 }
 
 /**
  * For a rebalance that found its NFT already empty, put in what that NFT
- * gave back at its drain as the coins collected, and the wallet's
- * readings around that drain for its Activity Log entry. A rebalance
- * that drained its NFT itself is left as it is, and nothing is read for
- * it.
+ * gave back at its drain as the coins collected. A rebalance that drained
+ * its NFT itself is left as it is, and nothing is read for it.
  *
  * Never throws: the rebalance has minted, and the caller records it next.
  *
  * @param {object} result  The successful rebalance's result, changed in
- *   place: `amount0Collected`, `amount1Collected`, and in
- *   `walletReadings`, `beforeDrain`, `afterDrain` and `drainBlock`.
+ *   place: `amount0Collected` and `amount1Collected`.
  * @param {object} o
  * @param {object[]} [o.events]  The position's rebalance events.
  * @param {string} o.ctx  The position as its log lines name it.

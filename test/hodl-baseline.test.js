@@ -378,8 +378,8 @@ describe("_findMintEvent early exit", () => {
    *  position mints a new one on every rebalance, so that block sits
    *  near the chain head while `fromBlock` sits at the pool's creation.
    *
-   *  Production 2026-09-30 walked it the other way: 969 windows and
-   *  four minutes for an NFT minted five weeks earlier.
+   *  Walked the other way, an NFT minted five weeks earlier costs
+   *  hundreds of windows and minutes.
    *
    *  TEST-ONLY global swap: both cases below replace `globalThis.fetch`,
    *  because the baseline's historical-price lookup calls `fetch`

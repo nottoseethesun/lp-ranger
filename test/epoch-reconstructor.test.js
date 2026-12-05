@@ -274,8 +274,8 @@ describe("reconstructEpochs — when it decides to run", () => {
   });
 
   it("does NOT skip a partial history — the regression", async () => {
-    /*- Eight epochs against a 132-rebalance chain.  Before the fix this
-     *  returned 0 immediately.  It must now get past the guard; with no
+    /*- Eight epochs against a 132-rebalance chain.  It must not return
+     *  0 at once: it must get past the guard; with no
      *  position metadata it can build no cache key and no epochs, so it
      *  still returns 0 — the distinction is that it TRIED, which the
      *  progress callback records. */
@@ -546,9 +546,8 @@ describe("reconstructEpochs — the rescan flag", () => {
   });
 
   it("lowers it when the tracker is already complete", async () => {
-    /*- The regression: this path returns before the rebuild, so it
-     *  never reached the assignment. A history filled in by a live
-     *  epoch close arrives here. */
+    /*- This path returns before the rebuild, and must still lower the
+     *  flag: a history filled in by a live epoch close arrives here. */
     const botState = { activePosition: null, _epochHistoryIncomplete: true };
     const n = await reconstructEpochs({
       pnlTracker: tracker(4),

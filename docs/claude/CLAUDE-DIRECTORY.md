@@ -139,7 +139,7 @@ drift: read one as scale, and re-derive it before citing it.
 │   ├── test-temp-folders.js      # Temp folders a test process makes (its stand-in config and scan-cache folders included): removed when it exits; npm run check removes any a stopped run left
 │   ├── composite-key.js          # Parse a position's composite key; dependency-free, shared with the util/ tools
 │   ├── plain-object.js           # Whether a value is a plain object; dependency-free, shared with the dashboard
-│   ├── migrate-app-config.js     # One-time migration of legacy root config files into app-config/
+│   ├── migrate-app-config.js     # Moves runtime files found at the project root into app-config/ and app-data/
 │   ├── config.js                 # SINGLE SOURCE OF TRUTH for all config — reads .env
 │   ├── cli-help.js               # The options and environment both entry points' --help text shares
 │   ├── config-record-checks.js   # The shape each bot-kept record must have (hodlBaseline, residuals, compoundHistory…), held to it when the startup check reads app-data/position-records.json
@@ -163,11 +163,11 @@ drift: read one as scale, and re-derive it before citing it.
 │   ├── help-figures.js           # Every configured number and name the help quotes (the chain and its aggregator, and the default order of the price services with each one's place, included), from values the caller resolves; dependency-free, used by the server, the dashboard and the manual build
 │   ├── aggregator-in-use.js      # Whether a chain has an aggregator (its url's base is non-empty), and its name; the one rule the swap, the routing badge and the help share
 │   ├── ui-defaults.js            # Dashboard settings the server sends (GET /api/ui-defaults): server-up file + override, each held to its rule; read once and kept, the startup check having refused a value outside its rule; the server and the bot's wait for the dashboard read them
-│   ├── cache-store.js            # JSON file-based disk cache with TTL, scoped filenames (blockchain/contract/wallet)
+│   ├── cache-store.js            # JSON file-based disk cache with TTL, scoped filenames (blockchain/contract/wallet); lists a file's entries without changing it (`entries`); `walletScopeKey` begins every one of a wallet's event-cache names
 │   ├── scan-cache-dir.js         # Where every scan cache lives: app-data/scan-cache/, or under node --test a folder of the test process's own
 │   ├── lp-position-accounting-ledger-names.js   # An LP Position Accounting Ledger's file name (the prefix, the position's key, .json), the name of a wallet's file of deposits that wait (its prefix, the chain, the wallet, .json), and the ledgers' folder's name; loads only composite-key.js, so the scripts that delete or set aside the install's data can load it
 │   ├── lp-position-accounting-ledger-schema.js  # What a ledger file holds, as a JSON Schema checked by Ajv: its layout's number, the last block it was built to, and its entries, each one transfer of a group of coins into or out of a position's coins in the wallet (nine kinds); the two rules a schema cannot state (block order, never more out than held); what a wallet's file of deposits that wait holds, the same way; every problem worded in full
-│   ├── lp-position-accounting-ledger-files.js   # The ledgers' folder inside the scan-cache folder, and every read, write (through shared-json-file.js), rename and delete of a ledger and of a wallet's file of deposits that wait; every problem with every file in the folder, which the startup check and the settings diagnostic list
+│   ├── lp-position-accounting-ledger-files.js   # The ledgers' folder inside the scan-cache folder; every problem with every file in the folder, which the startup check and the settings diagnostic list; and the read and the delete of a ledger, which the bot and the per-pool cache tool both make. What only the bot does with the files is in src/bot/ (lp-position-accounting-ledger-writes.js, lp-position-accounting-waiting-deposits.js)
 │   ├── key-store.js              # AES-256-GCM encrypted private key storage (PBKDF2-SHA512)
 │   ├── wallet-manager.js         # Wallet import/clear + encrypted disk persistence
 │   ├── lp-providers.js           # LP-provider composite-key lookup (poolFactory + positionManager → displayName + supportedChains); replaces the deleted src/lib/nft-providers.js
@@ -205,10 +205,11 @@ drift: read one as scale, and re-derive it before citing it.
 │   ├── bot-recorder.js           # Epoch closing, history scanning, rebalance recording, HODL baseline; the scan pass, which ends by building the wallet's LP Position Accounting Ledgers
 │   ├── rebalance-log.js          # Every read and write the bot and the server make of the rebalance log (the bookkeeping report in util/ reads it itself); no log yet is no error, any other failure is told as every file failure is (src/lib/file-problem.js), which stops LP Ranger, with the log's own three steps; never throws on a write, never writes over a log it could not read
 │   ├── pool-daily-counts-file.js # Each pool's rebalances today, saved to app-data/pool-daily-counts.json at every rebalance and taken back at a start, so a restart counts a rebalance the rebalance log lost
-│   ├── earlier-drain.js          # For a rebalance that found its NFT already empty, read from the chain once it has minted: what that NFT gave back at its drain, as the coins collected, and the wallet around that drain, for its Activity Log entry; read from the chain's head down, since it holds the rebalance lock
-│   ├── bot-rebalance-figures.js  # End of a scan pass: finishes the Rebalance entries whose Activity Log figures wait on the deposits, into the event cache
-│   ├── shared-chain-read.js      # Whether a scan pass prepares one read of the chain's NFT events for reconstruction, the lifetime scan and the waiting Rebalance figures to share
-│   ├── rebalance-activity-figures.js # A Rebalance entry's figures: the coins before and after its swaps, a waiting deposit set aside, its impermanent loss or gain
+│   ├── earlier-drain.js          # For a rebalance that found its NFT already empty, read from the chain once it has minted: what that NFT gave back at its drain, as the coins collected; read from the chain's head down, since it holds the rebalance lock
+│   ├── bot-rebalance-figures.js  # End of a scan pass: finishes the Rebalance entries whose Activity Log figures wait for the position's LP Position Accounting Ledger to reach their mint, into the event cache
+│   ├── shared-chain-read.js      # Whether a scan pass prepares one read of the chain's NFT events for reconstruction and the lifetime scan to share
+│   ├── rebalance-activity-figures.js # A Rebalance entry's figures on its event record: the position's own coins before and after its swaps and those that left between two tries, from its ledger, and its impermanent loss or gain at the rebalance's prices
+│   ├── rebalance-ledger-coins.js # The coins a Rebalance entry's figures compare, read from the position's ledger: every try's swaps since coins last went into its NFT, a deposit's and another position's coins kept apart; pure
 │   ├── bot-provider.js           # RPC provider with automatic fallback and fee data patching
 │   ├── pm-abi.js                 # Single source of truth for the NonfungiblePositionManager ABI
 │   ├── position-manager.js       # Multi-position orchestrator: start/stop per position; records a position before its first poll; halts every position at once for a Clear or an import (`haltAll`), and names the positions still starting (`startingKeys`)
@@ -216,12 +217,12 @@ drift: read one as scale, and re-derive it before citing it.
 │   ├── rebalance-lock.js         # Async mutex (via async-mutex) for nonce-safe TX serialization
 │   ├── compounder.js             # Compound execution: collect fees → increaseLiquidity + historical detection
 │   ├── compound-collect.js       # A compound's collect: what it brought in, from its own transaction's Collect event, capped at the wallet's rise
-│   ├── compound-fees-on-chain.js # The fees a compound's deposit put back, worked out from the chain for a compound whose record names none: its collect, its swap's receipt, its deposit; a rebuild of the compound list keeps them on the entry
+│   ├── compound-fees-on-chain.js # The fees a compound's deposit put back, for a compound whose record names none: its collect and its deposit from its NFT's events, its swap from the position's LP Position Accounting Ledger; a rebuild of the compound list keeps them on the entry
 │   ├── swap-exchange.js          # What one swap transaction moved between the wallet and the market, from its receipt's Transfer logs; dependency-free
 │   ├── current-lp-deposit.js     # What the Current panel's Initial Deposit for This LP adds to the NFT's minted coins: the wallet's coins its compounds took in beyond their fees, each at its compound's prices (recorded, else at its block, else today's, flagged), and the liquidity other wallets added to it, at the prices the deposit list gave it
 │   ├── compound-activity-figures.js # A Compound entry's figures: the fees collected and their share of the position; what a rebuild of the compound list keeps
 │   ├── compounded-coins.js       # What a compound counts as Fees Compounded: the fees its deposit put back, from the wallet's readings, never coins the wallet already held; those other coins, which the Current IL/G counts with the minted coins; and the fees it left in the wallet, the Current panel's Fees Left Over; pure
-│   ├── nft-move-rules.js         # Which NFT event began a move: a rebalance's drain, a compound's collect; dependency-free, shared with util/bookkeeping
+│   ├── nft-move-rules.js         # Which NFT event began a compound, its collect, with the order of two events on the chain and the comparison of two hashes; dependency-free, shared with util/bookkeeping
 │   ├── rebalancer.js             # Core rebalance: remove liquidity → SDK ratio swap → mint (V3-only guard)
 │   ├── rebalancer-aggregator.js  # Aggregator swap path (Watergun Aggregator on PulseChain) with cancel-and-requote + revert retry
 │   ├── rebalancer-swap.js        # Swap orchestration: aggregator (primary) → V3 router (fallback)
@@ -231,8 +232,10 @@ drift: read one as scale, and re-derive it before citing it.
 │   ├── scan-state.js             # Whether a scan is running on a position (`isAscanRunningOnThisPosition`), whether a coin move is under way on it (`isAcoinMoveUnderWayOnThisPosition`), and whether a scan may start (`isItOkayToStartAscan`): no move starts during a scan, no scan starts and no Reload or Re-scan Prices is taken until every move is cleared; dependency-free
 │   ├── scan-refusal.js           # The words the server refuses a Rebalance Now, a Compound Now or a re-open retry with while a scan runs on the position; dependency-free
 │   ├── event-scanner.js          # On-chain rebalance history via Transfer events (lookback: historyLookbackYears)
+│   ├── event-scanner-cache.js    # The load of a pool's cached rebalance history and where the next scan starts; a cache lacking `mintSchemaVersion` 2, or holding a rebalance with no block, is read again from the start
+│   ├── event-scanner-mint-lookup.js # The pool's first mint for the event scanner: an NFT minted elsewhere and sent to the wallet included, the first link of the chain, the mint a cached scan holds last
 │   ├── history-lookback.js       # Where a history scan begins: historyLookbackYears at the chain's blockTimeSec, one answer for every scan
-│   ├── pool-scanner.js           # Consolidated entry point for pool rebalance history scan with per-pool locking
+│   ├── pool-scanner.js           # Consolidated entry point for pool rebalance history scan with per-pool locking; reads a pool's cached history, and every one of a wallet's with its pair, without changing them (`cachedPoolHistory`, `walletPoolHistories`)
 │   ├── price-fetcher.js          # USD pricing, with its caches: a token's price now, the dust unit's, a pool's two coins at a past moment; asks no price service itself
 │   ├── price-order.js            # The order the running bot asks the price services in, for a price now and for a past price: the operator's two rankings, read at start and again on a save
 │   ├── price-sources-current.js  # The services that give a price now (DexTools, DexScreener, CoinGecko, DefiLlama, Moralis) and the one list of them every current-price lookup walks, in the operator's order
@@ -248,16 +251,18 @@ drift: read one as scale, and re-derive it before citing it.
 │   ├── held-transaction.js       # Rebuilds a transaction an endpoint answered "already known" from the raw bytes on the error, so the bot waits on it
 │   ├── coin-decimals.js          # A rebalance result's decimals, warning naming the NFT whenever 18 is assumed
 │   ├── hodl-baseline.js          # HODL baseline init: deposited amounts from IncreaseLiquidity + GeckoTerminal for deposit auto-detect
-│   ├── wallet-deposits.js        # The wallet's deposits of a pool's two coins in a block window, one per transaction; shared by the Lifetime scan and the deposit count. Its two readers of a coin's transfers and wraps (`scanTransfers`, `scanWraps`) serve wallet-transfers.js too
-│   ├── wallet-transfers.js       # Every move of a set of coins into and out of a wallet in a block window, grouped by transaction in chain order, with the address each came from or went to; a wrap and an unwrap of the wrapped native coin as moves of their own: what the LP Position Accounting Ledgers are built from
+│   ├── wallet-transfers.js       # Every move of a set of coins into and out of a wallet in a block window, grouped by transaction in chain order, with the address each came from or went to; a wrap and an unwrap of the wrapped native coin as moves of their own, read from its own events (`scanTransfers`, `scanWraps`): what the LP Position Accounting Ledgers are built from, the one read of the wallet's coin moves; and the NFT the position manager minted to the wallet in a block no record covers yet (`nftsMintedIn`)
 │   ├── lp-position-accounting-ledger-transactions.js # What each of the wallet's transactions was, told from the coins it moved and the address they came from or went to: a swap, coins out of a position, coins into one, a deposit, or coins that arrived or left by hand; pure
 │   ├── lp-position-accounting-ledger-rules.js # Which ledger gets which coins: the entries a run of transactions makes. Coins out of a position go into its ledger; coins its transaction sends come from one owner at a time (its own ledger, a deposit that waits, the coins in no ledger, another position's ledger, the largest holder first); pure
-│   ├── lp-position-accounting-ledger-positions.js # A wallet's running positions as the ledgers' build takes them, from their bot states: key, the pool's two coins and address, every NFT with its mint's block; none until the position's Lifetime scan is complete; pure
-│   ├── lp-position-accounting-ledger-build.js # Brings a wallet's ledgers, and its deposits that wait, up to the chain's head at the end of a scan pass: all built together to one block, read on from it, or built again from the earliest first mint when the files are not whole; one build at a time per wallet; never stops the pass
-│   ├── deposit-count.js          # Counts the owner's deposits as they arrive: a rebalance's and a compound's first step, and on a poll's wallet rise
-│   ├── counted-deposits.js       # What the deposit count's records add to the Lifetime figures and a Rebalance entry's figures, in coins; pure
+│   ├── lp-position-accounting-ledger-positions.js # A wallet's managed positions as the ledgers' build takes them, from their records, never another position's bot state: the pool from its ledger, or from the wallet's event caches and its Lifetime results; each mint and compound's NFT by transaction; how far its pool's scan read; the NFT it holds where the build starts; those nothing records yet, for the build to wait for; pure
+│   ├── lp-position-accounting-ledger-build.js # Brings a wallet's ledgers, and its deposits that wait, up to the chain's head as the first step of a scan pass's Lifetime scan, for every position saved as managed: all built together to one block, read on from it, or built again from the earliest first mint when the files are not whole; waits while a managed position has no records yet; writes only if the files are as it found them; one build at a time per wallet; never stops the pass
+│   ├── lp-position-accounting-ledger-writes.js # The writes of a ledger's file, which only the bot makes: a ledger written whole through shared-json-file.js once it passes its check, a ledger renamed when its position takes a new NFT's key, and a ledger marked to be built again (`markLedger`, Reload's request)
+│   ├── lp-position-accounting-waiting-deposits.js # A wallet's file of deposits that wait, which only the bot keeps, with every deposit the wallet received as it came in: where it is, its read and write, through the ledgers' own reader and writer, and the deposits of a pool's two coins between two blocks (`receivedDeposits`)
+│   ├── lp-position-accounting-ledger-reads.js # What the Lifetime scan takes from the wallet's ledgers in place of reading the chain: the deposits between two blocks, whether the wallet paid for an addition, and the wallet's swaps between two blocks; each answers only from files built to the block asked about
+│   ├── deposit-count.js          # Counts the owner's deposits from the wallet's LP Position Accounting Ledgers, reading nothing from the chain: a rebalance's and a compound's first step, and every poll; a poll that sees the wallet's coins rise past the ledgers asks for a scan pass until they hold it
+│   ├── counted-deposits.js       # What the deposit count's records add to the Lifetime figures, in coins; pure
 │   ├── deposit-attribution.js    # How much of each deposit to the wallet each running position counts when two or more hold the coin: while it waits, the Wallet Residual's share; a rebalance takes it all, a compound its proportional part; a pure replay in block order
-│   ├── deposit-attribution-inputs.js # The running positions' deposits and moves for that replay, read from their bot states, and what it changes in a position's Lifetime figures and a Rebalance entry's set-aside; and whether another position that shares a coin rebalanced or compounded in a span of blocks
+│   ├── deposit-attribution-inputs.js # The running positions' deposits and moves for that replay, read from their bot states, and what it changes in a position's Lifetime figures
 │   ├── wallet-coin-share.js      # A running position's part of the wallet's balance of a coin, the Wallet Residual (Pool) credit: the amount of the coin in its NFT out of the amount in the NFTs of every running position whose pool contains it, its own at this check, the others' as each saved it; by value when no NFT contains any; pure
 │   ├── shared-coin-wake.js       # When a running position finishes its first check or stops, each other running position whose pool contains one of its coins checks again at once (the wake-up Rebalance Now uses)
 │   ├── il-calculator.js          # Consolidated IL/G math: calcIlMultiplier, estimateLiveValue, computeHodlIL
@@ -278,7 +283,7 @@ drift: read one as scale, and re-derive it before citing it.
 │   ├── position-details.js       # One-shot position detail computation for unmanaged positions with full lifetime P&L
 │   ├── bot-private-key.js        # The bot's signing key: PRIVATE_KEY, else the encrypted wallet, unlocked by WALLET_PASSWORD or a prompt; hands the caller the password that opened the wallet, which the headless bot opens the price services' api keys with
 │   ├── bot-interface.js          # The bot's interface, the one bot module the server loads: createBot builds the bot for both programs (its parts from buildBotParts: rpc providers, price-cache lifetimes, rebalance lock, position manager with today's per-pool counts) and returns its operations, the key it signs with taken through setPrivateKey, each refusal a reason, never an HTTP status
-│   ├── position-states.js        # Each running position's bot state in memory: made, patched by its loop, its records saved, its key moved by a rebalance's new NFT, with its LP Position Accounting Ledger's file renamed to it; and the status report's positions map
+│   ├── position-states.js        # Each running position's bot state in memory: made, patched by its loop, its records saved, its key moved by a rebalance's new NFT, with its LP Position Accounting Ledger's file renamed to it; the positions saved as managed on a wallet (`managedKeysFor`), which the start-up and the ledgers' build share; and the status report's positions map
 │   ├── position-lifecycle.js     # Manage (start a position's loop, or re-open a closed one), Stop Managing, the re-open check and the managed list
 │   ├── stop-managing.js          # Stop Managing: stop the loop, take the position off the next launch's list, turn its auto-compound off
 │   ├── can-reopen.js             # The re-open check: the wallet's two coins against the dust threshold, read with a bounded retry
@@ -286,7 +291,7 @@ drift: read one as scale, and re-derive it before citing it.
 │   ├── manual-moves.js           # Rebalance Now and Compound Now: the request for a move, made by the position's next poll, woken at once
 │   ├── position-views.js         # An unmanaged position's details and lifetime figures, and a closed position's history, read from the chain
 │   ├── wallet-scan.js            # The wallet scan: the LP positions a wallet holds, from the LP position cache or the chain, their symbols, and the scan's progress
-│   ├── reload-position.js        # Reload Current Position: wipe what the chain gave the position, its LP Position Accounting Ledger included, then start its scan from the pool's creation
+│   ├── reload-position.js        # Reload Current Position: wipe what the chain gave the position, mark its LP Position Accounting Ledger to be built again, then start its scan from the pool's creation
 │   ├── rescan-prices.js          # Re-scan Prices: re-value every stored dollar figure at fresh prices, from coins it re-reads
 │   ├── settings-save.js          # A settings save (POST /api/config): every refusal before the first change, then global keys, then the named position's
 │   ├── status-report.js          # The bot's report of itself for GET /api/status: positions, gas, the wallet scan's progress, the route label, the managed list, the start-up's progress, whether a wallet import is under way, each pool's rebalances today, its wait for the dashboard
@@ -294,7 +299,7 @@ drift: read one as scale, and re-derive it before citing it.
 │   ├── under-way.js              # What is under way per position (a move, a scan), and the wait until no scan runs, for the held stop (the server's, and the headless bot's on SIGUSR2); why a Clear or an import is refused at once while a move is under way or a position is starting
 │   ├── dashboard-has-polled.js   # How long the bot gives the dashboard to see a change (its poll interval × pollsBeforeAssumedSeen): the wait before a failed re-open's retire, before a one-shot signal clears, and before a server that refused to start exits
 │   ├── position-answer-tag.js    # The fields naming the position an answer is about (positionKey, livePositionKey)
-│   ├── logger.js                 # The bot's log helpers: an NFT's emoji id (emojiId), a short address (abbrAddr), the full context an entry-point line carries (logCtx); src/lib/log.js does the coloring
+│   ├── logger.js                 # The bot's log helpers: an NFT's emoji id (emojiId), a short address (abbrAddr), the full context an entry-point line carries (logCtx), and a scan line's pair, NFT and emoji (scanLogCtx); src/lib/log.js does the coloring
 │   └── bot-cli-help.js           # The headless bot's --help text
 └── test/
     ├── bot-loop.test.js
@@ -307,6 +312,7 @@ drift: read one as scale, and re-derive it before citing it.
     ├── rebalancer-failures.test.js   # Failure-mode tests: reverts, partial failures, malformed data
     ├── rebalancer-integration.test.js # Stateful simulation: balance tracking across remove→swap→mint
     ├── event-scanner.test.js
+    ├── event-scanner-cache.test.js  # A pool's cached history: read on from its last block, read again from the start when it lacks `mintSchemaVersion` 2 or holds a rebalance with no block
     ├── price-fetcher.test.js
     ├── throttle.test.js
     ├── pnl-tracker.test.js
@@ -338,6 +344,10 @@ drift: read one as scale, and re-derive it before citing it.
     ├── compounder.test.js           # Compound execution mocks, config keys, atomic write, P&L math
     ├── compound-cycle.test.js       # pollCycle compound gates, config defaults, P&L integration
     ├── compound-coverage.test.js    # Force/auto-compound trigger paths, state persistence, residuals
+    ├── manage-saves-managed-first.test.js # Manage saves the position as managed before the signer and the loop; a failed start's undo is saved, the slot stopped
+    ├── bot-recorder-lifetime-ledgers-step.test.js # The Lifetime scan's first step builds the wallet's ledgers, every pass whose history was read; while they are not up to date it works out no figure, and keeps saved figures as they are
+    ├── lp-position-accounting-ledger-reads.test.js # What the Lifetime scan takes from the ledgers: deposits between two blocks, the payer of an addition, the wallet's swaps; each only from files built to the block; and from a faked chain through the real build
+    ├── lp-position-accounting-ledger-build-records.test.js # The ledgers' build knows each managed position from its records: one not started is covered, a mint's NFT comes from its record or one read of its block, a position with no first mint is waited for
     ├── eslint-rules/
     │   └── no-separate-contract-calls.test.js  # RuleTester cases for the custom multicall rule
     └── stylelint-rules/

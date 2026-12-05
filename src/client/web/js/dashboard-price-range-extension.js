@@ -2,15 +2,13 @@
  * @file dashboard-price-range-extension.js
  * @description Config handlers for the "Price Range Extension" input
  * and its companion "Full-Range" checkbox in Bot Settings → Range.
- * Extracted from `dashboard-throttle.js` to keep that file under the
- * 500-line cap after the "Range Width" → "Price Range Extension"
- * rename brought a new Full-Range save handler in.
+ * Kept apart from `dashboard-throttle.js` to keep that file under the
+ * 500-line cap.
  *
- * The row's old "No Override" button is gone: clearing the saved Range
- * settings became the section-level, non-destructive "No Override"
- * toggle in `dashboard-range-override.js`.  This row's field is now
- * either disabled (toggle on) or in force (toggle off) — there is no
- * per-field clear.
+ * The row has no clear of its own: the section-level, non-destructive
+ * "No Override" toggle in `dashboard-range-override.js` sets the saved
+ * Range settings aside. This row's field is either disabled (toggle on)
+ * or in force (toggle off).
  *
  * **Nothing on this row persists until Save is clicked.**  These are
  * financial settings that reshape the position on the next rebalance, so

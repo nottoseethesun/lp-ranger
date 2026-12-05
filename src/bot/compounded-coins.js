@@ -241,8 +241,8 @@ function feeRecords(history) {
 
 /**
  * Whether an NFT holds a compound whose entry in the position's list
- * names no fees its deposit put back (`feeRecords`), as one made before
- * 0.9.11 or outside LP Ranger does: a rebuild of the list works them out
+ * names no fees its deposit put back (`feeRecords`), as one made outside
+ * LP Ranger does: a rebuild of the list works them out
  * from the chain (src/bot/compound-fees-on-chain.js).
  *
  * @param {object[]|undefined} history  The position's compound list.

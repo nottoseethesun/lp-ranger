@@ -12,9 +12,9 @@
  *     What epoch reconstruction reads.
  *   - `scanCollectAndDrain` — the same history for one NFT, for a caller
  *     looking at a single closed position.
- *   - `scanNewestCollectAndDrain` — one NFT's newest Collects and newest
- *     DecreaseLiquidity events only, read from the chain's head down, for
- *     a caller that wants what the NFT gave back last and nothing older.
+ *   - `scanNewestCollect` — one NFT's newest Collects only, read from the
+ *     chain's head down, for a caller that wants what the NFT gave back
+ *     last and nothing older.
  *   - `resolveScanFromBlock` — returns the later of the history lookback's
  *     floor (`src/bot/history-lookback.js`) and the tokenId's pool's creation
  *     block; the lookback's floor alone when the pool address can't be
@@ -173,43 +173,41 @@ async function scanCollectAndDrain(tokenId, provider, fromBlock = 0) {
 }
 
 /**
- * One NFT's newest Collects and newest DecreaseLiquidity events: for
- * each of the two, the events in the newest window of blocks that holds
- * any, read from the chain's head down to `fromBlock`.
+ * One NFT's newest Collects: the events in the newest window of blocks
+ * that holds any, read from the chain's head down to `fromBlock`.
  *
- * For a caller that wants what the NFT gave back last, and when it was
- * emptied, and nothing older: a rebalance that found its NFT already
- * empty (src/bot/earlier-drain.js), which reads while it holds the
- * rebalance lock. `scanCollectAndDrain` reads the NFT's whole life,
- * oldest first, to reach the same two events at its end; from a pool's
- * creation that is minutes of requests. `finalCollectOf` answers the
- * same event from either read, and so does the drain rule (`drainBefore`,
- * src/bot/nft-move-rules.js), because the newest window that holds an
- * event holds the newest one.
+ * For a caller that wants what the NFT gave back last and nothing older:
+ * a rebalance that found its NFT already empty
+ * (src/bot/earlier-drain.js), which reads while it holds the rebalance
+ * lock. `scanCollectAndDrain` reads the NFT's whole life, oldest first,
+ * to reach the same event at its end; from a pool's creation that is
+ * minutes of requests. `finalCollectOf` answers the same event from
+ * either read, because the newest window that holds a Collect holds the
+ * newest one.
  *
  * Not a whole history: a caller that needs every Collect, as the
  * lifetime fees do, uses `scanCollectAndDrain`.
  *
  * @param {string} tokenId   NFT token ID.
  * @param {object} provider  ethers.js provider.
- * @param {number} [fromBlock=0]  Lower bound for both event types, the
- *   NFT's floor.
- * @returns {Promise<{collectEvents: Array, dlEvents: Array}|null>}  Null
- *   when the NFT has no Collect at or above the floor (see
- *   `_usableHistory`).
+ * @param {number} [fromBlock=0]  Lower bound of the read, the NFT's floor.
+ * @returns {Promise<{collectEvents: Array}|null>}  Null when the NFT has
+ *   no Collect at or above the floor: a closed NFT always emitted one, so
+ *   none means the read did not see its history (see `_usableHistory`).
  * @throws When the read fails, so the caller can say why.
  */
-async function scanNewestCollectAndDrain(tokenId, provider, fromBlock = 0) {
+async function scanNewestCollect(tokenId, provider, fromBlock = 0) {
   const entry = await fetchNewestNftEvents({
     tokenId,
     fromBlock,
-    eventNames: DRAIN_EVENTS,
+    eventNames: ["Collect"],
     provider,
     iface: IFACE,
     address: config.POSITION_MANAGER,
     parseLogs,
   });
-  return _usableHistory(entry);
+  if (entry.collectEvents.length === 0) return null;
+  return { collectEvents: entry.collectEvents };
 }
 
 /**
@@ -289,7 +287,7 @@ async function resolveScanFromBlock(prov, ethers, tokenId) {
 
 module.exports = {
   scanCollectAndDrain,
-  scanNewestCollectAndDrain,
+  scanNewestCollect,
   scanChainCollectAndDrain,
   collectAndDrainOf,
   finalCollectOf,

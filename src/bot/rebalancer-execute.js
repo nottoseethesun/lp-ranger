@@ -394,19 +394,19 @@ function _mergeSwapSources(primary, corrective) {
  * whole coins: before the drain, after it, and just before the mint.
  *
  * The rebalance reads all three as it goes, because the mint uses the
- * wallet's whole balance. Kept on the result, they become the Activity
- * Log entry's figures: the two around the swaps are what the rebalance
- * had before its swaps and after them, and the one before the drain caps
- * the deposit set aside from them (src/bot/rebalance-activity-figures.js).
+ * wallet's whole balance. Kept on the result, they go into the rebalance
+ * log as what LP Ranger read at the time. The Activity Log entry's
+ * figures do not come from them: the wallet can hold a deposit and
+ * another position's coins, so those come from the position's LP
+ * Position Accounting Ledger (src/bot/rebalance-activity-figures.js).
  *
  * A rebalance that found the NFT already empty drained nothing itself:
  * its removal step sent no transaction (`txHash` null) and read the
  * wallet in place of a drain. Its reading after that step is then also
  * kept as `atStart`, the wallet as the rebalance began. That reading is
- * how the step that records the rebalance knows to look for the drain an
- * earlier attempt, or the owner, made (src/bot/earlier-drain.js). When it
- * finds that drain it puts the wallet around it in as `beforeDrain` and
- * `afterDrain`, with the drain's block as `drainBlock`.
+ * how the step that records the rebalance knows to look for what the
+ * NFT gave back when an earlier attempt, or the owner, emptied it
+ * (src/bot/earlier-drain.js).
  *
  * @param {object} removed  The removal step's result, with `walletBefore`,
  *   and `txHash` null when it drained nothing.

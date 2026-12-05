@@ -13,7 +13,7 @@
  *   failure stops it with the step's status, and the flag is never passed
  *   to the server.
  *
- *   The script is read, not run. Run here, a regression that let another
+ *   The script is read, not run. Run here, a fault that let another
  *   answer through would delete this install's logs and start LP Ranger.
  *   What the step deletes, and on which answer, is tested over folders
  *   of its own in test/delete-all-caches-and-logs.test.js.

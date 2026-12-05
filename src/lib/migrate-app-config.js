@@ -2,47 +2,38 @@
  * @file src/lib/migrate-app-config.js
  * @module migrateAppConfig
  * @description
- * One-time migration for very old installations that still keep runtime
- * config files (`.bot-config.json`, `.wallet.json`, `api-keys.json`,
- * `rebalance_log.json`, plus the legacy `.bot-config.backup.json` and
- * `.bot-config.v1.json`) at the project root.
+ * Moves runtime files found at the project root (`.bot-config.json`,
+ * `.wallet.json`, `api-keys.json`, `rebalance_log.json`) to their homes,
+ * and deletes `.bot-config.backup.json` and `.bot-config.v1.json` there.
  *
  * Target layout (see "The app-config Directory" in docs/engineering.md
  * for the full explanation): per-operator runtime state lives under
- * `app-config/user-configurable/`; the historical rebalance log lives
- * under `app-data/`, the scan caches under `app-data/scan-cache/`; shipped
+ * `app-config/user-configurable/`; the rebalance log lives under
+ * `app-data/`, the scan caches under `app-data/scan-cache/`; shipped
  * defaults live in `app-config/app-defaults-for-user-configurable/`.
  *
  * This module's `migrateAppConfig()` function is idempotent and safe:
  *
- *  - Fresh install (no legacy files at root): does nothing at all and
- *    returns `{ moved: 0, skipped: 0, dropped: 0 }`.  Each source file
- *    is tested first, so a missing one skips before the `mkdirSync`
- *    for its destination — no directory is created on this path, and
- *    none needs to be, since the destination directories are tracked.
+ *  - No such file at the root: does nothing at all and returns
+ *    `{ moved: 0, skipped: 0, dropped: 0 }`.  Each source file is tested
+ *    first, so a missing one skips before the `mkdirSync` for its
+ *    destination — no directory is created on this path, and none needs
+ *    to be, since the destination directories are tracked.
  *
- *  - Upgrade (legacy files at root, destination empty): `fs.renameSync`s
- *    each file to its new home, logs each move, returns
+ *  - A root file, and none at its destination: `fs.renameSync`s each
+ *    file to its home, logs each move, returns
  *    `{ moved: N, skipped: 0, dropped: 0 }`.
  *
- *  - Conflict (both root legacy file AND destination exist): refuses
- *    to touch that file, logs a warning, returns
- *    `{ moved, skipped: >0, dropped }`. We never auto-overwrite — the
- *    user resolves manually.
+ *  - Conflict (a root file AND its destination exist): refuses to touch
+ *    that file, logs a warning, returns `{ moved, skipped: >0, dropped }`.
+ *    It never overwrites — the operator resolves it by hand.
  *
- *  - Drop list (`.bot-config.backup.json`, `.bot-config.v1.json`): if a
- *    root copy exists it is simply unlinked.  Backup snapshots
- *    regenerate themselves on the next config load; the v1 format has
- *    no readers.
+ *  - Drop list (`.bot-config.backup.json`, `.bot-config.v1.json`): a root
+ *    copy is unlinked.  The backup snapshot is written again on the next
+ *    config load; nothing reads the other.
  *
- *  - Subsequent restarts: every legacy source file is gone, nothing
- *    happens, silent.
- *
- * NOTE: This module does NOT migrate from the intermediate
- * `app-config/.bot-config.json` layout (the one that pre-dates the
- * `user-configurable/` reorg) to the current layout.  That migration is
- * documented as a manual `mv` in the release notes — see
- * [[project-approaching-battle-tested]] / clean-break rationale.
+ * It does not move an `app-config/.bot-config.json` into
+ * `app-config/user-configurable/`.
  *
  * `fs.renameSync` is atomic within a single filesystem, so there is no
  * partial-move window where a file could be lost.
@@ -76,18 +67,18 @@ const _MIGRATIONS = [
   },
 ];
 
-/*- Legacy root files that have no destination — we simply unlink them.
- *  `.bot-config.backup.json` is regenerated on the next config load.
- *  `.bot-config.v1.json` is a dead format with no readers. */
+/*- Root files with no destination, unlinked.
+ *  `.bot-config.backup.json` is written again on the next config load;
+ *  nothing reads `.bot-config.v1.json`. */
 const _DROP = [".bot-config.backup.json", ".bot-config.v1.json"];
 
 /**
- * Move legacy root-level config files into their new homes. Idempotent.
+ * Move runtime files found at the project root into their homes.
+ * Idempotent.
  *
- * Iterates over the known legacy file names. For each entry in
- * `_MIGRATIONS`:
+ * Iterates over the known file names. For each entry in `_MIGRATIONS`:
  *
- *  - If the source does not exist → skip (fresh install or already migrated).
+ *  - If the source does not exist → skip.
  *  - If the source exists and the destination does not → make the
  *    destination's folder if it is missing, then `renameSync` the file.
  *  - If both exist → log a warning and leave both files in place.

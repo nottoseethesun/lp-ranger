@@ -77,7 +77,7 @@ describe("_currentPnl", () => {
     assert.strictEqual(r.netPnl, -15); // -20 + 5
   });
 
-  // ── REGRESSION GUARD: unmanaged old LPs ────────────────────────────────
+  // ── Unmanaged old LPs ──────────────────────────────────────────────────
   // When a user views an unmanaged position whose mint date is too old for
   // GeckoTerminal to have OHLCV (or pre-pool-creation), the historical price
   // fetch returns 0 → entryValue = 0. But the on-chain mint amounts are still

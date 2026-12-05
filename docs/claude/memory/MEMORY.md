@@ -50,7 +50,7 @@ Durable knowledge **not derivable from the code**: the rules for HOW to work (`f
 - [PLS/wPLS interchangeable](feedback_pls_wpls_interchangeable.md) — Don't ask which
 - [operator controls the wallet](feedback_operator_controls_the_wallet.md) — What the owner sends from the bot's wallet is not a bot bug
 - [bad operator, not a bug](feedback_bad_operator_not_a_bug.md) — A scenario needing LP Ranger run wrongly (second OS account, sudo) is a feature, not a bug
-- [audit the same as the previous one](feedback_audit_same_as_previous.md) — After a fix round passes: three read-only auditors, verify, record, open bugs first, wait
+- [audit the same as the previous one](feedback_audit_same_as_previous.md) — After a fix round passes: three read-only auditors, verify, record, fix rule breaches BEFORE the report, open bugs first, wait
 - [token cost first](feedback_token_cost_first.md) — Before a big multi-agent spend, say the rough cost and offer a cheaper scope
 - [report that resolved](feedback_report_that_resolved.md) — "It finally went" closes it: acknowledge, don't investigate
 - [server is a layer on the bot](feedback_server_is_a_layer_on_the_bot.md) — Separation of concerns: the bot behind a small interface; src/lib/ only what two or more parts use
@@ -88,6 +88,9 @@ Durable knowledge **not derivable from the code**: the rules for HOW to work (`f
 - [dotenv/api-keys not layered](feedback_dotenv_apikeys_not_for_layered_pattern.md) — `.env` stays outside the layered-defaults pattern
 - [EIP-55 checksum URL segments](feedback_eip55_checksum_url_segments.md) — Addresses checksummed, URL segments included
 - [engineering invariants](feedback_engineering_invariants.md) — Never break single-source-of-truth or singletons for expedience
+- [no cross-position coupling](feedback_no_cross_position_coupling.md) — One position's records never depend on another's scan, start or rebalance; chain facts come from the chain, not the bot's memory
+- [reads belong to the scan](feedback_reads_belong_to_the_scan.md) — List what the scans already read and record before planning a chain read; a feature's reading goes into the existing scan, each fact once; nothing displays until loaded
+- [save managed first](feedback_save_managed_first.md) — Manage saves the position as managed before any other operation; a failed start's undo saves the rollback
 - [event origin vs viewed tab](feedback_event_origin_vs_viewed_tab.md) — Label from the event's origin, not the viewed tab
 - [explicit null/undefined checks](feedback_explicit_null_undefined_checks.md) — Write the checks; never lean on coercion
 - [finish logic](feedback_finish_logic.md) — Trace every path to completion before calling it done
@@ -134,6 +137,8 @@ Durable knowledge **not derivable from the code**: the rules for HOW to work (`f
 - [JSON Schema for settings](feedback_json_schema_for_settings.md) — Ajv; every object refuses unnamed keys
 - [where data lives](feedback_where_data_lives.md) — bot-config.json: settings only; records and scan caches in `app-data/`
 - [docs](feedback_docs_always_updated.md) — A doc a change makes stale is updated in the same change; a setting's meaning and range once; user-facing rules live in the manual
+- **[no history in docs](feedback_no_history_in_docs.md) — Never an earlier version or a dated incident, ever, code comments included: docs say what the code does now; old data by its shape, not its origin**
+- **"doc" always includes the code comments** — see [docs](feedback_docs_always_updated.md)
 - [terminal secrets never shown](feedback_terminal_secrets_never_shown.md) — Secrets typed at a terminal never echo
 - [built-in before package](feedback_builtin_before_package.md) — Node's own way first; else only a widely used npm package
 - [one active position per pool](feedback_one_active_position_per_pool.md) — Period; enforced in the core on every start

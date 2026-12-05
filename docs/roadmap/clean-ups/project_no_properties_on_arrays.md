@@ -34,30 +34,27 @@ happens to keep it, which makes the rule even harder to remember.)
 
 ## Detail
 
-This cost real time on 2026-09-13. `bot-recorder.js` transplants the
-scan result into the bot's own array:
+`bot-recorder.js` transplants the scan result into the bot's own
+array:
 
 ```js
 events.length = 0;
 events.push(...found);
 ```
 
-`firstMintBlockNumber` did not survive that. It is the mint block of the
-OLDEST NFT in a rebalance chain &mdash; the one NFT no rebalance event
-can supply a mint block for &mdash; so it is the only thing that can
-stop that NFT's history scan starting at the pool's creation block. On a
-pool that existed two years before the operator's first deposit, that is
-1,144 chunked queries for a single NFT.
+The push drops the values hung on the array. `firstMintBlockNumber` is
+the mint block of the OLDEST NFT in a rebalance chain &mdash; the one NFT
+no rebalance event can supply a mint block for &mdash; so it is the only
+thing that can stop that NFT's history scan starting at the pool's
+creation block. On a pool that existed two years before the operator's
+first deposit, that is 1,144 chunked queries for a single NFT. Lost, it
+leaves the bot's path, the slow one, scanning from the pool's creation,
+while the two dashboard code paths, which read the scanner's array
+directly, keep it; both report success.
 
-So before the patch the value worked on the two dashboard code paths,
-which read the scanner's array directly, and did nothing at all on the
-bot's path, which is the slow one. Both paths reported success, so the
-difference showed only as the bot being slower than the dashboard for
-no stated reason.
-
-That copy site now re-attaches all six values after the push, and
+That copy site re-attaches all six values after the push, and
 `test/first-mint-block-survives.test.js` asserts the re-attach exists and
-follows it. Any other place that copies this array is still exposed.
+follows it. Any other place that copies this array is exposed.
 
 ## Fix when prioritized
 

@@ -415,10 +415,10 @@ export function _updateBotStatus(d) {
      *  not a pause-with-intent-to-resume.  The bot does NOT auto-retry
      *  — the user must change Slippage in Mission Control, click
      *  Manage to retry, or wait for the 30-min auto-retire.  Label the
-     *  pill accordingly per [[feedback_paused_vs_aborted]].  Flag
-     *  rename to `rebalanceAborted` is filed as
-     *  [[project_split_rebalance_paused_flag]] for a future cleanup
-     *  PR; for now the prose layer carries the discipline. */
+     *  pill accordingly per [[feedback_paused_vs_aborted]].  A rename
+     *  of the flag to `rebalanceAborted` is filed as
+     *  [[project_split_rebalance_paused_flag]]; the prose layer carries
+     *  the discipline. */
     _setStatusPill("status-pill danger", "dot red", "ABORTED");
   } else if (d.running) {
     _setStatusPill("status-pill active", "dot green", "RUNNING");

@@ -5,8 +5,8 @@
  *   Change, Wallet Residual (Pool), Initial Wallet Residual (Pool),
  *   Realized Gains.
  *
- *   The old aggregate "Lifetime Fees" row was removed (per-epoch tracker
- *   sum was imprecise — missed fees folded into rebalances).  Current
+ *   There is no aggregate "Lifetime Fees" row: a per-epoch sum would
+ *   miss the fees folded into rebalances.  Current
  *   Fees is intentionally not surfaced as its own Lifetime row for
  *   simplicity; the Current panel exposes that figure.  Fees Compounded
  *   keeps its row + dedicated info dialog because it's a major lifetime

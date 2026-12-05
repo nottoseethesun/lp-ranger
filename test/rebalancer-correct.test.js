@@ -390,7 +390,7 @@ describe("_swapAndAdjust — swapSources propagation", () => {
       },
     };
     /*- Stub the swap-gates so the initial-swap dust/gas gate always
-     *  passes — this regression suite is about swapSources plumbing,
+     *  passes — this suite is about swapSources plumbing,
      *  not gate behavior (which has its own dedicated test file). */
     require.cache[GATES_PATH] = {
       id: GATES_PATH,

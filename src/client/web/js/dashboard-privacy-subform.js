@@ -64,8 +64,8 @@ const _WALLET_TARGET_IDS = [
 
 /**
  * Wallet-category CSS selectors. `[data-privacy="blur"]` and `.adt`
- * capture legacy-tagged wallet-adjacent content (tx hashes, activity
- * log lines, history-table position references).
+ * capture the wallet-adjacent content tagged that way (tx hashes,
+ * activity log lines, history-table position references).
  */
 const _WALLET_SELECTORS = [
   ".pos-row-title",

@@ -134,18 +134,18 @@ describe("the lifetime compounded total is established by the chain scan", () =>
 
   it("a compound after a cache clear leaves the classification still owed", async () => {
     /*-
-     *  NFT #163164, 2026-09-18, exactly as it happened.
+     *  The sequence:
      *
-     *  06:44  `clear-blockchain-scan-cache` removes the chain-derived
-     *         keys, so the slot carries no compounded coins.
-     *  08:00  auto-compound fires and records $5.05 of re-deposited fees.
-     *  08:44  the lifetime scan reaches the guard.
+     *  1. `clear-blockchain-scan-cache` removes the chain-derived keys,
+     *     so the slot carries no compounded coins.
+     *  2. Auto-compound fires and records $5.05 of re-deposited fees.
+     *  3. The lifetime scan reaches the guard.
      *
-     *  On the day, step 2 wrote its own coins into the slot, so step 3
-     *  read a number, concluded the chain was already classified, and
-     *  skipped the other ~39 NFTs. Lifetime Fees Compounded then read
-     *  $5.12 while the CURRENT NFT alone showed $35.81 — a total
-     *  smaller than a part of itself.
+     *  Were step 2 to write its own coins into the slot, step 3 would
+     *  read a number, conclude the chain was already classified, and
+     *  skip the chain's other NFTs. Lifetime Fees Compounded would then
+     *  read less than the CURRENT NFT alone — a total smaller than a
+     *  part of itself.
      */
     const slot = { compoundHistory: [] };
     assert.equal(

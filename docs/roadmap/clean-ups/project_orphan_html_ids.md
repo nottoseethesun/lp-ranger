@@ -5,13 +5,11 @@
 
 ## Plain language
 
-A one-off audit found roughly 47 element IDs in the dashboard's HTML that
-no JavaScript or CSS refers to any more &mdash; leftovers from features
-whose code was removed while the markup stayed behind. One cluster has
-since been deleted, and the audit also counted ids the dashboard builds
-by name as it runs (the Reset and Cancel buttons, the wallet panels'
-validation ids, the chart and decimals controls). About 20 remain
-(2026-11-27).
+About 20 element IDs in the dashboard's HTML are referred to by no
+JavaScript or CSS. Ids the dashboard builds by name as it runs (the
+Reset and Cancel buttons, the wallet panels' validation ids, the chart
+and decimals controls) are not among them, though a search for the
+literal id does not find them.
 
 ## Detail
 

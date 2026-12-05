@@ -19,6 +19,7 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
+const { getAddress } = require("ethers");
 
 const { captureConsole } = require("./_capture");
 const cpc = require("../cache/clean-pool-cache");
@@ -29,13 +30,17 @@ const {
   ledgerFileName,
 } = require("../../src/lib/lp-position-accounting-ledger-names");
 const {
-  emptyLedger,
-  waitingDeposits,
-  waitingPath,
   ledgerKeys,
-  writeLedger,
-  writeWaitingDeposits,
 } = require("../../src/lib/lp-position-accounting-ledger-files");
+const {
+  emptyLedger,
+  writeLedger,
+} = require("../../src/bot/lp-position-accounting-ledger-writes");
+const {
+  waitingPath,
+  waitingDeposits,
+  writeWaitingDeposits,
+} = require("../../src/bot/lp-position-accounting-waiting-deposits");
 const {
   POOL,
   FACTORY,
@@ -47,6 +52,14 @@ const {
   scratch,
   writeJson,
 } = require("./helpers/clean-pool-cache-fixtures");
+
+/** The pool as a ledger keeps it. */
+const LEDGER_POOL = Object.freeze({
+  address: getAddress(POOL.toLowerCase()),
+  token0: getAddress(TOKEN0),
+  token1: getAddress(TOKEN1),
+  fee: FEE,
+});
 
 const WALLET_1 = "0x1111111111111111111111111111111111111111";
 const WALLET_2 = "0x2222222222222222222222222222222222222222";
@@ -66,7 +79,7 @@ const keyOf = (tokenId, o = {}) =>
 
 /** A ledger built to block 500 that holds one entry in each coin given. */
 const ledgerOf = (...coins) => ({
-  ...emptyLedger(500),
+  ...emptyLedger(500, LEDGER_POOL),
   entries: coins.map((coin, i) => ({
     kind: "foundInWallet",
     block: 100 + i,
@@ -94,7 +107,7 @@ test("wipeLedgers — deletes the ledger of every position in the pool, whatever
   writeLedger(otherPool, ledgerOf(TOKEN0, WPLS), folder);
   writeLedger(otherChain, ledgerOf(TOKEN0, TOKEN1), folder);
   writeLedger(otherContract, ledgerOf(TOKEN0, TOKEN1), folder);
-  writeLedger(noEntry, emptyLedger(500), folder);
+  writeLedger(noEntry, emptyLedger(500, LEDGER_POOL), folder);
   writeWaitingDeposits(
     SCOPE.blockchain,
     WALLET_1,

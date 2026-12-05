@@ -7,9 +7,9 @@
  *   the wallet already held that its deposit took in. Its Telegram message
  *   names the fees it put back, and apart those coins.
  *
- *   The case the user reported: a deposit of 100 A + 100 B waited in the
- *   wallet, the compound collected 10 + 10 of fees, and its swap's deposit
- *   took all 110 + 110. The compound itself, the deposit count and
+ *   The main case: a deposit of 100 A + 100 B waits in the wallet, the
+ *   compound collects 10 + 10 of fees, and its swap's deposit takes all
+ *   110 + 110. The compound itself, the deposit count and
  *   Telegram are stand-ins, so nothing here reaches the chain.
  */
 
@@ -22,7 +22,7 @@ const Module = require("module");
 // Before anything that reads a price loads: prices come from a fixed table.
 require("./helpers/price-stand-ins");
 
-/** What the stand-in compound reports: the case the user reported. */
+/** What the stand-in compound reports in the main case. */
 const SWEPT = Object.freeze({
   compounded: true,
   trigger: "manual",

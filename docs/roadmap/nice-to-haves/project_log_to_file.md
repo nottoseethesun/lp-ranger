@@ -2,7 +2,7 @@
 
 > **Status:** Nice-to-have / polish — not a bug. The app works
 > correctly without this. Funds are never at risk. The capture itself
-> has shipped; what is left is convenience and housekeeping.
+> exists; what is left is convenience and housekeeping.
 
 Tee server stdout and stderr to `logs/lp-ranger.log` so a full log
 accumulates on disk even when running on hardware with limited terminal
@@ -15,7 +15,7 @@ depends on having the full server log handy. Pi 5 terminals truncate
 scrollback, so without an on-disk capture a user ends up copying log
 chunks piecemeal.
 
-## What has shipped
+## What exists
 
 - **The capture.** Every line written to stdout or stderr is mirrored
   into the file, including `log.info`/`warn`/`error` and raw `console.*`
@@ -40,6 +40,6 @@ Implementation lives in `src/lib/log-file.js` and `src/lib/boot-log-file.js`.
   either one enables it, the flag wins for path, the toggle only turns
   it on and off using the default path.
 - **Size-based rotation.** The file is opened in append mode and grows
-  unbounded; the shipped note tells operators to rotate or truncate it
+  unbounded; the docs tell operators to rotate or truncate it
   externally. Rotating by size, keeping a few rolled files, would remove
   that chore.

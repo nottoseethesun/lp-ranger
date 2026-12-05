@@ -95,9 +95,8 @@ function makeDeps(overrides = {}) {
     readJsonBody: async () => overrides.body || {},
     getDust: async () => ({ thresholdUsd: 0.5 }),
     /*- Injected so no case reaches the real price fetcher, which is
-     *  HTTP against a quota-limited API.  It used to sit behind the
-     *  injected `readBalance`; now that the handler asks for prices
-     *  itself, the seam has to be stubbed here. */
+     *  HTTP against a quota-limited API: the handler asks for prices
+     *  itself, so the seam is stubbed here. */
     fetchPrice: async () => 1,
     readBalance: overrides.readBalance,
     ...overrides,

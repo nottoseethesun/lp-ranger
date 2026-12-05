@@ -6,15 +6,16 @@
  *   the bot: the three places a ledger's file is built, renamed or
  *   deleted.
  *
- *   - **The end of a scan pass** builds the wallet's ledgers
- *     (src/bot/bot-recorder.js), once the Lifetime scan has left the
- *     position's pool and first mint on its state, and before the
- *     Rebalance entries' figures are finished.
+ *   - **A scan pass** hands its Lifetime scan the build of the wallet's
+ *     ledgers, for every position saved as managed on the wallet, as that
+ *     scan's first step (src/bot/bot-recorder.js); the Rebalance entries'
+ *     figures are finished after it.
  *   - **A rebalance** gives a position a new NFT and so a new key, and
  *     its ledger's file follows it (src/bot/position-states.js).
- *   - **Reload Current Position** deletes the position's ledger, so the
- *     scan it starts builds the wallet's ledgers again from the
- *     blockchain (src/bot/reload-position.js).
+ *   - **Reload Current Position** marks the position's ledger to be built
+ *     again, so the scan it starts builds the wallet's ledgers again from
+ *     the blockchain (src/bot/reload-position.js): a request, so nothing
+ *     is cleared first.
  *
  *   The pass's steps are stand-ins that note the order they ran in, so
  *   nothing here reaches the chain. The ledgers' folder is the test
@@ -26,6 +27,17 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const Module = require("node:module");
 
+/*-
+ *  Refused outside the test runner, before the app loads: the steps here
+ *  take no folder, so they write the ledgers' folder the scan-cache
+ *  folder holds, which under `node --test` is this process's own and
+ *  otherwise the install's.
+ */
+if (process.env.NODE_TEST_CONTEXT === undefined)
+  throw new Error(
+    "Run test/lp-position-accounting-ledger-hooks.test.js with node --test: it would write the operator's LP Position Accounting Ledgers",
+  );
+
 const { makeTestTempFolder } = require("../src/lib/test-temp-folders");
 const { _setSinkForTests } = require("../src/lib/log");
 const {
@@ -36,10 +48,12 @@ const {
 const {
   ledgersDir,
   ledgerPath,
-  emptyLedger,
   readLedger,
-  writeLedger,
 } = require("../src/lib/lp-position-accounting-ledger-files");
+const {
+  emptyLedger,
+  writeLedger,
+} = require("../src/bot/lp-position-accounting-ledger-writes");
 const {
   updatePositionState,
   createPerPositionBotState,
@@ -53,7 +67,12 @@ const keyOf = (tokenId) => compositeKey("pulsechain", WALLET, MANAGER, tokenId);
 
 /** A ledger built to block 500, with one entry. */
 const ledger = () => ({
-  ...emptyLedger(500),
+  ...emptyLedger(500, {
+    address: "0x3333333333333333333333333333333333333333",
+    token0: "0xA1077a294dDE1B09bB078844df40758a5D0f9a27",
+    token1: "0x2b591e99afE9f32eAA6214f7B7629768c40Eeb39",
+    fee: 10000,
+  }),
   entries: [
     {
       kind: "foundInWallet",
@@ -70,7 +89,7 @@ function forget(...keys) {
   for (const key of keys) fs.rmSync(ledgerPath(key), { force: true });
 }
 
-describe("the end of a scan pass", () => {
+describe("a scan pass", () => {
   let restoreLog = () => {};
   let restoreRequire = () => {};
 
@@ -81,10 +100,14 @@ describe("the end of a scan pass", () => {
 
   /**
    * The scan pass, with its steps replaced by stand-ins that note the
-   * order they ran in, and what the ledgers' build was handed.
+   * order they ran in, and what the ledgers' build was handed. The
+   * Lifetime scan's stand-in runs the first step it is handed, as the
+   * scan does, and keeps its answer.
+   *
+   * @param {object} [answer]  What the build answers.
    */
-  function loadPass() {
-    const ran = { order: [], build: null };
+  function loadPass(answer = { built: true }) {
+    const ran = { order: [], build: null, step: undefined, ready: null };
     const stubs = {
       "./rebalancer-pools": {
         getPoolState: async () => ({ poolAddress: "0xPOOL" }),
@@ -102,14 +125,18 @@ describe("the end of a scan pass", () => {
         epochEventsFrom: () => undefined,
       },
       "./bot-recorder-lifetime": {
-        _scanLifetimePoolData: async () => ran.order.push("lifetime scan"),
-        scanLogCtx: () => ({}),
+        _scanLifetimePoolData: async (...args) => {
+          ran.order.push("lifetime scan starts");
+          ran.step = args[9];
+          if (typeof ran.step === "function") ran.ready = await ran.step();
+          ran.order.push("lifetime scan ends");
+        },
       },
       "./lp-position-accounting-ledger-build": {
         buildWalletLedgers: async (o) => {
           ran.order.push("ledgers");
           ran.build = o;
-          return { built: false };
+          return answer;
         },
       },
       "./bot-rebalance-figures": {
@@ -161,28 +188,87 @@ describe("the end of a scan pass", () => {
     );
   }
 
-  it("builds the wallet's ledgers after the Lifetime scan and before the Rebalance entries' figures", async () => {
+  it("builds the wallet's ledgers as the Lifetime scan's first step, for every position saved as managed on the wallet, and nowhere else in the pass", async () => {
     const { scan, ran } = loadPass();
-    const other = { running: true };
-    const botState = { _walletDepositStates: () => [botState, other] };
+    const asked = [];
+    const botState = {
+      // The positions saved as managed, started or not.
+      _managedKeys: (wallet) => {
+        asked.push(wallet);
+        return [keyOf("300"), keyOf("400")];
+      },
+      // No other position's state is handed to the build.
+      _walletDepositStates: () => assert.fail("a running position's state"),
+      // The pool's address, as the poll records it.
+      poolAddress: "0xPOLLED",
+      lifetimeHodlAmounts: { poolAddress: "0xSAVED" },
+    };
     const provider = { name: "the pass's provider" };
     const ethersLib = { name: "the pass's ethers" };
 
     await pass(scan, botState, provider, ethersLib);
 
-    assert.deepEqual(ran.order, ["lifetime scan", "ledgers", "figures"]);
-    // Every running position of the wallet, this one first.
-    assert.deepEqual(ran.build.states, [botState, other]);
+    // Built once, inside the Lifetime scan, before the entries' figures.
+    assert.deepEqual(ran.order, [
+      "lifetime scan starts",
+      "ledgers",
+      "lifetime scan ends",
+      "figures",
+    ]);
+    assert.equal(ran.ready, true);
+    assert.deepEqual(asked, [WALLET]);
+    assert.deepEqual(ran.build.managed, [keyOf("300"), keyOf("400")]);
+    // This position's pool, from this pass, for when it has no ledger yet.
+    assert.deepEqual(ran.build.own, {
+      key: keyOf("300"),
+      token0: "0xA",
+      token1: "0xB",
+      fee: 3000,
+      poolAddress: "0xPOLLED",
+    });
     assert.equal(ran.build.wallet, WALLET);
     assert.equal(ran.build.provider, provider);
     assert.equal(ran.build.ethersLib, ethersLib);
   });
 
-  it("builds for the position alone when it cannot see the wallet's others", async () => {
+  it("takes the pool's address from the saved Lifetime results when no poll has recorded it", async () => {
     const { scan, ran } = loadPass();
-    const botState = {};
-    await pass(scan, botState, {}, {});
-    assert.deepEqual(ran.build.states, [botState]);
+    await pass(scan, { lifetimeHodlAmounts: { poolAddress: "0xSAVED" } }, {});
+    assert.equal(ran.build.own.poolAddress, "0xSAVED");
+  });
+
+  it("builds for the position alone when it is handed no managed list, as the headless bot with none saved", async () => {
+    const { scan, ran } = loadPass();
+    await pass(scan, {}, {}, {});
+    assert.deepEqual(ran.build.managed, []);
+    assert.equal(ran.build.own.key, keyOf("300"));
+  });
+
+  it("tells the Lifetime scan the ledgers are up to date only when the build built them or found them so", async () => {
+    const answers = [
+      [{ built: true, full: false }, true],
+      [{ upToDate: true }, true],
+      [{ built: false, unknown: [] }, false],
+      [{ changed: true }, false],
+      [{ why: "the rpc endpoint did not answer" }, false],
+    ];
+    for (const [answer, ready] of answers) {
+      const { scan, ran } = loadPass(answer);
+      await pass(scan, {}, {}, {});
+      assert.equal(ran.ready, ready, JSON.stringify(answer));
+    }
+  });
+
+  it("hands no build without a position's bot state", async () => {
+    const { scan, ran } = loadPass();
+    const position = { tokenId: "300", token0: "0xA", token1: "0xB", fee: 1 };
+    await scan({}, {}, WALLET, position, null, [], () => {}, null, null, null);
+    assert.equal(ran.step, null);
+    assert.deepEqual(ran.order, [
+      "lifetime scan starts",
+      "lifetime scan ends",
+      "figures",
+    ]);
   });
 });
 
@@ -247,7 +333,7 @@ describe("a rebalance that gives a position a new NFT", () => {
 });
 
 describe("Reload Current Position", () => {
-  it("deletes the position's ledger, and leaves the wallet's others for the scan to build again", () => {
+  it("marks the position's ledger to be built again, keeping all it holds, and leaves the wallet's others as they are", () => {
     const [reloaded, other] = [keyOf("161973"), keyOf("161974")];
     forget(reloaded, other);
     writeLedger(reloaded, ledger());
@@ -285,9 +371,13 @@ describe("Reload Current Position", () => {
 
     assert.equal(answer.ok, true, JSON.stringify(answer));
     assert.equal(scans, 1, "the scan that builds it again was started");
-    assert.equal(readLedger(reloaded), null);
+    // A request: its pool and entries stay until the build replaces them.
+    assert.deepEqual(readLedger(reloaded), {
+      ...ledger(),
+      rebuildRequested: true,
+    });
     assert.deepEqual(readLedger(other), ledger());
     assert.ok(fs.existsSync(ledgersDir()));
-    forget(other);
+    forget(reloaded, other);
   });
 });

@@ -33,7 +33,7 @@ const {
 } = require("../diagnostic/verify-compound-usd/render");
 const { captureConsole, fakeProvider } = require("./_capture");
 
-/** The real 2026-08-04 compound on NFT #162980. */
+/** A HEX / eHEX compound's figures. */
 const EV = { raw0: 97870110000n, raw1: 192505560000n };
 const TOK = { d0: 8, d1: 8, p0: 0.00209314, p1: 0.00111662 };
 const POS = { d0: 8, d1: 8, sym0: "HEX", sym1: "eHEX" };
@@ -97,7 +97,7 @@ test("renderHypotheses — names an inflated price via the ratio", async () => {
   assert.match(text, /implied price0/);
   assert.match(text, /implied price1/);
   assert.match(text, /uniform price scale/);
-  /*- ~57x uniform scale is the signature of the real #162980 case. */
+  /*- A ~57x uniform scale is this case's signature. */
   assert.match(text, /5[0-9]\.\d\dx/);
 });
 

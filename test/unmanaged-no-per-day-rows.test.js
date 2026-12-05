@@ -11,8 +11,8 @@
  *   no business showing.
  *
  *   A position in a pool that was never managed shows nothing either
- *   way, so a fixture without cached epochs cannot tell the fix from its
- *   absence. These drive the case that can: epochs present.
+ *   way, so a fixture without cached epochs cannot tell the guard from
+ *   its absence. These drive the case that can: epochs present.
  */
 
 "use strict";

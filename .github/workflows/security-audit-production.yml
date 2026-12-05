@@ -36,10 +36,9 @@ jobs:
       # itself" and "how we judge something already published" are free to
       # diverge, so do not collapse them.
       #
-      # What the delegation cost: 0.9.8's script predates `--omit=dev`, so
-      # on 2026-10-03 and 10-04 this job reported fifteen high advisories —
-      # five reaching the shipped tree, ten dev-only — and the ten hid the
-      # five. The genuine finding read as tooling noise for a day.
+      # What delegating would cost: a release's own script without
+      # `--omit=dev` lists the dev-only advisories with those reaching the
+      # shipped tree, and the first hide the second.
       #
       # `--package-lock-only` answers from the declared tree and installs
       # nothing. A gate that had to run `npm ci` on an old tag could go red

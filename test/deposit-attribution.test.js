@@ -16,11 +16,7 @@
 
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
-const {
-  attributeCoin,
-  countedFor,
-  takenAt,
-} = require("../src/bot/deposit-attribution");
+const { attributeCoin, countedFor } = require("../src/bot/deposit-attribution");
 
 const C = "0xshared";
 const X = "0xonlya";
@@ -90,7 +86,6 @@ describe("a deposit of a coin two positions hold", () => {
     const r = attributeCoin([a, b], C);
     near(countedFor(r, "A", 0.6).raw, 1000, "A took it all");
     near(countedFor(r, "B", 0.4).raw, 0, "B has none of it");
-    near(takenAt(r, "A", 200), 1000, "what A's rebalance took");
   });
 
   it("takes a deposit in its mint's own block, and not one after it", () => {
@@ -141,12 +136,13 @@ describe("a deposit of a coin two positions hold", () => {
     b.compounds = [{ block: 300, take: [300, 0], walletBefore: [300, 0] }];
     const r = attributeCoin([a, b], C);
     near(countedFor(r, "B", 1).raw, 0, "B's compound took leftovers");
-    assert.equal(r.takes.length, 1, "only A's rebalance took any of it");
+    near(countedFor(r, "A", 0).raw, 1000, "A's rebalance had taken it all");
   });
 
   it("keeps each coin apart: a deposit of A's other coin is A's alone", () => {
     /*-
-     *  A deposit brings one coin (`_isDeposit`, src/bot/wallet-deposits.js):
+     *  A deposit brings one coin (`_mayBeDeposit`,
+     *  src/bot/lp-position-accounting-ledger-transactions.js):
      *  here one of the shared coin, which both list, and one of the coin
      *  only A holds.
      */

@@ -4,9 +4,9 @@
 > breaks at runtime: esbuild bundles the cycles away. Funds are never at
 > risk.
 
-The dashboard's modules import each other in circles. On 2026-10-17
+The dashboard's modules import each other in circles.
 `npm run show-dependency-cycles` (madge `--circular` over every `.js`
-file) reports **34 circular dependencies (2026-12-02), all in
+file) reports **dozens of circular dependencies, all in
 `src/client/web/js/dashboard-*.js`**, and none in the server-side code. Bundling
 hides them, so they cost nothing today; they make the modules harder to
 reason about, and nothing stops a new one landing.

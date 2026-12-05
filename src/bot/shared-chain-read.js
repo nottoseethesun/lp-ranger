@@ -8,43 +8,31 @@
  * and the read itself when it does.
  *
  * A scan pass (`_scanAndReconstruct`, src/bot/bot-recorder.js) runs the event
- * scan, then epoch reconstruction, the lifetime scan and, last, the
- * Activity Log figures of the Rebalance events still waiting for them.
- * The last three can each need the NFT events of the position's whole
- * chain: the lifetime scan when it has figures to work out, epoch
- * reconstruction when it has closed NFTs' histories to build, and a
- * waiting Rebalance event that has no wallet readings of its own, which
- * finds its drain there. Reading for each would read the chain more than
- * once, and on a long chain one read takes minutes.
+ * scan, then epoch reconstruction and the lifetime scan. The last two
+ * can each need the NFT events of the position's whole chain: the
+ * lifetime scan when it has figures to work out, and epoch
+ * reconstruction when it has closed NFTs' histories to build. Reading
+ * for each would read the chain more than once, and on a long chain one
+ * read takes minutes.
  *
  * So once the event scan has found the chain, the pass prepares the
  * lifetime scan's read (`prepareLifetimeRead`,
- * src/bot/bot-recorder-lifetime.js) when the lifetime scan or a waiting
- * Rebalance event will need it, and the other steps take their events
- * from it. Preparing starts nothing: the read runs when a step first asks
- * for it, and every later step shares its answer.
+ * src/bot/bot-recorder-lifetime.js) when the lifetime scan will need it,
+ * and epoch reconstruction takes its events from it. Preparing starts
+ * nothing: the read runs when a step first asks for it, and every later
+ * step shares its answer.
  */
 
 const { log } = require("../lib/log");
 const {
   lifetimeScanPlan,
   prepareLifetimeRead,
-  scanLogCtx,
 } = require("./bot-recorder-lifetime");
-const { figuresNeedNftEvents } = require("./rebalance-activity-figures");
+const { scanLogCtx } = require("./logger");
 
 /**
- * The pass's shared chain read, or null when no step will need it and
- * epoch reconstruction must read for itself.
- *
- * The lifetime scan's plan does not decide alone. A stop during an
- * earlier pass's last step can leave a Rebalance event waiting for its
- * figures after every Lifetime figure was saved, and with no read
- * prepared it would wait until a rebalance, Re-scan Prices or Reload
- * Current Position made a pass read the chain (`figuresNeedNftEvents`).
- * A read prepared for the figures alone leaves the lifetime scan's resume
- * buffer untouched, since the plan it asks when it starts finds no
- * lifetime figures to work out (`prepareLifetimeRead`).
+ * The pass's shared chain read, or null when the lifetime scan will not
+ * need it and epoch reconstruction must read for itself.
  *
  * Runs inside the event scan's callback, whose other steps are all kept
  * from breaking the event scan; this one is too. A failure here costs the
@@ -60,7 +48,7 @@ function prepareSharedRead(position, botState, evts, epochKey) {
   if (botState === undefined || botState === null) return null;
   try {
     const plan = lifetimeScanPlan(botState, epochKey, position, evts);
-    if (!plan.needed && !figuresNeedNftEvents(evts)) return null;
+    if (!plan.needed) return null;
     return prepareLifetimeRead(position, botState, evts, epochKey);
   } catch (err) {
     const ctx = scanLogCtx(position);

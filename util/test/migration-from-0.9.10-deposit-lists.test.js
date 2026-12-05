@@ -1,26 +1,25 @@
 /**
  * @file util/test/migration-from-0.9.10-deposit-lists.test.js
- * @description Tests for the migration step that takes out each deposit
- *   list 0.9.10 built in a way this release does not, with the Total
- *   Lifetime Deposit priced from it
+ * @description Tests for the migration step that takes out each saved
+ *   deposit list in a shape the Lifetime scan does not build, with the
+ *   Total Lifetime Deposit priced from it
  *   (util/migration/from-0.9.10/drop-old-deposit-lists.js).
  *
- *   0.9.10 built such a list two ways. It summed the deposits each
- *   rebalance's mint took in into one entry at the mint's block, so they
- *   were priced at the mint's day, which leaves the total of those
- *   deposits the list keeps beside it larger than its entries naming a
- *   transaction. And it filed an addition of liquidity to a position NFT
- *   as money put in once the NFT's additions passed its fees, at the
- *   NFT's mint block with nothing to mark it, so a compound whose swap
- *   took in the wallet's coins counted them a second time; such a list
- *   adds up to more than its first mint plus that total. The step removes
+ *   The step takes out a list in either of two shapes. Deposits a
+ *   rebalance's mint took in, summed into one entry at the mint's block
+ *   and priced at the mint's day, leave the total of those deposits the
+ *   list keeps beside it larger than its entries naming a transaction.
+ *   An addition of liquidity to a position NFT filed at the NFT's mint
+ *   block with nothing to mark it, which can count a compound's coins a
+ *   second time, makes the list add up to more than its first mint plus
+ *   that total. The step removes
  *   either kind's two copies, and the saved Total Lifetime Deposit of each
  *   position the pool's saved rebalance history names, so the first start
  *   builds the list again and prices it. A list holding only its first
  *   mint stays.
  *
  *   Each case's install is in a temp folder of its own, with a copy of
- *   the chains file this release ships, so no operator file is in reach.
+ *   the shipped chains file, so no operator file is in reach.
  */
 
 "use strict";
@@ -52,7 +51,7 @@ const GOLD = "0xd826a77a9473c159b7b486903acff1a8357b6251";
 const poolKey = (chain, t0, t1, fee) =>
   `${chain}.${PM}.${WALLET}.${t0}.${t1}.${fee}`;
 
-/** The PulseX/WPLS pool, whose list 0.9.10 built otherwise in these cases. */
+/** The PulseX/WPLS pool, whose list the step takes out in these cases. */
 const OLD = poolKey("pulsechain", PLSX, WPLS, 2500);
 /** The WPLS/Gold Pieces pool, whose list holds only its first mint. */
 const RIGHT = poolKey("pulsechain", WPLS, GOLD, 20000);
@@ -76,7 +75,7 @@ const entry = (block, raw0, raw1, extra = {}) => ({
 });
 
 /**
- * A pool's deposit list as 0.9.10 saved it: the first mint at block 10,
+ * A pool's deposit list with deposits summed at a mint: the first mint at block 10,
  * a rebalance's deposits summed into one entry at its mint block, 500,
  * and, when `addition` is given, an addition filed at the mint block of
  * the NFT it was made to.
@@ -87,7 +86,7 @@ function list0910(addition) {
   return { raw0: "0", raw1: "300", lastBlock: 500, deposits };
 }
 
-/** A list as 0.9.10 saved it for a pool whose mints took in no deposit. */
+/** A list for a pool whose mints took in no deposit. */
 const firstMintOnly = () => ({
   raw0: "0",
   raw1: "0",
@@ -95,7 +94,7 @@ const firstMintOnly = () => ({
   deposits: [entry(10, 100, 200)],
 });
 
-/** A list whose only addition 0.9.10 filed at the first mint's block. */
+/** A list whose only addition is filed at the first mint's block. */
 const additionOnly = () => ({
   raw0: "0",
   raw1: "0",
@@ -136,7 +135,7 @@ const recordWith = (usd) => ({
 });
 
 /**
- * An install for the step: the chains file this release ships, and each
+ * An install for the step: the shipped chains file, and each
  * file `files` gives, by its path in the install.
  */
 function installWith(files) {
@@ -170,8 +169,8 @@ function installHolding(list) {
 }
 
 /**
- * The install of the main cases: one pool whose list 0.9.10 built
- * otherwise, both ways, and one whose list holds only its first mint.
+ * The install of the main cases: one pool whose list holds both shapes,
+ * and one whose list holds only its first mint.
  */
 function mainInstall({ symbols = false } = {}) {
   const files = {
@@ -199,7 +198,7 @@ function mainInstall({ symbols = false } = {}) {
 const read = (root, rel) =>
   JSON.parse(fs.readFileSync(path.join(root, rel), "utf8"));
 
-/** A list as this release builds it, each deposit naming its transaction. */
+/** A list as the Lifetime scan builds it, each deposit naming its transaction. */
 const thisRelease = () => ({
   raw0: "20",
   raw1: "300",
@@ -219,7 +218,7 @@ describe("a deposit list that counts coins twice", () => {
   });
 
   it("is found when the addition was filed at the first NFT's own mint block", () => {
-    /*- 0.9.10 filed it after the mint's own deposit, at the same block. */
+    /*- A filed addition follows the mint's own deposit, at the same block. */
     assert.equal(countsCoinsTwice(list0910(entry(10, 3, 3))), true);
   });
 });
@@ -269,8 +268,9 @@ describe("a deposit list that sums a rebalance's deposits at its mint", () => {
 
 describe("a deposit list this release built", () => {
   it("is neither, with the deposit count's entries and an addition another wallet paid for", () => {
-    /*- This release enters each deposit a rebalance's mint took in at its
-     *  own block, naming its transaction, as the deposit count does. */
+    /*- The Lifetime scan enters each deposit a rebalance's mint took in
+     *  at its own block, naming its transaction, as the deposit count
+     *  does. */
     assert.equal(countsCoinsTwice(thisRelease()), false);
     assert.equal(sumsDepositsAtAMint(thisRelease()), false);
   });

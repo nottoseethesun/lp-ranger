@@ -242,10 +242,11 @@ function _loadSettingsFile(filePath) {
  * has at minimum written `nftGasWeiByTokenId` or similar.
  *
  * A phantom is a slot left under a composite key a force-rebalance has
- * migrated away from, carrying nothing but its status. Manage writes the
- * live key (`keyRef.current`, in `_start`, src/bot/position-lifecycle.js),
- * so it makes none, and the purge runs on load for any a saved file
- * already holds.
+ * migrated away from, carrying nothing but its status. Manage saves its
+ * slot before the bot loop starts, and a re-open's first rebalance moves
+ * that slot to the new key (`migratePositionKey`; `_start`,
+ * src/bot/position-lifecycle.js), so it makes none, and the purge runs on
+ * load for any a saved file already holds.
  *
  * Conservative — never touches an entry with any field besides status
  * (no false positives possible for a legitimately-running position).

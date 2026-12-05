@@ -4,8 +4,7 @@
  *   artifacts which `npm run build` generates are present on disk
  *   before `node src/server.js` starts.  Without them, the dashboard
  *   would load a 404'd `bundle.js` and silently skip the disclaimer
- *   and setup-wallet modals — a frustrating debugging trap that bit
- *   us in production on 0.8.0.
+ *   and setup-wallet modals — a trap with no error to show for it.
  *
  *   Wired into the `prestart` npm script so it runs automatically
  *   before `npm start` (no extra step required from the operator).

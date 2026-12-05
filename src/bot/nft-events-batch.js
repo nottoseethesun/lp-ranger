@@ -373,13 +373,13 @@ async function fetchChainNftEvents(o) {
  *
  * For a caller that wants an NFT's LATEST event of a type and not its
  * whole history. A rebalance that found its NFT already empty wants that
- * NFT's final `Collect` and its last `DecreaseLiquidity`
- * (src/bot/earlier-drain.js). Both sit near the chain's head, while the
- * floor sits at the NFT's mint, or at the pool's creation when no mint
- * is named. Read oldest first, the walk pays for the NFT's whole life,
- * or the pool's, to reach them. This walks each type's windows from the
- * head down and stops at the first one that answers, so the cost is how
- * long ago the event was, not how old the NFT is.
+ * NFT's final `Collect` (src/bot/earlier-drain.js). It sits near the
+ * chain's head, while the floor sits at the NFT's mint, or at the pool's
+ * creation when no mint is named. Read oldest first, the walk pays for
+ * the NFT's whole life, or the pool's, to reach it. This walks each
+ * type's windows from the head down and stops at the first one that
+ * answers, so the cost is how long ago the event was, not how old the
+ * NFT is.
  *
  * Each type is walked on its own, so the two fields can come from
  * different windows. A type with no event at or above the floor is

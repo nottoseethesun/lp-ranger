@@ -148,10 +148,9 @@ test("handler — success asks for the re-value and keeps every figure", async (
 });
 
 test("handler — accepts a managed position (status lives on config)", async () => {
-  /*- Regression guard for the 409-on-every-managed-position bug: the
-   *  handler read `state.status`, which is always undefined.  A bot
-   *  state with no `status` at all must still be accepted when the
-   *  disk config says "running". */
+  /*- `state.status` is always undefined, so a bot state with no
+   *  `status` at all must still be accepted when the disk config says
+   *  "running". */
   const h = harness({ state: {}, posConfig: { status: "running" } });
   await h.handler({}, {});
   assert.equal(h.sent[0].code, 200, "a managed position must not be refused");

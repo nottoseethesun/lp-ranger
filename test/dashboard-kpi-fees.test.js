@@ -195,9 +195,8 @@ describe("Current panel composition", () => {
   });
 
   it("leaves Net P&L unchanged by the fix", () => {
-    /*- The old form reached the same total as unclaimed + compounded -
-     *  compounded. Only the decomposition changed, so a shift here would
-     *  mean the fix moved a number it had no business moving.
+    /*- unclaimed + compounded - compounded gives the same total. The
+     *  decomposition must not move it.
      *  total = (currentValue - deposit) + unclaimed + realized
      *        = (3143.94 - 3000) + 0.27 + 0 = 144.21 */
     kpi._applySnapshotKpis(

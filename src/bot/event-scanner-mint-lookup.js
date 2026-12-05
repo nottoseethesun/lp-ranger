@@ -17,11 +17,9 @@ const { scanChunked } = require("./get-logs-chunked");
  *   - `lastMintHeld` — the NFT minted last among those a cached scan
  *     already holds, which a mint met alone by a later scan replaces.
  *
- * See the docstrings on each function for the design rationale.  The
- * enhancement was introduced 2026-07-18 by the
- * `enhanced-lifetime-days-detection` branch to close the Lifetime Day
- * Count under-count that occurred when a pool's oldest NFT on this
- * wallet had actually been minted on an earlier wallet.
+ * See the docstrings on each function for the design rationale. The
+ * foreign-mint lookup keeps the Lifetime Day Count right when a pool's
+ * oldest NFT on this wallet was minted on another wallet.
  */
 
 const { log } = require("../lib/log");

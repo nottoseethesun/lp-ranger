@@ -1,7 +1,7 @@
 /**
  * @file test/server-positions-stale-key-races.test.js
- * @description Regression tests for the stale-key-after-await bug class
- * fixed by `addManagedPosition(diskConfig, keyRef.current)` in Manage
+ * @description Tests that a key moved during an await is never used
+ * stale: `addManagedPosition(diskConfig, keyRef.current)` in Manage
  * (`_start`, src/bot/position-lifecycle.js) and the entry-reference
  * capture in Stop Managing (src/bot/stop-managing.js).
  *

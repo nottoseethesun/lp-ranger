@@ -14,7 +14,9 @@
  *   damaged ledger by itself.
  *
  *   The wallet has one position, WPLS/HEX, minted once. The chain is
- *   faked (test/helpers/ledger-chain.js) and every folder is the test's
+ *   faked (test/helpers/ledger-chain.js), the position's records are
+ *   written as its scans would (`buildWith`,
+ *   test/helpers/ledger-build-fixtures.js), and every folder is the test's
  *   own (`makeTestTempFolder`).
  */
 
@@ -29,21 +31,23 @@ const { _setSinkForTests } = require("../src/lib/log");
 const { compositeKey } = require("../src/lib/bot-config-v2");
 const {
   ledgerFileName,
-  waitingFileName,
 } = require("../src/lib/lp-position-accounting-ledger-names");
 const {
   ledgerPath,
-  waitingPath,
-  emptyLedger,
-  waitingDeposits,
   readLedger,
-  writeLedger,
-  writeWaitingDeposits,
 } = require("../src/lib/lp-position-accounting-ledger-files");
 const {
-  buildWalletLedgers,
-} = require("../src/bot/lp-position-accounting-ledger-build");
+  emptyLedger,
+  writeLedger,
+} = require("../src/bot/lp-position-accounting-ledger-writes");
+const {
+  waitingFileName,
+  waitingPath,
+  waitingDeposits,
+  writeWaitingDeposits,
+} = require("../src/bot/lp-position-accounting-waiting-deposits");
 const { fakeChain } = require("./helpers/ledger-chain");
+const { forgetRecords, buildWith } = require("./helpers/ledger-build-fixtures");
 
 const WALLET = "0x1111111111111111111111111111111111111111";
 const OTHER_WALLET = "0x2222222222222222222222222222222222222222";
@@ -61,16 +65,14 @@ const KEY = compositeKey(
   "101",
 );
 
-/** The wallet's position, as a finished scan pass leaves its state. */
+/** The wallet's one managed position, minted at block 60. */
 const position = () => ({
-  walletAddress: WALLET,
-  lifetimeScanComplete: true,
-  activePosition: { tokenId: "101", token0: WPLS, token1: HEX },
-  lifetimeHodlAmounts: {
-    poolAddress: POOL,
-    deposits: [{ raw0: "1", raw1: "0", block: 60, kind: "fresh" }],
-  },
-  rebalanceEvents: [],
+  tokenId: "101",
+  coins: [WPLS, HEX],
+  pool: POOL,
+  fee: 10000,
+  firstMint: 60,
+  rebalances: [],
 });
 
 /** A chain that holds the position's first mint, of 1,000 WPLS. */
@@ -83,7 +85,7 @@ function chainWithTheMint() {
 
 /** A ledger that is not the wallet's: built to block 5, with one entry. */
 const notTheWallets = () => ({
-  ...emptyLedger(5),
+  ...emptyLedger(5, { address: POOL, token0: WPLS, token1: HEX, fee: 10000 }),
   entries: [
     {
       kind: "foundInWallet",
@@ -146,19 +148,13 @@ describe("the files a build of a wallet's ledgers finds", () => {
     restoreLog = _setSinkForTests({ log: keep, warn: keep, error: keep });
   });
 
-  afterEach(() => restoreLog());
+  afterEach(() => {
+    restoreLog();
+    forgetRecords();
+  });
 
   /** Build the wallet's ledgers on a chain that holds the first mint. */
-  const build = () => {
-    const chain = chainWithTheMint();
-    return buildWalletLedgers({
-      states: [position()],
-      wallet: WALLET,
-      provider: chain.provider,
-      ethersLib: chain.ethersLib,
-      dir,
-    });
-  };
+  const build = () => buildWith(chainWithTheMint(), [position()], { dir });
 
   for (const [what, write] of NOT_THE_WALLETS)
     it(`leaves ${what} as it was, and builds the wallet's own from the first mint`, async () => {

@@ -1,15 +1,14 @@
 /**
  * @file util/test/migration-from-0.9.10.test.js
- * @description Tests for the migration's steps for an install updated
- *   from 0.9.10 (util/migration/from-0.9.10/): the settings for retrying a
- *   rebalance the price outran come out, and so does a gentle-stop
- *   interval longer than this release allows. Such an install starts
- *   once the migration has run.
+ * @description Tests for the migration's from-0.9.10 steps
+ *   (util/migration/from-0.9.10/): the settings for retrying a rebalance
+ *   the price outran come out, and so does a gentle-stop interval longer
+ *   than its range allows. Such an install starts once the migration has
+ *   run.
  *
  *   The install a case builds holds a whole copy of app-runtime.json,
- *   made from the file this release ships with 0.9.10's differences put
- *   back (its retry settings and its five-minute gentle-stop interval),
- *   and a `.env` setting the retry limit. The longest interval the tests
+ *   made from the shipped file with the retry settings and a five-minute
+ *   gentle-stop interval put back, and a `.env` setting the retry limit. The longest interval the tests
  *   expect is read from the shipped setting-bounds.json, so they follow
  *   its range. Each case's install is in a temp folder of its own, so no
  *   operator file is in reach.
@@ -36,15 +35,15 @@ const SHIPPED = path.join(
 const USER = "app-config/user-configurable";
 const RUNTIME = `${USER}/app-runtime.json`;
 
-/** A file this release ships, parsed afresh, so a case may change it. */
+/** A shipped file, parsed afresh, so a case may change it. */
 const shipped = (file) =>
   JSON.parse(fs.readFileSync(path.join(SHIPPED, file), "utf8"));
 
-/** The gentle-stop interval's range, as this release ships it. */
+/** The gentle-stop interval's shipped range. */
 const INTERVAL = shipped("setting-bounds.json").timers.settings
   .gentleStopPollMs;
 
-/** A whole copy of 0.9.10's app-runtime.json, with an operator's own value. */
+/** A whole copy of app-runtime.json with the settings the steps change, and an operator's own value. */
 function runtimeFrom0910() {
   const runtime = shipped("app-runtime.json");
   runtime.tx.speedupSec = 90;
@@ -54,7 +53,7 @@ function runtimeFrom0910() {
     swapBackoffBaseMs: 60000,
     swapBackoffMaxMs: 1200000,
   });
-  // 0.9.10's gentle-stop asked every five minutes.
+  // A five-minute gentle-stop interval, longer than its range allows.
   runtime.shutdown.gentleStopPollMs = 300000;
   return runtime;
 }
@@ -84,7 +83,7 @@ function installWith(runtime, env) {
   return root;
 }
 
-/** An install as 0.9.10 left it. */
+/** An install the from-0.9.10 steps update. */
 const installFrom0910 = (env = ENV_0910) => installWith(runtimeFrom0910(), env);
 
 const read = (root, rel) =>

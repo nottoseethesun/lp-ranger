@@ -108,49 +108,13 @@ function loadInitialResidualData(scopeKey) {
 }
 
 /**
- * A wallet's balance of one token at the end of a past block, in the
- * token's smallest unit, exactly as the chain holds it.
- *
- * `readBalanceAt` below gives the same balance in whole coins. A caller
- * that sets this reading beside ones taken live, which are turned into
- * coins by `coinsFromUnits` (src/lib/coin-value.js), takes the units here
- * and turns them into coins the same way, so two readings of one balance
- * come out as the same number (src/bot/earlier-drain.js).
- *
- * @param {Object}  args
- * @param {string}  args.tokenAddress
- * @param {string}  args.wallet
- * @param {number}  args.blockTag        - Block number to read at.
- * @param {Object}  args.provider        - ethers JsonRpcProvider.
- * @param {Object}  args.ethersLib       - ethers module reference.
- * @returns {Promise<bigint>}
- */
-async function readBalanceUnitsAt({
-  tokenAddress,
-  wallet,
-  blockTag,
-  provider,
-  ethersLib,
-}) {
-  const erc20 = new ethersLib.Contract(
-    tokenAddress,
-    _ERC20_BALANCE_ABI,
-    provider,
-  );
-  return erc20.balanceOf(wallet, { blockTag });
-}
-
-/**
  * A wallet's balance of one token at the end of a past block, in whole
  * coins.
  *
  * Reading a balance as of a past block needs an endpoint that keeps past
  * state; one that has pruned it refuses the read, and the caller handles
  * the refusal. This module reads the wallet's leftover right after the
- * first mint this way, and a rebalance rebuilt from the chain reads the
- * wallet around its drain and mint the same way
- * (src/bot/bot-rebalance-figures.js). A caller that already knows the
- * token's decimals passes them, saving a call.
+ * first mint this way.
  *
  * @param {Object}  args
  * @param {string}  args.tokenAddress
@@ -158,7 +122,6 @@ async function readBalanceUnitsAt({
  * @param {number}  args.blockTag        - Block number to read at.
  * @param {Object}  args.provider        - ethers JsonRpcProvider.
  * @param {Object}  args.ethersLib       - ethers module reference.
- * @param {number}  [args.decimals]      - The token's decimals, if known.
  * @returns {Promise<number>} Human-readable float balance.
  */
 async function readBalanceAt({
@@ -167,17 +130,15 @@ async function readBalanceAt({
   blockTag,
   provider,
   ethersLib,
-  decimals,
 }) {
   const erc20 = new ethersLib.Contract(
     tokenAddress,
     _ERC20_BALANCE_ABI,
     provider,
   );
-  const known = typeof decimals === "number";
   const [raw, d] = await Promise.all([
     erc20.balanceOf(wallet, { blockTag }),
-    known ? decimals : erc20.decimals(),
+    erc20.decimals(),
   ]);
   return Number(ethersLib.formatUnits(raw, d));
 }
@@ -441,7 +402,6 @@ module.exports = {
   loadInitialResidualData,
   ensureInitialResidualData,
   readBalanceAt,
-  readBalanceUnitsAt,
   _resetForTest,
   _CACHE_PATH,
 };

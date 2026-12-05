@@ -315,9 +315,8 @@ describe("telegram — Markdown refused", () => {
    *  message, a token symbol, an operator's hostname. Legacy Markdown
    *  treats `_`, `*`, backtick and `[` as entity delimiters, so one
    *  unbalanced delimiter anywhere makes Telegram refuse the whole
-   *  message — which is how a compound-failure alert was lost on
-   *  Production while the Test button still reported the connection
-   *  healthy, its own message being short and clean.
+   *  message — losing an alert while the Test button still reports the
+   *  connection healthy, its own message being short and clean.
    *
    *  TEST-ONLY global swap: every case below replaces `globalThis.fetch`,
    *  because `_send` calls `fetch` directly and the module offers no

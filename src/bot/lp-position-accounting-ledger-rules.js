@@ -288,21 +288,19 @@ function _holders(state, coin, exceptKey) {
 }
 
 /**
- * A position's key as it was at a block: with the NFT it had then. An
- * entry names the other position by it, so a ledger built again later
- * holds the same entries, whatever NFT that position has by then. A
- * position that names no NFT keeps the key it was given.
+ * A position's key as it is at this point in the transactions: with the
+ * NFT it holds now, the one its last removal or mint named. An entry names
+ * the other position by it, so a ledger built again later holds the same
+ * entries, whatever NFT that position has by then. A position that names
+ * no NFT keeps the key it was given.
  *
- * @param {{key: string, nfts?: Array<{tokenId: string,
- *   fromBlock: number}>}} pos  The position, its NFTs oldest first.
- * @param {number} block  The block.
+ * @param {object} state  From `_begin`.
+ * @param {{key: string}} pos  The position.
  * @returns {string}
  */
-function _keyAt(pos, block) {
-  const nfts = pos.nfts ?? [];
-  if (nfts.length === 0) return pos.key;
-  let tokenId = nfts[0].tokenId;
-  for (const nft of nfts) if (nft.fromBlock <= block) tokenId = nft.tokenId;
+function _keyNow(state, pos) {
+  const tokenId = state.nft.get(pos.key);
+  if (tokenId === undefined) return pos.key;
   return `${pos.key.slice(0, pos.key.lastIndexOf("-"))}-${tokenId}`;
 }
 
@@ -328,7 +326,7 @@ function _coverFromOthers(state, pos, coin, need, tx) {
       state,
       other.key,
       _entry(state, "toAnotherPosition", tx, coin, taken, {
-        position: _keyAt(pos, tx.block),
+        position: _keyNow(state, pos),
         ...usd,
       }),
     );
@@ -336,7 +334,7 @@ function _coverFromOthers(state, pos, coin, need, tx) {
       state,
       pos.key,
       _entry(state, "fromAnotherPosition", tx, coin, taken, {
-        position: _keyAt(other, tx.block),
+        position: _keyNow(state, other),
         ...usd,
       }),
     );
@@ -423,8 +421,26 @@ function _coinsOf(tx) {
 }
 
 /**
- * Rule 1: coins that came out of a position go into its ledger. Coins
- * out of an NFT that is no managed position's arrived by hand.
+ * The position a removal or a mint names, by its key, which from then on
+ * holds the NFT the transaction names.
+ *
+ * @param {object} state  From `_begin`.
+ * @param {{position: string, tokenId: string}} tx  The transaction.
+ * @returns {object}
+ * @throws {Error} When the key is none of the positions'.
+ */
+function _positionOf(state, tx) {
+  const pos = state.byKey.get(tx.position);
+  if (pos === undefined)
+    throw new Error(
+      `The ledgers' rules were given a transaction of ${tx.position}, which is none of the positions given`,
+    );
+  state.nft.set(pos.key, String(tx.tokenId));
+  return pos;
+}
+
+/**
+ * Rule 1: coins that came out of a position go into its ledger.
  *
  * @param {object} state  From `_begin`.
  * @param {object[]} txs  The transactions.
@@ -433,22 +449,20 @@ function _coinsOf(tx) {
 function _fromPosition(state, txs, i) {
   const tx = txs[i];
   const tokenId = String(tx.tokenId);
-  const pos = state.byTokenId.get(tokenId);
-  for (const { coin, amount } of _coinsOf(tx)) {
-    if (pos === undefined) _addLoose(state, coin, amount);
-    else
-      _put(
-        state,
-        pos.key,
-        _entry(state, "fromPosition", tx, coin, amount, { tokenId }),
-      );
-  }
+  const pos = _positionOf(state, tx);
+  for (const { coin, amount } of _coinsOf(tx))
+    _put(
+      state,
+      pos.key,
+      _entry(state, "fromPosition", tx, coin, amount, { tokenId }),
+    );
 }
 
 /**
  * A mint or a compound's deposit: the coins it sends are covered by rule
- * 2, then leave the position's ledger for its NFT. Coins into an NFT that
- * is no managed position's left by hand.
+ * 2, then leave the position's ledger for its NFT. The position holds that
+ * NFT from the start of the transaction, so another position whose coins
+ * cover the mint names it by it.
  *
  * @param {object} state  From `_begin`.
  * @param {object[]} txs  The transactions.
@@ -457,11 +471,7 @@ function _fromPosition(state, txs, i) {
 function _intoPosition(state, txs, i) {
   const tx = txs[i];
   const tokenId = String(tx.tokenId);
-  const pos = state.byTokenId.get(tokenId);
-  if (pos === undefined) {
-    for (const { coin, amount } of _coinsOf(tx)) _left(state, coin, amount, tx);
-    return;
-  }
+  const pos = _positionOf(state, tx);
   for (const { coin, amount } of _coinsOf(tx)) {
     _cover(state, pos, coin, amount, tx);
     _put(
@@ -487,7 +497,7 @@ function _nextToMint(state, txs, i, candidates) {
   for (let j = i + 1; j < txs.length; j++) {
     const kind = txs[j].kind;
     if (kind !== "fromPosition" && kind !== "intoPosition") continue;
-    const pos = state.byTokenId.get(String(txs[j].tokenId));
+    const pos = state.byKey.get(txs[j].position);
     return kind === "intoPosition" && candidates.includes(pos) ? pos : null;
   }
   return null;
@@ -598,7 +608,8 @@ const _APPLY = Object.freeze({
 function _begin(o) {
   const state = {
     positions: [...o.positions].sort((a, b) => (a.key < b.key ? -1 : 1)),
-    byTokenId: new Map(),
+    byKey: new Map(),
+    nft: new Map(),
     canon: new Map(),
     held: new Map(),
     named: new Map(),
@@ -610,8 +621,10 @@ function _begin(o) {
   for (const p of state.positions) {
     state.added.set(p.key, []);
     state.held.set(p.key, new Map());
+    state.byKey.set(p.key, p);
+    if (p.nft !== undefined && p.nft !== null)
+      state.nft.set(p.key, String(p.nft));
     for (const coin of p.coins) state.canon.set(_lower(coin), coin);
-    for (const nft of p.nfts ?? []) state.byTokenId.set(String(nft.tokenId), p);
     for (const entry of o.entries?.[p.key] ?? []) _count(state, p.key, entry);
   }
   for (const d of o.waiting?.deposits ?? []) _addDeposit(state, d);
@@ -650,12 +663,13 @@ function _waiting(state) {
  * ledgers, and the coins in no ledger after it.
  *
  * @param {object} o
- * @param {Array<{key: string, coins: string[], nfts?: Array<{tokenId:
- *   string, fromBlock: number}>, managed?: boolean}>} o.positions  Every
- *   position of the wallet whose ledger these transactions can change:
- *   its key, its pool's two coins as EIP-55 addresses, and every NFT it
- *   has had, oldest first, each with the block it was minted in. One
- *   that is no longer managed has `managed: false`, and names no NFT.
+ * @param {Array<{key: string, coins: string[], nft?: string,
+ *   managed?: boolean}>} o.positions  Every position of the wallet whose
+ *   ledger these transactions can change: its key, its pool's two coins as
+ *   EIP-55 addresses, and the NFT it holds before the first transaction,
+ *   which an entry of another position names it by until a removal or a
+ *   mint of its own names another. One that is no longer managed has
+ *   `managed: false`, and names no NFT.
  * @param {Record<string, object[]>} [o.entries]  Each ledger's entries so
  *   far, by the position's key.
  * @param {{deposits?: object[], loose?: object[]}} [o.waiting]  The coins
@@ -667,9 +681,10 @@ function _waiting(state) {
  *   order the blockchain made them. Each holds its `block`, its `txHash`
  *   and its `kind`:
  *   - `fromPosition`: liquidity removed or fees collected, with the
- *     `tokenId` and `coins` (`coin`, `amount` each);
- *   - `intoPosition`: a mint or a compound's deposit, with the `tokenId`
- *     and `coins`;
+ *     `position` (its key), the `tokenId` and `coins` (`coin`, `amount`
+ *     each);
+ *   - `intoPosition`: a mint or a compound's deposit, with the
+ *     `position`, the `tokenId` and `coins`;
  *   - `swap`: with `sold` and `bought` (`coin`, `amount` each);
  *   - `deposit`: coins from outside, with `coin`, `amount` and `usd`;
  *   - `arrived` and `left`: coins that came or went by a transaction
@@ -681,7 +696,8 @@ function _waiting(state) {
  * @returns {{entries: Record<string, object[]>, waiting: {deposits:
  *   object[], loose: object[]}}}  The entries to add to each ledger, by
  *   the position's key, in order; and the coins in no ledger after.
- * @throws {Error} When a transaction's kind is none of those.
+ * @throws {Error} When a transaction's kind is none of those, or a removal
+ *   or a mint names a position that is none of `o.positions`.
  */
 function ledgerEntriesFor(o) {
   const state = _begin(o);

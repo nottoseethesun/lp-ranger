@@ -554,10 +554,9 @@ function _afterDisclaimer() {
   // ── Start intervals ─────────────────────────────────────────────────────────
 
   /*- Wire the deposit module's live-status callbacks before polling
-   *  starts.  Previously a top-level side effect in dashboard-data.js,
-   *  which tripped an ESM temporal-dead-zone error under direct-ESM
-   *  tests of dashboard-data-deposit.  Runtime behaviour unchanged
-   *  under the esbuild bundle. */
+   *  starts. It runs here, not as a module loads: a top-level call
+   *  would trip an ESM temporal-dead-zone error under direct-ESM tests
+   *  of dashboard-data-deposit. */
   initDataDepositWiring();
 
   updateThrottleUI();

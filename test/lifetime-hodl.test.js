@@ -8,42 +8,47 @@ const {
   _freshDeposits,
 } = require("../src/bot/lifetime-hodl");
 
-/*- The event shapes, the chain fixture and the provider/ethers stubs are
- *  shared with the other lifetime-HODL test files; a copy per file drifted
- *  as soon as one of them grew a case the others lacked. */
+/*- The event shapes and the chain fixture are shared with the other
+ *  lifetime-HODL test files; a copy per file drifted as soon as one of
+ *  them grew a case the others lacked. */
 const {
-  TRANSFER_TOPIC0: TOPIC0,
   ilEvent,
   colEvent,
   dlEvent,
-  mockProvider,
-  mockEthers,
-  additionReceipt,
   twoNftFixture,
 } = require("./helpers/lifetime-hodl-fixtures");
 
 /**
- * What the tally reads through to judge an addition to an NFT after its
- * mint: a provider serving the receipt of the addition at block 5000
- * (transaction `0x1388`), which another wallet paid for, and the wallet
- * and the pool's coins it is judged against.
+ * The wallet's ledgers, as the tally asks them for a window's deposits:
+ * those of `deposits` after block `after`, through block `through`
+ * (`depositsIn`, src/bot/lp-position-accounting-ledger-reads.js).
+ *
+ * @param {object[]} deposits  `{txHash, block, raw0, raw1}`, bigints.
+ * @returns {(after: number, through: number) => object[]}
+ */
+function ledgersHolding(deposits) {
+  return (after, through) =>
+    deposits.filter((d) => d.block > after && d.block <= through);
+}
+
+/**
+ * What the tally asks to judge an addition to an NFT after its mint: the
+ * position's ledger, which says another wallet paid for the addition at
+ * block 5000 (transaction `0x1388`), and the wallet's ledgers, which
+ * hold no deposit.
  */
 function readsAdditionAt5000() {
   return {
-    provider: mockProvider({
-      receipts: {
-        "0x1388": additionReceipt([
-          { token: "0xToken0", from: "0xOtherWallet" },
-          { token: "0xToken1", from: "0xOtherWallet" },
-        ]),
-      },
-    }),
-    ethersLib: mockEthers(),
     walletAddress: "0xWallet",
+    depositsIn: ledgersHolding([]),
+    walletPaid: (txHash) => {
+      assert.equal(txHash, "0x1388");
+      return false;
+    },
   };
 }
 
-/** The coins the reader above judges against. */
+/** The pool's coins. */
 const COINS = { token0: "0xToken0", token1: "0xToken1" };
 
 describe("lifetime-hodl", () => {
@@ -101,7 +106,7 @@ describe("lifetime-hodl", () => {
       assert.strictEqual(r.amount1, 2800);
     });
 
-    it("two NFTs, no fresh deposits — no provider", async () => {
+    it("two NFTs, no fresh deposits — no ledgers given", async () => {
       const { events, rebalanceEvents } = twoNftFixture(
         1000_00000000,
         2000_00000000,
@@ -116,11 +121,7 @@ describe("lifetime-hodl", () => {
       assert.strictEqual(r.amount1, 2000);
     });
 
-    it("rebalance with no fresh capital (Transfer scan)", async () => {
-      const t0 = "0xToken0",
-        t1 = "0xToken1",
-        w = "0xWallet";
-      const prov = mockProvider({});
+    it("rebalance with no fresh capital (the ledgers hold no deposit)", async () => {
       const { events, rebalanceEvents } = twoNftFixture(
         1000_00000000,
         2000_00000000,
@@ -129,34 +130,16 @@ describe("lifetime-hodl", () => {
       );
       const r = await computeLifetimeHodl(events, {
         rebalanceEvents,
-        position: { ...pos8, token0: t0, token1: t1 },
-        provider: prov,
-        ethersLib: mockEthers(),
-        walletAddress: w,
+        position: { ...pos8, ...COINS },
+        walletAddress: "0xWallet",
+        depositsIn: ledgersHolding([]),
       });
       assert.strictEqual(r.amount0, 1000);
       assert.strictEqual(r.amount1, 2000);
     });
 
-    it("rebalance with deposit Transfer before drain", async () => {
-      const t0 = "0xToken0",
-        t1 = "0xToken1",
-        w = "0xWallet";
-      const e = mockEthers();
-      const wPad = e.zeroPadValue(w, 32);
-      const extPad = e.zeroPadValue("0xExternal", 32);
+    it("rebalance with a deposit before the drain", async () => {
       // 500 token0 deposited between prev mint (block 10) and next mint (block 210)
-      const depositLog = {
-        address: t0,
-        topics: [TOPIC0, extPad, wPad],
-        data: "0x" + 500_00000000n.toString(16).padStart(64, "0"),
-        blockNumber: 50,
-        transactionHash: "0xdep1",
-      };
-      const prov = mockProvider({
-        logs: [depositLog],
-        txs: { "0xdep1": { from: "0xExternal" } },
-      });
       const { events, rebalanceEvents } = twoNftFixture(
         1000_00000000,
         2000_00000000,
@@ -165,33 +148,17 @@ describe("lifetime-hodl", () => {
       );
       const r = await computeLifetimeHodl(events, {
         rebalanceEvents,
-        position: { ...pos8, token0: t0, token1: t1 },
-        provider: prov,
-        ethersLib: e,
-        walletAddress: w,
+        position: { ...pos8, ...COINS },
+        walletAddress: "0xWallet",
+        depositsIn: ledgersHolding([
+          { txHash: "0xdep1", block: 50, raw0: 500_00000000n, raw1: 0n },
+        ]),
       });
       assert.strictEqual(r.amount0, 1500);
       assert.strictEqual(r.amount1, 2000);
     });
 
-    it("rebalance with Transfer deposit between drain and mint", async () => {
-      const t0 = "0xToken0",
-        t1 = "0xToken1",
-        w = "0xWallet";
-      const e = mockEthers();
-      const wPad = e.zeroPadValue(w, 32);
-      const extPad = e.zeroPadValue("0xExternal", 32);
-      const depositLog = {
-        address: t0,
-        topics: [TOPIC0, extPad, wPad],
-        data: "0x" + 300_00000000n.toString(16).padStart(64, "0"),
-        blockNumber: 205,
-        transactionHash: "0xdeposit1",
-      };
-      const prov = mockProvider({
-        logs: [depositLog],
-        txs: { "0xdeposit1": { from: "0xExternal" } },
-      });
+    it("rebalance with a deposit between the drain and the mint", async () => {
       const { events, rebalanceEvents } = twoNftFixture(
         1000_00000000,
         2000_00000000,
@@ -200,52 +167,31 @@ describe("lifetime-hodl", () => {
       );
       const r = await computeLifetimeHodl(events, {
         rebalanceEvents,
-        position: { ...pos8, token0: t0, token1: t1 },
-        provider: prov,
-        ethersLib: e,
-        walletAddress: w,
+        position: { ...pos8, ...COINS },
+        walletAddress: "0xWallet",
+        depositsIn: ledgersHolding([
+          { txHash: "0xdeposit1", block: 205, raw0: 300_00000000n, raw1: 0n },
+        ]),
       });
       assert.strictEqual(r.amount0, 1300);
       assert.strictEqual(r.amount1, 2000);
     });
 
-    it("swap TX excluded from fresh deposits", async () => {
-      const t0 = "0xToken0",
-        t1 = "0xToken1",
-        w = "0xWallet";
-      const e = mockEthers();
-      const wPad = e.zeroPadValue(w, 32);
-      const rPad = e.zeroPadValue("0xRouter", 32);
-      const swapOut = {
-        address: t0,
-        topics: [TOPIC0, wPad, rPad],
-        data: "0x" + 500_00000000n.toString(16).padStart(64, "0"),
-        blockNumber: 205,
-        transactionHash: "0xswap1",
-      };
-      const swapIn = {
-        address: t1,
-        topics: [TOPIC0, rPad, wPad],
-        data: "0x" + 800_00000000n.toString(16).padStart(64, "0"),
-        blockNumber: 205,
-        transactionHash: "0xswap1",
-      };
-      const prov = mockProvider({ logs: [swapOut, swapIn] });
-      const { events, rebalanceEvents } = twoNftFixture(
-        1000_00000000,
-        2000_00000000,
-        500_00000000,
-        2800_00000000,
+    it("stops the scan when the ledgers fall short of a window", async () => {
+      const { events, rebalanceEvents } = twoNftFixture(1, 1, 1, 1);
+      await assert.rejects(
+        computeLifetimeHodl(events, {
+          rebalanceEvents,
+          position: { ...pos8, ...COINS },
+          walletAddress: "0xWallet",
+          depositsIn: () => {
+            throw new Error(
+              "the wallet's LP Position Accounting Ledgers are built to block 100, short of block 210",
+            );
+          },
+        }),
+        /short of block 210/,
       );
-      const r = await computeLifetimeHodl(events, {
-        rebalanceEvents,
-        position: { ...pos8, token0: t0, token1: t1 },
-        provider: prov,
-        ethersLib: e,
-        walletAddress: w,
-      });
-      assert.strictEqual(r.amount0, 1000);
-      assert.strictEqual(r.amount1, 2000);
     });
 
     it("an addition another wallet paid for, on the second NFT", async () => {
@@ -367,45 +313,26 @@ describe("lifetime-hodl", () => {
   });
 
   describe("_freshDeposits", () => {
-    it("finds deposit Transfer between prev mint and next mint", async () => {
-      const e = mockEthers();
-      const wPad = e.zeroPadValue("0xW", 32);
-      const extPad = e.zeroPadValue("0xExt", 32);
-      const depositLog = {
-        address: "0xT0",
-        topics: [TOPIC0, extPad, wPad],
-        data: "0x" + 500n.toString(16).padStart(64, "0"),
-        blockNumber: 105,
-        transactionHash: "0xdep1",
+    it("takes the deposits after the previous mint, through this one, from the ledgers", () => {
+      const asked = [];
+      const depositsIn = (after, through) => {
+        asked.push([after, through]);
+        return ledgersHolding([
+          { txHash: "0xdep1", block: 105, raw0: 500n, raw1: 0n },
+          { txHash: "0xlate", block: 211, raw0: 9n, raw1: 0n },
+        ])(after, through);
       };
-      const prov = mockProvider({
-        logs: [depositLog],
-        txs: { "0xdep1": { from: "0xExt" } },
-      });
-      const { f0, f1 } = await _freshDeposits(
-        prov,
-        e,
-        "0xT0",
-        "0xT1",
-        "0xW",
-        100,
-        210,
-      );
+      const { f0, f1, entries } = _freshDeposits(depositsIn, 100, 210);
+      assert.deepStrictEqual(asked, [[100, 210]]);
       assert.strictEqual(f0, 500n);
       assert.strictEqual(f1, 0n);
+      assert.deepStrictEqual(entries, [
+        { raw0: "500", raw1: "0", block: 105, kind: "fresh", txHash: "0xdep1" },
+      ]);
     });
 
-    it("returns zero when no transfers in window", async () => {
-      const prov = mockProvider({});
-      const { f0, f1 } = await _freshDeposits(
-        prov,
-        mockEthers(),
-        "0xT0",
-        "0xT1",
-        "0xW",
-        100,
-        210,
-      );
+    it("returns zero when the window holds no deposit", () => {
+      const { f0, f1 } = _freshDeposits(ledgersHolding([]), 100, 210);
       assert.strictEqual(f0, 0n);
       assert.strictEqual(f1, 0n);
     });

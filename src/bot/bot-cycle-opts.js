@@ -46,11 +46,9 @@ const _DEFAULTS = readBotConfigDefaults();
  * Build the opts bag for `executeRebalance`.
  *
  * @param {object} deps   Bot loop deps (position, signer, _getConfig, etc.)
- * @param {object} _state Per-position bot state — no longer read here for
- *   the range-width override (was `state.customRangeWidthPct` on the
- *   one-shot code path; is now the persistent per-position config key
- *   `rebalanceRangeWidthPct` read via `deps._getConfig`).  Kept in the
- *   signature so callers don't need updating.
+ * @param {object} _state Per-position bot state, not read: the range-width
+ *   override is the per-position config key `rebalanceRangeWidthPct`,
+ *   read via `deps._getConfig`.  Kept in the signature for its callers.
  * @returns {object} Options ready to pass to `executeRebalance`.
  */
 function buildRebalanceOpts(deps, _state) {

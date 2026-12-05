@@ -93,8 +93,8 @@ describe("Manage's re-open flag propagation", () => {
       readJsonBody: async () => ({
         tokenId: "158970",
         forceRebalance: true,
-        /*- Stale field a legacy client might still send; MUST NOT
-         *  leak onto state. */
+        /*- A field the server does not take; MUST NOT leak onto
+         *  state. */
         customRangeWidthPct: 7.5,
       }),
       positionMgr: _makePositionMgr({

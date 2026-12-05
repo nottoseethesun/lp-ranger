@@ -7,7 +7,7 @@
  *   before the collect, after it, and after the swap, and the deposit
  *   takes the amounts its event reports.
  *
- *   The case the user reported: the wallet holds a deposit of 100 A +
+ *   The main case: the wallet holds a deposit of 100 A +
  *   100 B when a compound collects 10 + 10 of fees; its ratio swap runs,
  *   so its deposit is offered the wallet's whole balance and takes all
  *   110 + 110. Only 10 + 10 are fees.

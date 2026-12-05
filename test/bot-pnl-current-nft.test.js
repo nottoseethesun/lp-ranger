@@ -1,6 +1,6 @@
 /**
  * @file test/bot-pnl-current-nft.test.js
- * @description Regression tests for `applyCurrentNftFigures` — the hook
+ * @description Tests for `applyCurrentNftFigures` — the hook
  *   that populates `snap.currentCompoundedUsd` and `snap.currentGasUsd`
  *   for the Managed Current panel.  The panel must agree with what the
  *   Unmanaged on-chain scan reports for the same NFT (see
@@ -281,9 +281,9 @@ describe("applyCurrentNftFigures — Managed/Unmanaged parity", () => {
   });
 
   /*-
-   *  The case the user reported: a deposit of 100 + 100 waited in the
-   *  wallet when a compound collected 10 + 10 of fees, and its swap's
-   *  deposit took all 110 + 110. The NFT's Fees Compounded is taken off
+   *  A deposit of 100 + 100 waits in the wallet when a compound collects
+   *  10 + 10 of fees, and its swap's deposit takes all 110 + 110. The
+   *  NFT's Fees Compounded is taken off
    *  the position's side of the Current IL/G and the Guard, so counting
    *  the deposit there reads as a $200 loss.
    */
@@ -477,10 +477,9 @@ describe("applyCurrentNftFigures — Managed/Unmanaged parity", () => {
       { decimals0: 18, decimals1: 18 },
     );
     /*- A failed scan leaves the gas UNKNOWN, and this case's own name says
-     *  so: no snap mutation. It previously asserted a mutation to zero,
-     *  which told the dashboard the NFT had cost nothing to run — and
-     *  zero is indistinguishable from a real figure, so the operator had
-     *  no way to tell the scan had failed.
+     *  so: no snap mutation. A zero would tell the dashboard the NFT had
+     *  cost nothing to run — and zero is indistinguishable from a real
+     *  figure, so the operator could not tell the scan had failed.
      *
      *  Absent is what the dashboard already expects: it falls back to the
      *  running epoch's gas when this field is missing. Compounded stays

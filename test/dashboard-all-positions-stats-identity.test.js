@@ -7,9 +7,8 @@
  *   and so its LP provider and the link to it.
  *
  *   The status answer also carries addresses outside any position's
- *   key, and on an install upgraded from an older release those can be
- *   addresses that release saved, no longer the ones in use. The row
- *   reads none of them, so they change nothing it shows. Driven through
+ *   key, which can differ from the ones in use. The row reads none of
+ *   them, so they change nothing it shows. Driven through
  *   the open modal on its own markup from src/client/web/index.html.
  */
 
@@ -25,7 +24,7 @@ const PM = "0xCC05bf158202b4F461Ede8843d76dcd7Bbad07f2";
 const WALLET = "0x1111111111111111111111111111111111111111";
 const KEY = `pulsechain-${WALLET}-${PM}-12345`;
 
-/** Addresses an older release saved, spread into the status answer. */
+/** Addresses that are not the ones in use, spread into the status answer. */
 const STALE = {
   positionManager: "0x2222222222222222222222222222222222222222",
   factory: "0x3333333333333333333333333333333333333333",

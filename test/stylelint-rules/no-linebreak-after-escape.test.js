@@ -47,8 +47,8 @@ describe("no-linebreak-after-escape", () => {
   });
 
   it("flags every broken escape in a multi-selector rule", async () => {
-    /*- The real-world regression: two comma-separated selectors, each
-     *  wrapped twice, so four escapes are left stranded at a line end. */
+    /*- Two comma-separated selectors, each wrapped twice, so four
+     *  escapes are left stranded at a line end. */
     const warnings = await lint(
       [
         ".\\39",

@@ -168,30 +168,22 @@ describe("_pushRebalanceEvent", () => {
     assert.strictEqual(events[0].blockNumber, 27_700_123);
   });
 
-  it("carries the Activity Log figures stored when the rebalance succeeded", () => {
-    const walletReadings = {
-      beforeDrain: { amount0: 1, amount1: 2 },
-      afterDrain: { amount0: 3, amount1: 2 },
-      beforeMint: { amount0: 2, amount1: 3 },
-    };
+  it("marks the event as waiting for its Activity Log figures, and carries none", () => {
     const events = [];
     _pushRebalanceEvent(events, {
       oldTokenId: "7",
       newTokenId: "8",
       txHashes: ["0xmint"],
-      walletReadings,
-      historical: { impermanentLossGainPct: -0.2 },
+      // What the rebalance read of the wallet stays in the rebalance log.
+      walletReadings: { beforeDrain: { amount0: 1, amount1: 2 } },
       figuresDue: true,
     });
-    assert.deepStrictEqual(events[0].walletReadings, walletReadings);
-    assert.deepStrictEqual(events[0].historical, {
-      impermanentLossGainPct: -0.2,
-    });
     assert.strictEqual(events[0].figuresDue, true);
-    // A result with no figures leaves the event without them.
+    assert.strictEqual("walletReadings" in events[0], false);
+    assert.strictEqual("historical" in events[0], false);
+    // A result that is not marked leaves the event unmarked.
     _pushRebalanceEvent(events, { oldTokenId: "8", newTokenId: "9" });
     assert.strictEqual("figuresDue" in events[1], false);
-    assert.strictEqual("historical" in events[1], false);
   });
 
   it("uses ? for missing tokenIds", () => {
@@ -354,7 +346,7 @@ describe("_notifyRebalance", () => {
     assert.strictEqual(patch.rebalanceCount, 6);
     /*- Must be a numeric ms-since-epoch (not an ISO string) so the
      *  residual-cleanup cooldown math (`Date.now() - lastRebalanceAt`)
-     *  doesn't produce NaN.  Regression guard for the string-stomp bug. */
+     *  doesn't produce NaN. */
     assert.strictEqual(typeof patch.lastRebalanceAt, "number");
     assert.ok(patch.lastRebalanceAt > 0);
     assert.deepStrictEqual(patch.throttleState, { dailyCount: 2 });

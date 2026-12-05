@@ -29,6 +29,12 @@ const { withLaterCounts } = require("./counted-deposits");
 /**
  * Compute lifetime HODL amounts and persist fresh deposit cache.
  *
+ * The tally takes its deposits and the payer of each addition from the
+ * wallet's LP Position Accounting Ledgers, through the readers the
+ * Lifetime scan hands in (`opts.depositsIn`, `opts.walletPaid`,
+ * src/bot/lp-position-accounting-ledger-reads.js), and reads nothing
+ * from the chain for them.
+ *
  * The scan's results replace the saved ones, with any deposits the
  * deposit count recorded while the scan ran put back
  * (`withLaterCounts`, src/bot/counted-deposits.js), and with how far that
@@ -43,7 +49,6 @@ async function computeAndCacheHodl(
   walletAddress,
   epochKey,
 ) {
-  const prov = sendTx.getManagedReadProvider();
   const cachedFresh = epochKey
     ? _epochCache.getCachedFreshDeposits(epochKey)
     : null;
@@ -70,11 +75,9 @@ async function computeAndCacheHodl(
       decimals0: opts.decimals0,
       decimals1: opts.decimals1,
     },
-    provider: prov,
-    ethersLib: ethers,
     walletAddress,
-    excludeFromAddrs: [config.POSITION_MANAGER, ps.poolAddress],
-    wrappedNativeAddress: config.CHAIN.nativeWrappedToken,
+    depositsIn: opts.depositsIn,
+    walletPaid: opts.walletPaid,
     cachedFreshDeposits: cachedFresh,
     compoundHistory,
   });

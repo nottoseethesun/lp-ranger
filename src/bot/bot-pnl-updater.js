@@ -339,12 +339,11 @@ async function overridePnlWithRealValues(
   _applyResiduals(snap, residuals, rUsd);
   applyInitialResidual(snap, deps);
   snap.currentValue = realValue;
-  /*- New lifetime-fee model: expose `currentFeesUsd` (live unclaimed)
+  /*- The lifetime-fee model: expose `currentFeesUsd` (live unclaimed)
    *  and `totalCompoundedUsd` (historical Σ(Collect)−Σ(DL) scan) as
-   *  the two fee fields.  Old `snap.totalFees` per-epoch sum is gone
-   *  — it missed fees folded into rebalances (HEX/eHEX was off by
-   *  $100+, ~1/3 of correct value).  Consumers add the two fields
-   *  for the lifetime fee-earnings figure. */
+   *  the two fee fields. A per-epoch sum would miss the fees folded
+   *  into rebalances. Consumers add the two fields for the lifetime
+   *  fee-earnings figure. */
   snap.currentFeesUsd = feesUsd;
   const entryVal = snap.liveEpoch
     ? snap.liveEpoch.entryValue

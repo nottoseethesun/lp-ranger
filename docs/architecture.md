@@ -208,8 +208,9 @@ The bot persists its state to three locations:
    `lp-position-accounting-ledgers/`, holds each position's LP Position
    Accounting Ledger, one file per position: the list of the transfers
    of coins into and out of that position's coins in the wallet, worked
-   out from the blockchain at the end of each scan pass. One more file
-   per wallet holds its deposits that wait for a position to use them
+   out from the blockchain as the first step of each scan pass's
+   Lifetime scan. One more file per wallet holds its deposits that wait
+   for a position to use them
    (docs/engineering.md § "LP Position Accounting Ledgers").
 
 The dashboard persists its own state to browser `localStorage` — the position
@@ -351,67 +352,62 @@ Three figures from the lifetime scan feed the Lifetime panel's P&L:
   computed by `src/bot/lifetime-hodl.js` and kept in the pool's epoch cache
   (`app-data/scan-cache/pnl-epochs-cache.json`). The first NFT's mint is the original
   deposit; a later IncreaseLiquidity is money put in only when another
-  wallet paid for it, as its receipt shows. One the wallet paid for took
-  coins already counted.
+  wallet paid for it, as the position's LP Position Accounting Ledger
+  shows: the wallet paid when the ledger holds its coins going into the
+  pool in that transaction. One the wallet paid for took coins already
+  counted.
 
   **Fresh deposit detection algorithm** — for each rebalance boundary
-  (drain on NFT[i-1] → mint/IncreaseLiquidity on NFT[i]):
+  (drain on NFT[i-1] → mint on NFT[i]):
 
   1. **Identify the window** — from the previous NFT's mint block to the
-     current NFT's mint (or IncreaseLiquidity) block.
-  2. **Scan wallet Transfer events** for token0 and token1 across the
-     full window.  This covers both pre-drain deposits and post-drain
-     deposits without counting residuals from prior rebalances.
-  3. **Drop LP traffic** — transfers sent from the position manager or the
-     pool (a drain, a collect, a refund) are not deposits, and neither is a
-     transaction in which both tokens only come in.
-  4. **Group transfers by txHash** — if a single TX decreases one token
-     and increases the other, it is a **swap** and both legs are excluded.
-  5. **Credit native-coin wraps** — when one token is the wrapped native
-     coin, a wrap into it (its `Deposit` event) counts as a fresh deposit of
-     that token, with or without a Transfer event.
-  6. **Drop what the wallet sent itself** — a transaction the bot's
-     wallet sent is no deposit, whatever it brought in: every rebalance
-     and compound the bot makes, for any position, is one, so another
-     managed pool's drain, fee collection or swap paying in a coin this
-     pool shares is not this pool's deposit. Each remaining transaction's
-     sender is read for this. A wrap counts though the wallet sends it,
-     since the native coins it wrapped were never counted.
-  7. **Enter each remaining transaction as a deposit of its own** — its
-     inbound transfers, at its own block and naming it, as the deposit
-     count records one, so Total Lifetime Deposit prices each deposit at
-     its own block. A transaction the count recorded already is left out.
-  8. **Accumulate** into lifetime HODL amounts.
+     current NFT's mint block.
+  2. **Take the window's deposits from the wallet's LP Position
+     Accounting Ledgers** (`depositsIn`,
+     `src/bot/lp-position-accounting-ledger-reads.js`), which keep every
+     deposit as it came in, one entry per transaction. The ledgers'
+     build, the Lifetime scan's first step, read them from the chain and
+     judged each by the one deposit rule (`_mayBeDeposit`): one coin
+     comes in, nothing goes out, and someone other than the wallet sent
+     the transaction. So a swap, coins from a position's pool (a drain,
+     a collect) and every rebalance and compound the bot makes, for any
+     position, are no deposit, while a wrap of the native coin is a
+     deposit of the wrapped coin. The tally itself reads nothing from the
+     chain. When the ledgers are not built through the window, the read
+     throws, so the scan stops and is tried again.
+  3. **Leave out what is counted already** — a transaction the deposit
+     count recorded as it arrived.
+  4. **Enter each remaining transaction as a deposit of its own** — at
+     its own block and naming it, as the deposit count records one, so
+     Total Lifetime Deposit prices each deposit at its own block.
+  5. **Accumulate** into lifetime HODL amounts.
 
   The first NFT in the chain has no drain — its full mint amounts are the
-  original deposit.  When no provider is available (e.g. tests without
-  RPC), rebalance mints contribute zero and the system falls back to the
-  current HODL baseline.
+  original deposit. Without the ledgers' deposit reader (`depositsIn`, as
+  in tests that pass none), rebalance mints contribute zero and the saved
+  deposits stay as they are.
 
   **Incremental caching:** Fresh deposit totals (raw BigInt amounts + last
   scanned block) are cached in `app-data/scan-cache/pnl-epochs-cache.json` via
   `getCachedFreshDeposits` / `setCachedFreshDeposits` in `epoch-cache.js`.
   On subsequent runs, only rebalance boundaries past the cached block are
-  scanned — previously accumulated fresh amounts are restored from cache.
-  Each boundary costs four log scans (two tokens, in and out), plus one for
-  wraps when a token is the wrapped native coin, and one read of each
-  possible deposit's sender; each scan is split into windows of
-  `getLogsChunkSize` blocks. A list an earlier version saved holds each
-  boundary it read as one entry at the mint's block, naming no
-  transaction, and keeps it until the list is built again. The upgrade
-  from 0.9.10 takes such a list out, so the first start builds it again
-  (`util/migration/from-0.9.10/drop-old-deposit-lists.js`).
+  worked out — previously accumulated fresh amounts are restored from
+  cache. A boundary costs no read of the chain: its deposits come from the
+  ledgers, which the build brings to the chain's head first.
 
   The scan a rebalance triggers takes exactly this path. That rebalance
   minted with the wallet's whole balance of both tokens, so any coins
   that arrived since the previous mint are now deposits in the position;
-  the one new boundary is scanned and the rest come back from cache.
+  the one new boundary is worked out and the rest come back from cache.
 
   **Counted as they arrive.** Coins the owner sends to the wallet are
-  also counted as they arrive (`src/bot/deposit-count.js`): as the first
-  step of every rebalance and compound, saved into `lifetimeHodlAmounts`
-  at each deposit's own block, and when a poll sees the wallet's coins
-  rise, held in memory until the next move's count. The Lifetime scan's
+  also counted soon after they arrive (`src/bot/deposit-count.js`), from
+  the wallet's LP Position Accounting Ledgers: as the first step of every
+  rebalance and compound, saved into `lifetimeHodlAmounts` at each
+  deposit's own block, and at every poll, held in memory until the next
+  move's count. A poll that sees the wallet's coins rise past what the
+  ledgers hold asks for a scan pass, whose Lifetime scan builds them past
+  the rise. The Lifetime scan's
   next window leaves out the transactions already counted, so each
   deposit counts once, and a scan that builds the list again from the
   chain, as Reload Current Position does, enters the same deposits the

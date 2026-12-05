@@ -11,18 +11,14 @@
  *   module, so any edit to `src/client/web/js/dashboard-throttle.js` that changes
  *   behaviour is observed by these assertions.
  *
- *   Regression under test (`dblWindowLabel`): commit e22536c deleted
- *   both writers of `#dblWindowLabel` in a "remove-dead-throttle-UI"
- *   cleanup pass.  The `#dblWindowLabel` element was NOT removed from
- *   `src/client/web/index.html`, so it lived on as a hardcoded `"40 min"`
- *   string.  The doubling trigger window is `triggerWindowMultiple`
- *   times the minimum interval, the rule `src/bot/throttle.js` enforces from
- *   bot-config-defaults.json → `throttleDoubling` — anyone changing Min
- *   Time Between
- *   Rebalances from the default 10 min saw a wrong window label.  Silent
- *   because the element existed (no null-ref crash), and because most
- *   users never touched the setting.  These tests pin the derivation and
- *   the DOM sync so a repeat deletion trips CI.
+ *   Under test (`dblWindowLabel`): the doubling trigger window is
+ *   `triggerWindowMultiple` times the minimum interval, the rule
+ *   `src/bot/throttle.js` enforces from bot-config-defaults.json →
+ *   `throttleDoubling`. With no writer, `#dblWindowLabel` in
+ *   `src/client/web/index.html` would show its markup's hardcoded text,
+ *   wrong for anyone who changes Min Time Between Rebalances from the
+ *   default 10 min, and silently, since the element exists. These tests
+ *   pin the derivation and the DOM sync.
  */
 
 require("global-jsdom/register");
@@ -139,7 +135,7 @@ describe("canRebalance()", () => {
   });
 });
 
-// ── Tests: dblWindowLabel — THE REGRESSION PIN ─────────────────────────────
+// ── Tests: dblWindowLabel ──────────────────────────────────────────────────
 
 describe("dblWindowLabel — regression pin for e22536c", () => {
   it("renders '40 min' at the 10-min default minIntervalMs (baseline)", () => {

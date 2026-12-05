@@ -426,9 +426,9 @@ ok 3 - leaf beta
   });
 
   it("ignores 'all files' appearing inside a subtest name", () => {
-    // Regression: the initial parser matched any line containing "all files",
-    // picking up subtest names like this one and producing bogus coverage
-    // values from unrelated numbers in the line.
+    // A parser matching any line containing "all files" would pick up
+    // subtest names like this one and produce bogus coverage values from
+    // unrelated numbers in the line.
     const tap = `    # Subtest: parses coverage 'all files' comment line
     ok 3 - parses coverage 'all files' comment line
 # tests 1

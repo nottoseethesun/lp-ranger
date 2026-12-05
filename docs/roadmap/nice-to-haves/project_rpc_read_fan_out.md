@@ -19,8 +19,7 @@ Each of them polices only the traffic that arrives at its own door.
 Queueing both behind a single budget spends one endpoint's allowance and
 leaves the other idle. Spreading reads across both would finish a
 history rebuild in roughly half the time without asking either of them
-for more than it allows today. (A third, `rpc-pulsechain.g4mm4.io`, was
-removed on 2026-11-28 when it shut down.)
+for more than it allows today.
 
 ## Detail
 

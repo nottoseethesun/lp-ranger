@@ -10,252 +10,37 @@
  *   the lifetime read there when the lifetime scan will need it;
  *   reconstruction runs inside the callback and may use that read; the
  *   lifetime scan runs afterwards and uses it only while it still
- *   describes the chain the scan sees. Last, a Rebalance event waiting
- *   for its Activity Log figures takes the NFT events it needs from the
- *   same read, which the pass prepares for it when nothing else needs
- *   one.
+ *   describes the chain the scan sees. A Rebalance event waiting for its
+ *   Activity Log figures, which needs no read of the NFT events, has a
+ *   file of its own (test/bot-recorder-scan-rebalance-figures.test.js).
  *
  *   The lifetime scan and its read are real. Around them: the shared
  *   lifetime harness, the event scan (which returns a fixed chain), a
  *   stand-in for epoch reconstruction that records what it was given, and
- *   a recording batched read.
+ *   a recording batched read (test/helpers/scan-pass-harness.js).
  */
 
 const { describe, it, beforeEach, afterEach } = require("node:test");
 const assert = require("node:assert/strict");
-const Module = require("node:module");
-const os = require("node:os");
-const path = require("node:path");
 const { format } = require("node:util");
-const { useRebalanceLog } = require("./helpers/rebalance-log");
 const { _setSinkForTests } = require("../src/lib/log");
-const { emptyEvents } = require("../src/bot/nft-events-batch");
-const { collectTokenIds } = require("../src/bot/bot-recorder-scan-helpers");
 const { captureWarnings } = require("./helpers/capture-warnings");
 const {
   state,
   resetState,
-  installMocks,
   restoreMocks,
   makeBotState,
 } = require("./helpers/bot-recorder-lifetime-mocks");
-
-const POOL_FLOOR = 100;
-const SAVED = {
-  compoundedAmount0: 12.5,
-  compoundedAmount1: 40,
-  totalLifetimeDepositUsd: 1704.15,
-};
-
-/*-
- *  The epoch cache's lifetime figures as a completed scan leaves them:
- *  the deposits counted up to the current NFT's mint, #300 at block
- *  6,000, the newest mint in `scannedChain`.
- */
-const COUNTED = Object.freeze({ poolAddress: "0xPOOL", lastBlock: 6_000 });
-
-/*-
- *  The wallet's two coins, A then B, at the end of each block a waiting
- *  rebalance's figures read: before #200's drain at block 5,900, after
- *  it, and before #300's mint at block 6,000.
- */
-const WALLET_AT = { 5_899: [1, 2], 5_900: [11, 2], 5_999: [6, 7] };
-
-/**
- * The chain with its rebalance to #300 waiting for its Activity Log
- * figures, as a stop during an earlier pass's last step leaves it: its
- * Historical figure stored, its coin figures not yet worked out.
- *
- * @param {object} [extra]  More fields for the waiting event.
- */
-function waitingChain(extra = {}) {
-  const chain = scannedChain();
-  chain[0].txHash = "0xR1";
-  Object.assign(chain[1], {
-    txHash: "0xR2",
-    figuresDue: true,
-    historical: { impermanentLossGainPct: -1.5 },
-    ...extra,
-  });
-  return chain;
-}
-
-/** #100 → #200 → #300, as the event scan finds it. */
-function scannedChain() {
-  return Object.assign(
-    [
-      {
-        oldTokenId: "100",
-        newTokenId: "200",
-        blockNumber: 5_000,
-        timestamp: 1,
-      },
-      {
-        oldTokenId: "200",
-        newTokenId: "300",
-        blockNumber: 6_000,
-        timestamp: 2,
-      },
-    ],
-    { firstMintBlockNumber: 4_000 },
-  );
-}
-
-let run;
-
-/**
- * Load `_scanAndReconstruct` with the pass's surroundings stubbed.
- *
- * @param {object} mode
- * @param {() => Array} [mode.found]  What the event scan finds.
- * @param {boolean} [mode.scanFails]  Whether the event scan throws.
- * @param {boolean} [mode.epochReads]  Whether reconstruction asks for the
- *   shared read, as it does when epochs are missing.
- * @param {Function} [mode.afterEpochs]  Runs as reconstruction finishes.
- * @param {number} [mode.failReads]  Batched reads to fail first.
- * @param {Object<string, number>} [mode.drains]  The block of each NFT's
- *   drain, as its DecreaseLiquidity event in the batched read.
- */
-function load(mode) {
-  run = {
-    reads: [],
-    ownEpochReads: 0,
-    epochCalls: [],
-    epochEvents: null,
-    epochError: null,
-    cacheWrites: [],
-    balanceReads: [],
-  };
-  let failures = mode.failReads || 0;
-  const stubs = {
-    "./rebalancer-pools": {
-      getPoolState: async () => ({ poolAddress: "0xPOOL" }),
-    },
-    "./pool-scanner": {
-      scanPoolHistory: async (_p, _e, opts) => {
-        if (mode.scanFails) throw new Error("simulated event scan failure");
-        const found = (mode.found || scannedChain)();
-        await opts.computeFromHistoricalPrices?.(found);
-        return found;
-      },
-      updateCachedEvents: async (_p, _w, finished) => {
-        run.cacheWrites.push(finished);
-      },
-    },
-    "./epoch-reconstructor": {
-      reconstructEpochs: async (o) => {
-        run.epochCalls.push(o);
-        /*-
-         *  Without a shared read, the real reconstructor reads the
-         *  closed NFTs' histories itself: counted, so a pass that reads
-         *  twice shows it.
-         */
-        if (mode.epochReads && !o.readChainEvents) run.ownEpochReads += 1;
-        if (mode.epochReads && o.readChainEvents) {
-          try {
-            run.epochEvents = await o.readChainEvents();
-          } catch (err) {
-            run.epochError = err;
-          }
-        }
-        mode.afterEpochs?.();
-        return 0;
-      },
-    },
-    "./liquidity-pair-details": {
-      ensureInitialResidualData: async (args) => {
-        run.residualArgs = args;
-        return null;
-      },
-      readBalanceAt: async ({ tokenAddress, blockTag }) => {
-        run.balanceReads.push(blockTag);
-        return WALLET_AT[blockTag][tokenAddress === "0xA" ? 0 : 1];
-      },
-    },
-    "./bot-recorder-scan-helpers": {
-      collectTokenIds,
-      fetchAllNftEvents: async (ids, fromBlock, _mintBlocks, opts) => {
-        run.reads.push({ ids: [...ids], fromBlock, opts });
-        if (failures > 0) {
-          failures -= 1;
-          throw new Error("simulated read failure");
-        }
-        return new Map(
-          [...ids].map((id) => {
-            const entry = emptyEvents();
-            const drain = mode.drains?.[id];
-            if (drain !== undefined)
-              entry.dlEvents = [{ blockNumber: drain, logIndex: 0 }];
-            return [id, entry];
-          }),
-        );
-      },
-    },
-  };
-  installMocks();
-  /*-
-   *  TEST-ONLY global swap: bot-recorder.js takes the pool reader, the
-   *  pool scanner, the epoch reconstructor and its other helpers by
-   *  `require` as it loads, and `_scanAndReconstruct` takes none of them
-   *  as a parameter. This swap sits on top of the shared mocks' own
-   *  (`installMocks`), and `restoreMocks` puts the original back after
-   *  each test.
-   */
-  const harnessRequire = Module.prototype.require;
-  Module.prototype.require = function (id) {
-    if (Object.prototype.hasOwnProperty.call(stubs, id)) return stubs[id];
-    return harnessRequire.apply(this, arguments);
-  };
-  const file = require.resolve("../src/bot/bot-recorder");
-  delete require.cache[file];
-  try {
-    return require(file)._scanAndReconstruct;
-  } finally {
-    delete require.cache[file];
-  }
-}
-
-const position = () => ({
-  tokenId: "300",
-  token0: "0xA",
-  token1: "0xB",
-  fee: 3000,
-  decimals0: 18,
-  decimals1: 18,
-  token0Symbol: "A",
-  token1Symbol: "B",
-});
-
-/**
- * Run one pass; returns the bot's events array after it. State updates
- * land on `botState`, as the server's update callback applies them.
- *
- * @param {object} [o]
- * @param {object} [o.epochKey]  Absent when no P&L tracker could start.
- */
-async function pass(scan, pos, botState, { epochKey = "epoch-key" } = {}) {
-  const events = [];
-  await scan(
-    {},
-    {},
-    "0xW",
-    pos,
-    null,
-    events,
-    (patch) => Object.assign(botState, patch),
-    null,
-    null,
-    botState,
-    epochKey,
-  );
-  return events;
-}
-
-/** A bot state with nothing saved: every lifetime result is missing. */
-function coldState() {
-  state.cachedHodl = null;
-  return makeBotState({});
-}
+const {
+  POOL_FLOOR,
+  SAVED,
+  COUNTED,
+  run,
+  load,
+  position,
+  pass,
+  coldState,
+} = require("./helpers/scan-pass-harness");
 
 beforeEach(() => {
   resetState();
@@ -298,6 +83,29 @@ describe("one scan pass, one chain read", () => {
     assert.strictEqual(run.epochCalls[0].readChainEvents, undefined);
     assert.equal(run.reads.length, 0);
     assert.equal(run.ownEpochReads, 1);
+  });
+
+  it("builds the wallet's ledgers once, and works out no Lifetime figure while they are not up to date", async () => {
+    /*-
+     *  A managed position the ledgers wait for, as a newly managed one
+     *  before its first scan: the Lifetime scan takes its deposits from
+     *  them, so it reads no NFT events, saves no figure, and leaves the
+     *  Sync badge on Syncing for the next scan.
+     */
+    const botState = coldState();
+    botState._needsCompoundReclassify = true;
+    const scan = load({
+      epochReads: false,
+      ledgers: { built: false, unknown: [] },
+    });
+    await pass(scan, position(), botState);
+    assert.equal(run.ledgerBuilds.length, 1);
+    assert.equal(run.reads.length, 0, "no NFT events read");
+    assert.equal(state.classifyCalled, false);
+    assert.equal(state.hodlComputed, false);
+    assert.equal(state.depositCalled, false);
+    assert.notEqual(botState.lifetimeScanComplete, true);
+    assert.equal(botState._needsCompoundReclassify, true, "the request stands");
   });
 
   it("reads nothing on a restart with everything saved, and reports ready", async () => {
@@ -354,93 +162,6 @@ describe("one scan pass, one chain read", () => {
     await pass(scan, position(), coldState());
     assert.equal(run.epochCalls.length, 0);
     assert.equal(run.reads.length, 1);
-  });
-});
-
-describe("a rebalance waiting for its Activity Log figures", () => {
-  let restoreLog;
-  beforeEach(() => {
-    /*-
-     *  The figures look up this install's records of its rebalances in
-     *  the rebalance log. A file that does not exist holds none, and
-     *  the operator's own log is never read.
-     */
-    restoreLog = useRebalanceLog(
-      path.join(os.tmpdir(), `no-rebalance-log-${process.pid}`),
-    );
-  });
-  afterEach(() => {
-    restoreLog();
-  });
-
-  /** A restart's state: every Lifetime figure saved, nothing to compute. */
-  function savedState() {
-    state.cachedHodl = { ...COUNTED };
-    const botState = makeBotState(SAVED);
-    botState.totalLifetimeDepositUsd = SAVED.totalLifetimeDepositUsd;
-    return botState;
-  }
-
-  it("is finished by a pass with every Lifetime figure saved", async () => {
-    /*-
-     *  Nothing else in the pass reads the chain, so without a read of
-     *  its own the rebalance would wait until a rebalance, Re-scan
-     *  Prices or Reload Current Position.
-     */
-    const scan = load({ found: waitingChain, drains: { 200: 5_900 } });
-    const events = await pass(scan, position(), savedState());
-    assert.equal(run.reads.length, 1, "the pass read no NFT events");
-    assert.deepEqual(
-      run.balanceReads.sort(),
-      [5_899, 5_899, 5_900, 5_900, 5_999, 5_999],
-    );
-    const done = events.find((e) => e.txHash === "0xR2");
-    assert.equal(done.figuresDue, undefined, "still waiting");
-    assert.deepEqual(done.walletReadings, {
-      beforeDrain: { amount0: 1, amount1: 2 },
-      afterDrain: { amount0: 11, amount1: 2 },
-      beforeMint: { amount0: 6, amount1: 7 },
-    });
-    assert.deepEqual(done.afterRebalance, { amount0: 6, amount1: 7 });
-    assert.equal(run.cacheWrites.length, 1);
-  });
-
-  it("holds no resume buffer after reading for the figures alone", async () => {
-    /*-
-     *  The lifetime scan's success released the buffer before the
-     *  figures asked for the read, so a read that refilled it would
-     *  leave it held for a later scan to reuse.
-     */
-    const botState = savedState();
-    const scan = load({ found: waitingChain, drains: { 200: 5_900 } });
-    await pass(scan, position(), botState);
-    assert.equal(run.reads.length, 1);
-    assert.strictEqual(run.reads[0].opts.resumeBuffer, null);
-    assert.equal(botState._lifetimeResumeBuffer, null);
-  });
-
-  it("leaves reconstruction its own read when its readings are on the event", async () => {
-    /*-
-     *  The rebalance needs no NFT events, so the pass prepares no read
-     *  for it, and reconstruction reads only the closed NFTs' histories,
-     *  as it does on any pass whose lifetime scan reads nothing.
-     */
-    const readings = {
-      beforeDrain: { amount0: 1, amount1: 2 },
-      afterDrain: { amount0: 11, amount1: 2 },
-      beforeMint: { amount0: 6, amount1: 7 },
-    };
-    const scan = load({
-      epochReads: true,
-      found: () => waitingChain({ walletReadings: readings }),
-    });
-    const events = await pass(scan, position(), savedState());
-    assert.strictEqual(run.epochCalls[0].readChainEvents, undefined);
-    assert.equal(run.reads.length, 0);
-    assert.equal(run.ownEpochReads, 1);
-    const done = events.find((e) => e.txHash === "0xR2");
-    assert.equal(done.figuresDue, undefined, "still waiting");
-    assert.deepEqual(done.beforeRebalance, { amount0: 11, amount1: 2 });
   });
 });
 

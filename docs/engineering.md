@@ -285,7 +285,7 @@ dashboard shows live price, value and fees within seconds, and only then
 does the history scan begin. Waiting for history before showing anything
 would leave the operator staring at an empty dashboard for hours.
 
-The history scan has three stages, and all three must finish before the
+The history scan has four stages, and all four must finish before the
 position reads Synced:
 
 1. **The rebalance chain.** Walk the pool's transfer history to find
@@ -296,6 +296,11 @@ position reads Synced:
 3. **Per-NFT history.** Walk each NFT in the chain for its own deposits,
    fee collections and withdrawals. This is what compound totals, the
    HODL baseline and lifetime P&L are built from.
+4. **The wallet's ledgers.** Read every move of the managed positions'
+   coins into and out of the wallet, since the earliest first mint among
+   them, into each position's LP Position Accounting Ledger, which
+   lifetime P&L takes its deposits from
+   ([How the Ledgers Are Built](#how-the-ledgers-are-built)).
 
 Stage three reads every NFT in the chain for its own history, but in one
 batched pass for the whole chain, not one walk per NFT
@@ -362,18 +367,18 @@ whether the bot's own retry, a Rebalance Now or Manage on the closed
 position, drains nothing and works with the wallet's whole balance of
 the two coins, as every rebalance does. What it records as collected is
 not that balance but what the NFT gave back at its drain. As soon as it
-has minted, it reads the old NFT's newest `Collect` and
-`DecreaseLiquidity` events from the chain and takes the NFT's final
-`Collect` (`applyEarlierDrain`, `src/bot/earlier-drain.js`), the event a
+has minted, it reads the old NFT's newest `Collect` events from the
+chain and takes the NFT's final `Collect` (`applyEarlierDrain`,
+`src/bot/earlier-drain.js`), the event a
 rebuilt period takes its exit value from (`finalCollectOf`,
 `src/bot/position-history-scan-helpers.js`). So the closing period's exit
 value, the rebalance log's entry and the wallet-leftover record leave
 out whatever else the wallet held and whatever the earlier attempt's
 swaps did. The read runs under the rebalance lock, so every other
-position's rebalance and compound waits for it, and a position re-opened
-with Manage is not saved as managed until it ends. So it walks from the
+position's rebalance and compound waits for it, and so does the answer
+to a Manage that re-opened the position. So it walks from the
 chain's head down and stops at the first window of blocks that holds
-each event (`scanNewestCollectAndDrain`, over `fetchNewestNftEvents`,
+a `Collect` (`scanNewestCollect`, over `fetchNewestNftEvents`,
 `src/bot/nft-events-batch.js`): its cost is how long ago the NFT was
 emptied, a request or two after a retry, not the NFT's age. Read oldest
 first it would cover the NFT's whole life, and the pool's for a
@@ -381,9 +386,10 @@ re-opened position, whose rebalance runs before its first scan has
 named any mint: for a pool two years old, minutes of requests. The read
 never stops the rebalance. When it fails, the wallet's balance is
 recorded as before and the log says so; Re-scan Prices then works the
-exit value out again from the chain. The same search reads the wallet around that drain, for the
-rebalance's Activity Log entry
-([Activity Log Figures](#activity-log-figures)).
+exit value out again from the chain. The rebalance's Activity Log entry
+needs nothing from this search: its figures come from the position's
+ledger, which holds the earlier attempt's swaps with this rebalance's
+own ([Activity Log Figures](#activity-log-figures)).
 
 Afterwards the new NFT takes over the position's residuals and P&L
 history, and gets a HODL baseline of its own, the coins it was minted
@@ -870,10 +876,10 @@ shipped). In the shipped order:
    current price: two minutes for a token as shipped (`priceCacheTtlMs`),
    an hour for the dust unit, and four seconds inside a rebalance or
    compound (`moveCacheTtlMs`). An older one is passed over for the next
-   service, and a log line says how old it is. Measured on 2026-12-02,
-   its records of PulseChain coins were nine minutes to 2.4 hours old,
-   and those of the gold tokens on Ethereum under a minute, so as shipped
-   it serves the dust unit and seldom a PulseChain token.
+   service, and a log line says how old it is. Its records of PulseChain
+   coins are minutes to hours old, and those of the gold tokens on
+   Ethereum under a minute, so as shipped it serves the dust unit and
+   seldom a PulseChain token.
 5. **Moralis**, asked only when a key is stored and its switch is on in
    the dashboard's Price Services dialog. **The API key is free** (sign
    up at <https://moralis.com/>); paste it into that dialog and
@@ -938,12 +944,11 @@ DefiLlama's record of 13 minutes away.
 DefiLlama is asked once for a lookup: one request names every token it
 is to price, and its answer serves both of its steps. The minute and
 the six hours are `defiLlama.atTheMinuteSec` and
-`defiLlama.estimateWithinSec` in `price-services.json`. Measured on
-2026-12-02 over ten PulseChain coins at four past moments each, its
-record was a median 13 minutes from the moment, 100 minutes at worst,
-and its price a median 0.56% from GeckoTerminal's minute candle. Its
-history reaches back to 2023 for the main PulseChain coins, well past
-GeckoTerminal's 180 days, and it priced 19 of 22 coins tried.
+`defiLlama.estimateWithinSec` in `price-services.json`. Its record is
+usually within minutes of the moment and its price within about half a
+percent of GeckoTerminal's minute candle. Its history reaches back to
+2023 for the main PulseChain coins, well past GeckoTerminal's 180 days,
+and it prices most PulseChain coins.
 
 CoinGecko keeps a price of its own for each coin it lists, worked out
 across the coin's markets, one figure each hour. It gives that price by
@@ -956,10 +961,9 @@ six such requests a minute. It asks only for a chain CoinGecko has a
 platform id for (`priceServices.coinGeckoPlatform`). It takes the hourly
 price nearest the moment, when that is no farther from the moment than
 `coinGecko.listedPriceWithinSec` in `price-services.json` allows, half
-an hour as shipped. Measured on 2026-12-02 for WPLS at four past
-moments, the hourly price 37 minutes before the moment was 1.3% to 5.4%
-from the pool's minute candle. A coin CoinGecko does not list has no
-price here: of fourteen PulseChain coins tried, eleven are listed.
+an hour as shipped. An hourly price half an hour from the moment can be
+a few percent from the pool's minute candle. A coin CoinGecko does not
+list has no price here; most PulseChain coins are listed.
 
 Each token of a pair takes the first price found for it, and a token
 that has its price is not asked about again. A token no service prices
@@ -1732,7 +1736,7 @@ lapses ([When a File Changes](#when-a-file-changes)), and `value` holds:
 | `lastBlock`                                                           | The last block the scans have read; the next scan starts at the block after it                                                                                                                                                                 |
 | `chainFirstTokenId`, `chainFirstMintBlock`, `chainFirstMintTimestamp` | The first NFT minted to the wallet in the pool, and its mint. No record names it as a replacement, so its mint is kept here. Per-Day P&L's first row opens at it.                                                                              |
 | `firstMintTokenId`, `firstMintBlockNumber`, `firstMintTimestamp`      | The oldest NFT the wallet has held in the pool, minted to it or sent to it, and its mint. Lifetime Days counts from it, the wallet's coins left over from the first deposit are read at its block, and no NFT's history scan starts before it. |
-| `mintSchemaVersion`                                                   | `2`. An entry without it is from an older layout; the next scan ignores it and reads the pool's history again.                                                                                                                                 |
+| `mintSchemaVersion`                                                   | `2`. An entry without it is ignored, and the next scan reads the pool's history again.                                                                                                                                                         |
 
 Each record in `events` holds `index`, its place in time order from 1;
 `oldTokenId` and `newTokenId`; and the transaction that brought the new
@@ -1743,16 +1747,20 @@ A record this install added at its own rebalance
 ([When a File Changes](#when-a-file-changes)) differs in two ways. Its
 `timestamp` is when the rebalance finished, not its block's time. And it
 holds `swapSources`, the route the swap took, which the Rebalance Events
-table shows as Routed Via. A scan does not read the route from the
+table shows as Routed Via. Its `blockNumber` is the one the rebalance
+named. One that named none leaves a record with no block, which cannot
+place its mint: the next scan finds it, says so in the log, and reads
+the pool's history again from the chain, whose records all carry their
+block (`loadCache`, `src/bot/event-scanner-cache.js`). A scan does not read the route from the
 chain, so a file rebuilt by a scan has none, and Routed Via shows a dash for
 those rebalances; `app-data/rebalance_log.json` still holds each route
 ([Show Swap Route Even If Only Blockchain Data Available](roadmap/nice-to-haves/project_route_via_chain_scan_gap.md)).
 
 A record also holds its Activity Log entry's figures
-([Activity Log Figures](#activity-log-figures)): `walletReadings`,
-`beforeRebalance`, `afterRebalance` and `historical`. A record still
-waiting for them carries `figuresDue: true`. A record written before
-the figures existed has none of these fields.
+([Activity Log Figures](#activity-log-figures)): `beforeRebalance`,
+`afterRebalance`, `leftBetweenTries` and `historical`. A record still
+waiting for them carries `figuresDue: true`. A record with none of these
+fields reads "Old Log: Unavailable" in the Activity Log.
 
 ### How a Scan Fills a File
 
@@ -1763,8 +1771,8 @@ through `scanPoolHistory` (`src/bot/pool-scanner.js`). In order:
    second caller waits until the first scan has finished. Different
    pools scan at the same time.
 2. **Where to start.** The scan reads the entry. With one, it starts at
-   the block after `lastBlock`. With none, or one that has lapsed or is
-   of an older layout, it starts at the history floor
+   the block after `lastBlock`. With none, or one that has lapsed or
+   lacks `mintSchemaVersion` 2, it starts at the history floor
    ([Lifetime History Lookback](#lifetime-history-lookback)). When
    `lastBlock` is already the chain's head, there is nothing to read,
    and the entry's records are the answer.
@@ -1815,21 +1823,16 @@ lifetime figures starts one too (`positionLifetime`,
 `src/bot/position-views.js`). So a rebalance made outside is listed at
 the next of those for its pool, with no reload.
 
-Two things still need Reload Current Position, which clears the file so
-that the scan that follows reads every mint from the floor:
-
-- A file written before a scan could do this may have passed over such
-  a rebalance: its `lastBlock` is beyond that mint, so no later scan
-  reads it. The next mint read after it is then paired with the NFT
-  before the missed one.
-- A pool whose history holds both ways of step 5, an NFT sent out and
-  another arriving within the window, and plain mints, can pair a mint
-  differently when read whole than when read scan by scan. Read whole,
-  an NFT that arrived by the first way is not among the plain mints, so
-  the next plain mint is paired with the plain mint before that. Read
-  scan by scan, it is paired with the newest NFT the file names, which
-  is the NFT it replaced. LP Ranger never sends its old NFT out, so only
-  a history made by other tools has both.
+Reload Current Position clears the file, so the scan that follows reads
+every mint from the floor. A pool needs it when its history holds both
+ways of step 5, an NFT sent out and another arriving within the window,
+and plain mints: such a history can pair a mint differently when read
+whole than when read scan by scan. Read whole, an NFT that arrived by
+the first way is not among the plain mints, so the next plain mint is
+paired with the plain mint before that. Read scan by scan, it is paired
+with the newest NFT the file names, which is the NFT it replaced. LP
+Ranger never sends its old NFT out, so only a history made by other
+tools has both.
 
 The reload has two limits. It runs only for a managed position that has
 finished syncing: its dialog says so otherwise and points to Manage,
@@ -1894,9 +1897,9 @@ the Impermanent Loss Guard count no coin in the wallet
 (`src/bot/bot-pnl-il.js`), so a deposit moves them only once a compound
 takes it into the NFT, and then through the compound's record, not
 through this count. The Lifetime scan counts such coins too, but
-only once a rebalance has minted them into a new NFT: it reads the
-wallet's transfers in the window between one mint and the next
-(`src/bot/lifetime-hodl.js`).
+only once a rebalance has minted them into a new NFT: it takes the
+deposits in the window between one mint and the next from the wallet's
+LP Position Accounting Ledgers (`src/bot/lifetime-hodl.js`).
 
 **The wallet's balance of a coin two pools share.** When the pools of two
 or more running managed positions contain the same coin, WPLS for
@@ -1922,52 +1925,70 @@ position's alone, whatever its NFT contains. A deposit of the coin
 waiting in the wallet is divided the same way (**A coin two positions
 hold**, below).
 
-**What it counts.** The same transfers by the same rules, from the block
-after the last one counted up to the chain's head, one entry per
-transaction (`depositsInWindow`, `src/bot/wallet-deposits.js`, which the
-Lifetime scan uses too). A swap, a collect or drain, and the position
-manager's and pool's own transfers are left out; a wrap of the native
-coin is credited once. Every transaction the wallet sent itself is left
-out too, read from each possible deposit's sender (`_sentByOthers`): every
-rebalance and compound the bot makes, for any position, is one, while a
-deposit is sent to the wallet by someone else. Without it, another
-managed pool's drain, fee collection or swap, paying in a coin this pool
-shares, counted as this pool's deposit, since none of this pool's coins
-went out. A wrap counts though the wallet sends it: the native coins it
-wrapped were never counted. A sender that cannot be read fails the
-count. A count starts after the latest of three blocks:
-the last block a move's count read (`countedThrough`), the newest mint
-the Lifetime results cover (`lastBlock`), and the current NFT's mint,
-before which deposits went into that mint. It waits while the Lifetime
-results do not exist yet or the mint block is unknown. A count that
-fails is logged and changes nothing, and the move goes on.
+**What it counts.** The deposits of the pool's two coins the wallet's
+LP Position Accounting Ledgers hold, from the block after the last one
+counted up to the block the ledgers are built to, one entry per
+transaction (`receivedDeposits`,
+`src/bot/lp-position-accounting-waiting-deposits.js`, which the Lifetime
+scan takes its deposits from too). The count reads nothing from the
+chain: the ledgers keep every deposit the wallet received, as it came
+in, and the Lifetime scan builds them as its first step. They judge a
+deposit by the one rule ([LP Position Accounting
+Ledgers](#lp-position-accounting-ledgers), `_mayBeDeposit`): one coin
+comes in, nothing goes out, and someone other than the wallet sent the
+transaction. Every rebalance and compound the bot makes, for any
+position, is a transaction the wallet sends, while a deposit is sent to
+the wallet by someone else; so another managed pool's drain, fee
+collection or swap, paying in a coin this pool shares, is no deposit. A
+wrap of the native coin counts once, though the wallet sends it: the
+native coins it wrapped were never counted. A count starts after the
+latest of three blocks: the last block a move's count covered
+(`countedThrough`), the newest mint the Lifetime results cover
+(`lastBlock`), and the current NFT's mint, before which deposits went
+into that mint. It waits while the Lifetime results do not exist yet,
+the mint block is unknown, or the wallet's ledgers are not built yet. A
+count that fails is logged and changes nothing, and the move goes on.
 
 **When it counts** (`src/bot/deposit-count.js`):
 
 - as the first step of every rebalance (`_executeAndRecord`,
   `src/bot/bot-cycle.js`) and every compound (`_executeCompoundInner`,
-  `src/bot/bot-cycle-compound.js`), once the move holds the lock;
-- when a poll sees the wallet's coins rise above what the last poll saw
-  (`countDepositsOnRise`, injected into `updatePnlAndStats` the way the
-  per-NFT figures are). The first poll after a start or a Reload always
-  counts, and so does the first poll after a move's count: the move
-  takes coins from the wallet, so a deposit arriving after its count
-  can leave the wallet below what the last poll saw, and no rise would
-  show it.
+  `src/bot/bot-cycle-compound.js`), once the move holds the lock. It
+  counts what the ledgers hold and waits for nothing; a deposit that
+  landed since the last scan pass is counted by the next count that
+  finds the ledgers built past it;
+- at every poll (`countDepositsOnRise`, injected into
+  `updatePnlAndStats` the way the per-NFT figures are), which counts
+  what the ledgers hold beyond the polls' count.
+
+**A rise the ledgers do not hold yet.** The ledgers grow only when a
+scan pass builds them. So when a poll sees the wallet's coins rise above
+what the last poll saw, it reads the chain's head, one request, and asks
+for a scan pass at every poll until its count covers that block
+(`riseBlock`, kept with the wallet's reading). One request would not do:
+a pass asked for while one runs is dropped (`claimScanStart`,
+`src/bot/scan-state.js`), and the poll that ends a pass runs while that
+pass still holds its claim. A deposit shows once the pass whose Lifetime
+scan reads it ends, not at the poll that sees the rise. The first poll
+after a start or a Reload sees a rise, and so does the first poll after
+a move's count: the move takes coins from the wallet, so a deposit
+arriving after its count can leave the wallet below what the last poll
+saw, and no rise would show it.
 
 **Where it records.** A move's count is the record. Its deposits go into
 the pool's Lifetime results in the epoch cache (`lifetimeHodlAmounts` and
 `freshDeposits`): their coins into the lifetime holding, their entries
 into the deposit list at their own blocks, each naming its transaction,
-and how far the count read (`countedThrough`). `computeDepositUsd` then
-prices the new entries into Total Lifetime Deposit, each at its own
-block's price. A poll's count is held on the bot state instead
-(`_depositOverlay`), priced the same way. The next move's count reads the
-same blocks again and records its own answer in its place, keeping any
-price the poll fetched. The overlay lives in memory, so a restart drops
-it and the first poll counts again.
+and how far the count went (`countedThrough`, the ledgers' last block).
+`computeDepositUsd` then prices the new entries into Total Lifetime
+Deposit, each at its own block's price. A poll's count is held on the
+bot state instead (`_depositOverlay`), priced the same way, with how far
+it covers (`through`). The next move's count takes the same deposits
+again and records its own answer in its place, keeping any price the
+poll fetched. The overlay lives in memory, so a restart drops it and the
+first poll counts again.
 
-**Each deposit counts once.** When the Lifetime scan later reads the
+**Each deposit counts once.** When the Lifetime scan later takes the
 window that ends at the next mint, it leaves out the transactions the
 count recorded (`countedTx` in `computeLifetimeHodl`), and enters each
 of the rest as the count would have: on its own, at its own block and
@@ -1980,12 +2001,9 @@ Moralis gave at the block comes back the same. One read from a
 GeckoTerminal candle of the deposit's own UTC day, the minute's where
 the pool had traded that day (see **Historical Prices**, above), can
 come back a little different when the deposit was first priced before
-that candle closed. A list an earlier version
-saved holds each window it read as one entry at the mint's block,
-naming no transaction; the scan keeps such an entry until the list is
-built again, which the upgrade from 0.9.10 has the first start do (see
-**Additions the Lifetime scan counts**, below). A
-Lifetime scan that ran while a move's count was saved keeps that count
+that candle closed. A saved entry that names no transaction is known by
+its block, and the scan keeps it as it is until the list is built
+again. A Lifetime scan that ran while a move's count was saved keeps that count
 when it writes its results (`withLaterCounts`, used by
 `computeAndCacheHodl`), which it
 reads from the epoch cache; so a count writes the cache with the copy in
@@ -2001,8 +2019,8 @@ pricing of the list. Reload
 Current Position clears the epoch-cache entry, and the count's records
 with it, and drops the overlay and the last wallet reading, so the first
 poll after the rebuild counts from the current NFT's mint again. A count
-still reading the chain when Reload clears the results is dropped, so it
-cannot write the old results back over the rebuild.
+whose deposits are being priced when Reload clears the results is
+dropped, so it cannot write the old results back over the rebuild.
 
 **What the figures add** (`src/bot/counted-deposits.js`, pure):
 
@@ -2010,12 +2028,10 @@ cannot write the old results back over the rebuild.
   counts, so they add only the overlay's entries after the newest mint
   covered (`pollDeposits`). A deposit of a coin another running position
   holds counts in them only where its coins went (below).
-- A rebalance's Activity Log figure sets aside the deposits entered from
-  the old NFT's mint up to the new one, the count's and the Lifetime
-  scan's alike, with the entry an earlier version summed at the mint
-  (`cachedDepositFor`, `src/bot/rebalance-activity-figures.js`); for a
-  coin another running position holds, what the replay below shows the
-  rebalance took (`depositTakenAt`).
+- A rebalance's Activity Log figure adds no counted deposit. Its coins
+  come from the position's LP Position Accounting Ledger, which keeps a
+  deposit its swaps or its mint used apart from the position's own
+  coins ([Activity Log Figures](#activity-log-figures)).
 - The Current IL/G and the Guard add no counted deposit: they count no
   coin in the wallet. A deposit that a compound takes into the NFT
   counts there from the compound's record, with the NFT's minted coins
@@ -2067,9 +2083,9 @@ Deposit change when the deposits it lists are replaced by its part of
 every deposit of its coins (`lifetimeDepositFigure`, and `_computeIL` in
 `src/bot/bot-pnl-il.js`). A deposit of a coin no other running position
 holds comes out as before. A deposit brings one of its pool's coins,
-never both: a transaction in which both come in is a drain or a fee
-collection (`_isDeposit`, `src/bot/wallet-deposits.js`), and a wrap brings
-only the wrapped coin. So a deposit's dollar figure (`usd`) is that one
+never both: a transaction in which two coins come in is no deposit
+(`_mayBeDeposit`, `src/bot/lp-position-accounting-ledger-transactions.js`),
+and a wrap brings only the wrapped coin. So a deposit's dollar figure (`usd`) is that one
 coin's, and is divided as its coins are, with no further field kept.
 Only the running positions take part, as only they share the Wallet
 Residual: coins a stopped position's NFT took, or that left the wallet by
@@ -2104,17 +2120,16 @@ the wallet's coins it took in, counts with the NFT's minted coins in the
 Current IL/G and the Guard (`walletCoinsPutIn`), since the position's
 value now holds them.
 
-**A compound with no such record.** A compound LP Ranger made before it
-kept the record, or one made outside LP Ranger, has its fees worked out
-from the chain instead (`src/bot/compound-fees-on-chain.js`), when a
-rebuild of the compound list meets it. Its collect is the `Collect`
-event just before its deposit (`depositAndCollect`, the rule
-`collectBeforeDeposit` in `src/bot/nft-move-rules.js`); its swap is each
-transaction between the collect and the deposit that sent one of the
-pool's coins from the wallet and paid it the other, found by the
-wallet's outgoing transfers in those blocks and read from its receipt
-(`walletSwapsBetween`, with `exchangeInTx` in `src/bot/swap-exchange.js`);
-its deposit is its `IncreaseLiquidity` event. The fee coins after the
+**A compound with no such record**, such as one made outside LP Ranger,
+has its fees worked out from what the Lifetime scan read instead
+(`src/bot/compound-fees-on-chain.js`), when a rebuild of the compound
+list meets it. Its collect is the `Collect` event just before its
+deposit (`depositAndCollect`, the rule `collectBeforeDeposit` in
+`src/bot/nft-move-rules.js`); its swap is each transaction between the
+collect and the deposit in which the wallet sold one of the pool's coins
+and bought the other, from the position's LP Position Accounting Ledger
+(`walletSwaps`, `src/bot/lp-position-accounting-ledger-reads.js`); its
+deposit is its `IncreaseLiquidity` event. The fee coins after the
 swap are what the collect brought in, less what the swap sold of one
 coin, plus what it bought of the other; of each coin the deposit put
 back its fees first, up to those fee coins, and the rest came from the
@@ -2129,14 +2144,14 @@ sharing of a deposit between positions, above). The Current IL/G's
 holding side counts it, since the position's value holds it.
 The entry keeps the fields (`_feeFields` in
 `src/bot/compound-activity-figures.js`, which keeps the bot's record of
-them first, then an earlier rebuild's), so each compound is read from
-the chain once, and every count reads them as it reads the bot's record
-(`feeRecords`). A swap that cannot be read leaves the fees unknown, so
-the compound counts its whole deposit until a later rebuild reads it.
+them first, then an earlier rebuild's), so each compound is worked out
+once, and every count reads them as it reads the bot's record
+(`feeRecords`). A ledger not built to the deposit leaves the fees
+unknown, so the compound counts its whole deposit until a later rebuild
+works them out.
 A scan pass rebuilds the list while the open NFT holds a compound whose
 fees are not named (`namesNoFeesOn`, `rebuildCompounds` in
-`lifetimeScanPlan`), which an upgrade from 0.9.10 meets at its first
-start for every NFT open then.
+`lifetimeScanPlan`).
 
 **Additions the Lifetime scan counts.** An addition of liquidity to a
 position NFT after its mint is money put in only when another wallet
@@ -2144,37 +2159,23 @@ paid for it (`_additionsPutIn`, `src/bot/lifetime-hodl.js`). One the
 wallet paid for took coins already counted: a deposit counted when it
 reached the wallet, or the position's own leftovers and fees, which
 Lifetime Net P&L counts as the Wallet Residual and the Initial Wallet
-Residual. The addition's receipt decides: a transfer of either of the
-pool's coins out of the wallet in its transaction means the wallet
-paid. LP Ranger's own compounds pay from the wallet, so the scan skips
-the receipt for one its compound list records as Auto or Manual. That
-mark is not needed for the answer: Reload Current Position on a release
-before this one emptied the compound list, and the rebuilt entries
-carry no mark. An addition another wallet paid for counts all of it,
-as a deposit entry of its own, at its own block and naming its
-transaction (`kind: "external"`). An addition whose receipt cannot be
-read stops the scan, which is tried again, rather than being counted on
-a guess. The scan works the additions out again each time it recounts
+Residual. The position's LP Position Accounting Ledger decides: the
+wallet paid when it holds the wallet's coins going into the pool in the
+addition's transaction (an `intoPosition` entry, `walletPaid`,
+`src/bot/lp-position-accounting-ledger-reads.js`), and another wallet
+paid when it holds none, since the wallet's coins then never moved. LP
+Ranger's own compounds pay from the wallet, so the scan does not ask
+for one its compound list records as Auto or Manual. An entry without
+that mark is judged by the ledger like any other addition.
+An addition another wallet paid for counts all of it, as a deposit
+entry of its own, at its own block and naming its transaction (`kind:
+"external"`). An addition the ledger cannot judge, because it is not
+built to its block or is marked to be built again, stops the scan,
+which is tried again, rather than being counted on a guess. An addition
+the wallet paid through another contract, which takes the coins from
+the wallet and pays the pool itself, would read as another wallet's; LP
+Ranger makes none. The scan works the additions out again each time it recounts
 the deposits, keeping only the price each one was given.
-
-A list 0.9.10 saved can hold what this release would not build, in two
-ways. It summed the deposits each rebalance's mint took in into one
-entry at the mint's block, priced at the mint's day, which leaves the
-total of those deposits the list keeps beside it larger than its
-entries naming a transaction add up to; among them can be another
-managed pool's moves, when the two pools share a coin. And it judged an
-addition by the NFT's fees, so it can hold additions the wallet paid
-for, filed at an NFT's mint block with nothing to mark them; such a
-list adds up to more than its first mint plus that total. The upgrade
-from 0.9.10 takes each list holding either out, with the saved Total
-Lifetime Deposit of each position in that pool, whose positions the
-pool's saved rebalance history names
-(`util/migration/from-0.9.10/drop-old-deposit-lists.js`). A list holding
-only its first mint stays, since this release would build the same one.
-The first start then builds each list taken out again by this
-release's rules and prices it. The saved total has to go too, since a
-start that builds a list from nothing prices it only when no total is
-saved.
 
 **Fees the deposit could not take.** A deposit takes only what fits the
 range, so without the swap, or with one coin short after it, some fees
@@ -2275,9 +2276,15 @@ entries. There is no slot for each coin.
 
 This section covers the ledgers' files, the rules that say which
 entries a transaction makes, and the build that brings a wallet's
-ledgers up to date from the blockchain at the end of each scan pass. No
-figure reads a ledger yet. The Activity Log and the panels come to read
-them in the changes after this one, and this section grows with them.
+ledgers up to date from the blockchain as the first step of each scan
+pass's Lifetime scan: the one read of the wallet's coin moves. The rest
+of the bot reads none. A Rebalance entry in the Activity Log takes its
+figures from the position's ledger ([Activity Log
+Figures](#activity-log-figures)); the Lifetime scan takes its deposits,
+who paid for an addition and a compound's swaps from the ledgers
+(`ledgerReadsFor`, `src/bot/lp-position-accounting-ledger-reads.js`);
+and the deposit count takes its deposits from them ([Deposit
+Count](#deposit-count)). The panels do not read the ledgers yet.
 
 ### Where the Ledgers Are
 
@@ -2301,9 +2308,14 @@ the file system, and the name and the contents cannot come to disagree.
 Naming a ledger for its position, not for its pool, leaves room for two
 positions in one pool later.
 
-The names are in `src/lib/lp-position-accounting-ledger-names.js`. Every
-read, write, rename and delete is in
-`src/lib/lp-position-accounting-ledger-files.js`.
+The names are in `src/lib/lp-position-accounting-ledger-names.js`. The
+folder, the check of every file in it, and the read and the delete of a
+ledger are in `src/lib/lp-position-accounting-ledger-files.js`, shared
+because the start-up check and two tools in `util/` come through them
+as well as the bot. Only the bot writes and renames a ledger
+(`src/bot/lp-position-accounting-ledger-writes.js`), and only the bot
+keeps a wallet's file of deposits that wait
+(`src/bot/lp-position-accounting-waiting-deposits.js`).
 `test/data-homes.test.js` fails the build when another module spells
 the folder or the file prefix, or builds a path into the folder.
 
@@ -2311,8 +2323,10 @@ the folder or the file prefix, or builds a path into the folder.
 
 | Key | Holds |
 | --- | --- |
-| `schemaVersion` | The number of the layout, `1`. A file of another layout is refused. |
+| `schemaVersion` | The number of the layout, `2`. A file of another layout is refused. |
 | `lastBlock` | The last block the ledger was built to. The next scan reads on from there. |
+| `pool` | The position's pool: its `address`, its two coins (`token0`, `token1`) and its `fee`. Every NFT of a position is in that one pool, so it is written once. |
+| `rebuildRequested` | Only when set: `true`, the ledger is to be built again from the blockchain. A build sets it on the ledger of a position that is no longer managed; Reload Current Position sets it on the position it reloads. |
 | `entries` | The entries, in the order the blockchain made them. |
 
 Every entry holds its `kind`, the `block` and the transaction
@@ -2334,12 +2348,13 @@ says which way the coins went and what else the entry holds:
 | `goneFromWallet` | out | Coins that left by a transaction that is no part of a rebalance or compound | |
 
 `tokenId` is the NFT the coins came out of or went into. `position` is
-the other position's key, as it was at that block. `depositTxHash` and
+the other position's key with the NFT it held then. `depositTxHash` and
 `depositBlock` name the deposit the coins came from: its transaction
 and its block. `usd` is the coins' dollar value, and is left out while
 no price for it is known: a deposit's at the prices of the deposit's
 own block, and moved coins' at the prices of the block they moved in.
-The build enters no `usd` for moved coins yet.
+The build enters no `usd` yet. The deposit count prices each deposit as
+it records it ([Deposit Count](#deposit-count)).
 
 The layout is a JSON Schema (draft 2020-12), compiled on the app's one
 Ajv instance (`src/lib/lp-position-accounting-ledger-schema.js`). It is
@@ -2359,21 +2374,31 @@ built to the same block as they are:
 
 | Key | Holds |
 | --- | --- |
-| `schemaVersion` | The number of the layout, `1`. A file of another layout is refused. |
+| `schemaVersion` | The number of the layout, `2`, the ledgers' own. A file of another layout is refused. |
 | `lastBlock` | The last block the file was built to: the same block as the wallet's ledgers. |
 | `deposits` | The deposits that wait, the oldest first. |
+| `received` | Every deposit the wallet received, as it came in, the oldest first. |
 
-Each deposit holds its `coin`, the `amount` of it that still waits, and
-the transaction (`txHash`) and `block` it came in. `usd` is the dollar
-value of what still waits, at the prices of the deposit's own block,
-and is left out while no price for it is known. A transaction that uses
-part of a deposit leaves the rest in the file, and one that uses all of
-it takes it out. The entry made for the position then names the deposit
-(`fromDeposit`, above).
+Each deposit that waits holds its `coin`, the `amount` of it that still
+waits, and the transaction (`txHash`) and `block` it came in. `usd` is
+the dollar value of what still waits, at the prices of the deposit's
+own block, and is left out while no price for it is known. A
+transaction that uses part of a deposit leaves the rest in the file,
+and one that uses all of it takes it out. The entry made for the
+position then names the deposit (`fromDeposit`, above).
+
+`received` keeps each deposit whole: its `coin`, its whole `amount`,
+its transaction and its block, with no dollar value. A ledger keeps a
+deposit a position used only as the part it took, and a part that left
+the wallet by hand is in no ledger, so the deposits as they came in are
+kept apart. The Lifetime scan and the deposit count take their deposits
+from them (`receivedDeposits`), one entry for each transaction, and
+read none from the chain. A build that reads on adds the deposits it
+read; a build from the first mint writes the list anew.
 
 The layout is a JSON Schema as a ledger's is (`WAITING_SCHEMA`), with
-one rule checked beside it (`waitingContentProblems`): the deposits are
-in block order, and none is past `lastBlock`.
+one rule checked beside it (`waitingContentProblems`): each list is in
+block order, and none of its deposits is past `lastBlock`.
 
 The wallet's other coins in no ledger have no file. They are what the
 wallet holds beyond its ledgers and its deposits that wait, and the
@@ -2398,9 +2423,10 @@ address they came from or went to (`ledgerTransactions`,
   a mint, or a compound's deposit.
 - **A deposit** is one coin that comes in from anywhere else, in a
   transaction that takes nothing out and that someone other than the
-  wallet sent. That is the rule the deposit count holds to
-  ([Deposit Count](#deposit-count)). A wrap of the chain's native coin
-  is a deposit too, of the wrapped coin.
+  wallet sent (`_mayBeDeposit`). It is the one deposit rule: the
+  Lifetime scan and the deposit count take their deposits by it, from
+  the wallet's file of them ([Deposit Count](#deposit-count)). A wrap of
+  the chain's native coin is a deposit too, of the wrapped coin.
 - **Anything else** that comes in arrived by hand, and anything else
   that goes out left by hand. An unwrap is coins that left.
 
@@ -2450,64 +2476,121 @@ Four cases follow from those rules:
 
 ### How the Ledgers Are Built
 
-A rebalance or a compound writes nothing to a ledger itself. The scan
-pass that follows it does: at the end of every pass, after the Lifetime
-scan and before the Rebalance entries' figures are finished, it builds
-the wallet's ledgers (`_scanAndReconstruct`, `src/bot/bot-recorder.js`,
-calling `buildWalletLedgers`,
-`src/bot/lp-position-accounting-ledger-build.js`).
+A rebalance or a compound writes nothing to a ledger itself. The next
+scan pass of any of the wallet's positions enters its moves: the first
+step of every pass's Lifetime scan builds the wallet's ledgers
+(`_ledgersStep`, `src/bot/bot-recorder.js`, handed to
+`_scanLifetimePoolData`, `src/bot/bot-recorder-lifetime.js`, calling
+`buildWalletLedgers`, `src/bot/lp-position-accounting-ledger-build.js`).
+It runs in every pass whose rebalance history was read, also when the
+Lifetime figures are kept as saved, and the Rebalance entries' figures
+are finished after it. The rest of the Lifetime scan works out no
+figure while the ledgers are not up to date: it takes its deposits from
+them. A pass follows a rebalance that succeeds, and the poll after any
+rebalance or compound asks for one while the ledgers fall short of the
+chain's head (**A rise the ledgers do not hold yet**, under [Deposit
+Count](#deposit-count)).
 
+- **The positions are the wallet's managed positions**: every one saved
+  as managed on this chain and position manager, started yet or not
+  (`managedKeysFor`, `src/bot/position-states.js`, the filter the
+  start-up applies too). The headless bot with none saved covers the one
+  position it runs. No position is known from another's bot state, so
+  what one position's ledger records does not hang on whether another
+  has started, been scanned, or rebalanced.
+- **Each position is known from its records**
+  (`src/bot/lp-position-accounting-ledger-positions.js`). Its pool comes
+  from its ledger's `pool`. A position with no ledger yet has its pair
+  and fee from its pool's history, which the wallet's event caches name
+  in full and list its NFTs in (`walletPoolHistories`,
+  `src/bot/pool-scanner.js`), and its pool's address from its Lifetime
+  results; the position whose scan pass it is has all of it from that
+  pass. Its pool's history also gives each rebalance's mint by its
+  transaction, its first NFT and that NFT's mint, and the last block the
+  pool's scan read. Its records give each compound's deposit by its
+  transaction (`compoundHistory`).
+- **The NFT a transaction names** comes from those records, by the
+  transaction (`ledgerTransactions`,
+  `src/bot/lp-position-accounting-ledger-transactions.js`). Coins into a
+  position's pool go into the NFT its rebalance or compound record names
+  for that transaction. With no record, in a block its pool's scan has
+  read, they go into the NFT it holds, since that scan found no mint
+  there. In a block that scan has not read yet, as another position's
+  rebalance can be before its record is written, the build reads which
+  NFT the position manager minted to the wallet in that one block
+  (`nftsMintedIn`, `src/bot/wallet-transfers.js`). Coins out of a
+  position's pool come out of the NFT it holds: the one its last mint
+  went into.
 - **A wallet's ledgers are built together, to one block.** One
   position's transaction can change another's ledger. So every ledger
-  of the wallet's running positions, and its file of deposits that
-  wait, is built to the chain's head as the build starts, and each
-  holds that block as its `lastBlock`. The next build reads on from the
-  block after it. When no block has passed, it does nothing.
+  of the wallet, and its file of deposits that wait, is built to the
+  chain's head as the build starts, and each holds that block as its
+  `lastBlock`. The next build reads on from the block after it. When no
+  block has passed, it does nothing.
 - **What it reads.** Every transfer of the positions' coins into and
   out of the wallet in those blocks, and every wrap and unwrap of the
   chain's wrapped native coin, grouped by transaction
   (`walletMovesInWindow`, `src/bot/wallet-transfers.js`); the sender of
-  each transaction that may be a deposit; and the wallet's balance of
-  each coin at the block it builds to. The balance, less what the
-  transactions read brought in, less the ledgers and the deposits that
-  wait, is the coins in no ledger where the build starts.
+  each transaction that may be a deposit; the NFTs minted in a block no
+  record covers yet; and the wallet's balance of each coin at the block
+  it builds to. The balance, less what the transactions read brought in,
+  less the ledgers and the deposits that wait, is the coins in no ledger
+  where the build starts.
 - **It builds from the first mint when the files are not whole.** That
-  is when a running position has no ledger, when the wallet has no file
-  of deposits that wait, or when the files' last blocks differ. The
-  wallet's files are then deleted and built again from the earliest
-  first mint among its running positions. So it is at the first build,
-  when a position is first managed, after Reload Current Position, and
-  after a write that was cut short between two files.
-- **It waits for every running position's scan.** A position is
-  described from what its scan pass leaves on its bot state: its pool's
-  address, its first mint, and each NFT it has had with its mint's
-  block (`src/bot/lp-position-accounting-ledger-positions.js`). It is
-  described only once its Lifetime scan is complete
-  (`lifetimeScanComplete`, the flag the Sync badge reads). Its state
-  holds its Lifetime results from the moment LP Ranger starts, restored
-  from its records, and its rebalance events only once a pass has read
-  them. Built in between, a position that has rebalanced would have the
-  one NFT it has now for its whole history. So while the badge of one
-  of the wallet's running positions reads Syncing, no ledger of the
-  wallet is built: after a start, until each position has been scanned;
-  after a rebalance, until the scan that follows it has read the new
-  NFT; and for as long as a position's scan keeps failing.
-- **A position that no longer runs** keeps its ledger through the
-  builds that read on. A build from the first mint drops it, since
-  nothing says any more which transactions were its own.
-- **One build runs at a time for a wallet.** The files are written in
-  one step, with no read of the chain in between, each ledger under its
-  position's key as it is then.
+  is when a managed position has no ledger, or a ledger marked to be
+  built again (`rebuildRequested`), when the wallet has no file of
+  deposits that wait, or when the files' last blocks differ. The
+  wallet's ledgers are then built again from the earliest first mint
+  among its managed positions, each written over its old file and
+  unmarked. So it is at the first build, when a position is first
+  managed, after Reload Current Position, when a position managed again
+  finds its ledger marked, and after a write that was cut short between
+  two files.
+- **The one wait.** A managed position nothing records yet cannot be
+  described, and no ledger of the wallet is built while there is one: a
+  ledger built without it would count its coins as nobody's. That is a
+  newly managed position until its first scan pass has read its
+  history, and one whose history holds no first mint, which Reload
+  Current Position reads again. A build from the first mint also waits
+  for a position whose pool's history is not recorded, as after Reload
+  clears it, since only that history names each NFT's mint. The log
+  names it. The Lifetime scans wait with it, as nothing displays until
+  everything is loaded: a Lifetime scan with figures to work out works
+  out none, logs that its figures wait for the wallet's ledgers, and
+  leaves the Sync badge on Syncing, so the rescan timer runs it again
+  (`poll.lifetimeRescanCheckMs`, 30 minutes as shipped). So at the first
+  start after a position is first managed, or after every scan cache is
+  deleted, a position whose pass runs before that position's first scan
+  shows its Lifetime figures after its next pass.
+- **A position that is no longer managed** keeps its ledger through the
+  builds that read on, and the build marks it to be built again: its own
+  moves, if it made any meanwhile, can only be entered as coins moved by
+  hand. Once it is managed again, its ledger is built anew from the
+  blockchain, so a rebalance it stopped half-way, then finished, counts
+  both tries. A build from the first mint drops it, since nothing says
+  any more which transactions were its own.
+- **One build runs at a time for a wallet, and it writes only what it
+  found.** Another position's pass that reaches its build meanwhile
+  waits for it with its scan still running, so no rebalance or compound
+  of that position starts until then (`src/bot/scan-state.js`). The
+  files are written in one step, with no read of the chain in between,
+  and only if they are as the build found them: each is read again and
+  compared with what it read at its start. A rebalance's rename lands in
+  one step too, so one during the build makes it write nothing, and the
+  next scan pass does the work, all of it again after a build from the
+  first mint.
 
 Two other steps change a ledger's file:
 
 - **A rebalance** gives the position a new NFT and so a new key. The
   step that moves the position to that key renames its ledger
   (`updatePositionState`, `src/bot/position-states.js`).
-- **Reload Current Position** deletes the position's ledger
-  (`_performReset`, `src/bot/reload-position.js`). The scan it starts
-  then finds a running position without one, and builds every ledger of
-  the wallet again from the blockchain.
+- **Reload Current Position** marks the position's ledger to be built
+  again (`markLedger`, from `_performReset`, `src/bot/reload-position.js`):
+  a request, so nothing is cleared before its replacement exists. The
+  scan it starts then builds every ledger of the wallet again from the
+  blockchain, and writes this one unmarked. A Rebalance entry's figures
+  are never finished from a marked ledger.
 
 Nothing in the build may stop a scan pass. A read of the chain that
 fails drops the build with a warning, and the ledgers stand as they
@@ -2521,14 +2604,21 @@ transfers in and one for the transfers out, two more when the wrapped
 native coin is one of them, and one balance read for each coin, over
 the blocks since the last build. A build from the first mint reads the
 same over the wallet's whole history since that mint, chunked as every
-log read is. Each transaction that may be a deposit costs one more
-read, for its sender.
+log read is, which takes hours on a long history at the shipped request
+pace. Each transaction that may be a deposit costs one more read, for
+its sender, and each block whose mints no record covers yet one more,
+for its mints.
+
+So a position whose pass runs a build from the first mint, or waits for
+one, makes no rebalance or compound for that long. The user's ruling,
+2026-12-04, keeps it so, with no code.
 
 The log says what each build did:
 
 ```text
 [ledgers] pulsechain wallet 0x1111…111: the LP Position Accounting Ledgers are built to block 26001200, from block 26001101: 2 transaction(s) read, 5 entries added
-[ledgers] pulsechain wallet 0x1111…111: the LP Position Accounting Ledgers wait for the scan of 1 more running position(s)
+[ledgers] pulsechain wallet 0x1111…111: the LP Position Accounting Ledgers wait for NFT #157149 ⭐🌵🐎: its history has not been read yet; its first scan pass reads it
+[ledgers] pulsechain wallet 0x1111…111: a ledger changed while the LP Position Accounting Ledgers were being built, so nothing was written; the next scan pass builds them
 [ledgers] pulsechain wallet 0x1111…111: the LP Position Accounting Ledgers were not built, and stand as they were until the next scan: <the cause>
 ```
 
@@ -2543,12 +2633,17 @@ The log says what each build did:
 - **Read** (`readLedger`). A position with no file has no ledger yet,
   which is no failure. A file that is there is held to the same check
   on every read.
-- **Rename** (`renameLedger`) and **delete** (`deleteLedger`). A
-  position with no file has nothing to rename or delete.
+- **Rename** (`renameLedger`), **mark** (`markLedger`) and **delete**
+  (`deleteLedger`). A position with no file has nothing to rename, mark
+  or delete. A mark reads and writes the ledger in one step, so a
+  build's check of the files before it writes sees it whole or not at
+  all.
 
-A wallet's file of deposits that wait is read, written and deleted by
-the same code, held to its own layout (`readWaitingDeposits`,
-`writeWaitingDeposits`, `deleteWaitingDeposits`).
+A wallet's file of deposits that wait is read and written through the
+same reader and writer, held to its own layout (`readWaitingDeposits`,
+`writeWaitingDeposits`, `src/bot/lp-position-accounting-waiting-deposits.js`),
+and read for its deposits as they came in (`receivedDeposits`). A build
+from the first mint writes it over whole, so nothing deletes it first.
 
 A file that cannot be read, written, renamed or deleted, or that fails
 its check, is a file failure ([File Failures](#file-failures)). It is
@@ -2610,9 +2705,10 @@ the ledgers' folder itself (`LEDGERS_FOLDER`).
 no npm script, deletes the ledgers of one pool's positions, for every
 wallet ([Cache Utilities](#cache-utilities)). A ledger's file names its
 position and not its pool, so the tool tells the pool from what the
-ledger holds: it deletes a ledger of that chain and NFT contract whose
-every entry is in one of the pool's two coins. The scan that follows
-builds the wallet's ledgers again from the first mint.
+ledger holds: it deletes a ledger of that chain and NFT contract that
+holds an entry, and whose every entry is in one of the pool's two
+coins. The scan that follows builds the wallet's ledgers again from the
+first mint.
 
 Under `node --test` the scan-cache folder is the test process's own
 (`src/lib/scan-cache-dir.js`), so no test reads or writes the
@@ -2628,12 +2724,12 @@ Compound's to three decimal places, since the fees one compound collects
 are often well under 1% of the position (`PCT_DECIMALS`,
 `src/client/web/js/dashboard-activity-figures.js`):
 
-- **Historical** is the figure at the moment the entry is created,
-  right after the rebalance or compound succeeds. It is stored with the
-  entry's record and never worked out again. One kind of rebalance stores
-  it a few minutes later, at the scan pass that follows: one that found
-  its NFT already empty and may be measured from an earlier drain (see
-  below).
+- **Historical** is the figure at the prices of the moment the
+  rebalance or compound happened. It is stored with the entry's record
+  and not worked out again. A Compound's is stored as the compound
+  succeeds. A Rebalance's is stored a few minutes later, at the end of
+  the scan pass that follows it, when the position's ledger holds its
+  swaps (see below).
 - **Current** is the same figure at today's prices. The browser works
   it out from the coins stored with the record, on every status answer,
   using the prices the server sends for the position
@@ -2641,8 +2737,8 @@ are often well under 1% of the position (`PCT_DECIMALS`,
 
 A Rebalance entry's label reads "Impermanent Loss/Gain:", a Compound
 entry's "Percent Gain for Position:". A figure not yet known shows a
-dash. An entry written before these figures existed shows "Old Log:
-Unavailable". Nothing rebuilds it on its own. Reload Current Position
+dash. An entry whose record holds none of these figures shows "Old
+Log: Unavailable". Nothing rebuilds it on its own. Reload Current Position
 rebuilds the position's records, the Activity Log's among them, and
 reloads the page once its scan has finished. Re-scan Prices rebuilds
 the compound list, working out from the chain the figures of each
@@ -2676,153 +2772,121 @@ with one formula.
 ### Rebalance: Impermanent Loss/Gain
 
 A rebalance mints with the wallet's whole balance of the pool's two
-coins, so it reads that balance three times as it goes. It keeps the
-three readings, in whole coins, as `walletReadings`
-(`src/bot/rebalancer-execute.js`):
+coins. That balance can hold more than the position's own coins: a
+deposit that waits, and, of a coin two positions hold, the other
+position's coins. So the entry's coins come from the position's LP
+Position Accounting Ledger, which holds the position's own coins and no
+other ([LP Position Accounting Ledgers](#lp-position-accounting-ledgers)).
+`rebalanceCoinsFromLedger` (`src/bot/rebalance-ledger-coins.js`) reads
+three pairs of whole coins from it, and the event record keeps them:
 
-| Reading       | When it is read                                               |
-| ------------- | ------------------------------------------------------------- |
-| `beforeDrain` | before the old NFT is emptied (`src/bot/rebalancer-pools.js`) |
-| `afterDrain`  | after the old NFT is emptied, before any swap                 |
-| `beforeMint`  | after every swap, just before the mint                        |
+| Figure | What it holds |
+| --- | --- |
+| `beforeRebalance` | The position's own coins as its first swap began, with any that came out of the position again before its last swap |
+| `afterRebalance` | The same coins as its last swap ended |
+| `leftBetweenTries` | Own coins that left between the first swap and the last, to another position or by hand; null when none did |
 
-The coins after the drain are everything the rebalance had to work
-with, and the coins before the mint are the same coins once the swaps
-are done. A deposit the owner made since the last rebalance sits in
-both, though it was never part of the position, so it is set aside:
+**The window.** A rebalance's entries are those after the last time
+coins went into the position's NFT before this mint, and before the mint
+itself. A rebalance does not always go through in one try. An attempt
+can empty the NFT, swap, and stop: the price moved, or a swap or the
+mint failed. The rebalance that later goes through, the bot's or the
+owner's by hand, swaps again before it mints. The window holds every one
+of those swaps, however long ago and whoever made them, and no other
+position's.
 
-- `beforeRebalance` is `afterDrain` less the deposit;
-- `afterRebalance` is `beforeMint` times the rebalance's share of the
-  value: the value of `beforeRebalance` over the value of `afterDrain`,
-  at the rebalance's prices.
+**The position's own coins** are everything its ledger holds as the
+window's first swap begins. Three kinds of entry change them between
+swaps:
 
-Taking the deposit out as its share of the value never leaves a
-negative coin, even when the swaps traded the deposit's coins with the
-rest, and the deposit carries its share of the swaps' cost. The figure
-is the value of `afterRebalance` less the value of `beforeRebalance`,
-over the value of `afterRebalance`, times 100, both at one set of
-prices; negative is a loss (`rebalanceIlPct`). At the rebalance's own
-prices the share cancels out, so the Historical figure needs no
-deposit, and the bot stores it the moment the rebalance succeeds
-(`figuresAtCreation`, `src/bot/rebalance-activity-figures.js`). It is
-priced as the panels price the position: the prices fetched right after
-the mint, with the operator's price overrides applied
-(`applyPriceOverrides`, `src/bot/price-overrides.js`).
+- coins that come out of the position again (`fromPosition`) join them;
+- coins a swap or the mint uses from a deposit, from another position or
+  from the coins in no ledger (`fromDeposit`, `fromAnotherPosition`,
+  `foundInWallet`) are no part of them. A swap sells the position's own
+  coins first, and what it buys is divided by how much of the coin sold
+  each part gave. So money put in from outside carries its own share of
+  the swap's cost, and never reads as a gain;
+- coins that leave (`toAnotherPosition`, `goneFromWallet`) leave both
+  parts in proportion to what each holds of that coin. The own coins'
+  part counts as `leftBetweenTries` when it falls between two swaps.
+  Coins that leave before the first swap are not in `beforeRebalance`,
+  and coins that leave after the last swap change nothing.
 
-**The deposit** is the one the Lifetime accounting already counts for
-the rebalance's mint, in the epoch cache's `lifetimeHodlAmounts.deposits`:
-the entries tagged `kind: "fresh"` after the old NFT's mint and up to
-the new NFT's, each at its own block and naming its transaction. The
-[deposit count](#deposit-count) records them as they arrive, and the
-Lifetime scan enters the rest, whatever arrived after the count's last
-read, the same way (`src/bot/lifetime-hodl.js`). The tag tells the
-wallet's coins that went into the mint apart from an addition another
-wallet paid for (`external`), which names its transaction but never
-passed through the wallet, so it is no deposit waiting there. A list an
-earlier version saved holds the scan's part as one entry at the mint's
-block, naming no transaction, and an entry counted before the tag
-existed counts as fresh when it is the first for its block. For a coin
-another running position holds, the deposits a rebalance took are what
-the replay of the running positions' deposits and moves shows still
-waiting at its mint, whichever position listed them (`depositTakenAt`;
-see [Deposit Count](#deposit-count), "A coin two positions hold"): one
-may have gone into the other position's NFT first. The deposit is
-capped, coin by coin, at
-`beforeDrain`: a deposit a compound has since swept into the position
-is no longer in the wallet; it came out with the old NFT's coins and
-belongs to the rebalance.
+**The figure** is the value of `afterRebalance`, less the value of
+`beforeRebalance` with the value of `leftBetweenTries` taken off it,
+over the value of `afterRebalance`, times 100, all at one set of prices;
+negative is a loss (`rebalanceIlPct`). A rebalance with no swap holds
+the same coins before and after, and its figure is zero.
 
-**A rebalance that finds the NFT already empty** drains nothing, so the
-first two readings are not its own to take. An earlier attempt drained
-the NFT and stopped before its mint, or the owner closed the position,
-and the wallet this rebalance reads as it begins already holds whatever
-that attempt's swaps made of the coins. Left at that reading, the entry
-would compare the wallet with itself after the last swaps and leave the
-earlier swaps out. So its readings hold two more fields:
+An example, at one dollar a coin. Position A is WPLS/HEX and position B
+is WPLS/PLSX, in one wallet:
 
-| Reading      | What it holds                                      |
-| ------------ | -------------------------------------------------- |
-| `atStart`    | the wallet as this rebalance began                 |
-| `drainBlock` | the block of the earlier drain, when one was found |
+1. A's NFT gives back 1,000 of WPLS. A's first try sells 500 of them for
+   490 of HEX, and stops.
+2. B's rebalance mints with the wallet's whole WPLS, A's 500 included.
+3. A's second try sells 245 of HEX for 240 of WPLS, and mints.
 
-As soon as the rebalance has minted, `applyEarlierDrain`
-(`src/bot/earlier-drain.js`) finds the drain, the old NFT's last
-`DecreaseLiquidity` at or before the mint (`drainBefore`), and reads the
-wallet at the end of the block before it and of its own block, as a
-rebuild from the chain does. Those become `beforeDrain` and `afterDrain`.
-When no drain is found, or the wallet cannot be read as of it, both stay
-the wallet as the rebalance began and no `drainBlock` is kept.
+`beforeRebalance` is 1,000 of WPLS, `leftBetweenTries` is 500 of WPLS,
+and `afterRebalance` is 240 of WPLS and 245 of HEX. The 500 that stayed
+became 485, so the figure is -3%. The 500 that went to B is in neither
+position's figure: it is money taken out of A and put into B.
 
-The scan pass uses the drain's readings only when the coins the
-rebalance began with are the coins that drain left, swapped or not
-(`settledReadings`, `src/bot/rebalance-activity-figures.js`):
-
-- no deposit was counted after the drain's block and up to the mint.
-  Such a deposit is in the wallet before the mint and was never in the
-  wallet around the drain, where the deposit set aside is capped, so it
-  would read as a gain;
-- no other running position of the wallet that holds one of the two
-  coins rebalanced or compounded after the drain's block and up to the
-  mint (`anotherHolderMovedIn`, `src/bot/deposit-attribution-inputs.js`,
-  from each position's rebalance events and compound list). A rebalance
-  mints with the wallet's whole balance of its two coins, so another
-  position's takes what this drain left of a coin both hold. The two
-  coins then look as a swap leaves them, less of one and more of the
-  other, and the drain would be measured against coins that went into
-  another position;
-- the wallet as the rebalance began holds what the drain left, or less
-  of one coin and more of the other. Both coins lower, both higher, or
-  one alone moved, means something other than a swap moved them: coins
-  sent out or in. This keeps a position closed long ago, whose coins
-  have since left the wallet, from being measured against that old
-  drain.
-
-Otherwise `atStart` serves as both drain readings, the figures cover
-that rebalance's own swaps alone, and `drainBlock` is dropped. Deposits
-are final only after the scan that follows, so a record that may use the
-drain stores no Historical figure when it is made (`historicalAtCreation`):
-the pass settles its readings, stores the figure, and logs which readings
-it used and why. A record whose drain was not found stores its
-Historical figure at once, as every other does.
-
-**When the coin figures are written.** The Lifetime accounting counts a
-mint's deposits in the scan pass that follows the rebalance, so the
-record waits until then, marked `figuresDue: true`. A rebalance the
-event scanner reads fresh from the chain, after a Reload or on a
-position's first scan, carries the same mark (`src/bot/event-scanner.js`).
-At the end of each scan pass, `finishPassRebalanceFigures`
+**When the figures are written.** A rebalance stores no figure as it is
+made: the ledger holds its swaps only once the scan that follows has
+read them. So its record is marked `figuresDue: true`
+(`src/bot/bot-cycle.js`). A rebalance the event scanner reads fresh from
+the chain, after a Reload or on a position's first scan, carries the
+same mark (`src/bot/event-scanner.js`). At the end of each scan pass,
+after its Lifetime scan has built the wallet's ledgers, `finishPassRebalanceFigures`
 (`src/bot/bot-rebalance-figures.js`) finishes every marked record whose
-mint the deposits cover, the cache's `lastBlock` being at or past the
-mint block:
+mint the position's ledger is built to, its `lastBlock` being at or past
+the mint block:
 
-- the readings come from the record, else from this install's
-  `app-data/rebalance_log.json`, else from the chain: the wallet's
-  balances at the end of the block before the drain, the drain's block,
-  and the block before the mint. The drain is the old NFT's latest
-  `DecreaseLiquidity` at or before the mint, found among the NFT events
-  the pass has already read (`drainBefore`, `src/bot/nft-move-rules.js`);
-- the prices come from the log, with the overrides applied, else from
-  the historical-price lookup at the mint block, which the epoch
-  rebuild has usually cached already.
+- the coins come from the ledger, as above;
+- the prices come from this install's `app-data/rebalance_log.json`,
+  with the operator's price overrides applied (`applyPriceOverrides`,
+  `src/bot/price-overrides.js`), else from the historical-price lookup
+  at the mint block, which the epoch rebuild has usually cached already.
+  The Historical figure is the formula at those prices
+  (`src/bot/rebalance-activity-figures.js`).
 
 The finished record goes into the pool's event cache
 (`updateCachedEvents`, `src/bot/pool-scanner.js`), into the bot's list of
-the position's events, and out with the next status answer. A record
-stays marked while the deposits do not cover its mint, or while it
-needs the chain and the pass could not read the NFT events; the next
-pass tries again. A pass prepares that read whenever a marked record
-has no readings of its own, even when nothing else in the pass reads
-the chain (`prepareSharedRead`, `src/bot/shared-chain-read.js`). So a record
-left marked by a stop during an earlier pass, after every Lifetime
-figure was saved, is finished by the next pass, the one a restart runs
-included. A price that does not come back, a wallet reading that fails, as
-on an endpoint that keeps no past state, or a drain that cannot be
-found, finishes the record with those figures null, which the Activity
-Log shows as dashes. Reload Current Position reads every event again,
-so each is marked once more, and a Historical figure stored as a dash,
-on the record or in the rebalance log, counts as missing: its prices
-are asked for again (`_withFigure`), and a lookup that again answers
-nothing leaves the dash.
+the position's events, and out with the next status answer.
+
+**A record that stays marked.** The pass that follows a rebalance can
+end with the position's ledger not yet built to the mint: its rebalance
+history was not read, so no build ran, or its build failed on a read of
+the chain, wrote nothing because a ledger changed while it ran, or
+waited for a managed position with no records yet
+([How the Ledgers Are Built](#how-the-ledgers-are-built)). The record
+then stays marked, and the log says how many wait. Only a pass of that position finishes its records, so the
+timer that starts a position's scan again runs one while a record waits
+(`rebalanceFiguresDue=true`, `_needsLifetimeRescan`,
+`src/bot/bot-loop.js`; every `poll.lifetimeRescanCheckMs`, half an hour
+as shipped). A price lookup that throws leaves the record marked for
+the next pass too.
+
+**A record finished with dashes.** A price that does not come back
+finishes the record with its Historical figure null and its coins
+stored, so its Current figure still shows. A ledger built past the mint
+that holds no mint of the new NFT finishes it with every figure null,
+and the log says so. The Activity Log shows a null figure as a dash.
+Neither is asked for again on every pass. Reload Current Position reads
+every event again and builds the wallet's ledgers again, so each record
+is marked once more and worked out again from the new ledger.
+
+**What a rebalance still reads of the wallet.** A rebalance reads the
+wallet's balance of the two coins three times as it goes, before the
+drain, after it and just before the mint, because its swaps and its
+mint work with that balance (`walletReadings`,
+`src/bot/rebalancer-execute.js`). The readings go into the rebalance log
+as what LP Ranger read at the time. No figure is worked out from them.
+A rebalance that found its NFT already empty also keeps the wallet as it
+began (`atStart`). That is how the step that records it knows to put in
+what the NFT gave back at its drain as the coins collected, for the
+closing period's exit value (`applyEarlierDrain`,
+`src/bot/earlier-drain.js`).
 
 ### Compound: Percent Gain for Position
 
@@ -2921,32 +2985,23 @@ cannot know it; when the finishing step finishes such an event, it takes
 has kept it for every rebalance. A rebalance this install did not make
 names nothing.
 
-`util/bookkeeping` finds the same transactions on the chain for its
-reports, so the two rules that pair a move's transactions,
-`drainBefore` and `collectBeforeDeposit`, are in
-`src/bot/nft-move-rules.js`, which both use.
+`util/bookkeeping` finds a compound's transactions on the chain for its
+reports too, so the rule that pairs them, `collectBeforeDeposit`, is in
+`src/bot/nft-move-rules.js`, which both use. The rule for a rebalance's
+drain is the report's alone (`drainBefore`,
+`util/bookkeeping/coins-in-transactions-on-wallet/chain.js`): a Rebalance
+entry's figures come from the position's ledger, which needs no search
+for the drain.
 
 ### Limitations of the Figures
 
-- A rebalance that found its NFT already empty is measured from the
-  earlier drain only under the three conditions above. With a deposit
-  after that drain, or another position's rebalance or compound of a
-  shared coin, or a drain that could not be found or read, its figure
-  covers its own swaps alone, so the earlier attempt's swaps are not in
-  it. So does the entry of such a rebalance made before LP Ranger
-  searched for the drain: its record holds the wallet as it began as
-  both drain readings.
-- Another position's own attempt that drained after this NFT's drain and
-  is still waiting for its mint is in no list, so the second condition
-  does not see it. What it put in the wallet of a coin both hold goes
-  into this rebalance's mint and reads as a gain, unless the two coins'
-  shape gives it away.
-- A rebalance rebuilt from the chain whose old NFT was emptied well
-  before the new mint, by hand or by another tool, is read around that
-  earlier emptying, so its figure takes in whatever the wallet did in
-  between.
-- A deposit that arrives during a rebalance, after the drain and before
-  the mint, counts as a gain.
+- A swap of a position's two coins is taken as the position's own: its
+  two coins name it
+  ([Which Entries a Transaction Makes](#which-entries-a-transaction-makes)).
+  So a swap of those two coins that you make by hand, between two of a
+  rebalance's tries, counts in that rebalance's figure.
+- An entry keeps the figures it was finished with until Reload Current
+  Position works it out again from the ledger.
 
 ---
 
@@ -3032,8 +3087,8 @@ Three rules within that module decide correctness:
   link in it — and on such a pool `firstMint*` names a different NFT
   entirely. Using its block would date the chain's first NFT from
   another NFT's mint. `chainFirst*` is preferred because its id always
-  matches; `firstMint*` is the fallback for caches written before
-  `chainFirst*` existed, and a mismatch on both falls through to
+  matches; `firstMint*` is the fallback for a cache that holds no
+  `chainFirst*`, and a mismatch on both falls through to
   `supplementMintFromChain`.
 
 ### Cost
@@ -3125,30 +3180,28 @@ inputs its consumers use:
 
 #### One read per pass
 
-A scan pass can need the chain's history three times: epoch
-reconstruction wants Collect and DecreaseLiquidity for the closed NFTs,
-the lifetime figures want all three event types for every NFT, and a
-Rebalance event waiting for its Activity Log figures with no wallet
-readings of its own wants its old NFT's DecreaseLiquidity, to find the
-drain. The others are subsets of the lifetime read, so when it is going
-to be made in that pass, reconstruction takes its histories out of it
-(`collectAndDrainOf`) rather than making its own, and the figures find
-their drains in it. A read shared this way is made once however many
-consumers ask (`shareRead`).
+A scan pass can need the chain's history twice: epoch reconstruction
+wants Collect and DecreaseLiquidity for the closed NFTs, and the
+lifetime figures want all three event types for every NFT. The first is
+a subset of the second, so when the lifetime read is going to be made
+in that pass, reconstruction takes its histories out of it
+(`collectAndDrainOf`) rather than making its own. A read shared this way
+is made once however many consumers ask (`shareRead`). A Rebalance event
+waiting for its Activity Log figures asks for none: its figures come
+from the position's ledger
+([Activity Log Figures](#activity-log-figures)).
 
 - **The bot.** `_scanAndReconstruct` asks as soon as the event scan has
   found the chain (`prepareSharedRead`, `src/bot/shared-chain-read.js`).
-  When the lifetime scan will read (`lifetimeScanPlan`), or a waiting
-  Rebalance event has no readings of its own (`figuresNeedNftEvents`),
-  the pass prepares the read (`prepareLifetimeRead`,
+  When the lifetime scan will read (`lifetimeScanPlan`), the pass
+  prepares the read (`prepareLifetimeRead`,
   `src/bot/bot-recorder-lifetime.js`) and hands it to reconstruction; the
-  lifetime scan and the figures then use the same read. When the read
-  runs, it looks up the pool's creation block and decides whether the
-  resume buffer can still be trusted, and whether to use it at all: a
-  read that runs while the plan finds no lifetime figures to work out,
-  as one for the figures alone does, uses none. The lifetime scan's
-  success releases the buffer, and such a read can run after that, so
-  one it refilled would stay held into a later scan.
+  lifetime scan then uses the same read. When the read runs, it looks up
+  the pool's creation block and decides whether the resume buffer can
+  still be trusted, and whether to use it at all: a read that runs while
+  the plan finds no lifetime figures to work out uses none. The lifetime
+  scan's success releases the buffer, and such a read can run after
+  that, so one it refilled would stay held into a later scan.
 - **The unmanaged view.** Nothing to share: it builds no epochs, because
   it renders no Per-Day P&L, and reads no chain.
 
@@ -3156,7 +3209,7 @@ Three rules keep the sharing sound:
 
 | Rule | Why |
 | --- | --- |
-| Reconstruction shares only a read another step will want | Otherwise it pays for a third event type and the live NFT to save nothing; with nothing else reading, its own two-type read is cheaper. A waiting Rebalance event whose readings turn out to be in the rebalance log never asks for the read, so in that rare pass reconstruction pays for the larger read alone |
+| Reconstruction shares only a read another step will want | Otherwise it pays for a third event type and the live NFT to save nothing; with nothing else reading, its own two-type read is cheaper |
 | A shared read covers each NFT's whole history | Reconstruction values each closed NFT over its whole life. A lifetime read always starts from the pool's creation block, lifted to the chain's first mint. That holds even if every figure is saved after the read was prepared. `test/bot-recorder-lifetime-share.test.js` pins it for every state |
 | The lifetime scan reuses the pass's read only for the chain it was prepared for (`chainSignature`: the live NFT, every NFT with its mint block, and the chain's first mint) | Reconstruction can run long enough for a manual rebalance to land. A read prepared before it describes a chain that no longer exists, so the scan reads afresh and logs why |
 
@@ -3171,9 +3224,6 @@ failure means:
   rest are skipped, and the short history schedules another attempt.
 - **A shared read** — the failure is not kept, so the next consumer in
   the pass or request makes its own attempt rather than inheriting it.
-  The Activity Log figures are one consumer, asking once for all their
-  waiting Rebalance events (`_nftEventsOnce`), so a failure leaves them
-  all waiting for the next pass rather than starting a read for each.
 
 That is affordable because a chain costs minutes, and because transient
 RPC failures are retried per request beneath the batch.
@@ -3205,21 +3255,22 @@ The last takes its floor from `result.mintBlockNumber`, which
 runs.
 
 A fourth reads a single NFT's newest events only. A rebalance that found
-its NFT already empty takes that NFT's final `Collect` and its last
-`DecreaseLiquidity` (`src/bot/earlier-drain.js`; see
+its NFT already empty takes that NFT's final `Collect` from a read of
+its newest `Collect` events
+(`src/bot/earlier-drain.js`; see
 [Sequence View](#sequence-view), "A rebalance that finds the NFT already
 empty"). It has the same floor, the NFT's mint
 when the position's rebalance events name it and the pool's floor
 otherwise, and the same head. It walks the windows from the head down
-and stops at the first that holds each event (`fetchNewestNftEvents`,
+and stops at the first that holds one (`fetchNewestNftEvents`,
 `src/bot/nft-events-batch.js`), because it runs while the rebalance lock
-is held and the events it wants are the newest. Its floor is reached
-only for an NFT that has no such event.
+is held and the event it wants is the newest. Its floor is reached
+only for an NFT that has no `Collect`.
 
 `test/nft-scan-floor-coverage.test.js` enforces this. It identifies a
 per-NFT scan two ways — by helper name (`scanNftEvents`,
 `detectCompoundsOnChain`, `scanCollectAndDrain`,
-`scanNewestCollectAndDrain`, and `scanChainNftEvents`,
+`scanNewestCollect`, and `scanChainNftEvents`,
 `fetchChainNftEvents` and `fetchNewestNftEvents` in the batch module)
 and by shape, where a
 chunked scan whose `label` interpolates a `tokenId` is per-NFT whatever
@@ -4000,8 +4051,8 @@ pool-address-keyed disk caches in `app-data/scan-cache/`.
   filtering, the file itself is deleted). It also deletes the LP
   Position Accounting Ledger of every position in the pool
   (`util/cache/clean-pool-cache-ledgers.js`): a ledger of that chain
-  and NFT contract whose every entry is in one of the pool's two coins,
-  whatever its wallet and the pool's fee
+  and NFT contract that holds an entry, and whose every entry is in one
+  of the pool's two coins, whatever its wallet and the pool's fee
   ([LP Position Accounting Ledgers](#lp-position-accounting-ledgers)).
   Token0, token1, and fee are
   resolved via RPC (`pool.token0/1/fee()`). Caches that aren't
@@ -4010,8 +4061,8 @@ pool-address-keyed disk caches in `app-data/scan-cache/`.
 
   **`--chain` and `--nft-factory` are required** so the 5-dimensional
   pool scope (blockchain + nft-factory + token0 + token1 + fee) is
-  matched exactly across every surface; wallet is the only intentionally
-  wildcarded dimension. Find both in the in-app **Pool Details** dialog:
+  matched exactly. Wallet is left open on every surface, and the fee on
+  the ledgers' too, since a ledger names its coins and no pool. Find both in the in-app **Pool Details** dialog:
   blockchain is the subtitle beneath the title; nft-factory is the
   "NFT Contract" row. `--chain` accepts either the abbreviated key
   (e.g. `pulsechain`) or the full display name (e.g. `PulseChain`),
@@ -4148,9 +4199,10 @@ One home for each kind of data:
 - **`app-data/position-records.json`** — what the bot worked out or
   recorded about each position (`src/lib/util/position-records.js`).
 - **`app-data/scan-cache/`** — what was read from the blockchain or a
-  price service; rebuilt if deleted, at about an hour per position
-  (`src/lib/scan-cache-dir.js`). Each position's LP Position Accounting
-  Ledger is in a folder of its own inside it
+  price service; rebuilt if deleted, at about an hour per position, plus
+  hours for the ledgers on a long history (`src/lib/scan-cache-dir.js`).
+  Each position's LP Position Accounting Ledger is in a folder of its
+  own inside it
   ([LP Position Accounting Ledgers](#lp-position-accounting-ledgers)).
 - **`app-data/util/bookkeeping/`** — the csv reports the bookkeeping
   tools in `util/bookkeeping/` write, one per wallet, range of days and
@@ -4562,21 +4614,21 @@ page reads it through `uiSetting`.
    there with a folder of its own, its path from `ledgerPath`
    (`src/lib/lp-position-accounting-ledger-files.js`).
 
-### One-Time Migration from the Legacy Layout
+### Runtime Files Found at the Project Root
 
 As the server, the headless bot and `scripts/import-wallet.js` load,
 `migrateAppConfig()` (`src/lib/migrate-app-config.js`) looks at the
-project root for the runtime files of the old layout. It moves
+project root for runtime files that belong in `app-config/` or
+`app-data/`. It moves
 `.bot-config.json`, `.wallet.json` and `api-keys.json` into
 `app-config/user-configurable/` (as `bot-config.json`, `wallet.json`
 and `api-keys.json`), and `rebalance_log.json` into `app-data/`. It
 deletes `.bot-config.backup.json` and `.bot-config.v1.json`, which
 nothing reads. Running it again changes nothing:
 
-- **Fresh install** (no such file at the root) → does nothing, and
-  creates no folder.
-- **Upgrade** → `fs.renameSync` each root file into place, logging each
-  move.
+- **No such file at the root** → does nothing, and creates no folder.
+- **A root file, and none at its destination** → `fs.renameSync` it
+  into place, logging each move.
 - **Conflict** (a root file and the file at its destination both exist)
   → refuses that file, logs a warning, and leaves both untouched so the
   operator can resolve it by hand.
@@ -5109,13 +5161,13 @@ What happens when the process starts, in order:
    `CHAIN_NAME`, and runs the startup checks that stop the process on a
    setting outside its range (see
    [Reading Configuration Values](#reading-configuration-values)).
-4. **Legacy config migration runs.** `migrateAppConfig()` moves any
-   root-level file of the old layout to its home: `.bot-config.json`,
+4. **Runtime files at the project root are moved.** `migrateAppConfig()`
+   moves each to its home: `.bot-config.json`,
    `.wallet.json` and `api-keys.json` into `app-config/user-configurable/`,
    `rebalance_log.json` into `app-data/`; it deletes
    `.bot-config.backup.json` and `.bot-config.v1.json`. Idempotent — a
    no-op once the root holds none. See
-   [One-Time Migration from the Legacy Layout](#one-time-migration-from-the-legacy-layout).
+   [Runtime Files Found at the Project Root](#runtime-files-found-at-the-project-root).
 5. **On-disk bot config is loaded.** `loadConfig()` reads
    `app-config/user-configurable/bot-config.json`. A successful load
    also writes the sibling
@@ -5748,9 +5800,10 @@ everything and returns null). The throw propagates to Manage's start,
    `unavailable` with `{ error: "pool-info-unavailable", message: err.message, tokenId }`,
    which the server answers as **`HTTP 503`** with that body
    (`src/server/bot-result.js`).
-2. Runs the existing cleanup (drops the in-memory bot state, restores
-   prior disk-config status, clears its entry in the `_starting` map), so a
-   subsequent Manage click starts from a clean slate.
+2. Runs the existing cleanup (drops the in-memory bot state, puts back
+   the position's disk-config slot as it was before Manage saved it as
+   managed, and saves that, clears its entry in the `_starting` map), so
+   a subsequent Manage click starts from a clean slate.
 
 The dashboard's `_handleManageFailure` in
 `src/client/web/js/dashboard-events-manage.js` recognizes the
@@ -6009,10 +6062,12 @@ permanently disable the escape hatch.
    lifetime HODL amounts and fresh-deposit totals, so the fresh scan
    recomputes them.
 4. Clear the pool's event cache file (`clearPoolCache(position, wallet)`),
-   and delete the position's LP Position Accounting Ledger
-   (`deleteLedger`). The scan this reload starts then finds a running
-   position without a ledger, and builds every ledger of the wallet
-   again from the blockchain
+   and mark the position's LP Position Accounting Ledger to be built
+   again (`markLedger`). The scan this reload starts reads the pool's
+   history again, then builds every ledger of the wallet again from the
+   blockchain and writes this one unmarked: hours on a long history,
+   while every other position whose pass waits for that build makes no
+   rebalance or compound
    ([How the Ledgers Are Built](#how-the-ledgers-are-built)).
 5. Reset the same fields on the live bot state and set
    `_needsFullRescan = true`, `_needsEpochRebuild = true`,
@@ -6040,7 +6095,8 @@ permanently disable the escape hatch.
    before any later poll can land. Until every move of the position is
    cleared, the scan waits instead (`_scanWaiting`) and starts when the
    poll that clears the move ends. The returned promise is dropped so
-   the HTTP response does not wait on a scan that runs for minutes.
+   the HTTP response does not wait on a scan that runs for minutes to
+   hours.
 7. Respond `200 { ok: true, message: "Reload started", liveKey }`.
 
 **Not called by any bot code path.** Reserved for the user's escape

@@ -29,6 +29,9 @@ const { describe, it, before, beforeEach } = require("node:test");
 const assert = require("node:assert/strict");
 const { indexHtmlDocument } = require("./helpers/index-html");
 const { learnUiSettings } = require("./helpers/ui-settings");
+const {
+  withFinishedFigures,
+} = require("../src/bot/rebalance-activity-figures");
 
 let figs;
 let act;
@@ -155,16 +158,36 @@ describe("figuresView", () => {
     assert.ok(Math.abs(view.current - 6.25) < 1e-9, String(view.current));
   });
 
-  it("leaves Current unknown for a rebalance whose coins are still due", () => {
-    const due = {
-      txHash: REBALANCE_TX,
-      figuresDue: true,
-      historical: { impermanentLossGainPct: LOSS_PCT },
-    };
-    const view = figs.figuresView("rebalance", due, stateAt(1, 1));
-    assert.deepEqual(view, { old: false, historical: LOSS_PCT, current: null });
-    const rebuilt = { txHash: REBALANCE_TX, figuresDue: true };
-    assert.deepEqual(figs.figuresView("rebalance", rebuilt, stateAt(1, 1)), {
+  it("takes off a rebalance's coins before those that left between two of its tries", () => {
+    /*-
+     *  Of the 1,000 of token0 the swaps began with, 400 left to another
+     *  position between two tries. At $1 and $2: before $1,200 less
+     *  $400, after 500 of token0 and 190 of token1, $880: a gain of $80.
+     */
+    const view = figs.figuresView(
+      "rebalance",
+      rebalanceRecord({
+        afterRebalance: { amount0: 500, amount1: 190 },
+        leftBetweenTries: { amount0: 400, amount1: 0 },
+      }),
+      stateAt(1, 2),
+    );
+    assert.ok(
+      Math.abs(view.current - (80 / 880) * 100) < 1e-9,
+      String(view.current),
+    );
+    // A record with none, null or made before records held it, is as before.
+    const none = figs.figuresView(
+      "rebalance",
+      rebalanceRecord({ leftBetweenTries: null }),
+      stateAt(1, 2),
+    );
+    assert.ok(Math.abs(none.current - 6.25) < 1e-9, String(none.current));
+  });
+
+  it("leaves both figures unknown for a rebalance whose figures are still due", () => {
+    const due = { txHash: REBALANCE_TX, figuresDue: true };
+    assert.deepEqual(figs.figuresView("rebalance", due, stateAt(1, 1)), {
       old: false,
       historical: null,
       current: null,
@@ -262,6 +285,25 @@ describe("an entry's figures in the Activity Log", () => {
     ]);
   });
 
+  it("show a dash for each figure of a Rebalance the bot finished without them, not Old Log", () => {
+    /*-
+     *  The record as the bot stores it when the position's ledger is
+     *  built past the rebalance and holds no mint of its NFT: finished,
+     *  with no figure known (src/bot/rebalance-activity-figures.js). The
+     *  position's prices are there, so only the record keeps Current
+     *  unknown.
+     */
+    const finished = withFinishedFigures(
+      { txHash: REBALANCE_TX, newTokenId: "7", figuresDue: true },
+      {},
+    );
+    drawRebalance(finished, stateAt(1, 1));
+    assert.deepEqual(shown(), [
+      "Impermanent Loss/Gain:",
+      "Current: — · Historical: —",
+    ]);
+  });
+
   it("are left out of every other kind of entry", () => {
     act("i", "start", "Bot started", "Watching NFT #7");
     assert.equal(shown(), null);
@@ -352,17 +394,13 @@ describe("refreshActivityCurrent", () => {
     assert.equal(figuresLine(), "Current: -1% · Historical: -1%");
   });
 
-  it("fills in Historical too, for an entry whose Historical waits for the scan", () => {
+  it("fills in both figures of a new rebalance once the scan that follows has finished it", () => {
     /*-
-     *  A rebalance that found its position already emptied stores no
-     *  Historical figure when it is made: the scan that follows settles
-     *  which coins it started with, and stores the figure then.
+     *  A rebalance stores no figure as it is made: its coins come from
+     *  the position's ledger, which holds its swaps only once the scan
+     *  that follows has read them.
      */
-    const due = {
-      txHash: REBALANCE_TX,
-      figuresDue: true,
-      historical: { impermanentLossGainPct: null },
-    };
+    const due = { txHash: REBALANCE_TX, figuresDue: true };
     drawRebalance(due, stateAt(1, 1));
     assert.equal(figuresLine(), "Current: — · Historical: —");
     figs.refreshActivityCurrent({

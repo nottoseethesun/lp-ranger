@@ -5,10 +5,9 @@
  * @description Tests for the pure helpers backing the sortable modal
  *   table in `src/client/web/js/dashboard-all-positions-stats.js`:
  *   - `_computeNumerics` — Net P&L / Profit / IL formulas mirrored
- *     from `_resolveKpiTotals`.  Previously private, now exported.
+ *     from `_resolveKpiTotals`.
  *   - `_sortRows` — stable sort with null-bubbles-to-bottom.
- *     Previously private, now exported.
- *   - `daysAliveFor`, `applyPerDay`, `applyWeighted` — already exported.
+ *   - `daysAliveFor`, `applyPerDay`, `applyWeighted`.
  *
  *   Uses jsdom + direct import of the real module.  No mirror.
  */

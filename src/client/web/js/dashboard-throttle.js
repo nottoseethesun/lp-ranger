@@ -606,12 +606,9 @@ export function saveMaxReb() {
   const n = parseInt(g("inMaxReb")?.value, 10);
   _saveSingleConfig("inMaxReb", "maxRebalancesPerDay", () => n);
 }
-/*- `saveSlippage` (and its `_validSlip` validator) was removed when
- *  the single "Slippage Tolerance" input was replaced by two per-token
- *  inputs (slippagePctToken0 / slippagePctToken1) driven by
- *  dashboard-per-token-slippage.js.  The per-position `slippagePct`
- *  that row used to save is retired and dropped on load; every swap
- *  now asks `resolveSlippagePct` for the destination token's value. */
+/*- Slippage is two per-token inputs (slippagePctToken0 /
+ *  slippagePctToken1), saved by dashboard-per-token-slippage.js; every
+ *  swap asks `resolveSlippagePct` for the destination token's value. */
 
 /** Update the complement offset input when one changes. */
 export function updateOffsetComplement(sourceId) {

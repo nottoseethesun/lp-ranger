@@ -39,7 +39,7 @@ can cost an operator real money.
 The 95% figure is not yet a gate in `npm run check`. Measure it as
 described below whenever a file in a region changes.
 
-### Swap and aggregator (since 2026-10-16)
+### Swap and aggregator
 
 Every swap a rebalance or a compound makes runs through these files:
 
@@ -58,12 +58,11 @@ Every swap a rebalance or a compound makes runs through these files:
 | `src/bot/slippage-resolver.js` | Which slippage figure a swap uses |
 | `src/bot/rebalancer-pools.js` | The shared ABIs and constants, the deadline and approvals (`_ensureAllowance`), the pool's state read with its retries, and liquidity removal |
 
-Measured 2026-10-18, on Node 24 and Node 22:
+Coverage, as `npm run check` reports it:
 
-- **Lines.** 100% in every file, on both.
-- **Branches.** 100%, except two files, the same on both:
-  `rebalancer-aggregator.js` 98.9% (88 of 89) and `rebalancer-swap.js`
-  98.9% (93 of 94). The branch each misses is listed below.
+- **Lines.** 100% in every file.
+- **Branches.** 100%, except one branch each in
+  `rebalancer-aggregator.js` and `rebalancer-swap.js`, listed below.
 
 A branch inside a block counts only once some test runs that block, so a
 file's branch total can move by one between Node versions, or after a

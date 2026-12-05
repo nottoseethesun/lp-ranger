@@ -7,8 +7,8 @@
  * positions as src/bot/position-states.js shows each position.
  *
  * Coin `0xc` stands for WPLS: the asking position's pool contains it as
- * its token0 and the other position's pool as its token1, as #167040's
- * PulseX/WPLS pool and #164743's WPLS/Gold Pieces pool both contain WPLS.
+ * its token0 and the other position's pool as its token1, as a PulseX/WPLS
+ * pool and a WPLS/Gold Pieces pool both contain WPLS.
  * The wallet holds 30 of it.
  */
 

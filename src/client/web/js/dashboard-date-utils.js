@@ -32,18 +32,15 @@ export function pickEarliestDate(candidates) {
 /**
  * Convert a `hodlBaseline.mintTimestamp` value to Unix seconds.
  *
- * Historically the server wrote three different shapes for this field:
+ * The field can hold three shapes:
  *   - Unix seconds (number) — the canonical form.
- *   - ISO string ("YYYY-MM-DDTHH:MM:SS.sssZ") — written by the patch path
- *     in `_patchMintTimestamp` and the publish path in `_publishBaseline`
- *     before normalization.  A record saved by an older release in
- *     `app-data/position-records.json` can still carry these.
- *   - Unix milliseconds (number > 1e12) — never intentional but defended
- *     here as a safety net.
+ *   - ISO string ("YYYY-MM-DDTHH:MM:SS.sssZ") — a record in
+ *     `app-data/position-records.json` can carry one.
+ *   - Unix milliseconds (number > 1e12) — defended here as a safety net.
  *
  * Returns Unix seconds (number) or null when the input cannot be parsed.
  *
- * @param {number|string|null|undefined} v  Mint timestamp in any historical shape.
+ * @param {number|string|null|undefined} v  Mint timestamp in any of those shapes.
  * @returns {number|null}  Unix seconds, or null.
  */
 export function toMintTsSeconds(v) {
@@ -77,10 +74,9 @@ export function toMintTsSeconds(v) {
  *      (set by the event scanner; persisted in per-position bot state).
  *
  * All four are per-position fields on the poll payload — there is no
- * module-level cache. This is deliberate: a previous implementation cached
- * `poolFirstMintDate` at module scope and never cleared it between pool
- * switches, so the first pool's start date stuck across every subsequent
- * pool ("44.91 days for everything" prod bug, 2026-04-28).
+ * module-level cache. This is deliberate: a module-level cache would have
+ * to be cleared on every pool switch, or the first pool's start date
+ * would stick across every later pool.
  *
  * @param {object} d  Poll payload for the active position.
  * @returns {string|null}  YYYY-MM-DD start date, or null when none available.

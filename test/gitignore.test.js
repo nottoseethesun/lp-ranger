@@ -39,8 +39,8 @@ describe(".gitignore safety", () => {
   it("ignores everything at the top level of app-config/ (glob)", () => {
     // Only the two whitelisted subdirectories (app-defaults-for-user-
     // configurable/ and user-configurable/) are tracked under
-    // app-config/.  This glob covers any stray legacy runtime file
-    // that drops back at the top level (e.g. from an older release).
+    // app-config/.  This glob covers any stray runtime file at the top
+    // level.
     assert.ok(
       lines.includes("app-config/*"),
       "app-config/* should be in .gitignore to cover stray runtime files",

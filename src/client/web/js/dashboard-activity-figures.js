@@ -120,6 +120,7 @@ function _rebalanceView(record, state) {
             record.afterRebalance,
             p.price0,
             p.price1,
+            record.leftBetweenTries,
           ),
   };
 }

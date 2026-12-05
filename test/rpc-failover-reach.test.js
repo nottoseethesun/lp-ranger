@@ -155,7 +155,7 @@ describe("a failover moves the pool-state read", () => {
      *  it keeps asking after a failover is an endpoint the failover did
      *  not move. */
     const { lib, asked } = poolStateEthers();
-    /*- The rpc layer is given this mock, because the read now uses the
+    /*- The rpc layer is given this mock, because the read uses the
      *  providers it holds rather than building its own. */
     sendTx.init({ urls: URLS }, lib);
     condemn(URLS[0]);
@@ -313,7 +313,7 @@ describe("a failover moves the can-reopen balance read", () => {
      *  a wasted request: the Can-Reopen check reports on balances read
      *  from an endpoint the bot has already given up on. */
     const seen = [];
-    /*- The balance read now takes its provider from the rpc layer, so
+    /*- The balance read takes its provider from the rpc layer, so
      *  that layer is given the stub whose endpoint the double records. */
     sendTx.init({ urls: URLS }, CAN_REOPEN_LIB);
     condemn(URLS[0]);

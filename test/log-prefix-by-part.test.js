@@ -7,8 +7,8 @@
  *   it with no server; a module in src/server/ never logs `[bot]`; and a
  *   module in src/lib/, which both programs load, logs neither, since it
  *   cannot know which one runs it, so it names its own subsystem instead.
- *   Code that moved from one part to another kept the old part's prefix
- *   until 2026-11-24, when 23 bot lines still read `[server]`. Read from
+ *   Code moved from one part to another keeps the old part's prefix
+ *   unless something checks it. Read from
  *   source, as every module logs through `log.info`/`warn`/`error`/`debug`
  *   (src/lib/log.js), whose first argument opens with the prefix.
  */

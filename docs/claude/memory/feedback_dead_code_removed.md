@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: feedback
   originSessionId: d369b37d-2a0a-4f23-a78a-ed163018a4c8
-  modified: 2026-11-27T21:08:12.935Z
+  modified: 2026-12-04T17:44:18.078Z
 ---
 
 # Dead code is removed
@@ -53,6 +53,14 @@ also tells the next reader the value can be missing, which is false.
   and the import as still calling the waiting stop, and the user had to
   point out that removing that was the change ("please be more
   careful").
+
+- **After removing a caller, grep each function it called**, in the
+  same change and before the commit: one left with no caller under
+  `src/`, `util/` and `scripts/` goes too, with its tests. Stage 4 of
+  the ledger work (2026-12-04) removed the wallet reads around an
+  earlier drain and left `countedCoinsAfter` and `readBalanceUnitsAt`
+  called by tests alone; an audit found them, and the user asked why
+  they were left for review ([[feedback_audit_same_as_previous]]).
 
 Related: [[feedback_never_hard_code_a_chain]],
 [[feedback_one_literal_per_shipped_default]],

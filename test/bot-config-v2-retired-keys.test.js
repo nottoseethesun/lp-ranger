@@ -39,7 +39,7 @@ describe("saveConfig drops retired keys", () => {
    *  has: without it the stripped slot is status-only, which the
    *  phantom purge removes on load — a different mechanism, and not
    *  the one under test here. It must be a key that is NOT retired,
-   *  which is why it is not the single `slippagePct` it used to be.
+   *  which is why it is not the single `slippagePct`.
    */
   function saveAndReload(extra) {
     const dir = tmpDir();

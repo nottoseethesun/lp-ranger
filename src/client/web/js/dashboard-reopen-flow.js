@@ -31,13 +31,6 @@ import { _postRebalance } from "./dashboard-rebalance-confirm.js";
  */
 export async function runReopenFlow(active, opts) {
   const { formatPositionSpec, handleManageFailure } = opts;
-  /*- The legacy lazy-import of `openRebalanceRangeModal` used to
-   *  break a circular dependency between the reopen flow and the old
-   *  Rebalance-with-Updated-Range modal.  That modal is deleted in a
-   *  follow-up commit; the intro modal now POSTs
-   *  `/api/position/manage` directly via the shared `_postRebalance`
-   *  helper in `dashboard-rebalance-confirm.js`.  No cycle remains. */
-
   let res;
   try {
     res = await fetchWithCsrf("/api/position/can-reopen", {

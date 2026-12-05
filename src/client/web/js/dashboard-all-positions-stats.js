@@ -417,9 +417,8 @@ function _renderCurrentValue(rows) {
   const el = g("allPositionsStatsCurrentValue");
   if (el === null) return;
   const n = rows.length;
-  /*- Clear first.  The previous version assigned textContent, which
-   *  replaced whatever was there; appending nodes does not, and this
-   *  runs on every re-render (sort, radio change, poll). */
+  /*- Clear first: appending nodes does not replace what is there, and
+   *  this runs on every re-render (sort, radio change, poll). */
   el.replaceChildren();
   if (n === 0) return;
   const noun = n === 1 ? "managed position" : "managed positions";

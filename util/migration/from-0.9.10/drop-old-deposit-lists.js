@@ -3,10 +3,10 @@
 /**
  * @file util/migration/from-0.9.10/drop-old-deposit-lists.js
  * @description
- * A migration step: take out each deposit list that 0.9.10 or earlier
- * built in a way this release does not, with the Total Lifetime Deposit
- * priced from it, so the first start of this release builds the list
- * again from the blockchain and prices it again.
+ * A migration step: take out each saved deposit list in a shape the
+ * Lifetime scan does not build, with the Total Lifetime Deposit priced
+ * from it, so the next start builds the list again from the blockchain
+ * and prices it again.
  *
  * For each pool a position is in, LP Ranger keeps the list of every
  * deposit into it, each with its coins and the block it is priced at, in
@@ -17,26 +17,25 @@
  * (`totalLifetimeDepositUsd`, `app-data/position-records.json`); the
  * Lifetime IL/G measures against the list's coins.
  *
- * 0.9.10 built such a list in two ways this release does not:
+ * The step takes out a list in either of two shapes:
  *
- * - It summed the deposits each rebalance's mint took in into one entry
- *   at the mint's block, so Total Lifetime Deposit priced them all at the
- *   mint's day. This release enters each deposit on its own, at its own
- *   block and naming its transaction (src/bot/lifetime-hodl.js). Among
- *   those deposits 0.9.10 also counted the coins another managed pool's
- *   rebalance or compound brought the wallet, when the two pools share a
- *   coin; this release counts no transaction the wallet sent itself as a
- *   deposit (src/bot/wallet-deposits.js).
- * - It judged an addition of liquidity to a position NFT after its mint
- *   by the NFT's fees. Once the NFT's additions passed the fees it had
- *   collected, all of the addition was money put in, filed at the NFT's
- *   mint block with nothing to mark it. A compound whose swap took in the
- *   wallet's coins passed them, so its deposit counted those coins a
- *   second time. This release counts an addition as money put in only
- *   when another wallet paid for it.
+ * - **Deposits summed at a mint**: the deposits a rebalance's mint took
+ *   in, summed into one entry at the mint's block, so Total Lifetime
+ *   Deposit prices them all at the mint's day. Such a sum can also hold
+ *   the coins another managed pool's rebalance or compound brought the
+ *   wallet, when the two pools share a coin. The Lifetime scan enters
+ *   each deposit on its own, at its own block and naming its transaction
+ *   (src/bot/lifetime-hodl.js), and counts no transaction the wallet sent
+ *   itself as a deposit (`_mayBeDeposit`,
+ *   src/bot/lp-position-accounting-ledger-transactions.js).
+ * - **An addition filed at a mint**: an addition of liquidity to a
+ *   position NFT after its mint, filed at the NFT's mint block with
+ *   nothing to mark it, which can count a compound's coins a second
+ *   time. The Lifetime scan counts an addition as money put in only when
+ *   another wallet paid for it.
  *
- * This release keeps a saved list's entries as they are, so neither would
- * change until the list was built again. Each is found from the list
+ * A saved list's entries are kept as they are, so neither would change
+ * until the list was built again. Each is found from the list
  * alone. A list keeps beside it the total of the deposits rebalances took
  * in (`raw0`, `raw1`; the deposit count's entries join that total too).
  * Summed deposits leave that total larger than the entries naming their
@@ -52,7 +51,7 @@
  * minutes for a position rather than the hour Reload Current Position
  * takes. Nothing else changes: the pool's per-day P&L history stays, and
  * so does every other figure and file. A list holding only its first
- * mint stays too, since this release would build the same one.
+ * mint stays too, since the Lifetime scan builds the same one.
  *
  * A pool's positions are the ones whose position NFT its saved rebalance
  * history names (the event caches, `event-cache-<chain's tag>-…json`). A
@@ -60,8 +59,8 @@
  * cannot be found, and the report says to reload it. The records are
  * written before the list is removed, so a run cut off between the two
  * leaves a list priced again on the next start, and the step finds it
- * again on the next run. A list this release built holds neither kind,
- * so a second run finds nothing to remove.
+ * again on the next run. A list the Lifetime scan built holds neither
+ * shape, so a second run finds nothing to remove.
  *
  * Runs on Node built-ins and the dependency-free src/lib/composite-key.js,
  * like the rest of the migration.
@@ -87,7 +86,7 @@ const _EPOCH_CACHE = "pnl-epochs-cache.json";
 /** The positions' records, in an install's folder. */
 const _RECORDS = path.join("app-data", "position-records.json");
 
-/** The chains file this release ships, which names each chain's tag. */
+/** The shipped chains file, which names each chain's tag. */
 const _CHAINS = path.join(
   "app-config",
   "app-defaults-for-user-configurable",
@@ -108,11 +107,11 @@ function _units(raw) {
 
 /**
  * Whether a deposit list adds up to more than its first position NFT's
- * mint plus the deposits rebalances took in: whether 0.9.10 filed
- * additions in it. The mint is the first entry at the earliest block,
- * since 0.9.10 filed an NFT's additions after its mint's own deposit.
- * An addition another wallet paid for is this release's own entry
- * (`kind: "external"`), outside that total, and is left out of the sum.
+ * mint plus the deposits rebalances took in: whether additions are filed
+ * in it. The mint is the first entry at the earliest block, since a
+ * filed addition follows its mint's own deposit. An addition another
+ * wallet paid for is an entry of its own (`kind: "external"`), outside
+ * that total, and is left out of the sum.
  *
  * @param {*} list  A pool's `lifetimeHodlAmounts` or `freshDeposits`.
  * @returns {boolean}
@@ -134,11 +133,11 @@ function countsCoinsTwice(list) {
 
 /**
  * Whether a deposit list holds deposits summed into one entry at a
- * rebalance's mint block, as 0.9.10 entered them: whether the total it
- * keeps of the deposits rebalances took in is larger than its entries
- * naming their transaction add up to. This release names the transaction
- * of each deposit it enters but the first mint, and so does the deposit
- * count, so for a list this release built the two agree. An addition
+ * rebalance's mint block: whether the total it keeps of the deposits
+ * rebalances took in is larger than its entries naming their transaction
+ * add up to. The Lifetime scan names the transaction of each deposit it
+ * enters but the first mint, and so does the deposit count, so for a
+ * list it built the two agree. An addition
  * another wallet paid for names its transaction too, but stays out of
  * that total (`kind: "external"`), and so out of the sum.
  *
@@ -304,9 +303,8 @@ function _dropSavedTotals(positions, pool, nfts, v) {
 }
 
 /**
- * What a pool's deposit list holds that this release would not build, as
- * the report says it, or "" for a list this release would build the
- * same.
+ * What a pool's deposit list holds that the Lifetime scan does not
+ * build, as the report says it, or "" for a list it builds the same.
  *
  * @param {*} entry  The pool's entry in the epoch cache.
  * @returns {string}
@@ -326,7 +324,7 @@ function _reasonFor(entry) {
 }
 
 /**
- * The pools whose deposit list this release would build otherwise, each
+ * The pools whose deposit list the Lifetime scan builds otherwise, each
  * with what its list holds.
  *
  * @param {object} cache  The epoch cache.
@@ -353,7 +351,7 @@ function _save(root, file, value, o) {
 }
 
 /**
- * Take each deposit list this release would build otherwise out of the
+ * Take each deposit list the Lifetime scan builds otherwise out of the
  * scan cache, with its positions' saved Total Lifetime Deposit.
  *
  * @param {object} o

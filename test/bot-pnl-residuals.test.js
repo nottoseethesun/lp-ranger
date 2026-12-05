@@ -1,9 +1,8 @@
 /**
  * @file test/bot-pnl-residuals.test.js
  * @description Behaviour test for wallet-residual handling in
- * `overridePnlWithRealValues`.  Per the user-reported "Wallet Residual
- * is not included in overall profit-loss" omission, residuals ARE now
- * credited to the LP-side of the lifetime HODL IL comparison (gross
+ * `overridePnlWithRealValues`.  Residuals are credited to the LP-side of
+ * the lifetime HODL IL comparison (gross
  * credit: `IL = (lpValue + residualValueUsd) − hodlValue`). The current
  * figure, which the Impermanent Loss Guard measures with, counts no coin
  * in the wallet: the user's ruling, 2026-10-23, that the comparison must

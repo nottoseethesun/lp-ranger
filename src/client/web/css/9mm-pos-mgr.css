@@ -126,8 +126,7 @@
   margin-bottom: 24px;
 }
 
-/* "Show:" radio group in the modal header — replaces the earlier
- * single-checkbox toggle.  Horizontal row so the three radios sit
+/* "Show:" radio group in the modal header.  Horizontal row so the three radios sit
  * side-by-side; wraps on narrow screens.  `margin-left: auto` shoves
  * the whole group (title + radios) to the right edge of the flex
  * modal-logo container.  Each `<label>` carries the tooltip on
@@ -159,7 +158,7 @@
 
 /* "Show:" title and the option labels share font-size / weight /
  * color so nothing about "Show" reads as visually different from
- * the radios.  Size is ~20% up from the earlier 13px base. */
+ * the radios. */
 .\39 mm-pos-mgr-all-positions-mode-label,
 .\39 mm-pos-mgr-all-positions-mode-option {
   font-size: 16px;
@@ -1818,9 +1817,9 @@ span[title]:not([title=""]):hover {
  * transform: translateX(-50%)). When the hint text wraps and pushes
  * the icon to start a new line near the modal's left padding, a
  * centred 330px popover's left half extends past the modal's left
- * edge and `.modal { overflow-x: hidden; }` clips the text. An earlier
- * `right: 0; left: auto` variant had the mirror of this problem when
- * the icon was near the right edge. Anchoring the left edge to the
+ * edge and `.modal { overflow-x: hidden; }` clips the text. A
+ * `right: 0; left: auto` variant has the mirror of this problem when
+ * the icon is near the right edge. Anchoring the left edge to the
  * icon works for this site's only usage (rebalance-range modal hint),
  * where the icon follows a long wrapping line and lands at the left
  * side of the modal body. */
@@ -3092,10 +3091,10 @@ span[title]:not([title=""]):hover {
   text-transform: uppercase;
 }
 
-/*  Carried the app's dark-field styling. This input previously set only a
-    width, so it fell through to the browser default and rendered as a
-    white box on a dark dialog. Mirrors the privacy threshold field, the
-    other small inline numeric input in a dialog. */
+/*  Carries the app's dark-field styling: a width alone would fall
+    through to the browser default and render as a white box on a dark
+    dialog. Mirrors the privacy threshold field, the other small inline
+    numeric input in a dialog. */
 .\39 mm-pos-mgr-token-decimals-input {
   width: 5em;
   padding: 4px 8px;
@@ -3944,8 +3943,8 @@ span[title]:not([title=""]):hover {
  * Chrome's password-manager heuristic rejects type="hidden" username
  * inputs and warns when a password field is not wrapped in a form.
  * These helpers let us present the hidden username as a real text input
- * visually clipped from view, and replace the handful of inline styles
- * that previously lived on unlock-form inputs and rows.
+ * visually clipped from view, with no inline styles on the unlock form's
+ * inputs and rows.
  */
 
 .\39 mm-pos-mgr-visually-hidden {
@@ -4061,7 +4060,7 @@ span[title]:not([title=""]):hover {
 
 .\39 mm-pos-mgr-cloud-top {
   top: 10px;
-  background-image: url("../images/background-cloud_top.png?v=1796327608106");
+  background-image: url("../images/background-cloud_top.png?v=1796440515519");
   animation-duration: var(--cloud-top-speed);
 
   /* - ⅔-through the bottom's cycle; phase drifts over time because
@@ -4074,7 +4073,7 @@ span[title]:not([title=""]):hover {
 
 .\39 mm-pos-mgr-cloud-middle {
   top: 40%;
-  background-image: url("../images/background-cloud_middle.png?v=1796327608106");
+  background-image: url("../images/background-cloud_middle.png?v=1796440515519");
   animation-duration: var(--cloud-middle-speed);
   animation-delay: calc(-1 * var(--cloud-max-speed) / 3);
 
@@ -4084,7 +4083,7 @@ span[title]:not([title=""]):hover {
 
 .\39 mm-pos-mgr-cloud-bottom {
   top: 70%;
-  background-image: url("../images/background-cloud_bottom.png?v=1796327608106");
+  background-image: url("../images/background-cloud_bottom.png?v=1796440515519");
   animation-duration: var(--cloud-max-speed);
 
   /* - Nearest to viewer — densest for atmospheric perspective. */

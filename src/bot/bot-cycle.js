@@ -24,13 +24,11 @@ const {
   _isTimeoutExpired,
   _isBeyondThreshold,
 } = require("./bot-cycle-triggers");
-// key-store is retained for api-key-store.js; no longer used here directly.
 const { emojiId, logCtx } = require("./logger");
 const { log } = require("../lib/log");
 const { isThisPositionDrained } = require("./position-drained");
 const { getPoolState } = require("./rebalancer-pools");
 const { executeRebalance, enrichResultUsd } = require("./rebalancer");
-const { figuresAtCreation } = require("./rebalance-activity-figures");
 const { applyEarlierDrain } = require("./earlier-drain");
 const { getTokenSymbol } = require("../lib/token-symbol-cache");
 const { notify } = require("../lib/telegram-notifications/telegram");
@@ -199,9 +197,13 @@ async function _handleRebalanceSuccess(deps, result, state, throttle, pos) {
   } catch (_) {
     /* prices unavailable */
   }
-  // The Activity Log entry's Historical figure, before the log is written.
-  const activityFigures = figuresAtCreation(result, deps._getConfig);
-  Object.assign(result, activityFigures);
+  /*-
+   *  The Activity Log entry's figures come from the position's LP
+   *  Position Accounting Ledger, which holds this rebalance's swaps only
+   *  once the scan that follows has read them. So the record is marked,
+   *  and that scan finishes it (src/bot/rebalance-activity-figures.js).
+   */
+  result.figuresDue = true;
   _recordResidual(deps, result);
   /*- Enrich the residualWarning payload with the total tracked wallet
    *  residual USD (the same number the Lifetime panel shows) so the
@@ -336,8 +338,6 @@ async function _executeAndRecord(deps, ethersLib) {
       txHashes: result.txHashes,
       blockNumber: result.blockNumber,
       swapSources: result.swapSources,
-      walletReadings: result.walletReadings,
-      historical: result.historical,
       figuresDue: result.figuresDue,
       trigger,
     };
@@ -498,9 +498,9 @@ async function _refreshPosition(position, ethersLib, provider) {
  * "Type Checks" rule in CLAUDE-BEST-PRACTICES.md) so a first-poll snapshot
  * of an uninitialised position doesn't spuriously trigger the emit.  Used
  * to gate the pollCycle `activePosition` re-emit so a chain-observed drain
- * (or re-mint) propagates to the dashboard on the next `/api/status` poll
- * — see the fix for the "Open Positions badge stale on failed rebalance"
- * bug.
+ * (or re-mint) propagates to the dashboard on the next `/api/status` poll,
+ * and the Open Positions badge does not stay stale after a failed
+ * rebalance.
  */
 function _liquidityChanged(prev, cur) {
   const p = prev !== undefined && prev !== null ? String(prev) : "0";
@@ -624,17 +624,13 @@ async function pollCycle(deps) {
   const ethersLib = deps._ethersLib || ethers;
   const emit = deps.updateBotState || (() => {});
   throttle.tick();
-  /*- Fresh throttle snapshot every poll.  Previously `throttleState`
-   *  was emitted only at bot startup (BEFORE the first
-   *  `_reloadFromConfig` applied the saved per-position
-   *  minRebalanceIntervalMin), after a successful rebalance, and after
-   *  a history scan — so a quiet position served a stale snapshot
-   *  carrying the global default interval, and the dashboard's
-   *  Doubling Trigger Window label read 4× the wrong value after a
-   *  page refresh (user-reported).  bot-loop runs `_reloadFromConfig`
-   *  immediately before pollCycle, so this snapshot reflects the saved
-   *  config; emitting after `tick()` also surfaces doubling-expiry
-   *  without waiting for the next rebalance. */
+  /*- Fresh throttle snapshot every poll, so a quiet position never
+   *  serves a stale snapshot carrying the global default interval, and
+   *  the dashboard's Doubling Trigger Window label is right after a
+   *  page refresh.  bot-loop runs `_reloadFromConfig` immediately
+   *  before pollCycle, so this snapshot reflects the saved config;
+   *  emitting after `tick()` also surfaces doubling-expiry without
+   *  waiting for the next rebalance. */
   emit({ throttleState: throttle.getState() });
   /*- Un-healable token data (flagged by the lifetime scan's heal step)
    *  preempts everything: fire the Telegram + signal retire before any

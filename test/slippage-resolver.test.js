@@ -7,11 +7,9 @@
  * value.  When the destination side is unset, it returns the shipped
  * `slippagePct` default (0.75%) from bot-config-defaults.json.
  *
- * It is the ONLY answer to the question, for every swap the app makes.
- * There used to be a second: a single `slippagePct` saved per position,
- * which rebalances ignored and compounds honoured — so one position
- * could swap at two different slippages depending on which move it was
- * making. That key is retired and both paths come here now.
+ * It is the ONLY answer to the question, for every swap the app makes,
+ * so one position never swaps at two different slippages depending on
+ * which move it is making.
  */
 
 "use strict";

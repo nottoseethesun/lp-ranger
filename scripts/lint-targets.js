@@ -92,12 +92,10 @@ const SECRET_TARGETS = [
  * Markdown files under the markdownlint gate.
  *
  * Centralised for the same reason as the lists above, and after the
- * same failure: the list was written out by hand in three places
- * (`npm run lint`, `npm run lint:fix`, `scripts/check.js`) and drifted.
- * `lint:fix` was missing `docs/architecture.md`, `docs/configuration.md`
- * and `docs/engineering.md` — the three largest documents in the repo —
- * so the check pass reported violations in files the fix pass would
- * never touch.
+ * same failure: a list written out by hand in three places
+ * (`npm run lint`, `npm run lint:fix`, `scripts/check.js`) drifts, and
+ * the check pass then reports violations in files the fix pass never
+ * touches.
  * @type {string[]}
  */
 const MARKDOWN_TARGETS = [

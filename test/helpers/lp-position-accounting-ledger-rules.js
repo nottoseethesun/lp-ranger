@@ -139,13 +139,69 @@ function brief(e) {
   return [kind, block, coin, Number(amount), rest];
 }
 
+/** A pool a test's ledger names, for the check of what a file holds. */
+const POOL = Object.freeze({
+  address: "0x3333333333333333333333333333333333333333",
+  token0: WPLS,
+  token1: HEX,
+  fee: 10000,
+});
+
+/**
+ * The NFT a position holds where a run starts, as the build tells the
+ * rules: the last its ledger's entries name; with none, the one minted
+ * last by the run's first transaction. A position no longer managed is
+ * told none, and is named by its key.
+ *
+ * @param {object} p  The position, with the NFTs a test names (`nfts`).
+ * @param {object[]} entries  Its ledger's entries so far.
+ * @param {number} start  The block of the run's first transaction.
+ * @returns {string|undefined}
+ */
+function _nftAtStart(p, entries, start) {
+  if (p.managed === false) return undefined;
+  const named = entries.filter((e) => typeof e.tokenId === "string");
+  if (named.length > 0) return named[named.length - 1].tokenId;
+  let nft;
+  for (const n of p.nfts ?? [])
+    if (nft === undefined || n.fromBlock <= start) nft = n.tokenId;
+  return nft;
+}
+
+/**
+ * The run as the rules take it. A test names each position's NFTs, as
+ * the build learns them from what the scans recorded; the rules take a
+ * position by its key, each removal and mint naming its position, and
+ * the NFT it holds where the run starts.
+ *
+ * @param {object} o  The run, its positions with `nfts`.
+ * @returns {object}
+ */
+function _asRulesTakeIt(o) {
+  const start = o.transactions.length > 0 ? o.transactions[0].block : 0;
+  const positions = o.positions.map((p) => {
+    const { nfts: _named, ...rest } = p;
+    const nft = _nftAtStart(p, o.entries?.[p.key] ?? [], start);
+    return nft === undefined ? rest : { ...rest, nft };
+  });
+  const ownerOf = (tokenId) =>
+    o.positions.find((p) =>
+      (p.nfts ?? []).some((n) => String(n.tokenId) === String(tokenId)),
+    );
+  const transactions = o.transactions.map((tx) => {
+    if (tx.kind !== "fromPosition" && tx.kind !== "intoPosition") return tx;
+    return { ...tx, position: ownerOf(tx.tokenId)?.key };
+  });
+  return { ...o, positions, transactions };
+}
+
 /**
  * Run the rules, and hold every ledger they make to what a ledger file
  * must hold: the layout, block order, and never more of a coin out than
  * in.
  */
 function run(o) {
-  const result = ledgerEntriesFor({ usdOf, ...o });
+  const result = ledgerEntriesFor({ usdOf, ..._asRulesTakeIt(o) });
   for (const p of o.positions) {
     const entries = [...(o.entries?.[p.key] ?? []), ...result.entries[p.key]];
     const lastBlock = entries.reduce((max, e) => Math.max(max, e.block), 0);
@@ -153,6 +209,7 @@ function run(o) {
       ledgerContentProblems(p.key, {
         schemaVersion: LEDGER_SCHEMA_VERSION,
         lastBlock,
+        pool: POOL,
         entries,
       }),
       [],
@@ -168,6 +225,7 @@ module.exports = {
   DAI,
   keyOf,
   nfts,
+  POOL,
   A,
   B,
   hashAt,

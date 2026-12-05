@@ -21,6 +21,7 @@ const {
   markRpcFailure,
   pacedProvider,
   nftLogsBefore,
+  drainBefore,
   drainBlockBefore,
   collectBlockBefore,
   walletTransactionsIn,
@@ -215,6 +216,41 @@ test("nftLogsBefore stops at the floor and finds nothing below it", async () => 
       [50, 100],
     ],
   );
+});
+
+test("drainBefore is the latest DecreaseLiquidity at or before the mint", () => {
+  const decreases = [
+    { blockNumber: 900, txHash: hash(900) },
+    { blockNumber: 950, txHash: hash(950) },
+    { blockNumber: 1200, txHash: hash(1200) },
+  ];
+  assert.equal(drainBefore(decreases, 1000).blockNumber, 950);
+  assert.equal(drainBefore(decreases, 950).blockNumber, 950);
+});
+
+test("drainBefore takes the given events in any order", () => {
+  const decreases = [
+    { blockNumber: 950, txHash: hash(950) },
+    { blockNumber: 900, txHash: hash(900) },
+  ];
+  assert.equal(drainBefore(decreases, 1000).blockNumber, 950);
+});
+
+test("drainBefore orders events in one block by their place in it when known", () => {
+  const decreases = [
+    { blockNumber: 950, logIndex: 7, txHash: hash(7) },
+    { blockNumber: 950, logIndex: 2, txHash: hash(2) },
+  ];
+  assert.equal(drainBefore(decreases, 1000).txHash, hash(7));
+});
+
+test("drainBefore is null when the NFT has none at or before the mint", () => {
+  assert.equal(
+    drainBefore([{ blockNumber: 1200, txHash: hash(1) }], 1000),
+    null,
+  );
+  assert.equal(drainBefore([], 1000), null);
+  assert.equal(drainBefore(undefined, 1000), null);
 });
 
 test("drainBlockBefore gives the latest drain, searching to the floor it is given", async () => {

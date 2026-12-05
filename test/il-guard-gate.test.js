@@ -340,12 +340,12 @@ describe("checkIlGuard — the block the dashboard shows after a Guard save", ()
 });
 
 describe("checkIlGuard — the shipped default actually applies", () => {
-  /*- The bug this pins: `readConfigValue` returns undefined for a key
-   *  that was never saved, and does NOT consult the layered defaults
-   *  file — consumers apply the shipped default themselves.  Without
-   *  that fallback the Guard was inert on every position until the user
-   *  opened Bot Settings and pressed Save, which is the opposite of
-   *  shipping it on by default. */
+  /*- `readConfigValue` returns undefined for a key that was never saved,
+   *  and does NOT consult the layered defaults file — consumers apply
+   *  the shipped default themselves.  Without that fallback the Guard
+   *  would be inert on every position until the user opened Bot
+   *  Settings and pressed Save, the opposite of shipping it on by
+   *  default. */
   const notifyPos = (p) => ({ tokenId: p.tokenId });
 
   const virgin = () => ({

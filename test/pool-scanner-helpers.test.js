@@ -86,9 +86,8 @@ describe("getPoolScanLock", () => {
 
 describe("clearPoolCache", () => {
   it("removes what the cache held for that position", async () => {
-    /*- The old test only ran the call and asserted nothing, so a
-     *  `clearPoolCache` that did nothing at all would have passed it.
-     *  Seed the cache first, then clear, then look. */
+    /*- A test that only ran the call would pass a `clearPoolCache` that
+     *  did nothing at all. Seed the cache first, then clear, then look. */
     const position = {
       token0: "0x6666666666666666666666666666666666666666",
       token1: "0x7777777777777777777777777777777777777777",
@@ -145,7 +144,7 @@ describe("appendToPoolCache", () => {
 
     /*- Read it back. The event has to be IN the cache; a write that
      *  silently did nothing would leave this empty while still not
-     *  throwing, which is all the old test asked for. */
+     *  throwing. */
     const cached = await readPoolCache(position, "0xWallet1111");
     const ev = (cached?.events || []).find((e) => e.newTokenId === "101");
     assert.ok(ev, "the appended event must be in the cache");

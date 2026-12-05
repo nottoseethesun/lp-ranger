@@ -31,8 +31,8 @@ const {
   muteConsole,
   condemn,
 } = require("./helpers/send-tx-stubs");
-/*- Real ethers, for the queryFilter regression test: the bug lives in
- *  how ethers resolves a Contract runner, so a stub cannot exercise it. */
+/*- Real ethers, for the queryFilter test: the behaviour lives in how
+ *  ethers resolves a Contract runner, so a stub cannot exercise it. */
 const { ethers: realEthers } = require("ethers");
 
 describe("send-transaction: init idempotency", () => {

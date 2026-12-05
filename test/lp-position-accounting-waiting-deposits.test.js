@@ -4,8 +4,9 @@
  * @file test/lp-position-accounting-waiting-deposits.test.js
  * @description A wallet's file of deposits that wait, kept beside its
  *   positions' LP Position Accounting Ledgers
- *   (src/lib/lp-position-accounting-ledger-names.js,
- *   src/lib/lp-position-accounting-ledger-schema.js,
+ *   (src/bot/lp-position-accounting-waiting-deposits.js, with its name
+ *   and its check in src/lib/lp-position-accounting-ledger-names.js,
+ *   src/lib/lp-position-accounting-ledger-schema.js and
  *   src/lib/lp-position-accounting-ledger-files.js).
  *
  *   A deposit to the wallet is in no ledger until a position's
@@ -30,7 +31,6 @@ const { handleFileProblemsWith } = require("../src/lib/file-problem");
 const { refuseToStartOnBadSettings } = require("../src/lib/settings-check");
 const {
   WAITING_FILE_PREFIX,
-  waitingFileName,
   walletOfWaitingFile,
   ledgerFileName,
 } = require("../src/lib/lp-position-accounting-ledger-names");
@@ -40,15 +40,18 @@ const {
   waitingContentProblems,
 } = require("../src/lib/lp-position-accounting-ledger-schema");
 const {
-  waitingPath,
-  waitingDeposits,
   ledgerProblems,
   ledgerKeys,
+} = require("../src/lib/lp-position-accounting-ledger-files");
+const {
+  waitingFileName,
+  waitingPath,
+  waitingDeposits,
   waitingWallets,
   readWaitingDeposits,
   writeWaitingDeposits,
-  deleteWaitingDeposits,
-} = require("../src/lib/lp-position-accounting-ledger-files");
+  receivedDeposits,
+} = require("../src/bot/lp-position-accounting-waiting-deposits");
 
 const WALLET = "0x1111111111111111111111111111111111111111";
 const MANAGER = "0xCC05bf158202b4F461Ede8843d76dcd7Bbad07f2";
@@ -157,13 +160,14 @@ describe("what a wallet's file of deposits that wait holds", () => {
   });
 
   it("refuses another layout, a missing part, and a file that is no group", () => {
+    // Layout 1, the ledgers' first, which the ledgers' files have left.
     assert.deepEqual(
-      waitingContentProblems("W", { ...waitingDeposits(5), schemaVersion: 2 }),
-      ["W → schemaVersion must be 1, the number of the layout; it is 2"],
+      waitingContentProblems("W", { ...waitingDeposits(5), schemaVersion: 1 }),
+      ["W → schemaVersion must be 2, the number of the layout; it is 1"],
     );
     assert.deepEqual(
-      waitingContentProblems("W", { schemaVersion: 1, lastBlock: 5 }),
-      ["W → deposits is missing"],
+      waitingContentProblems("W", { schemaVersion: 2, lastBlock: 5 }),
+      ["W → deposits is missing", "W → received is missing"],
     );
     assert.match(
       waitingContentProblems("W", [])[0],
@@ -182,12 +186,58 @@ describe("what a wallet's file of deposits that wait holds", () => {
       "W → deposits[2].block must be at most 150, the file's lastBlock; it is 200",
     ]);
   });
+
+  it("holds every deposit as it came in, in block order, none past its last block, with no dollar value", () => {
+    const received = (over = {}) => ({
+      coin: COIN,
+      amount: "1000",
+      txHash: TX,
+      block: 100,
+      ...over,
+    });
+    assert.deepEqual(
+      waitingContentProblems(
+        "W",
+        waitingDeposits(150, [], [received(), received({ block: 120 })]),
+      ),
+      [],
+    );
+    assert.deepEqual(
+      waitingContentProblems(
+        "W",
+        waitingDeposits(
+          150,
+          [],
+          [received(), received({ block: 90 }), received({ block: 200 })],
+        ),
+      ),
+      [
+        "W → received[1].block must be at least 100, the block of the deposit before it; it is 90",
+        "W → received[2].block must be at most 150, the file's lastBlock; it is 200",
+      ],
+    );
+    assert.deepEqual(
+      waitingContentProblems(
+        "W",
+        waitingDeposits(150, [], [received({ usd: 5 })]),
+      ),
+      [
+        "W → received[0].usd is not part of a wallet's deposits that wait for a position to use them",
+      ],
+    );
+  });
 });
 
 describe("an entry a ledger makes from a deposit", () => {
   const ledger = (entry) => ({
     schemaVersion: LEDGER_SCHEMA_VERSION,
     lastBlock: 300,
+    pool: {
+      address: "0x3333333333333333333333333333333333333333",
+      token0: COIN,
+      token1: "0x2b591e99afE9f32eAA6214f7B7629768c40Eeb39",
+      fee: 10000,
+    },
     entries: [
       {
         kind: "fromDeposit",
@@ -292,11 +342,66 @@ describe("a wallet's file of deposits that wait", () => {
     assert.equal(told.length, 2);
   });
 
-  it("is deleted for the next scan to build again, and deleting none is no failure", () => {
-    writeWaitingDeposits("pulsechain", WALLET, waitingDeposits(9), dir);
-    assert.equal(deleteWaitingDeposits("pulsechain", WALLET, dir), true);
-    assert.deepEqual(fs.readdirSync(dir), []);
-    assert.equal(deleteWaitingDeposits("pulsechain", WALLET, dir), false);
+  it("gives the deposits a pool's two coins received after a block, one for each transaction, and how far it is built", () => {
+    const HEX = "0x2b591e99afE9f32eAA6214f7B7629768c40Eeb39";
+    const OTHER = "0x95B303987A60C71504D99Aa1b13B4DA07b0790ab";
+    const tx = (n) => "0x" + String(n).padStart(64, "0");
+    writeWaitingDeposits(
+      "pulsechain",
+      WALLET,
+      waitingDeposits(
+        300,
+        [],
+        [
+          { coin: COIN, amount: "5", txHash: tx(1), block: 100 },
+          // A coin of no position here: left out.
+          { coin: OTHER, amount: "9", txHash: tx(2), block: 150 },
+          // One transaction that brought both coins: one entry.
+          { coin: HEX, amount: "7", txHash: tx(3), block: 200 },
+          { coin: COIN, amount: "2", txHash: tx(3), block: 200 },
+          { coin: COIN, amount: "4", txHash: tx(4), block: 290 },
+        ],
+      ),
+      dir,
+    );
+    const pool = { token0: COIN, token1: HEX };
+    // After block 100, to block 250; the wallet named in any case.
+    assert.deepEqual(
+      receivedDeposits(
+        "pulsechain",
+        WALLET.toUpperCase().replace("0X", "0x"),
+        { ...pool, after: 100, through: 250 },
+        dir,
+      ),
+      {
+        builtTo: 300,
+        deposits: [{ txHash: tx(3), block: 200, raw0: 2n, raw1: 7n }],
+      },
+    );
+    // With no last block named: to the file's own.
+    assert.deepEqual(
+      receivedDeposits(
+        "pulsechain",
+        WALLET,
+        { token0: HEX, token1: COIN, after: 0 },
+        dir,
+      ).deposits.map((d) => [d.block, d.raw0, d.raw1]),
+      [
+        [100, 0n, 5n],
+        [200, 7n, 2n],
+        [290, 0n, 4n],
+      ],
+    );
+    // A wallet with no file yet.
+    assert.equal(
+      receivedDeposits(
+        "pulsechain",
+        "0x2222222222222222222222222222222222222222",
+        { ...pool, after: 0 },
+        dir,
+      ),
+      null,
+    );
     assert.deepEqual(told, []);
   });
 
@@ -336,10 +441,11 @@ describe("the wallet's file, checked with the ledgers", () => {
     // What a ledger holds is not what this file holds.
     fs.writeFileSync(
       file,
-      JSON.stringify({ schemaVersion: 1, lastBlock: 5, entries: [] }),
+      JSON.stringify({ schemaVersion: 2, lastBlock: 5, entries: [] }),
     );
     assert.deepEqual(ledgerProblems(dir), [
       `${shown(file)} → deposits is missing`,
+      `${shown(file)} → received is missing`,
       `${shown(file)} → entries is not part of a wallet's deposits that wait for a position to use them`,
     ]);
   });

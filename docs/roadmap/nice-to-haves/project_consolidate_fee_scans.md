@@ -26,13 +26,11 @@ could drift apart again.
 | Built by | `reconstructEpochs` → `getPositionHistory` | `_classifyAllCompounds` → `classifyCompounds` |
 | Order | first | second |
 
-## What has been done
+## What the two share
 
-- **One formula.** Since 2026-09-02 both call `lifetimeFeeAmounts` in
+- **One formula.** Both call `lifetimeFeeAmounts` in
   `src/bot/compounder.js`, the single definition of
-  `Σ(Collect) − Σ(drained principal)`. Before that the Per-Day path used
-  `Collect(last) − DecreaseLiquidity(last)`, and so missed every fee
-  that auto-compound had already swept back into liquidity.
+  `Σ(Collect) − Σ(drained principal)`.
 - **One read.** Both need the same `Collect` and `DecreaseLiquidity`
   logs. When a scan pass runs both, the lifetime scan's chain read is
   prepared first and epoch reconstruction takes its events from it

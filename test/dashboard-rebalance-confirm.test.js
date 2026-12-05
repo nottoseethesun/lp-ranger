@@ -341,10 +341,9 @@ describe("_rangeWidthPreviewText", () => {
 
 /*- Both rebalance-triggering call sites call `_postRebalance(url, body,
  *  active, actLabel)` — the bodies are built at the call site, not in
- *  _postRebalance itself, so this tests the shape each caller sends.
- *  Regression coverage for the plan's requirement that neither body
- *  includes `customRangeWidthPct` (range width is a persistent per-
- *  position config value the bot loop reads separately). */
+ *  _postRebalance itself, so this tests the shape each caller sends:
+ *  neither body includes `customRangeWidthPct` (range width is a
+ *  persistent per-position config value the bot loop reads separately). */
 
 function buildMissionControlBody(active) {
   return {

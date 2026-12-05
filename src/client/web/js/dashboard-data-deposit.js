@@ -65,8 +65,8 @@ export function _posKeyFrom(prefix, walletAddress, contractAddress, tokenId) {
  * rather than silently producing a partial-match key.  A missing
  * contract leaves its segment empty, and a `fee` that is not a finite
  * number (the bot-state exposes it as one) is written as `0`.  All
- * addresses are lower-cased to preserve backwards compatibility with
- * existing localStorage entries written by the single-arg helpers below.
+ * addresses are lower-cased, matching the localStorage entries the
+ * single-arg helpers below write.
  */
 export function _poolKeyFrom(
   prefix,

@@ -2,178 +2,262 @@
 
 /**
  * @file test/lp-position-accounting-ledger-positions.test.js
- * @description A wallet's running positions as the LP Position
- *   Accounting Ledgers' build takes them, from what each position's bot
- *   state holds (src/bot/lp-position-accounting-ledger-positions.js).
+ * @description A wallet's managed positions as the LP Position Accounting
+ *   Ledgers' build takes them, from what is recorded of each
+ *   (src/bot/lp-position-accounting-ledger-positions.js): its ledger, its
+ *   pool's history as the scans cached it, its Lifetime results and its
+ *   compounds' records; for the position whose scan pass it is, the pass.
  *
- *   The build is told of a position by its key, its pool's two coins,
- *   its pool's address and every NFT it has had with its mint's block.
- *   A position whose scan has not left one of those is not described,
- *   and the build waits for it: built without it, the other ledgers
- *   would count its coins as nobody's.
+ *   No position is described from another's bot state, so the test hands
+ *   in only readers of records. A position nothing records yet is not
+ *   described, and the build waits for it: built without it, the other
+ *   ledgers would count its coins as nobody's.
  */
 
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 
 const {
-  ledgerKeyOf,
-  ledgerPositionOf,
   ledgerPositionsOf,
-  depositUsdOf,
 } = require("../src/bot/lp-position-accounting-ledger-positions");
 
 const WALLET = "0x1111111111111111111111111111111111111111";
 const MANAGER = "0xCC05bf158202b4F461Ede8843d76dcd7Bbad07f2";
-const WHERE = { chain: "pulsechain", wallet: WALLET, positionManager: MANAGER };
 const WPLS = "0xA1077a294dDE1B09bB078844df40758a5D0f9a27";
 const HEX = "0x2b591e99afE9f32eAA6214f7B7629768c40Eeb39";
 const POOL = "0x3333333333333333333333333333333333333333";
-const TX = "0x" + "ab".repeat(32);
 
-/** A bot state as a finished scan pass leaves it, with `over` laid on. */
-function state(over = {}) {
+/** The key of the wallet's position whose NFT has this id. */
+const keyOf = (tokenId) => `pulsechain-${WALLET}-${MANAGER}-${tokenId}`;
+
+/** A transaction's hash, made from its block. */
+const hashAt = (block) => "0x" + String(block).padStart(64, "0");
+
+/**
+ * The WPLS/HEX pool's history as the scans cached it: NFT 101 minted at
+ * block 60, then rebalances to 102 at block 500 and to 103 at block 800,
+ * read to block 1000.
+ */
+const HISTORY = Object.freeze({
+  events: [
+    {
+      oldTokenId: "101",
+      newTokenId: "102",
+      txHash: hashAt(500),
+      blockNumber: 500,
+    },
+    {
+      oldTokenId: "102",
+      newTokenId: "103",
+      txHash: hashAt(800),
+      blockNumber: 800,
+    },
+  ],
+  lastBlock: 1000,
+  chainFirstTokenId: "101",
+  chainFirstMintBlock: 60,
+});
+
+/** The pool as a ledger keeps it. */
+const LEDGER_POOL = Object.freeze({
+  address: POOL,
+  token0: WPLS,
+  token1: HEX,
+  fee: 10000,
+});
+
+/**
+ * What reads the records, with `over` laid on. A pool's history is found
+ * by its pair in either case, as the event cache's key lower-cases it.
+ */
+function readers(over = {}) {
   return {
-    walletAddress: WALLET,
-    lifetimeScanComplete: true,
-    // The coins as a pool reports them: in lower case.
-    activePosition: {
-      tokenId: "103",
-      token0: WPLS.toLowerCase(),
-      token1: HEX.toLowerCase(),
-    },
-    lifetimeHodlAmounts: {
-      poolAddress: POOL,
-      deposits: [
-        { raw0: "5", raw1: "0", block: 900, kind: "fresh", txHash: TX },
-        { raw0: "1", raw1: "1", block: 60, kind: "fresh" },
-      ],
-    },
-    rebalanceEvents: [
-      { oldTokenId: "101", newTokenId: "102", blockNumber: 500 },
-      { oldTokenId: "102", newTokenId: "103", blockNumber: 800 },
+    poolHistory: (pair) =>
+      pair.token0.toLowerCase() === WPLS.toLowerCase() ? HISTORY : null,
+    walletHistories: () => [
+      { token0: WPLS, token1: HEX, fee: 10000, history: HISTORY },
     ],
+    poolAddress: () => POOL,
+    compounds: () => new Map([[hashAt(900), "103"]]),
     ...over,
   };
 }
 
-describe("a running position, as the ledgers' build takes it", () => {
-  it("has its key, its coins as EIP-55 addresses, its pool, and every NFT it has had with its mint's block", () => {
-    const s = state();
-    const p = ledgerPositionOf(s, WHERE);
-    assert.deepEqual(p, {
-      key: `pulsechain-${WALLET}-${MANAGER}-103`,
-      coins: [WPLS, HEX],
-      pool: POOL,
-      nfts: [
-        // Its first NFT's mint is the earliest block its deposit list holds.
-        { tokenId: "101", fromBlock: 60 },
-        { tokenId: "102", fromBlock: 500 },
-        { tokenId: "103", fromBlock: 800 },
-      ],
-      firstMint: 60,
-      state: s,
-    });
-    assert.equal(ledgerKeyOf(s, WHERE), p.key);
-  });
+/** The pass of another position than any here. */
+const OTHER_OWN = Object.freeze({ key: keyOf(999) });
 
-  it("has one NFT, from its first mint, when it has never rebalanced", () => {
-    const p = ledgerPositionOf(state({ rebalanceEvents: [] }), WHERE);
-    assert.deepEqual(p.nfts, [{ tokenId: "103", fromBlock: 60 }]);
+/** Describe the positions, with `over` laid on the options. */
+function describeThem(over = {}) {
+  return ledgerPositionsOf({
+    keys: [keyOf(103)],
+    ledgers: new Map(),
+    own: OTHER_OWN,
+    full: true,
+    read: readers(),
+    ...over,
   });
+}
 
-  it("takes its pool's address from its state when its Lifetime results hold none", () => {
-    const s = state({ poolAddress: POOL });
-    delete s.lifetimeHodlAmounts.poolAddress;
-    assert.equal(ledgerPositionOf(s, WHERE).pool, POOL);
-  });
-
-  it("is not described while its scan has not left what the build needs", () => {
-    const noDeposits = state();
-    noDeposits.lifetimeHodlAmounts.deposits = [];
-    const noPool = state();
-    delete noPool.lifetimeHodlAmounts.poolAddress;
-    const noMintBlock = state({
-      rebalanceEvents: [{ oldTokenId: "101", newTokenId: "103" }],
-    });
-    const noFlag = state();
-    delete noFlag.lifetimeScanComplete;
-    for (const [why, s] of [
-      ["no bot state", null],
-      /*-
-       *  As LP Ranger starts: the Lifetime results are back from the
-       *  position's records, and no scan pass has read its rebalances.
-       */
-      [
-        "its Lifetime scan not complete in this run",
-        state({ lifetimeScanComplete: false, rebalanceEvents: undefined }),
-      ],
-      [
-        "a pass under way, which lowered the flag",
-        state({ lifetimeScanComplete: false }),
-      ],
-      ["no word on its Lifetime scan", noFlag],
-      ["no active position", state({ activePosition: null })],
-      ["no NFT", state({ activePosition: { token0: WPLS, token1: HEX } })],
-      ["no Lifetime results", state({ lifetimeHodlAmounts: null })],
-      ["no pool address", noPool],
-      ["no first mint", noDeposits],
-      ["a later NFT with no mint block", noMintBlock],
-    ])
-      assert.equal(ledgerPositionOf(s, WHERE), null, why);
-  });
-});
-
-describe("a wallet's running positions", () => {
-  it("are those that can be described, with how many the build must wait for", () => {
-    const ready = state();
-    const { positions, notReady } = ledgerPositionsOf(
-      [ready, state({ lifetimeScanComplete: false }), state()],
-      WHERE,
-    );
-    assert.equal(positions.length, 2);
-    assert.equal(positions[0].state, ready);
-    assert.equal(notReady, 1);
-    assert.deepEqual(ledgerPositionsOf([], WHERE), {
-      positions: [],
-      notReady: 0,
-    });
-  });
-});
-
-describe("the dollar value of the deposits the positions' lists hold", () => {
-  it("is each priced deposit's, by its transaction, from the list and from what polls found since", () => {
-    const listed = state();
-    listed.lifetimeHodlAmounts.deposits[0].usd = 48;
-    const polled = state({
-      lifetimeHodlAmounts: null,
-      _depositOverlay: {
-        entries: [
-          {
-            raw0: "9",
-            raw1: "0",
-            block: 950,
-            kind: "fresh",
-            txHash: "0xCD",
-            usd: 7,
-          },
-          // Not priced yet.
-          { raw0: "9", raw1: "0", block: 960, kind: "fresh", txHash: "0xEF" },
-        ],
+describe("a managed position with no ledger yet", () => {
+  it("has its pool from the wallet's event caches and its Lifetime results, its mints and compounds by transaction, and its first NFT, whose mint a build from the first mint starts at", () => {
+    const { positions, unknown } = describeThem();
+    assert.deepEqual(unknown, []);
+    assert.deepEqual(positions, [
+      {
+        key: keyOf(103),
+        coins: [WPLS, HEX],
+        pool: POOL,
+        ledgerPool: LEDGER_POOL,
+        nft: "101",
+        mints: new Map([
+          [hashAt(500), "102"],
+          [hashAt(800), "103"],
+          [hashAt(900), "103"],
+        ]),
+        scannedTo: 1000,
+        startsAt: 60,
       },
-    });
-    assert.deepEqual(
-      [...depositUsdOf([listed, polled, null])],
-      [
-        [TX, 48],
-        ["0xcd", 7],
-      ],
-    );
+    ]);
   });
 
-  it("holds nothing for the first mint's entry, which names no transaction", () => {
-    const s = state();
-    s.lifetimeHodlAmounts.deposits[1].usd = 99;
-    assert.deepEqual([...depositUsdOf([s])], []);
+  it("is found by any NFT its pool's history lists, its first and its last included", () => {
+    for (const tokenId of ["101", "102", "103"])
+      assert.equal(
+        describeThem({ keys: [keyOf(tokenId)] }).positions.length,
+        1,
+        tokenId,
+      );
+  });
+
+  it("takes the first mint of a pool never rebalanced from its direct mint", () => {
+    const once = {
+      events: [],
+      lastBlock: 1000,
+      firstMintTokenId: "103",
+      firstMintBlockNumber: 70,
+    };
+    const read = readers({
+      poolHistory: () => once,
+      walletHistories: () => [
+        { token0: WPLS, token1: HEX, fee: 10000, history: once },
+      ],
+    });
+    const [p] = describeThem({ read }).positions;
+    assert.equal(p.nft, "103");
+    assert.equal(p.startsAt, 70);
+  });
+
+  it("is described from the scan pass when it is the position whose pass it is, its coins in EIP-55 form", () => {
+    const own = {
+      key: keyOf(103),
+      token0: WPLS.toLowerCase(),
+      token1: HEX.toLowerCase(),
+      fee: 10000,
+      poolAddress: POOL,
+    };
+    const read = readers({
+      walletHistories: () => assert.fail("the pass named its pool"),
+      poolAddress: () => assert.fail("the pass named its pool's address"),
+    });
+    const [p] = describeThem({ own, read }).positions;
+    assert.deepEqual(p.coins, [WPLS, HEX]);
+    assert.deepEqual(p.ledgerPool, LEDGER_POOL);
+  });
+});
+
+describe("a managed position with a ledger", () => {
+  const ledger = {
+    lastBlock: 950,
+    pool: LEDGER_POOL,
+    entries: [
+      {
+        kind: "intoPosition",
+        block: 40,
+        txHash: hashAt(40),
+        coin: WPLS,
+        amount: "5",
+        tokenId: "101",
+      },
+      {
+        kind: "fromPosition",
+        block: 600,
+        txHash: hashAt(600),
+        coin: WPLS,
+        amount: "5",
+        tokenId: "102",
+      },
+    ],
+  };
+
+  it("has its pool from its ledger, and holds the last NFT its entries name", () => {
+    const read = readers({
+      walletHistories: () => assert.fail("its ledger names its pool"),
+      poolAddress: () => assert.fail("its ledger names its pool's address"),
+    });
+    const [p] = describeThem({
+      ledgers: new Map([[keyOf(103), ledger]]),
+      full: false,
+      read,
+    }).positions;
+    assert.deepEqual(p.ledgerPool, LEDGER_POOL);
+    assert.equal(p.nft, "102");
+    assert.equal(p.scannedTo, 1000);
+  });
+
+  it("waits in a build from the first mint while its pool's history is not recorded, as after Reload Current Position clears it", () => {
+    const read = readers({ poolHistory: () => null });
+    const ledgers = new Map([[keyOf(103), ledger]]);
+    assert.deepEqual(describeThem({ ledgers, read }).unknown, [
+      { key: keyOf(103), why: "its history has not been read yet" },
+    ]);
+    // A build that reads on goes on from its ledger.
+    const [p] = describeThem({ ledgers, read, full: false }).positions;
+    assert.equal(p.nft, "102");
+    assert.equal(p.scannedTo, 0);
+  });
+
+  it("holds its first NFT in a build from the first mint, which starts at the earlier of its first entry and its first mint", () => {
+    const [p] = describeThem({
+      ledgers: new Map([[keyOf(103), ledger]]),
+    }).positions;
+    assert.equal(p.nft, "101");
+    assert.equal(p.startsAt, 40);
+  });
+});
+
+describe("a managed position that cannot be described yet", () => {
+  it("waits while its history has not been read: no event cache lists its NFT, or its pool's address is not recorded", () => {
+    for (const read of [
+      readers({ walletHistories: () => [] }),
+      readers({ poolAddress: () => null }),
+    ])
+      assert.deepEqual(describeThem({ read }), {
+        positions: [],
+        unknown: [
+          { key: keyOf(103), why: "its history has not been read yet" },
+        ],
+      });
+    const ownWithoutPool = {
+      key: keyOf(103),
+      token0: WPLS,
+      token1: HEX,
+      fee: 10000,
+    };
+    assert.equal(describeThem({ own: ownWithoutPool }).unknown.length, 1);
+  });
+
+  it("waits in a build from the first mint while its history holds no first mint", () => {
+    const noMint = { events: [], lastBlock: 1000, firstMintTokenId: "103" };
+    const read = readers({
+      poolHistory: () => noMint,
+      walletHistories: () => [
+        { token0: WPLS, token1: HEX, fee: 10000, history: noMint },
+      ],
+    });
+    assert.deepEqual(describeThem({ read }).unknown, [
+      { key: keyOf(103), why: "its history holds no first mint" },
+    ]);
+    // A build that reads on needs no first mint.
+    assert.equal(describeThem({ read, full: false }).positions.length, 1);
   });
 });

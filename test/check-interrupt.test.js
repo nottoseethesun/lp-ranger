@@ -14,6 +14,14 @@
  *   sent while it waits and skips its next step, and check.js is built
  *   that way. The script itself runs the whole suite when loaded, so its
  *   shape is read rather than run.
+ *
+ *   The Ctrl+C reaches the script first, and the command it waits on
+ *   only once the script has said it noticed. A terminal sends it to
+ *   both at once, and a test run then handles it and exits a moment
+ *   later, long after the script's listener has run. The command that
+ *   stands in for a test run here dies at once instead, so sent both at
+ *   once, its end could reach the script before the script's own
+ *   listener had run: on a busy machine, a few runs in a thousand.
  */
 
 const { describe, it } = require("node:test");
@@ -28,12 +36,16 @@ const RUN_ASYNC = path.join(__dirname, "..", "scripts", "_run-async.js");
 /*-
  *  Two steps, as check.js has: the first waits on a command that runs
  *  until it is stopped, the second must not start once an interrupt has
- *  been noticed.
+ *  been noticed. The listener says when it has run, which it can only do
+ *  while the first step is awaited and not blocked on.
  */
 const PARENT = `
 const { runAsync } = require(${JSON.stringify(RUN_ASYNC)});
 let interrupted = null;
-process.on("SIGINT", (signal) => { interrupted = signal; });
+process.on("SIGINT", (signal) => {
+  interrupted = signal;
+  process.stdout.write("NOTICED\\n");
+});
 (async () => {
   const first = runAsync(process.execPath, ["-e", "setInterval(() => {}, 1000)"]);
   process.stdout.write("WAITING\\n");
@@ -49,7 +61,9 @@ process.on("SIGINT", (signal) => { interrupted = signal; });
 
 /**
  * Run the two-step script in a process group of its own, as a terminal
- * runs a job, and press Ctrl+C on the group once it is waiting.
+ * runs a job, and press Ctrl+C once it is waiting: on the script first,
+ * then, once it has noticed, on the whole group, which ends the command
+ * it waits on.
  * @returns {Promise<string>} What it wrote.
  */
 function interruptWhileWaiting() {
@@ -61,13 +75,21 @@ function interruptWhileWaiting() {
       stdio: ["ignore", "pipe", "pipe"],
     });
     let out = "";
+    /*- How far the Ctrl+C has got: to none, to the script, to the group. */
+    let reached = "none";
     const giveUp = setTimeout(() => {
       process.kill(-parent.pid, "SIGKILL");
       reject(new Error(`no end after the interrupt: ${out}`));
     }, 20_000);
     parent.stdout.setEncoding("utf8").on("data", (d) => {
       out += d;
-      if (d.includes("WAITING")) process.kill(-parent.pid, "SIGINT");
+      if (reached === "none" && out.includes("WAITING")) {
+        reached = "script";
+        process.kill(parent.pid, "SIGINT");
+      } else if (reached === "script" && out.includes("NOTICED")) {
+        reached = "group";
+        process.kill(-parent.pid, "SIGINT");
+      }
     });
     parent.stderr.setEncoding("utf8").on("data", (d) => (out += d));
     parent.on("close", () => {

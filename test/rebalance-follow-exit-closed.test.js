@@ -9,18 +9,17 @@
  *   `setSyncRouteToState` and `setExitClosedPosView` seams.  No
  *   mirror.
  *
- *   The fix under test: after a successful rebalance on a position
- *   the user was viewing as closed (e.g. a drained NFT they
- *   Manage + Rebalance to re-enter the pool), the client migrates
- *   the active tokenId via posStore.updateActiveTokenId(newId).
- *   Before the fix this updated the tokenId + URL but left
- *   `_viewingClosed=true` sticky — so every poll hit
- *   `if (isViewingClosedPos()) return;` in updateDashboardFromStatus
- *   and the freshly-minted live position showed "CLOSED" + dashes.
+ *   Under test: after a successful rebalance on a position the user
+ *   was viewing as closed (e.g. a drained NFT they Manage + Rebalance
+ *   to re-enter the pool), the client migrates the active tokenId via
+ *   posStore.updateActiveTokenId(newId). Left sticky,
+ *   `_viewingClosed=true` would make every poll hit
+ *   `if (isViewingClosedPos()) return;` in updateDashboardFromStatus,
+ *   and the freshly-minted live position would show "CLOSED" + dashes.
  *
- *   The fix fires a registered `exitClosedPosView` callback inside
- *   updateActiveTokenId, so the rebalance-follow path unpins the
- *   stale closed-view flag whenever a new NFT is promoted.
+ *   updateActiveTokenId fires a registered `exitClosedPosView`
+ *   callback, so the rebalance-follow path unpins the stale closed-view
+ *   flag whenever a new NFT is promoted.
  */
 
 require("global-jsdom/register");
@@ -118,10 +117,10 @@ describe("posStore.updateActiveTokenId — rebalance-follow", () => {
     "refuses migration when another entry already has the target tokenId " +
       "for the same wallet (would corrupt Position Browser rows)",
     () => {
-      /*- Reproduces the corruption bug: user is viewing a closed NFT
-       *  (#158981) in the same pool as a managed live NFT (#159013).
-       *  A misfire would try to rewrite the closed entry's tokenId to
-       *  159013 — two rows with the same tokenId.  The guard refuses. */
+      /*- The user is viewing a closed NFT in the same pool as a managed
+       *  live NFT.  A misfire would try to rewrite the closed entry's
+       *  tokenId to the live one's — two rows with the same tokenId.
+       *  The guard refuses. */
       _seed(
         [
           { tokenId: "159013", walletAddress: "0xWALLET" },

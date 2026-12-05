@@ -28,7 +28,7 @@ function put(root, rel, text = "{}") {
 /** Whether `rel` exists in `root`. */
 const has = (root, rel) => fs.existsSync(path.join(root, rel));
 
-/** Every cache a release before the move kept in tmp/. */
+/** Every scan cache the migration moves from tmp/. */
 const OLD_CACHES = [
   "pnl-epochs-cache.json",
   "liquidity-pair-details-cache.json",
@@ -116,7 +116,7 @@ const RECORDS = "app-data/position-records.json";
 const KEY =
   "pulsechain-0x1111111111111111111111111111111111111111-0xCC05bf158202b4F461Ede8843d76dcd7Bbad07f2-101";
 
-/** An older release's bot-config.json: settings and records together. */
+/** A bot-config.json holding settings and records together. */
 const OLD_CONFIG = {
   global: { gasFeePct: 1 },
   positions: {

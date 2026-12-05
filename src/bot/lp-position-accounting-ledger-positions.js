@@ -4,183 +4,229 @@
  * @file src/bot/lp-position-accounting-ledger-positions.js
  * @module lp-position-accounting-ledger-positions
  * @description
- * A wallet's running positions as the LP Position Accounting Ledgers'
- * build takes them (src/bot/lp-position-accounting-ledger-build.js),
- * from what each position's bot state already holds.
+ * A wallet's managed positions as the LP Position Accounting Ledgers'
+ * build takes them (src/bot/lp-position-accounting-ledger-build.js), from
+ * what is recorded of each: its own ledger, and what LP Ranger's scans
+ * wrote of it. No position's bot state is read on another's behalf, so
+ * what one position's ledger records does not hang on whether another has
+ * started, been scanned, or rebalanced.
  *
- * The build needs four things of a position, and a finished scan pass
- * has left each on its state:
+ * The build needs four things of a position:
  *
- * - its key, from its NFT's id (`activePosition.tokenId`);
- * - its pool's two coins (`activePosition`), as EIP-55 addresses, the
- *   form a ledger's entries hold;
- * - its pool's address, which its Lifetime results keep
- *   (`lifetimeHodlAmounts.poolAddress`): the address a removal's coins
- *   come from and a mint's go to;
- * - every NFT it has had, oldest first, each with the block it was
- *   minted in. Its rebalance events name each later NFT's mint
- *   (`rebalanceEvents`, `mintBlocksByTokenId`). The first NFT's mint is
- *   the first entry of its deposit list (`lifetimeHodlAmounts.deposits`),
- *   which the Lifetime scan enters at that mint's block: the earliest
- *   block the list holds.
+ * - **its pool**: its two coins, as EIP-55 addresses, the form a ledger's
+ *   entries hold, its fee, and the pool's address, which a removal's coins
+ *   come from and a mint's go to. Every NFT of a position is in one pool,
+ *   so its ledger keeps the pool once (`pool`). A position with no ledger
+ *   yet has its pair and fee from its pool's history, which the wallet's
+ *   event caches hold and name in full (src/bot/pool-scanner.js), and its
+ *   pool's address from its Lifetime results
+ *   (`getCachedLifetimeHodl`, src/bot/epoch-cache.js). The position whose
+ *   scan pass it is has all of it from that pass.
+ * - **its mints**: each later NFT by the transaction that minted it, from
+ *   its pool's history (`newTokenId`, `txHash`), and each compound's
+ *   deposit by its transaction, from its records (`compoundHistory`). A
+ *   transaction's coins into the pool go into the NFT its record names
+ *   (src/bot/lp-position-accounting-ledger-transactions.js).
+ * - **how far its pool's history is read** (`lastBlock`): a transaction in
+ *   a block the scan has read, with no record, minted nothing.
+ * - **the NFT it holds where the build starts**: the last its ledger
+ *   names; for a build from the first mint, the first of its pool's
+ *   history (`chainFirstTokenId`, the first link of its NFTs), whose mint
+ *   is where that build starts.
  *
- * A position whose scan has not left all four yet cannot be described,
- * and the build waits for it: a ledger built without one of the wallet's
- * positions would count that position's coins as nobody's.
+ * A position none of that is recorded for cannot be described, and the
+ * build waits for it: a ledger built without one of the wallet's positions
+ * would count its coins as nobody's. That is a position whose history has
+ * never been read, as a newly managed one is until its first scan pass,
+ * and one whose history holds no first mint, as when its scan could not
+ * read it. A build from the first mint also waits for a position with a
+ * ledger whose pool's history is not recorded, as after Reload Current
+ * Position clears it, since only that history names each NFT's mint.
  *
- * **A position is described only once its Lifetime scan is complete**
- * (`lifetimeScanComplete`). Its state holds its Lifetime results from the
- * moment LP Ranger starts, restored from its records, while its rebalance
- * events are there only once a scan pass has read them. Described in
- * between, a position that has rebalanced would have the one NFT it has
- * now for its whole history, and every entry of its ledger would name
- * that NFT; and the ledgers, once built to a block, are not built over
- * again. Every scan pass lowers the flag as it starts, and only a pass
- * that read the rebalance history and saved the Lifetime figures raises
- * it (`_recordScanSuccess`, src/bot/bot-recorder-lifetime.js); a
- * rebalance lowers it until the scan that follows has read the new NFT.
- * It is the flag the Sync badge reads, so the wallet's ledgers wait for
- * a position for as long as its badge reads Syncing.
- *
- * The deposits a position's list holds, each priced at its own block,
- * give the build a deposit's dollar value by its transaction
- * (`depositUsdOf`), so no price is asked for twice.
- *
- * Pure: no files, no chain, no logging.
+ * Pure: no files, no chain, no logging. The build hands in what reads the
+ * records.
  */
 
 const { getAddress } = require("ethers");
-const { compositeKey } = require("../lib/bot-config-v2");
-const { isPlainObject } = require("../lib/plain-object");
-const { mintBlocksByTokenId } = require("./nft-mint-blocks");
+const { parseCompositeKey } = require("../lib/composite-key");
 const { _buildChainOrder } = require("./lifetime-hodl");
-const { isCountedEntry } = require("./counted-deposits");
+
+/** A transaction's hash as the maps here hold it: lower-cased. */
+const _lower = (hash) => String(hash).toLowerCase();
 
 /**
- * The block of a position's first mint: the earliest block its deposit
- * list holds, or null while the list holds none.
+ * The last NFT a ledger's entries name, or null when none names one.
  *
- * @param {{deposits?: object[]}} lifetime  The position's Lifetime
- *   results.
- * @returns {number|null}
+ * @param {{entries: object[]}|undefined} ledger  The position's ledger.
+ * @returns {string|null}
  */
-function _firstMintBlock(lifetime) {
-  const blocks = (Array.isArray(lifetime.deposits) ? lifetime.deposits : [])
-    .map((d) => d?.block)
-    .filter((block) => Number.isInteger(block) && block > 0);
-  return blocks.length > 0 ? Math.min(...blocks) : null;
-}
-
-/**
- * Every NFT a position has had, oldest first, each with the block it was
- * minted in; null when a later NFT's mint block is not known.
- *
- * @param {string} tokenId  Its NFT now.
- * @param {object[]} events  Its rebalance events.
- * @param {number} firstMint  The block of its first mint.
- * @returns {Array<{tokenId: string, fromBlock: number}>|null}
- */
-function _nftsOf(tokenId, events, firstMint) {
-  const minted = mintBlocksByTokenId(events);
-  const nfts = [];
-  for (const [i, id] of _buildChainOrder(tokenId, events).entries()) {
-    const fromBlock = minted.get(String(id)) ?? (i === 0 ? firstMint : null);
-    if (fromBlock === null) return null;
-    nfts.push({ tokenId: String(id), fromBlock });
-  }
-  return nfts;
-}
-
-/**
- * A position's key as its bot state names it now.
- *
- * @param {object} state  The position's bot state.
- * @param {{chain: string, wallet: string, positionManager: string}} where
- *   The chain, the wallet and the position manager.
- * @returns {string}
- */
-function ledgerKeyOf(state, where) {
-  return compositeKey(
-    where.chain,
-    where.wallet,
-    where.positionManager,
-    state.activePosition.tokenId,
+function _lastNftOf(ledger) {
+  const named = (ledger?.entries ?? []).filter(
+    (e) => typeof e.tokenId === "string",
   );
+  return named.length > 0 ? named[named.length - 1].tokenId : null;
 }
 
 /**
- * One running position as the build takes it, or null while its Lifetime
- * scan is not complete or has not left what the build needs.
+ * What a pool's history records of a position whose NFT now is `tokenId`:
+ * its NFTs' mints by transaction, its first NFT and that NFT's mint block,
+ * and the last block the pool's scan read.
  *
- * @param {object} state  The position's bot state.
- * @param {{chain: string, wallet: string, positionManager: string}} where
- *   The chain, the wallet and the position manager.
- * @returns {{key: string, coins: string[], pool: string, nfts: object[],
- *   firstMint: number, state: object}|null}
+ * @param {object|null} history  The pool's cached history, or null.
+ * @param {string} tokenId  The position's NFT now.
+ * @returns {{mints: Map<string, string>, firstNft: string,
+ *   firstMint: (number|null), scannedTo: number}}
  */
-function ledgerPositionOf(state, where) {
-  const ap = state?.activePosition;
-  const lifetime = state?.lifetimeHodlAmounts;
-  if (state?.lifetimeScanComplete !== true) return null;
-  if (!ap?.token0 || !ap?.token1 || !ap?.tokenId) return null;
-  if (!isPlainObject(lifetime)) return null;
-  const pool = lifetime.poolAddress ?? state.poolAddress;
-  if (typeof pool !== "string" || pool === "") return null;
-  const firstMint = _firstMintBlock(lifetime);
-  if (firstMint === null) return null;
-  const nfts = _nftsOf(ap.tokenId, state.rebalanceEvents, firstMint);
-  if (nfts === null) return null;
+function _fromHistory(history, tokenId) {
+  const events = Array.isArray(history?.events) ? history.events : [];
+  const mints = new Map();
+  for (const e of events)
+    if (typeof e?.txHash === "string" && e.newTokenId !== undefined)
+      mints.set(_lower(e.txHash), String(e.newTokenId));
+  const firstNft = String(
+    history?.chainFirstTokenId ?? _buildChainOrder(tokenId, events)[0],
+  );
+  const firstMint =
+    history?.chainFirstMintBlock ??
+    (String(history?.firstMintTokenId) === firstNft
+      ? history.firstMintBlockNumber
+      : null);
   return {
-    key: ledgerKeyOf(state, where),
-    coins: [getAddress(ap.token0), getAddress(ap.token1)],
-    pool,
-    nfts,
-    firstMint,
-    state,
+    mints,
+    firstNft,
+    firstMint: Number.isInteger(firstMint) && firstMint > 0 ? firstMint : null,
+    scannedTo: Number.isInteger(history?.lastBlock) ? history.lastBlock : 0,
   };
 }
 
 /**
- * A wallet's running positions as the build takes them, and how many of
- * them it must wait for.
+ * Whether a pool's history lists an NFT among the position's.
  *
- * @param {object[]} states  The running positions' bot states.
- * @param {{chain: string, wallet: string, positionManager: string}} where
- *   The chain, the wallet and the position manager.
- * @returns {{positions: object[], notReady: number}}
+ * @param {object} history  A pool's cached history.
+ * @param {string} tokenId  The NFT.
+ * @returns {boolean}
  */
-function ledgerPositionsOf(states, where) {
-  const described = states.map((state) => ledgerPositionOf(state, where));
-  const positions = described.filter((p) => p !== null);
-  return { positions, notReady: described.length - positions.length };
+function _lists(history, tokenId) {
+  const ids = [history.chainFirstTokenId, history.firstMintTokenId];
+  for (const e of Array.isArray(history.events) ? history.events : [])
+    ids.push(e?.oldTokenId, e?.newTokenId);
+  return ids.some((id) => id !== undefined && String(id) === tokenId);
 }
 
 /**
- * The dollar value of each deposit the positions' lists hold priced, by
- * its transaction's hash, lower-cased: what was priced at the deposit's
- * own block by the Lifetime scan or the deposit count.
+ * A position's pool, its pair, fee and address, or null while nothing
+ * records it: from its ledger; for the position whose pass it is, from
+ * that pass; else from the wallet's event caches and its Lifetime results.
  *
- * @param {object[]} states  The running positions' bot states.
- * @returns {Map<string, number>}
+ * @param {string} key  The position's key.
+ * @param {object} o  `ledgerPositionsOf`'s options.
+ * @returns {{address: string, token0: string, token1: string,
+ *   fee: number}|null}
  */
-function depositUsdOf(states) {
-  const usd = new Map();
-  for (const state of states) {
-    const listed = state?.lifetimeHodlAmounts?.deposits;
-    const polled = state?._depositOverlay?.entries;
-    for (const e of [
-      ...(Array.isArray(listed) ? listed : []),
-      ...(Array.isArray(polled) ? polled : []),
-    ])
-      if (isCountedEntry(e) && typeof e.usd === "number" && e.usd > 0)
-        usd.set(e.txHash.toLowerCase(), e.usd);
+function _poolOf(key, o) {
+  const ledger = o.ledgers.get(key);
+  if (ledger !== undefined) return ledger.pool;
+  let pair;
+  let address;
+  if (key === o.own.key) {
+    pair = { token0: o.own.token0, token1: o.own.token1, fee: o.own.fee };
+    address = o.own.poolAddress;
+  } else {
+    const tokenId = parseCompositeKey(key).tokenId;
+    const found = o.read
+      .walletHistories()
+      .find((h) => _lists(h.history, tokenId));
+    if (found === undefined) return null;
+    pair = { token0: found.token0, token1: found.token1, fee: found.fee };
+    address = o.read.poolAddress(pair);
   }
-  return usd;
+  if (typeof address !== "string" || address === "") return null;
+  return { address, ...pair };
 }
 
-module.exports = {
-  ledgerKeyOf,
-  ledgerPositionOf,
-  ledgerPositionsOf,
-  depositUsdOf,
-};
+/**
+ * One position as the build takes it, or why it cannot be described yet.
+ *
+ * @param {string} key  The position's key.
+ * @param {object} o  `ledgerPositionsOf`'s options.
+ * @returns {{position: object}|{why: string}}
+ */
+function _describe(key, o) {
+  const pool = _poolOf(key, o);
+  if (pool === null) return { why: "its history has not been read yet" };
+  const tokenId = parseCompositeKey(key).tokenId;
+  const pair = { token0: pool.token0, token1: pool.token1, fee: pool.fee };
+  const history = o.read.poolHistory(pair);
+  /*-
+   *  A build from the first mint needs every NFT's mint, and only the
+   *  pool's history names them. Reload Current Position clears it until
+   *  the position's scan reads it again.
+   */
+  if (o.full && history === null)
+    return { why: "its history has not been read yet" };
+  const recorded = _fromHistory(history, tokenId);
+  const ledger = o.ledgers.get(key);
+  const lastNft = _lastNftOf(ledger);
+  const startsAt =
+    ledger?.entries?.length > 0
+      ? Math.min(ledger.entries[0].block, recorded.firstMint ?? Infinity)
+      : recorded.firstMint;
+  if (o.full && startsAt === null)
+    return { why: "its history holds no first mint" };
+  const mints = new Map(recorded.mints);
+  for (const [hash, nft] of o.read.compounds(key)) mints.set(hash, nft);
+  const coins = [getAddress(pool.token0), getAddress(pool.token1)];
+  return {
+    position: {
+      key,
+      coins,
+      pool: pool.address,
+      ledgerPool: {
+        address: getAddress(pool.address),
+        token0: coins[0],
+        token1: coins[1],
+        fee: Number(pool.fee),
+      },
+      nft: o.full || lastNft === null ? recorded.firstNft : lastNft,
+      mints,
+      scannedTo: recorded.scannedTo,
+      startsAt,
+    },
+  };
+}
+
+/**
+ * A wallet's managed positions as the build takes them, and those it
+ * must wait for.
+ *
+ * @param {object} o
+ * @param {string[]} o.keys  The managed positions' keys.
+ * @param {Map<string, object>} o.ledgers  The wallet's ledgers, by key.
+ * @param {{key: string, token0: string, token1: string, fee: number,
+ *   poolAddress: string}} o.own  The position whose scan pass this is.
+ * @param {boolean} o.full  Whether the build is from the first mint.
+ * @param {object} o.read  What reads the records:
+ *   `poolHistory({token0, token1, fee})`, a pool's cached history or null;
+ *   `walletHistories()`, every cached history of the wallet with its
+ *   pair; `poolAddress({token0, token1, fee})`, a pool's address from its
+ *   Lifetime results or null; `compounds(key)`, a position's compounds'
+ *   deposits, the NFT each went into by its transaction's hash,
+ *   lower-cased.
+ * @returns {{positions: object[], unknown: Array<{key: string,
+ *   why: string}>}}  Each position's `key`, `coins`, `pool` (its
+ *   address), `ledgerPool` (as its ledger keeps it), `nft` (held where the
+ *   build starts), `mints` (the NFT by transaction), `scannedTo` and
+ *   `startsAt` (where a build from the first mint starts for it).
+ */
+function ledgerPositionsOf(o) {
+  const positions = [];
+  const unknown = [];
+  for (const key of o.keys) {
+    const d = _describe(key, o);
+    if (d.position !== undefined) positions.push(d.position);
+    else unknown.push({ key, why: d.why });
+  }
+  return { positions, unknown };
+}
+
+module.exports = { ledgerPositionsOf };

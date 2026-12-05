@@ -3,24 +3,24 @@
 /**
  * @file test/lp-position-accounting-ledger-build.test.js
  * @description A wallet's LP Position Accounting Ledgers, built from the
- *   blockchain at the end of a scan pass (`buildWalletLedgers`,
- *   src/bot/lp-position-accounting-ledger-build.js).
+ *   blockchain as the first step of a scan pass's Lifetime scan
+ *   (`buildWalletLedgers`, src/bot/lp-position-accounting-ledger-build.js).
  *
  *   The build reads the wallet's transactions since the ledgers' last
- *   block, tells what each was, and writes each position's entries. These
- *   cases follow that through to the files, on a faked chain
- *   (test/helpers/ledger-chain.js): two positions that share a coin are
- *   built together, a second pass reads on and adds only what is new, a
- *   ledger rebuilt from the first mint holds the same entries, the build
- *   waits for a position whose scan is not done, and a read that fails
- *   leaves every file as it was.
+ *   block, tells what each was, and writes each managed position's
+ *   entries. These cases follow that through to the files, on a faked
+ *   chain (test/helpers/ledger-chain.js): two positions that share a coin
+ *   are built together, a second pass reads on and adds only what is new,
+ *   a ledger rebuilt from the first mint holds the same entries, the build
+ *   waits for a managed position whose history has not been read, a file
+ *   that changes during a build makes it write nothing, and a read that
+ *   fails leaves every file as it was.
  *
- *   Position A is WPLS/HEX and position B is WPLS/PLSX, in one wallet.
- *   The scenario is the one the user was shown: A's rebalance stops after
- *   its swap, B's stops after its removal, and A's is then run again and
- *   mints with the wallet's whole WPLS, B's included.
+ *   The wallet, its two positions, their chain and their records are
+ *   shared with the build's other tests (test/helpers/ledger-build-fixtures.js).
  *
- *   Every folder is the test's own (`makeTestTempFolder`).
+ *   Every folder is the test's own (`makeTestTempFolder`), and the records
+ *   are in the test process's own scan-cache folder.
  */
 
 const { describe, it, beforeEach, afterEach } = require("node:test");
@@ -31,137 +31,45 @@ const { format } = require("node:util");
 const config = require("../src/lib/config");
 const { makeTestTempFolder } = require("../src/lib/test-temp-folders");
 const { _setSinkForTests } = require("../src/lib/log");
-const { compositeKey } = require("../src/lib/bot-config-v2");
 const {
   ledgerFileName,
-  waitingFileName,
 } = require("../src/lib/lp-position-accounting-ledger-names");
 const {
-  coinsCameIn,
+  LEDGER_SCHEMA_VERSION,
 } = require("../src/lib/lp-position-accounting-ledger-schema");
 const {
   readLedger,
-  readWaitingDeposits,
-  writeLedger,
-  renameLedger,
   deleteLedger,
   ledgerProblems,
 } = require("../src/lib/lp-position-accounting-ledger-files");
 const {
-  buildWalletLedgers,
-} = require("../src/bot/lp-position-accounting-ledger-build");
-const { fakeChain } = require("./helpers/ledger-chain");
+  writeLedger,
+  renameLedger,
+  markLedger,
+} = require("../src/bot/lp-position-accounting-ledger-writes");
+const {
+  waitingFileName,
+  readWaitingDeposits,
+} = require("../src/bot/lp-position-accounting-waiting-deposits");
+const {
+  WALLET,
+  OWNER,
+  POOL_A,
+  ROUTER,
+  WPLS,
+  HEX,
+  keyOf,
+  positionA,
+  positionB,
+  forgetRecords,
+  buildWith,
+  chainToTheStops,
+  runAgain,
+  holds,
+  brief,
+} = require("./helpers/ledger-build-fixtures");
 
-const WALLET = "0x1111111111111111111111111111111111111111";
-const OWNER = "0x2222222222222222222222222222222222222222";
-const POOL_A = "0x3333333333333333333333333333333333333333";
-const POOL_B = "0x4444444444444444444444444444444444444444";
-const ROUTER = "0x6666666666666666666666666666666666666666";
-const WPLS = "0xA1077a294dDE1B09bB078844df40758a5D0f9a27";
-const HEX = "0x2b591e99afE9f32eAA6214f7B7629768c40Eeb39";
-const PLSX = "0x95B303987A60C71504D99Aa1b13B4DA07b0790ab";
-
-/** Each coin's name, for what a ledger holds. */
-const NAMES = new Map([
-  [WPLS, "WPLS"],
-  [HEX, "HEX"],
-  [PLSX, "PLSX"],
-]);
-
-/** The key of the wallet's position whose NFT has this id. */
-const keyOf = (tokenId) =>
-  compositeKey(config.CHAIN_NAME, WALLET, config.POSITION_MANAGER, tokenId);
-
-/**
- * A running position's bot state, as a finished scan pass leaves it: its
- * NFT and coins, its pool's address and its first mint in its Lifetime
- * results, and its rebalance events.
- */
-function state({ tokenId, coins, pool, firstMint, rebalances = [] }) {
-  return {
-    walletAddress: WALLET,
-    lifetimeScanComplete: true,
-    activePosition: { tokenId, token0: coins[0], token1: coins[1] },
-    lifetimeHodlAmounts: {
-      poolAddress: pool,
-      deposits: [{ raw0: "1", raw1: "0", block: firstMint, kind: "fresh" }],
-    },
-    rebalanceEvents: rebalances.map(([oldTokenId, newTokenId, block]) => ({
-      oldTokenId,
-      newTokenId,
-      blockNumber: block,
-    })),
-  };
-}
-
-/** Position A's state while its NFT is still 101, and once it is 102. */
-const stateA = (rebalanced) =>
-  state({
-    tokenId: rebalanced ? "102" : "101",
-    coins: [WPLS, HEX],
-    pool: POOL_A,
-    firstMint: 60,
-    rebalances: rebalanced ? [["101", "102", 201]] : [],
-  });
-/** Position B's state: its NFT is 201 throughout. */
-const stateB = () =>
-  state({ tokenId: "201", coins: [WPLS, PLSX], pool: POOL_B, firstMint: 70 });
-
-/**
- * The chain up to both rebalances' stops: the wallet funded with 1,300
- * of WPLS and 300 of PLSX, each position's first mint, A's removal and
- * swap, and B's removal.
- */
-function chainToTheStops() {
-  const chain = fakeChain(WALLET);
-  chain.holds(WPLS, 1300);
-  chain.holds(PLSX, 300);
-  chain.tx(60, WALLET, [[WPLS, "out", 1000, POOL_A]]);
-  chain.tx(70, WALLET, [
-    [WPLS, "out", 300, POOL_B],
-    [PLSX, "out", 300, POOL_B],
-  ]);
-  chain.tx(100, WALLET, [[WPLS, "in", 1000, POOL_A]]);
-  chain.tx(101, WALLET, [
-    [WPLS, "out", 500, ROUTER],
-    [HEX, "in", 490, ROUTER],
-  ]);
-  chain.tx(105, WALLET, [
-    [WPLS, "in", 300, POOL_B],
-    [PLSX, "in", 300, POOL_B],
-  ]);
-  return chain;
-}
-
-/** A's rebalance run again: its swap, and its mint of NFT 102. */
-function runAgain(chain) {
-  chain.tx(200, WALLET, [
-    [WPLS, "out", 155, ROUTER],
-    [HEX, "in", 152, ROUTER],
-  ]);
-  chain.tx(201, WALLET, [
-    [WPLS, "out", 645, POOL_A],
-    [HEX, "out", 642, POOL_A],
-  ]);
-}
-
-/** What a ledger holds of each coin: `{WPLS: 500n}`. */
-function holds(ledger) {
-  const held = {};
-  for (const e of ledger.entries) {
-    const name = NAMES.get(e.coin);
-    const amount = BigInt(e.amount);
-    held[name] = (held[name] ?? 0n) + (coinsCameIn(e) ? amount : -amount);
-  }
-  for (const name of Object.keys(held))
-    if (held[name] === 0n) delete held[name];
-  return held;
-}
-
-/** An entry as the tests read one. */
-const brief = (e) => [e.kind, e.block, NAMES.get(e.coin), Number(e.amount)];
-
-describe("a wallet's ledgers, built at the end of a scan pass", () => {
+describe("a wallet's ledgers, built as the first step of a scan pass's Lifetime scan", () => {
   let dir;
   let logged;
   let restoreLog;
@@ -174,23 +82,27 @@ describe("a wallet's ledgers, built at the end of a scan pass", () => {
     restoreLog = _setSinkForTests({ log: keep, warn: keep, error: keep });
   });
 
-  afterEach(() => restoreLog());
+  afterEach(() => {
+    restoreLog();
+    forgetRecords();
+  });
 
-  /** Build the ledgers of the positions whose states are given. */
-  const build = (chain, states) =>
-    buildWalletLedgers({
-      states,
-      wallet: WALLET,
-      provider: chain.provider,
-      ethersLib: chain.ethersLib,
-      dir,
-    });
+  /** Build the ledgers of the managed positions given. */
+  const build = (chain, positions, o = {}) =>
+    buildWith(chain, positions, { dir, ...o });
+
+  /** Every file in the ledgers' folder, with what it holds. */
+  const filesNow = () =>
+    fs
+      .readdirSync(dir)
+      .sort()
+      .map((name) => [name, fs.readFileSync(`${dir}/${name}`, "utf8")]);
 
   it("builds two positions that share a coin together, from each one's first mint, to the chain's head", async () => {
     const chain = chainToTheStops();
     runAgain(chain);
 
-    const r = await build(chain, [stateA(true), stateB()]);
+    const r = await build(chain, [positionA(true), positionB()]);
 
     assert.deepEqual(r, {
       built: true,
@@ -204,6 +116,12 @@ describe("a wallet's ledgers, built at the end of a scan pass", () => {
     const b = readLedger(keyOf("201"), dir);
     assert.equal(a.lastBlock, 201);
     assert.equal(b.lastBlock, 201);
+    assert.deepEqual(a.pool, {
+      address: POOL_A,
+      token0: WPLS,
+      token1: HEX,
+      fee: 10000,
+    });
     assert.deepEqual(a.entries.map(brief), [
       ["foundInWallet", 60, "WPLS", 1000],
       ["intoPosition", 60, "WPLS", 1000],
@@ -226,10 +144,10 @@ describe("a wallet's ledgers, built at the end of a scan pass", () => {
       ["fromPosition", 105, "PLSX", 300],
       ["toAnotherPosition", 201, "WPLS", 300],
     ]);
-    // Each names the other by the NFT it had at that block.
+    // Each names the other by the NFT it held then.
     assert.equal(a.entries[7].position, keyOf("201"));
     assert.equal(b.entries[6].position, keyOf("102"));
-    // Each removal and mint names the NFT its position had then.
+    // Each removal and mint names its NFT: the mint's from its record.
     assert.deepEqual(
       a.entries.filter((e) => e.tokenId !== undefined).map((e) => e.tokenId),
       ["101", "101", "102", "102"],
@@ -237,9 +155,10 @@ describe("a wallet's ledgers, built at the end of a scan pass", () => {
     assert.deepEqual(holds(a), {});
     assert.deepEqual(holds(b), { PLSX: 300n });
     assert.deepEqual(readWaitingDeposits(config.CHAIN_NAME, WALLET, dir), {
-      schemaVersion: 1,
+      schemaVersion: LEDGER_SCHEMA_VERSION,
       lastBlock: 201,
       deposits: [],
+      received: [],
     });
     // What the build wrote is what startup accepts.
     assert.deepEqual(ledgerProblems(dir), []);
@@ -253,7 +172,7 @@ describe("a wallet's ledgers, built at the end of a scan pass", () => {
 
   it("reads on from the last block at the next pass, and adds only what is new", async () => {
     const chain = chainToTheStops();
-    const first = await build(chain, [stateA(false), stateB()]);
+    const first = await build(chain, [positionA(false), positionB()]);
     assert.equal(first.full, true);
     assert.equal(first.toBlock, 105);
     const before = readLedger(keyOf("101"), dir).entries;
@@ -266,7 +185,7 @@ describe("a wallet's ledgers, built at the end of a scan pass", () => {
     // The rebalance moved A to its new NFT's key, and its ledger with it.
     renameLedger(keyOf("101"), keyOf("102"), dir);
     const readsBefore = chain.requests.getLogs;
-    const second = await build(chain, [stateA(true), stateB()]);
+    const second = await build(chain, [positionA(true), positionB()]);
 
     assert.deepEqual(second, {
       built: true,
@@ -286,7 +205,8 @@ describe("a wallet's ledgers, built at the end of a scan pass", () => {
       ["intoPosition", 201, "HEX", 642],
     ]);
     assert.equal(readLedger(keyOf("201"), dir).lastBlock, 201);
-    // Three coins, in and out, and the wraps and unwraps: one window each.
+    // Three coins, in and out, and the wraps and unwraps: one window
+    // each. The mint's NFT is named by its record, with no read of it.
     assert.equal(chain.requests.getLogs - readsBefore, 8);
     assert.ok(
       logged.some((l) => l.includes("are built to block 201, from block 106")),
@@ -295,15 +215,15 @@ describe("a wallet's ledgers, built at the end of a scan pass", () => {
 
   it("holds the same entries built in two passes as built in one from the first mint", async () => {
     const stepped = chainToTheStops();
-    await build(stepped, [stateA(false), stateB()]);
+    await build(stepped, [positionA(false), positionB()]);
     runAgain(stepped);
     renameLedger(keyOf("101"), keyOf("102"), dir);
-    await build(stepped, [stateA(true), stateB()]);
+    await build(stepped, [positionA(true), positionB()]);
     const inTwo = [keyOf("102"), keyOf("201")].map((k) => readLedger(k, dir));
 
-    // Reload Current Position deletes A's ledger: the next pass builds all.
+    // A's ledger gone: the next pass builds all from the first mint.
     deleteLedger(keyOf("102"), dir);
-    const rebuilt = await build(stepped, [stateA(true), stateB()]);
+    const rebuilt = await build(stepped, [positionA(true), positionB()]);
 
     assert.equal(rebuilt.full, true);
     assert.equal(rebuilt.fromBlock, 60);
@@ -313,56 +233,80 @@ describe("a wallet's ledgers, built at the end of a scan pass", () => {
     );
   });
 
+  it("builds from the first mint when a managed position's ledger is marked to be built again, and writes it unmarked", async () => {
+    const chain = chainToTheStops();
+    await build(chain, [positionA(false), positionB()]);
+    const whole = [keyOf("101"), keyOf("201")].map((k) => readLedger(k, dir));
+    chain.tx(150, OWNER, [[WPLS, "in", 1, OWNER]]);
+    markLedger(keyOf("101"), dir);
+
+    const r = await build(chain, [positionA(false), positionB()]);
+
+    assert.equal(r.full, true, r.why);
+    assert.equal(r.fromBlock, 60);
+    for (const [i, key] of [keyOf("101"), keyOf("201")].entries()) {
+      const rebuilt = readLedger(key, dir);
+      assert.equal(rebuilt.rebuildRequested, undefined, key);
+      assert.deepEqual(rebuilt.entries, whole[i].entries, key);
+    }
+    // The deposits as they came in are written anew, the same.
+    assert.deepEqual(
+      readWaitingDeposits(config.CHAIN_NAME, WALLET, dir).received.map((d) => [
+        d.block,
+        d.amount,
+      ]),
+      [[150, "1"]],
+    );
+  });
+
   it("does nothing when no block has passed since the last build", async () => {
     const chain = chainToTheStops();
-    await build(chain, [stateA(false), stateB()]);
+    await build(chain, [positionA(false), positionB()]);
     const readsBefore = chain.requests.getLogs;
-    const again = await build(chain, [stateA(false), stateB()]);
+    const again = await build(chain, [positionA(false), positionB()]);
     assert.deepEqual(again, { built: false, upToDate: true });
     assert.equal(chain.requests.getLogs, readsBefore);
   });
 
-  it("waits while a running position's scan has not finished, and builds none", async () => {
+  it("waits while a managed position's history has not been read, names it, and builds none", async () => {
     const chain = chainToTheStops();
-    /*-
-     *  As LP Ranger starts: B's Lifetime results are back from its
-     *  records, and no scan pass of this run has read its rebalances.
-     */
-    const notScanned = { ...stateB(), lifetimeScanComplete: false };
+    // B is newly managed: no scan pass has read its pool's history yet.
+    const b = positionB();
 
-    const r = await build(chain, [stateA(false), notScanned]);
+    const r = await build(chain, [positionA(false), b], { unrecorded: [b] });
 
-    assert.deepEqual(r, { built: false, waitingFor: 1 });
+    assert.deepEqual(r, {
+      built: false,
+      unknown: [
+        { key: keyOf("201"), why: "its history has not been read yet" },
+      ],
+    });
     assert.deepEqual(fs.readdirSync(dir), []);
     assert.equal(chain.requests.getLogs, 0);
     assert.ok(
-      logged.some((l) =>
-        l.includes("wait for the scan of 1 more running position(s)"),
+      logged.some(
+        (l) =>
+          l.includes("wait for NFT #201") &&
+          l.includes(
+            "its history has not been read yet; its first scan pass reads it",
+          ),
       ),
+      logged.join("\n"),
     );
   });
 
   it("keeps a deposit that waits in the wallet's file, and enters it for the position whose mint uses it", async () => {
     const chain = chainToTheStops();
     const deposit = chain.tx(150, OWNER, [[WPLS, "in", 60, OWNER]]);
-    // Its dollar value, as the deposit count priced it in A's list.
-    const a = stateA(false);
-    a.lifetimeHodlAmounts.deposits.push({
-      raw0: "60",
-      raw1: "0",
-      block: 150,
-      kind: "fresh",
-      txHash: deposit,
-      usd: 48,
-    });
 
-    const first = await build(chain, [a, stateB()]);
+    const first = await build(chain, [positionA(false), positionB()]);
 
-    // From A's first mint, the earliest block its deposit list holds.
+    // From A's first mint, as its pool's history records it.
     assert.equal(first.fromBlock, 60);
+    // With no dollar value: the deposit count prices each deposit.
     assert.deepEqual(
       readWaitingDeposits(config.CHAIN_NAME, WALLET, dir).deposits,
-      [{ coin: WPLS, amount: "60", txHash: deposit, block: 150, usd: 48 }],
+      [{ coin: WPLS, amount: "60", txHash: deposit, block: 150 }],
     );
     assert.equal(chain.requests.getTransaction, 1, "one sender was read");
 
@@ -376,9 +320,7 @@ describe("a wallet's ledgers, built at the end of a scan pass", () => {
       [HEX, "out", 642, POOL_A],
     ]);
     renameLedger(keyOf("101"), keyOf("102"), dir);
-    const rebalanced = stateA(true);
-    rebalanced.lifetimeHodlAmounts = a.lifetimeHodlAmounts;
-    await build(chain, [rebalanced, stateB()]);
+    await build(chain, [positionA(true), positionB()]);
 
     const used = readLedger(keyOf("102"), dir).entries.find(
       (e) => e.kind === "fromDeposit",
@@ -391,12 +333,13 @@ describe("a wallet's ledgers, built at the end of a scan pass", () => {
       amount: "60",
       depositTxHash: deposit,
       depositBlock: 150,
-      usd: 48,
     });
-    assert.deepEqual(
-      readWaitingDeposits(config.CHAIN_NAME, WALLET, dir).deposits,
-      [],
-    );
+    const file = readWaitingDeposits(config.CHAIN_NAME, WALLET, dir);
+    assert.deepEqual(file.deposits, []);
+    // Used, it waits no longer, and the wallet's file still holds it whole.
+    assert.deepEqual(file.received, [
+      { coin: WPLS, amount: "60", txHash: deposit, block: 150 },
+    ]);
     // The deposit's 60 first, then all 300 of B's: none counted twice.
     assert.deepEqual(brief(readLedger(keyOf("201"), dir).entries.at(-1)), [
       "toAnotherPosition",
@@ -408,12 +351,12 @@ describe("a wallet's ledgers, built at the end of a scan pass", () => {
 
   it("builds from the first mint again when a ledger is missing or the files' last blocks differ", async () => {
     const chain = chainToTheStops();
-    await build(chain, [stateA(false), stateB()]);
+    await build(chain, [positionA(false), positionB()]);
     const whole = [keyOf("101"), keyOf("201")].map((k) => readLedger(k, dir));
 
     // One ledger built to another block than the rest.
     writeLedger(keyOf("201"), { ...whole[1], lastBlock: 106 }, dir);
-    const uneven = await build(chain, [stateA(false), stateB()]);
+    const uneven = await build(chain, [positionA(false), positionB()]);
     assert.equal(uneven.full, true);
     assert.deepEqual(
       [keyOf("101"), keyOf("201")].map((k) => readLedger(k, dir)),
@@ -422,19 +365,19 @@ describe("a wallet's ledgers, built at the end of a scan pass", () => {
 
     // The wallet's file of deposits that wait gone.
     fs.unlinkSync(`${dir}/${waitingFileName(config.CHAIN_NAME, WALLET)}`);
-    const noWaiting = await build(chain, [stateA(false), stateB()]);
+    const noWaiting = await build(chain, [positionA(false), positionB()]);
     assert.equal(noWaiting.full, true);
     assert.deepEqual(ledgerProblems(dir), []);
   });
 
-  it("keeps the ledger of a position that no longer runs through a pass that reads on, and drops it when it builds from the first mint", async () => {
+  it("keeps the ledger of a position no longer managed through a pass that reads on, and drops it when it builds from the first mint", async () => {
     const chain = chainToTheStops();
-    await build(chain, [stateA(false), stateB()]);
+    await build(chain, [positionA(false), positionB()]);
     runAgain(chain);
     renameLedger(keyOf("101"), keyOf("102"), dir);
 
-    // B no longer runs: A's mint still takes B's WPLS out of B's ledger.
-    await build(chain, [stateA(true)]);
+    // B is no longer managed: A's mint still takes B's WPLS out of B's ledger.
+    await build(chain, [positionA(true)]);
     const b = readLedger(keyOf("201"), dir);
     assert.deepEqual(brief(b.entries.at(-1)), [
       "toAnotherPosition",
@@ -443,10 +386,13 @@ describe("a wallet's ledgers, built at the end of a scan pass", () => {
       300,
     ]);
     assert.equal(b.lastBlock, 201);
+    // Marked: its own moves would be entered as coins moved by hand.
+    assert.equal(b.rebuildRequested, true);
+    assert.equal(readLedger(keyOf("102"), dir).rebuildRequested, undefined);
 
-    // A's ledger deleted: the build from the first mint drops B's too.
+    // A's ledger gone: the build from the first mint drops B's too.
     deleteLedger(keyOf("102"), dir);
-    const rebuilt = await build(chain, [stateA(true)]);
+    const rebuilt = await build(chain, [positionA(true)]);
     assert.equal(rebuilt.full, true);
     assert.deepEqual(fs.readdirSync(dir).sort(), [
       ledgerFileName(keyOf("102")),
@@ -454,53 +400,55 @@ describe("a wallet's ledgers, built at the end of a scan pass", () => {
     ]);
   });
 
-  it("writes a position's ledger under the key it has when the build ends, though a rebalance moved it meanwhile", async () => {
+  it("writes nothing when a rebalance renames a ledger while the build reads the chain, and the next pass builds", async () => {
     const chain = chainToTheStops();
+    await build(chain, [positionA(false), positionB()]);
+    const ledgerOfA = readLedger(keyOf("101"), dir);
     runAgain(chain);
-    const a = stateA(false);
-    // The position's key moves while the build reads the chain.
+    // A's rebalance gives it its new key while the build reads the chain.
     const provider = {
       ...chain.provider,
       async getBlockNumber() {
-        a.activePosition.tokenId = "102";
+        renameLedger(keyOf("101"), keyOf("102"), dir);
         return chain.provider.getBlockNumber();
       },
     };
 
-    await buildWalletLedgers({
-      states: [a, stateB()],
-      wallet: WALLET,
-      provider,
-      ethersLib: chain.ethersLib,
-      dir,
-    });
+    const r = await build(chain, [positionA(false), positionB()], { provider });
 
-    assert.deepEqual(fs.readdirSync(dir).sort(), [
-      ledgerFileName(keyOf("102")),
-      ledgerFileName(keyOf("201")),
-      waitingFileName(config.CHAIN_NAME, WALLET),
-    ]);
+    assert.deepEqual(r, { built: false, changed: true });
+    // A's ledger is as it was, under the name the rebalance gave it.
+    assert.deepEqual(readLedger(keyOf("102"), dir), ledgerOfA);
+    assert.equal(readLedger(keyOf("101"), dir), null);
+    assert.equal(readLedger(keyOf("201"), dir).lastBlock, 105);
+    assert.ok(
+      logged.some((l) =>
+        l.includes(
+          "a ledger changed while the LP Position Accounting Ledgers were being built, so nothing was written",
+        ),
+      ),
+      logged.join("\n"),
+    );
+
+    // The next pass reads on from where the files stand.
+    const next = await build(chain, [positionA(true), positionB()]);
+    assert.equal(next.built, true, next.why);
+    assert.equal(next.full, false);
+    assert.equal(next.fromBlock, 106);
   });
 
   it("leaves every file as it was, and says why, when a read of the chain fails", async () => {
     const chain = chainToTheStops();
-    await build(chain, [stateA(false), stateB()]);
-    const before = fs
-      .readdirSync(dir)
-      .map((name) => [name, fs.readFileSync(`${dir}/${name}`, "utf8")]);
+    await build(chain, [positionA(false), positionB()]);
+    const before = filesNow();
     runAgain(chain);
     chain.failNextRead("query refused");
 
-    const r = await build(chain, [stateA(false), stateB()]);
+    const r = await build(chain, [positionA(false), positionB()]);
 
     assert.equal(r.built, false);
     assert.match(r.why, /query refused/);
-    assert.deepEqual(
-      fs
-        .readdirSync(dir)
-        .map((name) => [name, fs.readFileSync(`${dir}/${name}`, "utf8")]),
-      before,
-    );
+    assert.deepEqual(filesNow(), before);
     assert.ok(
       logged.some(
         (l) =>
@@ -540,10 +488,10 @@ describe("a wallet's ledgers, built at the end of a scan pass", () => {
     ];
 
     const stepped = made();
-    await build(stepped, [stateA(false), stateB()]);
+    await build(stepped, [positionA(false), positionB()]);
     mintWith100More(stepped);
     renameLedger(keyOf("101"), keyOf("102"), dir);
-    await build(stepped, [stateA(true), stateB()]);
+    await build(stepped, [positionA(true), positionB()]);
     const inTwo = readLedger(keyOf("102"), dir);
     assert.deepEqual(inTwo.entries.slice(-4).map(brief), expected);
     assert.deepEqual(holds(readLedger(keyOf("201"), dir)), {
@@ -554,13 +502,7 @@ describe("a wallet's ledgers, built at the end of a scan pass", () => {
     const whole = made();
     mintWith100More(whole);
     const other = makeTestTempFolder("ledger-build-whole");
-    await buildWalletLedgers({
-      states: [stateA(true), stateB()],
-      wallet: WALLET,
-      provider: whole.provider,
-      ethersLib: whole.ethersLib,
-      dir: other,
-    });
+    await buildWith(whole, [positionA(true), positionB()], { dir: other });
     assert.deepEqual(readLedger(keyOf("102"), other), inTwo);
   });
 
@@ -568,12 +510,13 @@ describe("a wallet's ledgers, built at the end of a scan pass", () => {
     const chain = chainToTheStops();
     const wrap = chain.tx(150, WALLET, [[WPLS, "wrap", 700]]);
 
-    await build(chain, [stateA(false), stateB()]);
+    await build(chain, [positionA(false), positionB()]);
 
-    assert.deepEqual(
-      readWaitingDeposits(config.CHAIN_NAME, WALLET, dir).deposits,
-      [{ coin: WPLS, amount: "700", txHash: wrap, block: 150 }],
-    );
+    const file = readWaitingDeposits(config.CHAIN_NAME, WALLET, dir);
+    assert.deepEqual(file.deposits, [
+      { coin: WPLS, amount: "700", txHash: wrap, block: 150 },
+    ]);
+    assert.deepEqual(file.received, file.deposits);
     // The wallet sent the wrap itself, and no sender was read for it.
     assert.equal(chain.requests.getTransaction, 0);
   });
@@ -583,13 +526,7 @@ describe("a wallet's ledgers, built at the end of a scan pass", () => {
     chain.tx(150, OWNER, [[WPLS, "in", 60, OWNER]]);
     const provider = { ...chain.provider, getTransaction: async () => null };
 
-    const r = await buildWalletLedgers({
-      states: [stateA(false), stateB()],
-      wallet: WALLET,
-      provider,
-      ethersLib: chain.ethersLib,
-      dir,
-    });
+    const r = await build(chain, [positionA(false), positionB()], { provider });
 
     assert.equal(r.built, false);
     assert.match(r.why, /no sender came back for transaction 0x0+6/);
@@ -599,8 +536,8 @@ describe("a wallet's ledgers, built at the end of a scan pass", () => {
   it("builds one at a time for a wallet: a second build waits for the first", async () => {
     const chain = chainToTheStops();
     const [first, second] = await Promise.all([
-      build(chain, [stateA(false), stateB()]),
-      build(chain, [stateA(false), stateB()]),
+      build(chain, [positionA(false), positionB()]),
+      build(chain, [positionA(false), positionB()]),
     ]);
     assert.equal(first.built, true);
     // The second ran after the first had written, and found nothing new.

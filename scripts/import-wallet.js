@@ -26,10 +26,9 @@ const { askForImport } = require("./_import-wallet-ask");
 const { Wallet } = require("ethers");
 const { migrateAppConfig } = require("../src/lib/migrate-app-config");
 
-// Run the legacy root → app-config/user-configurable/ migration in case
-// the operator still has files at the old project-root layout.  Also
-// ensures the destination directory chain exists before walletManager
-// tries to write the new wallet file.
+// Move any runtime files found at the project root into place first.
+// Also ensures the destination directory chain exists before
+// walletManager tries to write the new wallet file.
 migrateAppConfig();
 
 const walletManager = require("../src/lib/wallet-manager");

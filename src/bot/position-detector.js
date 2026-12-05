@@ -141,8 +141,7 @@ function _shapeNftPosition(tokenId, p) {
  *
  * Both cases log diagnostically.  Without these logs the upstream
  * "No V3 NFT position found" error message is indistinguishable
- * from a transient RPC failure (which was the actual cause of the
- * #159289 manage failure that motivated this logging).
+ * from a transient RPC failure.
  *
  * @param {object}  contract   ethers Contract instance.
  * @param {string}  tokenId

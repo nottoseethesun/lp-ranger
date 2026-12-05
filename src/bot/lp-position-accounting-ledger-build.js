@@ -5,54 +5,79 @@
  * @module lp-position-accounting-ledger-build
  * @description
  * Bring a wallet's LP Position Accounting Ledgers up to the chain's head,
- * from the blockchain, at the end of a scan pass (src/bot/bot-recorder.js).
+ * from the blockchain, as the first step of a scan pass's Lifetime scan
+ * (src/bot/bot-recorder-lifetime.js), in every pass whose rebalance
+ * history was read.
  *
- * A rebalance or a compound writes nothing to a ledger itself. The scan
- * that follows it does, here, as it works out the other figures: the
- * build reads every move of the positions' coins into and out of the
- * wallet since the ledgers' last block (src/bot/wallet-transfers.js),
+ * A rebalance or a compound writes nothing to a ledger itself. The next
+ * scan pass of any of the wallet's positions enters its moves, here,
+ * before it works out the other figures. A pass follows a rebalance that
+ * succeeds, and the poll after any rebalance or compound asks for one
+ * while the ledgers fall short of the chain's head
+ * (src/bot/deposit-count.js). The build reads every move of the
+ * positions' coins into and out of the wallet since the ledgers' last
+ * block (src/bot/wallet-transfers.js),
  * tells what each transaction was
  * (src/bot/lp-position-accounting-ledger-transactions.js), and adds the
  * entries the rules give (src/bot/lp-position-accounting-ledger-rules.js).
  *
+ * **The positions are the wallet's managed positions**, every one saved
+ * as managed on this chain and position manager, started yet or not. Each
+ * is known from what is recorded of it, never from another position's bot
+ * state: its ledger, and what LP Ranger's scans wrote of it
+ * (src/bot/lp-position-accounting-ledger-positions.js). The NFT each
+ * transaction names comes from those records, by the transaction; only a
+ * transaction into a position's pool in a block its scan has not read
+ * yet, as another position's rebalance can be, has its block's mints read
+ * from the chain (`nftsMintedIn`). The headless bot with no saved managed
+ * position covers the one position it runs.
+ *
  * **A wallet's ledgers are built together, to one block.** One position's
  * transaction can change another's ledger, so every ledger of the wallet,
  * and the wallet's file of deposits that wait, hold the same last block,
- * and a build reads on from it. When they do not, or a running position
- * has no ledger, the wallet's files are deleted and built again from the
- * earliest first mint among its running positions: after Reload Current
- * Position deletes a position's ledger, when a position is first managed,
- * and at the very first build. A position that no longer runs keeps its
- * ledger through the builds that read on, where its coins go on leaving
- * it as other positions use them; a build from the first mint drops it,
- * since nothing says any more which transactions were its own.
+ * and a build reads on from it. When they do not, or a managed position
+ * has no ledger or a ledger marked to be built again (`rebuildRequested`),
+ * the wallet's ledgers are built again from the earliest first mint among
+ * its managed positions: when a position is first managed, at the very
+ * first build, after Reload Current Position marks its position's ledger,
+ * and when a position managed again finds its ledger marked. A position
+ * that is no longer managed keeps its ledger through the builds that read
+ * on, where its coins go on leaving it as other positions use them, and
+ * the build marks it, since it can enter that position's own moves only
+ * as coins moved by hand; a build from the first mint drops it, since
+ * nothing says any more which transactions were its own.
  *
  * **The coins in no ledger.** The deposits that wait are kept in the
- * wallet's file. The other coins in no ledger are not kept: they are
+ * wallet's file, beside every deposit as it came in (`received`), which
+ * the Lifetime scan and the deposit count take their deposits from. The
+ * other coins in no ledger are not kept: they are
  * what the wallet holds beyond the ledgers and the deposits that wait.
  * The build reads the wallet's balance of each coin at the block it
  * builds to, and takes away what the transactions it read brought in,
  * which gives the balance where it starts.
  *
- * **It waits for every running position's scan.** A position is
- * described from what its scan pass leaves on its bot state, and only
- * once its Lifetime scan is complete
- * (src/bot/lp-position-accounting-ledger-positions.js). While one of the
- * wallet's running positions is not, no ledger is built: a ledger built
- * without it would count its coins as nobody's, and one built from what
- * its state held before its scan would give it the wrong NFTs.
+ * **The one wait.** A managed position nothing records yet cannot be
+ * described, and no ledger is built while there is one: a ledger built
+ * without it would count its coins as nobody's. That is a newly managed
+ * position until its first scan pass has read its history, and one whose
+ * history holds no first mint, which Reload Current Position reads again.
+ * The log names it.
  *
- * One build runs at a time for a wallet. The files are written in one
- * step with no read of the chain in between, each ledger under its
- * position's key as it is then: a rebalance can give a position a new key
- * while the build reads the chain, and its ledger's file is renamed at
- * that moment (src/bot/position-states.js).
+ * **The checked write.** One build runs at a time for a wallet. The files
+ * are written only if they are as the build found them: in one step with
+ * no read of the chain, they are read again and compared with what the
+ * build read at its start. A rebalance renames its position's ledger
+ * (src/bot/position-states.js) in one step too, and so does Reload
+ * Current Position's mark (src/bot/reload-position.js), so either during
+ * the build's reads of the chain makes it write nothing, and the next
+ * scan pass does the work.
  *
  * Nothing here may stop the scan pass. A read of the chain that fails
  * drops the build with a warning, and the ledgers stand as they were for
  * the next pass. A ledger's file that cannot be read or written is told
  * as every file failure is, which stops LP Ranger
- * (src/lib/lp-position-accounting-ledger-files.js).
+ * (src/lib/lp-position-accounting-ledger-files.js,
+ * src/bot/lp-position-accounting-ledger-writes.js).
  */
 
 const { Mutex } = require("async-mutex");
@@ -61,30 +86,35 @@ const { log } = require("../lib/log");
 const { parseCompositeKey } = require("../lib/composite-key");
 const {
   ledgersDir,
-  emptyLedger,
-  waitingDeposits,
   ledgerKeys,
-  waitingWallets,
   readLedger,
-  writeLedger,
   deleteLedger,
-  readWaitingDeposits,
-  writeWaitingDeposits,
-  deleteWaitingDeposits,
 } = require("../lib/lp-position-accounting-ledger-files");
 const { coinsCameIn } = require("../lib/lp-position-accounting-ledger-schema");
-const { abbrAddr } = require("./logger");
-const { walletMovesInWindow } = require("./wallet-transfers");
+const { readPositionRecords } = require("../lib/util/position-records");
+const { abbrAddr, emojiId } = require("./logger");
+const {
+  emptyLedger,
+  writeLedger,
+} = require("./lp-position-accounting-ledger-writes");
+const {
+  waitingDeposits,
+  waitingWallets,
+  readWaitingDeposits,
+  writeWaitingDeposits,
+} = require("./lp-position-accounting-waiting-deposits");
+const { walletMovesInWindow, nftsMintedIn } = require("./wallet-transfers");
 const {
   ledgerTransactions,
   sendersNeeded,
+  nftReadsNeeded,
 } = require("./lp-position-accounting-ledger-transactions");
 const { ledgerEntriesFor } = require("./lp-position-accounting-ledger-rules");
 const {
-  ledgerKeyOf,
   ledgerPositionsOf,
-  depositUsdOf,
 } = require("./lp-position-accounting-ledger-positions");
+const { cachedPoolHistory, walletPoolHistories } = require("./pool-scanner");
+const { getCachedLifetimeHodl } = require("./epoch-cache");
 
 /** What a coin's contract is asked for the wallet's balance. */
 const _BALANCE_ABI = ["function balanceOf(address) view returns (uint256)"];
@@ -108,31 +138,18 @@ function _lockOf(wallet) {
 }
 
 /**
- * The coins a set of entries names, each once, in the order they first
- * appear.
- *
- * @param {object[]} entries  A ledger's entries.
- * @returns {string[]}
- */
-function _coinsIn(entries) {
-  return [...new Set(entries.map((e) => e.coin))];
-}
-
-/**
- * What the wallet's files hold: every ledger of the wallet, its deposits
- * that wait, and the block they are all built to; that block is null when
- * they must be built again from the first mint.
+ * What the wallet's files hold: every ledger of the wallet, and its
+ * deposits that wait.
  *
  * @param {{blockchain: string, wallet: string, contract: string}} named
  *   The chain, the wallet and the position manager, as the keys hold them.
- * @param {object[]} positions  The running positions.
  * @param {string} dir  The ledgers' folder.
  * @returns {{keys: string[], ledgers: Map<string, object>,
- *   waiting: (object|null), lastBlock: (number|null)}}
+ *   waiting: (object|null)}}
  * @throws {Error} When a file that is there could not be read; it has
  *   been told as a file failure.
  */
-function _readFiles(named, positions, dir) {
+function _readFiles(named, dir) {
   const keys = ledgerKeys(dir).filter((key) => {
     const p = parseCompositeKey(key);
     return (
@@ -155,40 +172,74 @@ function _readFiles(named, positions, dir) {
     : null;
   if (hasWaiting && waiting === null)
     throw new Error("the wallet's deposits that wait cannot be read");
-  const built = new Set([...ledgers.values()].map((l) => l.lastBlock));
-  if (waiting !== null) built.add(waiting.lastBlock);
-  const whole =
-    waiting !== null &&
-    built.size === 1 &&
-    positions.every((p) => ledgers.has(p.key));
-  return {
-    keys,
-    ledgers,
-    waiting,
-    lastBlock: whole ? waiting.lastBlock : null,
-  };
+  return { keys, ledgers, waiting };
 }
 
 /**
- * The positions whose ledgers a build changes: the running ones, and,
- * for a build that reads on, each position that no longer runs and still
- * has a ledger, with the coins its entries name.
+ * Whether the wallet's files are built to one block, with a ledger for
+ * every managed position and none of them marked to be built again, so a
+ * build reads on from that block.
  *
- * @param {object[]} positions  The running positions.
  * @param {object} files  From `_readFiles`.
+ * @param {string[]} keys  The managed positions' keys.
+ * @returns {boolean}
+ */
+function _builtTogether(files, keys) {
+  if (files.waiting === null) return false;
+  const built = new Set([...files.ledgers.values()].map((l) => l.lastBlock));
+  built.add(files.waiting.lastBlock);
+  return (
+    built.size === 1 &&
+    keys.every(
+      (key) =>
+        files.ledgers.has(key) &&
+        files.ledgers.get(key).rebuildRequested !== true,
+    )
+  );
+}
+
+/**
+ * Whether the wallet's files are as they were: the same ledgers under the
+ * same keys, and the same deposits that wait.
+ *
+ * @param {object} before  From `_readFiles`, at the build's start.
+ * @param {object} now  From `_readFiles`, now.
+ * @returns {boolean}
+ */
+function _unchanged(before, now) {
+  if (before.keys.length !== now.keys.length) return false;
+  for (const key of before.keys) {
+    if (!now.ledgers.has(key)) return false;
+    const was = JSON.stringify(before.ledgers.get(key));
+    if (was !== JSON.stringify(now.ledgers.get(key))) return false;
+  }
+  return JSON.stringify(before.waiting) === JSON.stringify(now.waiting);
+}
+
+/**
+ * The positions whose ledgers a build changes: the managed ones, and, for
+ * a build that reads on, each position that is no longer managed and
+ * still has a ledger, with its pool's coins.
+ *
+ * @param {object[]} positions  The managed positions.
+ * @param {object} files  From `_readFiles`.
+ * @param {boolean} full  Whether the build is from the first mint.
  * @returns {object[]}
  */
-function _participants(positions, files) {
-  if (files.lastBlock === null) return positions;
-  const running = new Set(positions.map((p) => p.key));
+function _participants(positions, files, full) {
+  if (full) return positions;
+  const managed = new Set(positions.map((p) => p.key));
   const others = files.keys
-    .filter((key) => !running.has(key))
-    .map((key) => ({
-      key,
-      coins: _coinsIn(files.ledgers.get(key).entries),
-      nfts: [],
-      managed: false,
-    }));
+    .filter((key) => !managed.has(key))
+    .map((key) => {
+      const pool = files.ledgers.get(key).pool;
+      return {
+        key,
+        coins: [pool.token0, pool.token1],
+        ledgerPool: pool,
+        managed: false,
+      };
+    });
   return [...positions, ...others];
 }
 
@@ -294,27 +345,91 @@ function _waitingRecord(d) {
 }
 
 /**
- * Write the wallet's files, in one step: every ledger, each under its
- * position's key as it is now, and the deposits that wait, all built to
- * the same block. A build from the first mint deletes the wallet's files
- * first.
+ * The deposits a run of transactions brought, each as it came in, as the
+ * wallet's file keeps them (`received`): one for each coin of each
+ * deposit, a wrap's included. A transfer of nothing is no deposit.
  *
- * @param {object} b  What the build worked out: `named`, `files`,
- *   `participants`, `result`, `toBlock`, `where` and `dir`.
+ * @param {object[]} transactions  From `ledgerTransactions`.
+ * @returns {Array<{coin: string, amount: string, txHash: string,
+ *   block: number}>}
  */
-function _writeFiles(b) {
-  const full = b.files.lastBlock === null;
-  if (full) {
-    for (const key of b.files.keys) deleteLedger(key, b.dir);
-    deleteWaitingDeposits(b.named.blockchain, b.named.wallet, b.dir);
-  }
+function _receivedOf(transactions) {
+  return transactions
+    .filter((t) => t.kind === "deposit" && BigInt(t.amount) > 0n)
+    .map((t) => ({
+      coin: t.coin,
+      amount: String(t.amount),
+      txHash: t.txHash,
+      block: t.block,
+    }));
+}
+
+/**
+ * The NFT each compound's deposit went into, by its transaction's hash,
+ * lower-cased, from a position's records (`compoundHistory`).
+ *
+ * @param {object|undefined} records  The position's records.
+ * @returns {Map<string, string>}
+ */
+function _compoundNfts(records) {
+  const out = new Map();
+  for (const c of Array.isArray(records?.compoundHistory)
+    ? records.compoundHistory
+    : [])
+    if (typeof c?.txHash === "string" && typeof c.tokenId === "string")
+      out.set(c.txHash.toLowerCase(), c.tokenId);
+  return out;
+}
+
+/**
+ * What reads the records the positions are described from.
+ *
+ * @param {object} o  `buildWalletLedgers`' options.
+ * @returns {object}  As `ledgerPositionsOf` takes it.
+ */
+function _recordReaders(o) {
+  let histories = null;
+  let records = null;
+  return {
+    poolHistory: (pair) => cachedPoolHistory(pair, o.wallet),
+    walletHistories: () => (histories ??= walletPoolHistories(o.wallet)),
+    poolAddress: (pair) =>
+      getCachedLifetimeHodl({
+        contract: config.POSITION_MANAGER,
+        wallet: o.wallet,
+        ...pair,
+      })?.poolAddress ?? null,
+    compounds: (key) =>
+      _compoundNfts((records ??= readPositionRecords(o.recordsDir))[key]),
+  };
+}
+
+/**
+ * Write the wallet's files, if they are as the build found them: every
+ * ledger under the key it was read by, then the deposits that wait, all
+ * built to the same block, then the removal of the ledgers a build from
+ * the first mint drops. In one step, with no read of the chain.
+ *
+ * A managed position's ledger is written unmarked. The ledger of one that
+ * is no longer managed is marked to be built again (`rebuildRequested`):
+ * the build entered its own moves, if it made any, as coins moved by
+ * hand, so once it is managed again its ledger is built anew from the
+ * blockchain.
+ *
+ * @param {object} b  What the build worked out: `named`, `files`, `full`,
+ *   `participants`, `result`, `received` (the deposits it read, as they
+ *   came in), `toBlock` and `dir`.
+ * @returns {boolean}  Whether it wrote; false when a file had changed.
+ */
+function _writeIfUnchanged(b) {
+  if (!_unchanged(b.files, _readFiles(b.named, b.dir))) return false;
   for (const p of b.participants) {
-    const before = full ? [] : b.files.ledgers.get(p.key).entries;
-    const key = p.state === undefined ? p.key : ledgerKeyOf(p.state, b.where);
+    const before = b.full ? [] : b.files.ledgers.get(p.key).entries;
     writeLedger(
-      key,
+      p.key,
       {
-        ...emptyLedger(b.toBlock),
+        ...emptyLedger(b.toBlock, p.ledgerPool),
+        ...(p.managed === false ? { rebuildRequested: true } : {}),
         entries: [...before, ...b.result.entries[p.key]],
       },
       b.dir,
@@ -323,12 +438,64 @@ function _writeFiles(b) {
   const waiting = b.result.waiting.deposits
     .map(_waitingRecord)
     .sort((x, y) => x.block - y.block);
+  const received = [...(b.full ? [] : b.files.waiting.received), ...b.received];
   writeWaitingDeposits(
     b.named.blockchain,
     b.named.wallet,
-    waitingDeposits(b.toBlock, waiting),
+    waitingDeposits(b.toBlock, waiting, received),
     b.dir,
   );
+  const kept = new Set(b.participants.map((p) => p.key));
+  for (const key of b.files.keys) if (!kept.has(key)) deleteLedger(key, b.dir);
+  return true;
+}
+
+/**
+ * Tell what the transactions were, and the entries the rules give.
+ *
+ * @param {object} o  `buildWalletLedgers`' options.
+ * @param {object} w  The build so far: `files`, `full`, `participants`,
+ *   `coins`, `txs` and `toBlock`.
+ * @returns {Promise<{result: object, received: object[]}>}  The rules'
+ *   answer, and the deposits the transactions brought, as they came in.
+ */
+async function _entriesOf(o, w) {
+  const told = {
+    txs: w.txs,
+    positions: w.participants,
+    positionManager: config.POSITION_MANAGER,
+    wallet: o.wallet,
+  };
+  const senders = await _sendersOf(o.provider, sendersNeeded(told));
+  const minted = await nftsMintedIn({
+    provider: o.provider,
+    ethersLib: o.ethersLib,
+    wallet: o.wallet,
+    positionManager: config.POSITION_MANAGER,
+    needed: nftReadsNeeded(told),
+  });
+  const balances = await _balancesAt(o, w.coins, w.toBlock);
+  const entries = {};
+  for (const p of w.participants)
+    entries[p.key] = w.full ? [] : w.files.ledgers.get(p.key).entries;
+  const deposits = w.full ? [] : w.files.waiting.deposits;
+  const transactions = ledgerTransactions({ ...told, senders, minted });
+  const result = ledgerEntriesFor({
+    positions: w.participants,
+    entries,
+    waiting: {
+      deposits: deposits.map((d) => ({ ...d, usd: d.usd ?? null })),
+      loose: _looseAtStart(
+        w.coins,
+        balances,
+        w.txs,
+        Object.values(entries),
+        deposits,
+      ),
+    },
+    transactions,
+  });
+  return { result, received: _receivedOf(transactions) };
 }
 
 /**
@@ -338,25 +505,26 @@ function _writeFiles(b) {
  * @returns {Promise<object>}
  */
 async function _build(o) {
-  const where = {
-    chain: config.CHAIN_NAME,
-    wallet: o.wallet,
-    positionManager: config.POSITION_MANAGER,
-  };
-  const { positions, notReady } = ledgerPositionsOf(o.states, where);
-  if (notReady > 0 || positions.length === 0)
-    return { built: false, waitingFor: notReady };
+  const named = parseCompositeKey(o.own.key);
+  const keys = o.managed.length > 0 ? o.managed : [o.own.key];
   const dir = o.dir ?? ledgersDir();
-  const named = parseCompositeKey(positions[0].key);
-  const files = _readFiles(named, positions, dir);
+  const files = _readFiles(named, dir);
+  const full = !_builtTogether(files, keys);
+  const { positions, unknown } = ledgerPositionsOf({
+    keys,
+    ledgers: files.ledgers,
+    own: o.own,
+    full,
+    read: _recordReaders(o),
+  });
+  if (unknown.length > 0) return { built: false, unknown };
   const toBlock = await o.provider.getBlockNumber();
-  const full = files.lastBlock === null;
   const fromBlock = full
-    ? Math.min(...positions.map((p) => p.firstMint))
-    : files.lastBlock + 1;
+    ? Math.min(...positions.map((p) => p.startsAt))
+    : files.waiting.lastBlock + 1;
   if (fromBlock > toBlock) return { built: false, upToDate: true };
 
-  const participants = _participants(positions, files);
+  const participants = _participants(positions, files, full);
   const coins = _coinsOf(participants);
   const txs = await walletMovesInWindow({
     provider: o.provider,
@@ -368,35 +536,10 @@ async function _build(o) {
     wrappedNativeAddress: config.CHAIN.nativeWrappedToken,
     label: "ledgers",
   });
-  const balances = await _balancesAt(o, coins, toBlock);
-  const told = {
-    txs,
-    positions: participants,
-    positionManager: config.POSITION_MANAGER,
-    wallet: o.wallet,
-    depositUsd: depositUsdOf(o.states),
-  };
-  const senders = await _sendersOf(o.provider, sendersNeeded(told));
-  const entries = {};
-  for (const p of participants)
-    entries[p.key] = full ? [] : files.ledgers.get(p.key).entries;
-  const deposits = full ? [] : files.waiting.deposits;
-  const result = ledgerEntriesFor({
-    positions: participants,
-    entries,
-    waiting: {
-      deposits: deposits.map((d) => ({ ...d, usd: d.usd ?? null })),
-      loose: _looseAtStart(
-        coins,
-        balances,
-        txs,
-        Object.values(entries),
-        deposits,
-      ),
-    },
-    transactions: ledgerTransactions({ ...told, senders }),
-  });
-  _writeFiles({ named, files, participants, result, toBlock, where, dir });
+  const w = { files, full, participants, coins, txs, toBlock };
+  const { result, received } = await _entriesOf(o, w);
+  const wrote = _writeIfUnchanged({ ...w, named, result, received, dir });
+  if (!wrote) return { built: false, changed: true };
   return {
     built: true,
     full,
@@ -408,14 +551,45 @@ async function _build(o) {
 }
 
 /**
+ * Say in the log why the ledgers were not built, when it is news.
+ *
+ * @param {string} who  The wallet, as the lines name it.
+ * @param {object} r  The build's answer.
+ */
+function _logNotBuilt(who, r) {
+  for (const u of r.unknown ?? []) {
+    const tokenId = parseCompositeKey(u.key).tokenId;
+    log.info(
+      "[ledgers] %s: the LP Position Accounting Ledgers wait for NFT #%s %s: %s%s",
+      who,
+      tokenId,
+      emojiId(tokenId),
+      u.why,
+      u.why.includes("no first mint")
+        ? "; Reload Current Position reads its history again"
+        : "; its first scan pass reads it",
+    );
+  }
+  if (r.changed === true)
+    log.info(
+      "[ledgers] %s: a ledger changed while the LP Position Accounting Ledgers were being built, so nothing was written; the next scan pass builds them",
+      who,
+    );
+}
+
+/**
  * Bring a wallet's LP Position Accounting Ledgers up to the chain's head.
  *
  * Never throws. A build that fails is logged and answered as not built,
  * and the ledgers stand as they were until the next scan pass.
  *
  * @param {object} o
- * @param {object[]} o.states  The bot states of the wallet's running
- *   positions.
+ * @param {string[]} o.managed  The keys of the positions saved as managed
+ *   on this chain, position manager and wallet; empty for the headless
+ *   bot with none saved, which covers `o.own` alone.
+ * @param {{key: string, token0: string, token1: string, fee: number,
+ *   poolAddress: string}} o.own  The position whose scan pass this is: its
+ *   key, its pool's pair and fee, and its pool's address.
  * @param {string} o.wallet  The wallet's address.
  * @param {object} o.provider  ethers provider with `getLogs`,
  *   `getTransaction` and `getBlockNumber`.
@@ -423,13 +597,16 @@ async function _build(o) {
  *   `Contract`.
  * @param {string} [o.dir]  The ledgers' folder; the install's unless a
  *   test names another.
+ * @param {string} [o.recordsDir]  The folder of the positions' records;
+ *   the install's unless a test names another.
  * @returns {Promise<{built: boolean, full?: boolean, fromBlock?: number,
  *   toBlock?: number, transactions?: number, added?: number,
- *   waitingFor?: number, upToDate?: boolean, why?: string}>}  Whether the
- *   ledgers were built, and from where: `full` for a build from the
- *   first mint. Not built while it waits for a running position's scan
- *   (`waitingFor`, how many), when they are up to date already, or when
- *   it failed (`why`).
+ *   unknown?: Array<{key: string, why: string}>, upToDate?: boolean,
+ *   changed?: boolean, why?: string}>}  Whether the ledgers were built,
+ *   and from where: `full` for a build from the first mint. Not built
+ *   while a managed position cannot be described (`unknown`), when they
+ *   are up to date already, when a file changed during the build
+ *   (`changed`), or when it failed (`why`).
  */
 async function buildWalletLedgers(o) {
   const who = `${config.CHAIN_NAME} wallet ${abbrAddr(o.wallet)}`;
@@ -448,12 +625,7 @@ async function buildWalletLedgers(o) {
           r.added,
           r.added === 1 ? "y" : "ies",
         );
-      else if (r.waitingFor > 0)
-        log.info(
-          "[ledgers] %s: the LP Position Accounting Ledgers wait for the scan of %d more running position(s)",
-          who,
-          r.waitingFor,
-        );
+      else _logNotBuilt(who, r);
       return r;
     } catch (err) {
       log.warn(

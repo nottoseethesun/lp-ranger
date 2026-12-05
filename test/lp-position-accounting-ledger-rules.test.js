@@ -314,6 +314,21 @@ describe("a deposit that waits", () => {
     ]);
   });
 
+  it("of nothing, as spam that sends a wallet a transfer of 0 makes, is kept nowhere", () => {
+    /*-
+     *  A transfer of nothing to the wallet is told as a deposit of 0.
+     *  Kept as one that waits, it would be written as an amount of "0",
+     *  which the file's check refuses, and LP Ranger would stop on it at
+     *  every scan pass.
+     */
+    const { entries, waiting } = run({
+      positions: [A],
+      transactions: [deposit(50, 0, null)],
+    });
+    assert.deepEqual(entries[A.key], []);
+    assert.deepEqual(waiting.deposits, []);
+  });
+
   it("is money put in for the position whose mint uses it, at its own dollar value", () => {
     const { entries, waiting } = run({
       positions: [A, B],

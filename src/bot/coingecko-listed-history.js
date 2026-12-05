@@ -75,9 +75,8 @@ async function listedCoinPriceNear(platform, address, timestamp) {
   const withinSec = priceServiceNumber("coinGecko.listedPriceWithinSec");
   /*-
    *  The allowed distance either side of the moment: the span that holds
-   *  every hourly price near enough to count, and no other. Measured on
-   *  2026-12-02 with no key, a span of half an hour either side of a
-   *  moment thirty days back gave the one hourly price within it.
+   *  every hourly price near enough to count, and no other. Half an hour
+   *  either side holds the one hourly price within it.
    */
   const path =
     `/coins/${platform}/contract/${address.toLowerCase()}` +

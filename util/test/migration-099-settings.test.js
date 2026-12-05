@@ -1,17 +1,17 @@
 /**
  * @file util/test/migration-099-settings.test.js
- * @description Tests for the migration's two steps for release 0.9.9's
- *   settings (util/migration/from-0.9.9/update-099-setting-copies.js and
- *   update-099-env.js): an install updated from 0.9.9 starts on this
- *   release once the migration has run.
+ * @description Tests for the migration's two from-0.9.9 steps
+ *   (util/migration/from-0.9.9/update-099-setting-copies.js and
+ *   update-099-env.js): an install those steps update starts once the
+ *   migration has run.
  *
- *   The install a case builds is shaped as 0.9.9 left it: a whole copy
- *   of each settings file 0.9.9 shipped, as its README suggested, with
- *   the keys 0.9.9 read and this release does not; its ui-defaults.json;
- *   and a `.env` in 0.9.9's spellings. Each is made from the files this
- *   release ships with 0.9.9's differences put back, so the test needs
- *   no copy of the old release. Each case's install is in a temp folder
- *   of its own, so no operator file is in reach.
+ *   The install a case builds holds what the steps change: a whole copy
+ *   of each shipped settings file with keys LP Ranger does not read, a
+ *   ui-defaults.json, and a `.env` in the spellings the env step
+ *   rewrites. Each is made from the shipped files with those differences
+ *   put back, so the test needs no copy of another release. Each case's
+ *   install is in a temp folder of its own, so no operator file is in
+ *   reach.
  */
 
 "use strict";
@@ -33,7 +33,7 @@ const SHIPPED = path.join(
 );
 const USER = "app-config/user-configurable";
 
-/** A file this release ships, parsed afresh, so a case may change it. */
+/** A shipped file, parsed afresh, so a case may change it. */
 const shipped = (file) =>
   JSON.parse(fs.readFileSync(path.join(SHIPPED, file), "utf8"));
 
@@ -53,10 +53,10 @@ const read = (root, rel) =>
 /** A file's lines. */
 const lines = (text) => text.split("\n");
 
-// A key a whole-file copy of 0.9.9's app-runtime.json held.
+// An aggregator api key, which a whole-file copy of app-runtime.json can hold.
 const API_KEY = "the-aggregator-key-0.9.9-read";
 
-/** Whole copies of each settings file, as 0.9.9 shipped it. */
+/** Whole copies of each settings file, with the keys the steps change. */
 function copiesFrom099() {
   const botDefaults = shipped("bot-config-defaults.json");
   Object.assign(botDefaults, {
@@ -67,7 +67,7 @@ function copiesFrom099() {
   });
   const runtime = shipped("app-runtime.json");
   runtime.aggregator = { url: "https://api.9mm.pro/swap/v1", apiKey: API_KEY };
-  // Retired since (util/migration/from-0.9.10/retire-price-move-retries.js).
+  // Taken out by util/migration/from-0.9.10/retire-price-move-retries.js.
   runtime.tx.retrySwapLimit = 8;
   const chains = shipped("chains.json");
   for (const chain of Object.values(chains)) {
@@ -75,7 +75,7 @@ function copiesFrom099() {
     chain.contracts.swapRouter = chain.contracts.swapRouter.address;
     chain.aggregator.blockchain = "pulsechain";
   }
-  // 0.9.9 kept a token's ids on the token itself, Moralis's as `chain`.
+  // A token's ids on the token itself, Moralis's as `chain`.
   const dust = shipped("dust-threshold.json");
   for (const t of dust.priceSourceTokens) {
     t.chain = t.priceServices.moralisChain;
@@ -112,7 +112,7 @@ const ENV_099 = [
   "",
 ].join("\n");
 
-/** An install as 0.9.9 left it. */
+/** An install the from-0.9.9 steps update. */
 function installFrom099() {
   const root = makeTestTempFolder("migration-099");
   for (const [file, value] of Object.entries(copiesFrom099()))
@@ -161,9 +161,9 @@ describe("an install updated from 0.9.9", () => {
       address: shipped("chains.json").pulsechain.contracts.swapRouter.address,
     });
     /*-
-     *  A token keeps the two ids 0.9.9 named for it, in the group this
-     *  release reads them from. It names no other service, so each other
-     *  id is "" (util/migration/from-0.9.12/).
+     *  A token keeps the two ids it named, in the group LP Ranger reads
+     *  them from. It names no other service, so each other id is ""
+     *  (util/migration/from-0.9.12/).
      */
     const named099 = ["dexScreenerChain", "moralisChain"];
     const tokens = read(root, `${USER}/dust-threshold.json`).priceSourceTokens;

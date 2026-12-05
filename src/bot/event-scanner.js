@@ -27,6 +27,7 @@ const { historyFloorBlock } = require("./history-lookback");
 const { scanChunked, _DEFAULT_CHUNK_SIZE } = require("./get-logs-chunked");
 const { PM_ABI } = require("./pm-abi");
 const { getPoolCreationBlockCached } = require("./pool-creation-block");
+const { loadCache } = require("./event-scanner-cache");
 const {
   resolveFirstMintWithForeign,
   resolveChainFirstMint,
@@ -302,61 +303,6 @@ async function resolveFromBlock(
 }
 
 /**
- * Load cached scan results and determine where to resume scanning.
- * @param {object|null} cache
- * @param {string}      cacheKey
- * @param {number}      fromBlock
- * @returns {Promise<{cachedEvents: RebalanceEvent[], scanFrom: number}>}
- */
-async function loadCache(cache, cacheKey, fromBlock) {
-  if (!cache) return { cachedEvents: [], scanFrom: fromBlock };
-  const cached = await cache.get(cacheKey);
-  if (cached && cached.events && cached.lastBlock) {
-    /*- Schema migration: caches written before mintSchemaVersion 2
-     *  (introduced with the "oldest-NFT true-mint" enhancement on the
-     *  `enhanced-lifetime-days-detection` branch) can carry a
-     *  `firstMintTimestamp` that reflects only the earliest DIRECT mint
-     *  and misses any foreign-minted NFT that arrived by Transfer from
-     *  another wallet.  A pool whose oldest resident NFT was minted
-     *  elsewhere would end up with `poolFirstMintDate` set to the
-     *  latest rebalance's arrival, and Lifetime Days would collapse
-     *  (e.g. showing "1.23 days" for a year-old position — reported by
-     *  user 2026-07-18).  Rather than trust the stale first-mint
-     *  fields on an old-schema cache, drop the whole entry and force a
-     *  full re-scan from `fromBlock`.  New caches are re-stamped with
-     *  `mintSchemaVersion: 2` on write so subsequent runs remain
-     *  incremental. */
-    if (cached.mintSchemaVersion !== 2) {
-      log.info(
-        "[event-scanner] mintSchemaVersion migration: dropping old-schema cache (%s events, firstMintTs=%s) — forcing full re-scan from block %d",
-        cached.events?.length ?? 0,
-        cached.firstMintTimestamp ?? "null",
-        fromBlock,
-      );
-      return { cachedEvents: [], scanFrom: fromBlock };
-    }
-    const evts = cached.events;
-    if (cached.firstMintTimestamp)
-      evts.firstMintTimestamp = cached.firstMintTimestamp;
-    if (cached.firstMintBlockNumber)
-      evts.firstMintBlockNumber = cached.firstMintBlockNumber;
-    /*- Absent on caches written before this field existed.  Consumers
-     *  treat a missing id as "cannot attribute the first mint" and fall
-     *  back to reading it from chain, so an old cache degrades rather
-     *  than mis-attributing. */
-    if (cached.firstMintTokenId)
-      evts.firstMintTokenId = cached.firstMintTokenId;
-    if (cached.chainFirstTokenId) {
-      evts.chainFirstTokenId = cached.chainFirstTokenId;
-      evts.chainFirstMintBlock = cached.chainFirstMintBlock;
-      evts.chainFirstMintTimestamp = cached.chainFirstMintTimestamp;
-    }
-    return { cachedEvents: evts, scanFrom: cached.lastBlock + 1 };
-  }
-  return { cachedEvents: [], scanFrom: fromBlock };
-}
-
-/**
  * Scan all chunks in a block range.
  * @param {object} contract
  * @param {string} walletAddress
@@ -534,8 +480,9 @@ async function _processRawEvents(
   }
   /*-
    *  A rebalance read fresh from the chain still needs its Activity Log
-   *  figures, which the scan pass works out once it has the deposits
-   *  (src/bot/rebalance-activity-figures.js). The merge below keeps the
+   *  figures, which the scan pass works out once the position's LP
+   *  Position Accounting Ledger is built to its mint
+   *  (src/bot/bot-rebalance-figures.js). The merge below keeps the
    *  cached record of a rebalance the cache already holds, so only one
    *  new to it keeps this mark.
    */

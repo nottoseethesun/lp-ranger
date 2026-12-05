@@ -41,69 +41,17 @@ const { _DEFAULT_CHUNK_SIZE } = require("../src/bot/get-logs-chunked");
 const SHIPPED_DEFAULTS = require("../app-config/app-defaults-for-user-configurable/bot-config-defaults.json");
 const poolCreationBlock = require("../src/bot/pool-creation-block");
 
-const WALLET = "0xABCDEF0000000000000000000000000000000001";
-const POS_MGR = "0x1234560000000000000000000000000000000099";
-const ZERO = "0x0000000000000000000000000000000000000000";
-const BASE_TS = 1_700_000_000;
-
-function mkProvider(block = 1_000_000, base = BASE_TS) {
-  return {
-    getBlockNumber: async () => block,
-    getBlock: async (n) => ({ timestamp: base + n }),
-  };
-}
-
-function mkEvent(from, to, tokenId, block, tx, idx = 0) {
-  return {
-    args: [from, to, { toString: () => tokenId }],
-    blockNumber: block,
-    transactionHash: tx,
-    index: idx,
-  };
-}
-
-function mkEthers(inEv = [], outEv = []) {
-  return {
-    Contract: class {
-      constructor() {
-        this.filters = {
-          Transfer: (f, t) => ({ _from: f, _to: t, topics: [] }),
-        };
-        this.queryFilter = async (filter) =>
-          filter._from === null ? inEv : outEv;
-      }
-    },
-  };
-}
-
-function mkCache() {
-  const s = new Map();
-  return {
-    _store: s,
-    async get(k) {
-      return s.get(k) ?? null;
-    },
-    async set(k, v) {
-      s.set(k, v);
-    },
-  };
-}
-
-const scanOpts = (extra = {}) => ({
-  positionManagerAddress: POS_MGR,
-  walletAddress: WALLET,
-  maxYears: 1,
-  /*- Wide windows keep these fixtures to a handful of RPC calls.  This
-   *  is a test-only override: shipped scans use getLogsChunkSize, which
-   *  is sized to clear real endpoint caps. */
-  chunkSize: 50_000,
-  ...extra,
-});
-
-const wOut = (id, block, tx) =>
-  mkEvent(WALLET.toLowerCase(), ZERO, id, block, tx);
-const wIn = (id, block, tx) =>
-  mkEvent(ZERO, WALLET.toLowerCase(), id, block, tx);
+const {
+  WALLET,
+  ZERO,
+  BASE_TS,
+  mkProvider,
+  mkEthers,
+  rangeRecordingEthers,
+  scanOpts,
+  wOut,
+  wIn,
+} = require("./helpers/event-scanner-fixtures");
 
 // ── Constants ────────────────────────────────────────────────────────────────
 
@@ -209,23 +157,6 @@ describe("scanRebalanceHistory", () => {
     assert.strictEqual(r[1].index, 2);
   });
 
-  /** First block each queryFilter call asks for, through `ranges`. */
-  function rangeRecordingEthers(ranges) {
-    return {
-      Contract: class {
-        constructor() {
-          this.filters = {
-            Transfer: (f, t) => ({ _from: f, _to: t, topics: [] }),
-          };
-          this.queryFilter = async (_f, from) => {
-            ranges.push(from);
-            return [];
-          };
-        }
-      },
-    };
-  }
-
   it("computes correct fromBlock based on maxYears", async () => {
     const currentBlock = 20_000_000;
     const maxYears = 2;
@@ -280,162 +211,6 @@ describe("scanRebalanceHistory", () => {
     } finally {
       console.warn = origWarn;
     }
-  });
-
-  it("uses cache to skip scanned blocks", async () => {
-    const ranges = [];
-    const ethers = {
-      Contract: class {
-        constructor() {
-          this.filters = {
-            Transfer: (f, t) => ({ _from: f, _to: t, topics: [] }),
-          };
-          this.queryFilter = async (_f, from) => {
-            ranges.push(from);
-            return [];
-          };
-        }
-      },
-    };
-    const cache = mkCache();
-    const key = `rebalance:${WALLET.toLowerCase()}:${POS_MGR.toLowerCase()}`;
-    cache._store.set(key, {
-      events: [
-        {
-          index: 1,
-          timestamp: BASE_TS + 100,
-          oldTokenId: "1",
-          newTokenId: "2",
-          txHash: "0x111",
-          blockNumber: 100,
-        },
-      ],
-      lastBlock: 4000,
-      /*- Stamp the current mint-schema version so `loadCache` treats
-       *  this fixture as an already-migrated entry.  Without the marker
-       *  the entry would be dropped and the incremental-scan assertion
-       *  below would fail — the migration IS the entry point for the
-       *  test's setup, not the code under test. */
-      mintSchemaVersion: 2,
-    });
-    const r = await scanRebalanceHistory(
-      mkProvider(5000, BASE_TS),
-      ethers,
-      scanOpts({ cache }),
-    );
-    assert.ok(ranges[0] >= 4001, `Expected ≥4001, got ${ranges[0]}`);
-    assert.ok(r.some((e) => e.txHash === "0x111"));
-  });
-
-  it("returns cached results when no new blocks", async () => {
-    const cache = mkCache();
-    const key = `rebalance:${WALLET.toLowerCase()}:${POS_MGR.toLowerCase()}`;
-    cache._store.set(key, {
-      events: [
-        {
-          index: 1,
-          timestamp: BASE_TS + 100,
-          oldTokenId: "10",
-          newTokenId: "11",
-          txHash: "0xaaa",
-          blockNumber: 100,
-        },
-      ],
-      lastBlock: 4000,
-      /*- Same schema-marker note as the sibling "uses cache to skip
-       *  scanned blocks" test above. */
-      mintSchemaVersion: 2,
-    });
-    const r = await scanRebalanceHistory(
-      mkProvider(4000, BASE_TS),
-      mkEthers(),
-      scanOpts({ cache }),
-    );
-    assert.strictEqual(r.length, 1);
-    assert.strictEqual(r[0].txHash, "0xaaa");
-  });
-
-  it("marks a rebalance new to the cache as waiting for its Activity Log figures", async () => {
-    /*-
-     *  The scan pass works the figures out once it has the deposits. A
-     *  rebalance the cache already held keeps its record as it was.
-     */
-    const cache = mkCache();
-    const key = `rebalance:${WALLET.toLowerCase()}:${POS_MGR.toLowerCase()}`;
-    cache._store.set(key, {
-      events: [
-        {
-          index: 1,
-          timestamp: BASE_TS + 100,
-          oldTokenId: "1",
-          newTokenId: "2",
-          txHash: "0x111",
-          blockNumber: 100,
-        },
-      ],
-      lastBlock: 4000,
-      mintSchemaVersion: 2,
-    });
-    const r = await scanRebalanceHistory(
-      mkProvider(5000, BASE_TS),
-      mkEthers([wIn("3", 4105, "0x222")], [wOut("2", 4100, "0xout")]),
-      scanOpts({ cache }),
-    );
-    const byTx = new Map(r.map((e) => [e.txHash, e]));
-    assert.strictEqual(byTx.get("0x222").figuresDue, true);
-    assert.strictEqual("figuresDue" in byTx.get("0x111"), false);
-  });
-
-  it("drops the cache and forces a full re-scan when mintSchemaVersion is missing (migration)", async () => {
-    /*- Regression guard for the "cache stayed with pre-Part-B mint
-     *  detection" bug reported 2026-07-18 that showed a year-old NFT
-     *  as 1.23 days.  `loadCache` must drop entries without
-     *  `mintSchemaVersion: 2` so the fresh scan runs
-     *  `resolveFirstMintWithForeign` on the full transfer history. */
-    const ranges = [];
-    const ethers = {
-      Contract: class {
-        constructor() {
-          this.filters = {
-            Transfer: (f, t) => ({ _from: f, _to: t, topics: [] }),
-          };
-          this.queryFilter = async (_f, from) => {
-            ranges.push(from);
-            return [];
-          };
-        }
-      },
-    };
-    const cache = mkCache();
-    const key = `rebalance:${WALLET.toLowerCase()}:${POS_MGR.toLowerCase()}`;
-    /*- Old-schema entry — no `mintSchemaVersion` marker. */
-    cache._store.set(key, {
-      events: [
-        {
-          index: 1,
-          timestamp: BASE_TS + 100,
-          oldTokenId: "1",
-          newTokenId: "2",
-          txHash: "0x111",
-          blockNumber: 100,
-        },
-      ],
-      lastBlock: 4000,
-    });
-    await scanRebalanceHistory(
-      mkProvider(5000, BASE_TS),
-      ethers,
-      scanOpts({ cache }),
-    );
-    /*- If the migration works, `scanFrom` falls back to the
-     *  `fromBlock` passed into `loadCache` — NOT `cached.lastBlock+1`.
-     *  That means the range starts well before 4001; the earlier
-     *  test's "incremental scan starts at 4001" assertion is the
-     *  contrast we're guarding against. */
-    assert.ok(
-      ranges.length > 0 && ranges[0] < 4001,
-      `expected full re-scan (range < 4001), got ${ranges[0]}`,
-    );
   });
 
   it("pairs consecutive mints when old NFT is not burned", async () => {

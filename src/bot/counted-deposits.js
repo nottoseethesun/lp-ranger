@@ -17,10 +17,11 @@
  * The figures read those records through this module. The Lifetime
  * figures already hold the moves' counts, so they add only what polls
  * have found since (`pollDeposits`). A Rebalance entry's Activity Log
- * figures set aside the coins deposited since the old NFT's mint
- * (`countedCoinsAfter`, src/bot/rebalance-activity-figures.js). The Current
- * IL/G and the Impermanent Loss Guard count no deposit: they count no
- * coin in the wallet (src/bot/bot-pnl-il.js).
+ * figures read no record here: a deposit a rebalance used is an entry of
+ * the position's LP Position Accounting Ledger, set aside from the point
+ * it came in (src/bot/rebalance-ledger-coins.js). The Current IL/G and
+ * the Impermanent Loss Guard count no deposit: they count no coin in the
+ * wallet (src/bot/bot-pnl-il.js).
  *
  * Pure: no files, no chain, no logging, so the bot and the unmanaged
  * details view share it.
@@ -81,9 +82,8 @@ function paidForByAnotherWallet(deposits) {
  * (src/bot/lifetime-hodl.js). The two are alike, so a scan that builds the
  * list again from the chain enters what the count recorded. Not an
  * addition another wallet paid for (`isAdditionEntry`), which names its
- * transaction too but never passed through the wallet; nor the first
- * mint's entry, nor a window an earlier version summed into one entry at
- * its mint's block, which name none.
+ * transaction too but never passed through the wallet; nor an entry that
+ * names no transaction, as the first mint's does.
  *
  * @param {*} d  A deposit entry.
  * @returns {boolean}
@@ -114,48 +114,6 @@ function _units(raw) {
 function _overlayEntries(overlay) {
   if (!isPlainObject(overlay) || !Array.isArray(overlay.entries)) return [];
   return overlay.entries.filter(isCountedEntry);
-}
-
-/**
- * The coins deposited to the wallet after a block, one entry per
- * transaction (`isCountedEntry`): those the Lifetime results hold, the
- * moves' counts and the Lifetime scan's own, and what polls have found
- * since.
- *
- * @param {object|null|undefined} lifetimeHodl  The pool's
- *   `lifetimeHodlAmounts`.
- * @param {object|null|undefined} overlay  The bot state's
- *   `_depositOverlay`, `{through, entries}`.
- * @param {number} afterBlock  Only deposits in later blocks count.
- * @param {number} d0  Token0's decimals.
- * @param {number} d1  Token1's decimals.
- * @param {number} [throughBlock]  Nor deposits in blocks after this one;
- *   no bound when left out.
- * @returns {{amount0: number, amount1: number}}
- */
-function countedCoinsAfter(
-  lifetimeHodl,
-  overlay,
-  afterBlock,
-  d0,
-  d1,
-  throughBlock = Infinity,
-) {
-  const saved = isPlainObject(lifetimeHodl)
-    ? (Array.isArray(lifetimeHodl.deposits)
-        ? lifetimeHodl.deposits
-        : []
-      ).filter(isCountedEntry)
-    : [];
-  let amount0 = 0;
-  let amount1 = 0;
-  for (const d of [...saved, ..._overlayEntries(overlay)]) {
-    if (!(d.block > afterBlock) || d.block > throughBlock) continue;
-    const c = _coinsOf(d, d0, d1);
-    amount0 += c.amount0;
-    amount1 += c.amount1;
-  }
-  return { amount0, amount1 };
 }
 
 /**
@@ -199,7 +157,7 @@ function pollDeposits(lifetimeHodl, overlay, d0, d1) {
  * @param {{amount0?: number, amount1?: number}|null|undefined} held  The
  *   coins put in before: an NFT's minted coins, or the lifetime holding.
  * @param {{amount0: number, amount1: number}} deposits  The deposits
- *   since, from `countedCoinsAfter` or `pollDeposits`.
+ *   since, from `pollDeposits`.
  * @returns {{amount0: number|undefined, amount1: number|undefined}}
  */
 function plusDeposits(held, deposits) {
@@ -317,7 +275,6 @@ module.exports = {
   isAdditionEntry,
   paidForByAnotherWallet,
   isCountedEntry,
-  countedCoinsAfter,
   pollDeposits,
   plusDeposits,
   nftMintBlock,

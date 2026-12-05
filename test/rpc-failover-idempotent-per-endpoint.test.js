@@ -87,8 +87,8 @@ describe("a failure report names its endpoint", () => {
   });
 
   it("does not reach the end of the list on one endpoint's blip", () => {
-    /*- The defect, stated as its consequence: the halt must not engage
-     *  while two of three endpoints have never been asked. */
+    /*- The halt must not engage while two of three endpoints have never
+     *  been asked. */
     const first = at();
     condemn(URLS[0]);
     for (let i = 0; i < 20; i++) sendTx.failoverToNextRPC(first);

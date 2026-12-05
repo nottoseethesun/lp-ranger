@@ -93,7 +93,7 @@ function getCachedEpochs(keyOpts) {
   const key = _cacheKey(keyOpts);
   const entry = cache[key];
   if (!entry) return null;
-  // Support both formats: full tracker state or legacy closedEpochs-only
+  // Two shapes: the full tracker state, or a bare list of closed epochs
   if (entry.closedEpochs && entry.closedEpochs.closedEpochs)
     return entry.closedEpochs; // full tracker state wrapped
   if (Array.isArray(entry.closedEpochs))

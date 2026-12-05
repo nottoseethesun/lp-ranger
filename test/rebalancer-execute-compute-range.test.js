@@ -47,7 +47,7 @@ describe("_computeRange full-range flag (fullRange === true)", () => {
   });
 
   it("ignores offset — full-range is symmetric by definition", () => {
-    /*- Regression guard: the fullRange branch must not thread
+    /*- The fullRange branch must not thread
      *  offsetToken0Pct through to a formula that would asymmetrize the
      *  bounds.  A full-range position covers everything; offset is
      *  meaningless. */

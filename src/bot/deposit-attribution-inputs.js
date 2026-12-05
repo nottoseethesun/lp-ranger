@@ -22,17 +22,12 @@
  * its Total Lifetime Deposit counts, for the deposits it lists, are
  * replaced by its part of every deposit of those coins
  * (`countedFor`). A deposit only this position holds the coin of comes
- * out the same either way. At the end of a scan pass, `depositTakenAt`
- * answers what one of its rebalances took, for that rebalance's Activity
- * Log figures (src/bot/rebalance-activity-figures.js), and
- * `anotherHolderMovedIn` answers whether another position that shares a
- * coin rebalanced or compounded in a span of blocks, for the figures of
- * a rebalance that found its NFT already empty.
+ * out the same either way.
  *
  * A deposit brings one of its pool's two coins, never both: a
- * transaction in which both come in is a drain or a fee collection, not
- * a deposit (`_isDeposit`, src/bot/wallet-deposits.js), and a wrap brings
- * only the wrapped coin. So a deposit's dollar figure (`usd`) is that one
+ * transaction in which two coins come in is not a deposit (`_mayBeDeposit`,
+ * src/bot/lp-position-accounting-ledger-transactions.js), and a wrap
+ * brings only the wrapped coin. So a deposit's dollar figure (`usd`) is that one
  * coin's, and nothing more is kept to divide it.
  */
 
@@ -42,7 +37,7 @@ const {
   pollDeposits,
 } = require("./counted-deposits");
 const { isPlainObject } = require("../lib/plain-object");
-const { attributeCoin, countedFor, takenAt } = require("./deposit-attribution");
+const { attributeCoin, countedFor } = require("./deposit-attribution");
 
 /** No change: the answer when there is nothing to replay. */
 const _NONE = Object.freeze({ amount0: 0, amount1: 0, usd: 0 });
@@ -165,11 +160,9 @@ function _mintsOf(events) {
  *
  * @param {object[]} states  From `walletStates`.
  * @param {object} self  The position asking.
- * @param {object[]} [selfEvents]  Its rebalance events, when the caller
- *   holds a newer list than its state does.
  * @returns {{holders: object[], selfId: string|null}}
  */
-function holdersOf(states, self, selfEvents) {
+function holdersOf(states, self) {
   const holders = [];
   let selfId = null;
   states.forEach((s, i) => {
@@ -189,9 +182,7 @@ function holdersOf(states, self, selfEvents) {
       id,
       coins,
       deposits,
-      mints: _mintsOf(
-        s === self && selfEvents ? selfEvents : s.rebalanceEvents,
-      ),
+      mints: _mintsOf(s.rebalanceEvents),
       compounds: _compoundsOf(s),
     });
   });
@@ -321,79 +312,8 @@ function lifetimeDepositFigure(deps, decimals, shared) {
   };
 }
 
-/**
- * The deposits one of a position's rebalances took into its new NFT, in
- * whole coins, or null when the position cannot see the running
- * positions' deposits.
- *
- * @param {object} botState  The position's bot state.
- * @param {object[]} events  Its rebalance events, as the caller holds them.
- * @param {number} block  The rebalance's mint block.
- * @param {{decimals0: number, decimals1: number}} decimals
- * @returns {{amount0: number, amount1: number}|null}
- */
-function depositTakenAt(botState, events, block, decimals) {
-  if (typeof botState?._walletDepositStates !== "function") return null;
-  const { holders, selfId } = holdersOf(
-    botState._walletDepositStates(),
-    botState,
-    events,
-  );
-  const me = holders.find((h) => h.id === selfId);
-  if (me === undefined) return null;
-  const raw = me.coins.map((coin) =>
-    takenAt(attributeCoin(holders, coin), selfId, block),
-  );
-  return {
-    amount0: raw[0] / 10 ** decimals.decimals0,
-    amount1: raw[1] / 10 ** decimals.decimals1,
-  };
-}
-
-/**
- * Whether another running position of the wallet, one that holds either
- * of this position's two coins, made a move in a span of blocks: a
- * rebalance, at its new NFT's mint block, or a compound.
- *
- * A rebalance mints with the wallet's whole balance of its two coins, and
- * a compound can take wallet coins beyond its fees. So either one, made
- * by a position that shares a coin, moves that coin in the wallet for a
- * reason that is not this position's. A rebalance that found its NFT
- * already empty asks this of the blocks between that NFT's drain and its
- * own mint, where its figures may run from the drain only if the coins
- * it began with are the ones that drain left (`settledReadings`,
- * src/bot/rebalance-activity-figures.js).
- *
- * Only a move with a record is seen. Another position's own attempt that
- * drained in the span and has not minted yet is in neither list.
- *
- * @param {object} botState  The position's bot state.
- * @param {number} afterBlock  The span starts after this block.
- * @param {number} throughBlock  The span's last block.
- * @returns {boolean}  False also when the position cannot see the running
- *   positions, or its state names no coins.
- */
-function anotherHolderMovedIn(botState, afterBlock, throughBlock) {
-  if (typeof botState?._walletDepositStates !== "function") return false;
-  const mine = _coinsOf(botState);
-  if (mine === null) return false;
-  const inSpan = (block) => block > afterBlock && block <= throughBlock;
-  return botState._walletDepositStates().some((s) => {
-    if (s === botState) return false;
-    const theirs = _coinsOf(s);
-    if (theirs === null || !theirs.some((coin) => mine.includes(coin)))
-      return false;
-    return (
-      _mintsOf(s.rebalanceEvents).some(inSpan) ||
-      _ownCompoundsOf(s).some((c) => inSpan(c.blockNumber))
-    );
-  });
-}
-
 module.exports = {
-  anotherHolderMovedIn,
   depositAttribution,
-  depositTakenAt,
   holdersOf,
   lifetimeDepositFigure,
   walletStates,

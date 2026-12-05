@@ -518,11 +518,11 @@ describe("Fund safety — a pending swap is distinguishable", () => {
 /**
  * `_swapInChunks` splits one swap into three and runs them in sequence, but
  * `params.amountIn` stays the whole amount — each chunk builds its own locally.
- * So a mid-sequence failure used to reach a router fallback holding the FULL
+ * So a mid-sequence failure could reach a router fallback holding the FULL
  * original amount, on top of whatever the earlier chunks had already moved.
  *
  * Two chunks of three at two-thirds, plus a full-size router swap, is about
- * 1⅔× the intended trade. The fix keeps the partial instead: the caller mints
+ * 1⅔× the intended trade. The partial is kept instead: the caller mints
  * with the balances it finds, which is what a gate-skipped swap already does,
  * and the corrective and residual-cleanup paths pick up the rest.
  */

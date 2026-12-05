@@ -66,7 +66,7 @@ function _coinsOf(state) {
 
 /**
  * A position's pool and NFT, as the log names them: "PulseX/WPLS NFT
- * #167040" and the NFT's emoji.
+ * #157149" and the NFT's emoji.
  * @param {object} state  A position's bot state.
  * @returns {string}
  */

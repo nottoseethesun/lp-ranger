@@ -3,20 +3,17 @@
 /**
  * @file util/migration/from-0.9.10/drop-old-gentle-stop-interval.js
  * @description
- * A migration step: take a `npm run gentle-stop` interval this release
- * no longer allows out of the operator's copy of app-runtime.json.
+ * A migration step: take a `npm run gentle-stop` interval longer than
+ * its range allows out of the operator's copy of app-runtime.json.
  *
  * `shutdown.gentleStopPollMs` is how often gentle-stop asks the server
- * again. Release 0.9.10's gentle-stop asked every five minutes whether a
- * rebalance or compound was under way, so it shipped 300000. In this
- * release the server holds a gentle stop itself, and the command only
+ * again. The server holds a gentle stop itself, and the command only
  * asks again and prints what the stop still waits for, so the setting's
- * range in setting-bounds.json is much shorter. A whole copy of 0.9.10's
- * file, as its README had operators make, holds the old value, which the
- * startup check would refuse. That value was for the old job, so it
- * comes out whenever it is longer than the range allows, and the shipped
- * default applies; a value within the range stays. The copy is kept in
- * `tmp/` first (util/migration/settings-copies.js).
+ * range in setting-bounds.json is short. A whole copy of the file can
+ * hold five minutes, 300000, which the startup check would refuse. A
+ * value longer than the range allows comes out, and the shipped default
+ * applies; a value within the range stays. The copy is kept in `tmp/`
+ * first (util/migration/settings-copies.js).
  *
  * Runs on Node built-ins only, like the rest of the migration.
  */
@@ -30,7 +27,7 @@ const {
   updateSettingsCopy,
 } = require("../settings-copies");
 
-/** This release's longest gentle-stop interval, from its setting-bounds.json. */
+/** The longest gentle-stop interval the shipped setting-bounds.json allows. */
 function _longestInterval() {
   const file = path.join(
     __dirname,
@@ -67,7 +64,7 @@ function _change(copy, v, longest) {
 }
 
 /**
- * Take a gentle-stop interval longer than this release allows out of the
+ * Take a gentle-stop interval longer than its range allows out of the
  * install's copy of app-runtime.json.
  * @param {object} o
  * @param {string} o.root     The install's folder.

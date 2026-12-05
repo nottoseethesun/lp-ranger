@@ -5,24 +5,24 @@
  * @description
  * A migration step: in the operator's copy of dust-threshold.json, move
  * each reference token's ids at the price services into a
- * `priceServices` group, as this release reads them.
+ * `priceServices` group, as LP Ranger reads them.
  *
  * The dust threshold is counted in units of a reference asset, and
  * `priceSourceTokens` lists the tokens that asset's price is read from.
  * Each token names its own chain at each price service, since it need
- * not be on the chain LP Ranger runs. Release 0.9.12 kept two such ids
- * on the token itself (`dexScreenerChain`, `moralisChain`). This release
- * asks every price lookup's services in one order, so a token carries
- * the same group of ids a chain carries in chains.json, with one id for
- * each service (`PRICE_SERVICE_ID_KEYS`, src/lib/price-service-ids.js).
+ * not be on the chain LP Ranger runs. LP Ranger asks every price
+ * lookup's services in one order, so a token carries the same group of
+ * ids a chain carries in chains.json, with one id for each service
+ * (`PRICE_SERVICE_ID_KEYS`, src/lib/price-service-ids.js).
  *
  * `priceSourceTokens` is a list, and an operator's list replaces the
- * shipped one whole, so a copy in 0.9.12's layout would stop the startup
- * check. This step writes each such token in this release's layout. The
- * ids it named move into the group. A service it named no id for gets
- * "", which means the service is not asked for that token: the token is
- * priced by the services the operator's copy named, as before. The copy
- * is kept in `tmp/` first (util/migration/settings-copies.js).
+ * shipped one whole, so a copy whose tokens carry two ids on the token
+ * itself (`dexScreenerChain`, `moralisChain`) would stop the startup
+ * check. This step moves those ids into the group. A service the token
+ * names no id for gets "", which means the service is not asked for
+ * that token: the token is priced by the services the operator's copy
+ * named. The copy is kept in `tmp/` first
+ * (util/migration/settings-copies.js).
  *
  * Runs on Node built-ins and one of LP Ranger's modules that requires
  * nothing, like the rest of the migration.
@@ -35,7 +35,7 @@ const {
   updateSettingsCopy,
 } = require("../settings-copies");
 
-/** The ids release 0.9.12 kept on each reference token itself. */
+/** The ids a reference token can carry on itself, outside the group. */
 const _OLD_ID_KEYS = Object.freeze(["dexScreenerChain", "moralisChain"]);
 
 /** What a line of the report calls a token: its symbol, when it has one. */
@@ -59,7 +59,7 @@ function _groupIds(token) {
   return PRICE_SERVICE_ID_KEYS.filter((key) => ids[key] === "");
 }
 
-/** The copy's change: each token in 0.9.12's layout, written in this one. */
+/** The copy's change: each token with no group, its ids moved into one. */
 function _change(copy, v) {
   const tokens = Array.isArray(copy.priceSourceTokens)
     ? copy.priceSourceTokens
@@ -81,7 +81,7 @@ function _change(copy, v) {
 
 /**
  * Write the reference tokens of the install's copy of dust-threshold.json
- * in this release's layout.
+ * with their ids in a `priceServices` group.
  * @param {object} o
  * @param {string} o.root     The install's folder.
  * @param {boolean} o.dryRun  Report what would change, and change nothing.

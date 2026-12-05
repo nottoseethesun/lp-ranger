@@ -134,12 +134,9 @@ function bin(name) {
 }
 
 /** Run a command synchronously, return { status, stdout, stderr }.
- *  maxBuffer defaults to 128 MiB — the Node 22 default is 1 MiB and the
- *  test suite's TAP + coverage output has grown past that (~1.05 MiB
- *  on 2026-07-17), which manifested as a spurious SIGTERM + ENOBUFS on
- *  Node 22 CI while Node 24 (with its larger default) still fit.  Node
- *  the default is not "bleeding-edge" — it's just that Node 24 raised
- *  the default and Node 22 didn't.  Callers can still override. */
+ *  maxBuffer defaults to 128 MiB: the test suite's TAP + coverage output
+ *  is past a megabyte, and a buffer it overflows ends the child with a
+ *  spurious SIGTERM + ENOBUFS.  Callers can still override. */
 function run(cmd, args, opts = {}) {
   const res = spawnSync(cmd, args, {
     encoding: "utf8",
@@ -173,12 +170,9 @@ fs.mkdirSync(TXT_DIR, { recursive: true });
 const eslintRun = run(
   bin("eslint"),
   [
-    /*- Same targets as the `lint` npm script, from the shared list.
-     *  Previously this call spelled out its own directory list and
-     *  omitted `util/` entirely — so 23 files were linted by
-     *  `npm run lint` but never by `npm run check`, which is the gate
-     *  CI runs.  Driving both from JS_TARGETS makes that class of
-     *  divergence impossible. */
+    /*- Same targets as the `lint` npm script, from the shared list, so
+     *  `npm run check`, the gate CI runs, lints every file `npm run lint`
+     *  does. */
     ...JS_TARGETS,
     "--max-warnings",
     "0",

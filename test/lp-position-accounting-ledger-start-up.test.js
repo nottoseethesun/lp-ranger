@@ -54,6 +54,12 @@ function ledgerText(over = {}) {
   return JSON.stringify({
     schemaVersion: LEDGER_SCHEMA_VERSION,
     lastBlock: 500,
+    pool: {
+      address: "0x3333333333333333333333333333333333333333",
+      token0: COIN,
+      token1: "0x2b591e99afE9f32eAA6214f7B7629768c40Eeb39",
+      fee: 10000,
+    },
     entries: [
       {
         kind: "fromPosition",
