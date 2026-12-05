@@ -71,10 +71,8 @@ export const POSITION_MODALS = Object.freeze([
  */
 const _INLINE_EDITORS = Object.freeze([
   "curDepositInputWrap",
-  "curRealizedInputWrap",
   "initialDepositInputWrap",
   "lifetimeDaysInputWrap",
-  "realizedGainsInputWrap",
 ]);
 
 /** Close every dialog that belongs to the position on screen. */

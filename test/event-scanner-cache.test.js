@@ -9,7 +9,9 @@
  *   when no block is new, and marks only a rebalance new to the cache as
  *   waiting for its Activity Log figures. A cache without
  *   `mintSchemaVersion: 2`, or one holding a rebalance record with no
- *   block, is read again from the start.
+ *   block, is read again from the start. The pool's address is kept with
+ *   the history, where the LP Position Accounting Ledgers' build reads it
+ *   for a position whose pass it is not.
  */
 
 const { describe, it } = require("node:test");
@@ -31,6 +33,9 @@ const { scanRebalanceHistory } = require("../src/bot/event-scanner");
 
 /** The key of the one entry the cache holds, with no pool named. */
 const CACHE_KEY = `rebalance:${WALLET.toLowerCase()}:${POS_MGR.toLowerCase()}`;
+
+/** The pool's address, as a scan is given it. */
+const POOL = "0x3333333333333333333333333333333333333333";
 
 /** A cached rebalance record. */
 const record = (index, oldTokenId, newTokenId, txHash, blockNumber) => ({
@@ -128,10 +133,10 @@ describe("a pool's cached rebalance history", () => {
 
   it("is read again from the start when it holds a rebalance with no block", async () => {
     /*-
-     *  A record with no block cannot place its mint: the deposit count
-     *  would not run, the Lifetime scan would take its deposits for
-     *  counted, and the division of a deposit would put the mint at block
-     *  0. Block 0 means the same.
+     *  A record with no block cannot place its mint: the check that the
+     *  position's ledger is built past its last move would pass that
+     *  rebalance by, and the Rebalance entry's figures would wait for a
+     *  block never named. Block 0 means the same.
      */
     for (const blockNumber of [undefined, 0]) {
       const ranges = [];
@@ -154,5 +159,49 @@ describe("a pool's cached rebalance history", () => {
         `block ${blockNumber}: expected the history read again (range < 4001), got ${ranges[0]}`,
       );
     }
+  });
+});
+
+describe("the pool's address kept with its history", () => {
+  /** A cache holding one rebalance, read to block 4000. */
+  const cacheWith = (extra = {}) => {
+    const cache = mkCache();
+    cache._store.set(CACHE_KEY, {
+      events: [record(1, "1", "2", "0x111", 100)],
+      lastBlock: 4000,
+      mintSchemaVersion: 2,
+      ...extra,
+    });
+    return cache;
+  };
+
+  it("is the address the scan was given", async () => {
+    const cache = cacheWith();
+    await scanRebalanceHistory(
+      mkProvider(5000, BASE_TS),
+      mkEthers([wIn("3", 4105, "0x222")], [wOut("2", 4100, "0xout")]),
+      scanOpts({ cache, poolAddress: POOL }),
+    );
+    assert.strictEqual(cache._store.get(CACHE_KEY).poolAddress, POOL);
+  });
+
+  it("stays as cached when a scan is given none, whether it finds a new transfer or not", async () => {
+    const found = cacheWith({ poolAddress: POOL });
+    await scanRebalanceHistory(
+      mkProvider(5000, BASE_TS),
+      mkEthers([wIn("3", 4105, "0x222")], [wOut("2", 4100, "0xout")]),
+      scanOpts({ cache: found }),
+    );
+    assert.strictEqual(found._store.get(CACHE_KEY).poolAddress, POOL);
+    assert.strictEqual(found._store.get(CACHE_KEY).events.length, 2);
+
+    const none = cacheWith({ poolAddress: POOL });
+    await scanRebalanceHistory(
+      mkProvider(5000, BASE_TS),
+      rangeRecordingEthers([]),
+      scanOpts({ cache: none }),
+    );
+    assert.strictEqual(none._store.get(CACHE_KEY).poolAddress, POOL);
+    assert.strictEqual(none._store.get(CACHE_KEY).lastBlock, 5000);
   });
 });

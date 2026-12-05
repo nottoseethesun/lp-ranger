@@ -24,6 +24,8 @@
 
 const { describe, it, beforeEach, afterEach } = require("node:test");
 const assert = require("node:assert/strict");
+const { format } = require("node:util");
+const { _setSinkForTests } = require("../src/lib/log");
 
 const config = require("../src/lib/config");
 const { currentPriceSources } = require("../src/bot/price-sources-current");
@@ -287,6 +289,32 @@ describe("currentPriceSources — how Moralis is asked", () => {
       services.restore();
     }
     assert.equal(moralisOf(sourcesOn(EVERY_SERVICE)), undefined);
+  });
+
+  it("logs Moralis's reply to an error, which says why, with the key taken out", async () => {
+    const logged = [];
+    const keep = (...a) => logged.push(format(...a));
+    const restoreLog = _setSinkForTests({ log: keep, warn: keep, error: keep });
+    try {
+      services = standInForPriceServices({
+        failing: { "Moralis price now": 400 },
+        failingBody: {
+          "Moralis price now": {
+            message: "chain 0x9a is not on the plan of a-stored-key",
+          },
+        },
+      });
+      const moralis = moralisOf(sourcesOn(EVERY_SERVICE));
+      assert.equal(await moralis.fn(), 0);
+    } finally {
+      restoreLog();
+    }
+    const line = logged.find((l) => l.includes("Moralis current price of"));
+    assert.ok(line, logged.join("\n"));
+    assert.match(
+      line,
+      /status=400, its reply: \{"message":"chain 0x9a is not on the plan of \[key\]"\}/,
+    );
   });
 });
 

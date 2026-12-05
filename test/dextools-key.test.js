@@ -197,6 +197,32 @@ describe("finding the plan of a DexTools key", () => {
     assert.equal(await clock.run(() => dexToolsPlanOf(KEY)), null);
   });
 
+  it("logs each plan's refusal with DexTools's reply, which says why, the key taken out", async (t) => {
+    const clock = mockedClock(t);
+    serve({
+      failing: { [CHECK_KIND]: 401 },
+      failingBody: { [CHECK_KIND]: { message: `key ${KEY} is not valid` } },
+    });
+    assert.equal(await clock.run(() => dexToolsPlanOf(KEY)), null);
+    const refusals = logged.filter((l) =>
+      l.includes("plan's address does not take the key"),
+    );
+    assert.equal(
+      refusals.length,
+      dexToolsPlanNames().length,
+      logged.join("\n"),
+    );
+    for (const line of refusals)
+      assert.match(
+        line,
+        /\(status 401, its reply: \{"message":"key \[key\] is not valid"\}\)/,
+      );
+    assert.ok(
+      logged.every((l) => !l.includes(KEY)),
+      logged.join("\n"),
+    );
+  });
+
   it("cannot tell when DexTools answers neither way, and says with what status", async (t) => {
     const clock = mockedClock(t);
     for (const status of [429, 500]) {
@@ -306,7 +332,7 @@ describe("the pace of requests to DexTools", () => {
     assert.equal(answer.status, 200, "the next request has its turn");
   });
 
-  it("reads an answer's status and body, and no body from one that is not JSON", async (t) => {
+  it("reads an answer's status and body, and the text of one that is not JSON, for the log", async (t) => {
     const clock = mockedClock(t);
     serve({ dexToolsPlan: "trial" });
     assert.deepEqual(await clock.run(() => request("trial")), {
@@ -323,7 +349,7 @@ describe("the pace of requests to DexTools", () => {
     assert.deepEqual(await clock.run(() => request("trial")), {
       ok: false,
       status: 502,
-      body: null,
+      body: "<html>",
     });
   });
 

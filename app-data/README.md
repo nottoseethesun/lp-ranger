@@ -4,6 +4,8 @@ This directory holds per-install runtime data written by the app itself: the reb
 
 `util/bookkeeping/` holds the csv reports the bookkeeping tools write when you run them ([their User Manual](../docs/util/bookkeeping-for-coins-in-transactions/user-manual.md)). The app itself neither reads nor writes them, and a report deleted here is gone until you run its tool again. `util/bookkeeping/scan-cache/` keeps the prices the report fetched; a price deleted there is fetched again on the next run. While a run prices, it holds the lock `price-caches.lock` there, so one run prices at a time; a run killed outright leaves it, and the next run says how to release it. The report prices with LP Ranger's own Moralis api key, kept in `app-config/user-configurable/api-keys.json`, not here.
 
+`util/blockchain-scan-cache-transfer/` holds the transfer files `npm run export-blockchain-scan-cache` writes: what `npm run clear-blockchain-scan-cache` removes, with the records a scan builds, for `npm run import-blockchain-scan-cache` to put on another installation of the same version ([its User Manual](../docs/util/blockchain-scan-cache-transfer/user-manual.md)). The app itself neither reads nor writes them, and one deleted here is gone until you export again.
+
 Everything in this directory is gitignored and is excluded from the release tarball, so it survives tarball upgrades. To wipe this directory, stop the app first; the next start will recreate the files as needed.
 
 For the full layout and how this directory relates to `app-config/`, see the [`docs/engineering.md`](../docs/engineering.md#the-app-config-directory) reference.

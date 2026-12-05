@@ -22,9 +22,9 @@
  *
  *   Lifetime numeric derivation mirrors the existing Lifetime panel
  *   (`_resolveKpiTotals` in dashboard-data-kpi.js), applied per row
- *   instead of only to the active position.  Per-pool localStorage
- *   entries (Realized Gains, Initial Deposit override) are looked up
- *   through the parameterized loaders in dashboard-data-deposit.js.
+ *   instead of only to the active position.  The per-pool Initial
+ *   Deposit override in localStorage is looked up through the
+ *   parameterized loader in dashboard-data-deposit.js.
  *
  *   Type discipline: every presence test uses explicit
  *   `x === null || x === undefined` rather than `!x` or `x || default`
@@ -38,10 +38,7 @@ import { g } from "./dashboard-helpers.js";
 import { getLastStatus } from "./dashboard-data.js";
 import { getProviderLabel } from "./dashboard-lp-providers.js";
 import { parseCompositeKey } from "../../../lib/composite-key.js";
-import {
-  loadInitialDepositForPool,
-  loadRealizedGainsForPool,
-} from "./dashboard-data-deposit.js";
+import { loadInitialDepositForPool } from "./dashboard-data-deposit.js";
 import { ltStartDate } from "./dashboard-date-utils.js";
 import { reapplyPrivacyBlur } from "./dashboard-events-manage.js";
 
@@ -163,7 +160,7 @@ export function applyWeighted(nums, days, maxDays) {
 }
 
 /*- Compute the three sortable numerics (ltNetPnl, ltProfit, ltIL)
- *  from a pnlSnapshot + realized-gains override + lifetime deposit.
+ *  from a pnlSnapshot + lifetime deposit.
  *  Mirror of the formulas the Lifetime panel uses in
  *  dashboard-data-kpi._resolveKpiTotals — applied per row here
  *  instead of only to the active position.  A legitimate 0 (e.g. no
@@ -172,7 +169,7 @@ export function applyWeighted(nums, days, maxDays) {
  *  Lifetime Deposit, unless the operator typed one) are null while the
  *  ledger is behind, and so is each figure built on them, never the
  *  Current IL/G in place of the Lifetime one. */
-export function _computeNumerics(snap, ltRealized, ltDep) {
+export function _computeNumerics(snap, ltDep) {
   const currentValue = _num(snap.currentValue, 0);
   const ltPc = ltDep > 0 ? currentValue - ltDep : null;
   const compounded = _num(snap.totalCompoundedUsd, 0);
@@ -187,7 +184,7 @@ export function _computeNumerics(snap, ltRealized, ltDep) {
   const ltNetPnl =
     ltPc === null || ltResidual === null
       ? null
-      : ltPc + ltCurrentFees + ltRealized - ltGas + ltResidual;
+      : ltPc + ltCurrentFees - ltGas + ltResidual;
   const ltProfit = il === null ? null : ltCurrentFees + compounded - ltGas + il;
   return { ltNetPnl, ltProfit, ltIL: il };
 }
@@ -221,11 +218,10 @@ function _computeRow(key, posState, globalCtx, mode, maxDays) {
     token1: ap.token1,
     fee: ap.fee,
   };
-  const ltRealized = loadRealizedGainsForPool(poolCtx);
   const ltDepOverride = loadInitialDepositForPool(poolCtx);
   const ltDep =
     ltDepOverride > 0 ? ltDepOverride : _num(snap.totalLifetimeDeposit, 0);
-  const rawNums = _computeNumerics(snap, ltRealized, ltDep);
+  const rawNums = _computeNumerics(snap, ltDep);
   const days = daysAliveFor(posState, Date.now());
   let nums;
   if (mode === "per-day") nums = applyPerDay(rawNums, true, days);

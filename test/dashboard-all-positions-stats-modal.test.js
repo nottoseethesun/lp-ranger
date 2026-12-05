@@ -28,7 +28,7 @@ before(async () => {
 describe("_computeNumerics()", () => {
   it("baseline formula (positive lifetime deposit)", () => {
     // Position minted at $1000, now worth $1200, fees earned $50 unclaimed +
-    // $30 compounded, gas $5, no residuals, IL of -$40, no realized gains.
+    // $30 compounded, gas $5, no residuals, IL of -$40.
     const snap = {
       currentValue: 1200,
       totalCompoundedUsd: 30,
@@ -37,10 +37,10 @@ describe("_computeNumerics()", () => {
       residualValueUsd: 0,
       lifetimeIL: -40,
     };
-    const nums = mod._computeNumerics(snap, /*ltRealized*/ 0, /*ltDep*/ 1000);
+    const nums = mod._computeNumerics(snap, /*ltDep*/ 1000);
     /*-
      *  ltPc = 1200 - 1000 = 200, which already holds the $30 compounded.
-     *  ltNetPnl = 200 + 50 unclaimed + 0 - 5 + 0 = 245
+     *  ltNetPnl = 200 + 50 unclaimed - 5 + 0 = 245
      */
     assert.strictEqual(nums.ltNetPnl, 245);
     // ltProfit = 50 + 30 - 5 + (-40) = 35
@@ -63,7 +63,7 @@ describe("_computeNumerics()", () => {
       residualValueUsd: 0,
       lifetimeIL: 0,
     };
-    const nums = mod._computeNumerics(snap, 0, 1000);
+    const nums = mod._computeNumerics(snap, 1000);
     assert.strictEqual(nums.ltNetPnl, 170);
     // Profit still counts both fee figures as fee earnings.
     assert.strictEqual(nums.ltProfit, 170);
@@ -75,41 +75,29 @@ describe("_computeNumerics()", () => {
       currentFeesUsd: 10,
       residualValueUsd: 0,
     };
-    const nums = mod._computeNumerics(snap, 0, 0);
+    const nums = mod._computeNumerics(snap, 0);
     assert.strictEqual(nums.ltNetPnl, null);
   });
 
   it("no Net P&L while the Wallet Residual is not known: the position's ledger is behind", () => {
     const snap = { currentValue: 1200, currentFeesUsd: 10, lifetimeIL: -4 };
-    const nums = mod._computeNumerics(snap, 0, 1000);
+    const nums = mod._computeNumerics(snap, 1000);
     assert.strictEqual(nums.ltNetPnl, null);
     assert.strictEqual(nums.ltIL, -4, "a figure that is known stays");
   });
 
   it("uses lifetimeIL, never totalIL", () => {
     const snap = { currentValue: 100, lifetimeIL: -5, totalIL: -99 };
-    const nums = mod._computeNumerics(snap, 0, 100);
+    const nums = mod._computeNumerics(snap, 100);
     assert.strictEqual(nums.ltIL, -5);
   });
 
   it("no IL and no Profit while lifetimeIL is missing, never the Current totalIL in its place", () => {
     const snap = { currentValue: 100, totalIL: -12, residualValueUsd: 0 };
-    const nums = mod._computeNumerics(snap, 0, 100);
+    const nums = mod._computeNumerics(snap, 100);
     assert.strictEqual(nums.ltIL, null);
     assert.strictEqual(nums.ltProfit, null);
     assert.strictEqual(nums.ltNetPnl, 0, "Net P&L does not need the IL/G");
-  });
-
-  it("realized gains add to Net P&L but not to Profit", () => {
-    const snap = {
-      currentValue: 1000,
-      currentFeesUsd: 0,
-      residualValueUsd: 0,
-      lifetimeIL: 0,
-    };
-    const nums = mod._computeNumerics(snap, /*ltRealized*/ 100, /*ltDep*/ 1000);
-    assert.strictEqual(nums.ltNetPnl, 100); // 0 (ltPc) + 100 realized
-    assert.strictEqual(nums.ltProfit, 0); // Profit intentionally excludes realized
   });
 
   it("the Wallet Residual is added to Net P&L, with nothing taken off for the first mint", () => {
@@ -118,7 +106,7 @@ describe("_computeNumerics()", () => {
       residualValueUsd: 50,
       initialResidualUsd: 30,
     };
-    const nums = mod._computeNumerics(snap, 0, 1000);
+    const nums = mod._computeNumerics(snap, 1000);
     assert.strictEqual(nums.ltNetPnl, 0 + 50);
   });
 });

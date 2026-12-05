@@ -118,6 +118,7 @@ Ten-plus explicit `!== undefined && !== null` guards already exist across the co
 ## Dependencies & Tooling
 
 - **Never use `npx`** — always use `npm` (e.g. `npm run lint`, not `npx eslint`).
+- **Never pin a dependency** (an exact version in `package.json`, or an `overrides` entry) unless the pin is needed to keep `npm audit` free of a `high` or `critical` finding.
 - **Prefer well-known npm packages** for anything mildly specialized (e.g. Uniswap v3 math, NFT reading, token decoding) rather than hand-rolling custom implementations.
 - **Always provide API documentation** for HTTP endpoints. The OpenAPI 3.0 spec lives in `docs/openapi.json`. When adding, removing, or changing an API endpoint, update the spec to match. Run `npm run api-doc` to verify the docs render correctly (Scalar, on port 5556).
 

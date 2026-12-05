@@ -28,6 +28,7 @@
  */
 
 const { log } = require("../lib/log");
+const { replyForLog } = require("../lib/http-error-reply");
 const { retryOn429 } = require("./price-source-backoff");
 const { coinGeckoPoolsRequest } = require("./coingecko-request");
 
@@ -37,6 +38,8 @@ const { coinGeckoPoolsRequest } = require("./coingecko-request");
  *  - `start` is the Unix second the candle starts at, which is the
  *    timestamp GeckoTerminal lists it under; null when it gives none.
  *  - `close` is the numeric close price or 0 when unavailable.
+ *  - `reply`, with an error status, is what the service answered, for
+ *    the log line that tells it.
  *
  * Splitting this from the retry wrapper lets the caller distinguish 429
  * (retry) from 200-with-empty-list (genuine no-data, no retry).
@@ -44,7 +47,8 @@ const { coinGeckoPoolsRequest } = require("./coingecko-request");
 async function _fetchOhlcvOnce(path, timeframe) {
   try {
     const res = await coinGeckoPoolsRequest(path);
-    if (!res.ok) return { status: res.status, start: null, close: 0 };
+    if (!res.ok)
+      return { status: res.status, start: null, close: 0, reply: res.body };
     const candles = res.body?.data?.attributes?.ohlcv_list;
     if (!Array.isArray(candles) || candles.length === 0)
       return { status: 200, start: null, close: 0 };
@@ -150,10 +154,11 @@ async function candleCloseAt(
   });
   if (res.status !== 200 && res.status !== 0) {
     log.warn(
-      "[price-fetcher] GeckoTerminal OHLCV %s pool=%s status=%d (treating as empty)",
+      "[price-fetcher] GeckoTerminal OHLCV %s pool=%s status=%d, its reply: %s (treating as empty)",
       timeframe,
       poolAddress,
       res.status,
+      replyForLog(res.reply),
     );
   }
   if (res.close > 0 && !_isOfMomentsDay(res.start, moment)) {

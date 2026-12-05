@@ -589,12 +589,33 @@ function _resolveLastBlock(rawEvents, scanFrom, currentBlock) {
   return Math.max(scanFrom - 1, gap - 1);
 }
 
+/**
+ * The pool's address to keep with its history: the one the scan was
+ * given, else the one the cache already holds. The LP Position Accounting
+ * Ledgers' build reads it there for a position whose pass it is not
+ * (`_poolOf`, src/bot/lp-position-accounting-ledger-positions.js).
+ *
+ * @param {string|null} poolAddress  The address the scan was given.
+ * @param {Array & {poolAddress?: string}} cachedEvents  The cached history.
+ * @returns {string|null}
+ */
+function _poolAddressToKeep(poolAddress, cachedEvents) {
+  return poolAddress || cachedEvents.poolAddress || null;
+}
+
 /** Re-persist cached events with updated lastBlock when the new scan returns 0 events. */
-async function _persistCachedOnly(cache, cacheKey, cachedEvents, currentBlock) {
+async function _persistCachedOnly(
+  cache,
+  cacheKey,
+  cachedEvents,
+  currentBlock,
+  poolAddress,
+) {
   if (!cache) return;
   await cache.set(cacheKey, {
     events: cachedEvents,
     lastBlock: currentBlock,
+    poolAddress: _poolAddressToKeep(poolAddress, cachedEvents),
     firstMintTimestamp: cachedEvents.firstMintTimestamp || null,
     firstMintBlockNumber: cachedEvents.firstMintBlockNumber || null,
     firstMintTokenId: cachedEvents.firstMintTokenId || null,
@@ -623,7 +644,9 @@ async function _persistCachedOnly(cache, cacheKey, cachedEvents, currentBlock) {
  *   configured `getLogsChunkSize` when omitted.
  * @param {object} [opts.cache]      CacheStore instance for disk persistence.
  * @param {string} [opts.factoryAddress]  V3 Factory address (for pool-age optimisation).
- * @param {string} [opts.poolAddress]     Pool address (for pool-age optimisation).
+ * @param {string} [opts.poolAddress]     Pool address: for pool-age
+ *   optimisation, and kept with the cached history, where the LP Position
+ *   Accounting Ledgers' build reads it.
  * @param {string} [opts.poolToken0]  Pool token0 address for pool-aware filtering.
  * @param {string} [opts.poolToken1]  Pool token1 address for pool-aware filtering.
  * @param {number} [opts.poolFee]     Pool fee tier for pool-aware filtering.
@@ -702,6 +725,7 @@ async function scanRebalanceHistory(provider, ethersLib, opts) {
       cacheKey,
       cachedEvents,
       _resolveLastBlock(rawEvents, scanFrom, currentBlock),
+      poolAddress,
     );
     return cachedEvents;
   }
@@ -732,6 +756,7 @@ async function scanRebalanceHistory(provider, ethersLib, opts) {
        *  resumes there and fills it, instead of leaving the operator to
        *  discover missing events and run Reload Position by hand. */
       lastBlock: _resolveLastBlock(rawEvents, scanFrom, currentBlock),
+      poolAddress: _poolAddressToKeep(poolAddress, cachedEvents),
       firstMintTimestamp,
       firstMintBlockNumber,
       firstMintTokenId,

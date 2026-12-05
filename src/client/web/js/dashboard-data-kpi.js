@@ -5,9 +5,8 @@
  * persisted to localStorage (per-position for Current, per-pool for
  * Lifetime).  Only the Lifetime one is also saved to the server
  * (`initialDepositUsd` in bot-config.json).  The figures use the value
- * the user entered.  The Total Lifetime Deposit line is the exception:
- * it shows the bot's total whenever there is one
- * (`setLifetimeDepositDisplay`, dashboard-data-kpi-lifetime.js).
+ * the user entered, and the Total Lifetime Deposit line shows the deposit
+ * they use (`setLifetimeDepositDisplay`, dashboard-data-kpi-lifetime.js).
  *
  * Lifetime Deposit Resolution (_resolveLifetimeDeposit):
  *  ● The value the user entered for the pool.
@@ -28,8 +27,6 @@ import {
   setLifetimeDepositDisplay as _setDepositDisplay,
 } from "./dashboard-data-kpi-lifetime.js";
 import {
-  loadRealizedGains,
-  loadCurRealized,
   loadInitialDeposit,
   loadCurDeposit,
   refreshCurDepositDisplay,
@@ -48,7 +45,6 @@ const _ltBreakdown = {
   gas: 0,
   priceChange: 0,
   residual: 0,
-  realized: 0,
   total: 0,
   currentValue: 0,
   deposit: 0,
@@ -60,7 +56,6 @@ const _curBreakdown = {
   gas: 0,
   priceChange: 0,
   residual: 0,
-  realized: 0,
   total: 0,
   currentValue: 0,
   deposit: 0,
@@ -132,7 +127,6 @@ const _CUR_KPI_IDS = [
   "pnlFeesLeft",
   "pnlGas",
   "pnlPrice",
-  "pnlRealized",
   "curProfit",
   "curIL",
 ];
@@ -158,7 +152,18 @@ export function setKpiValue(id, val, forceClass) {
   el.classList.remove("pos", "neg", "neu");
   el.classList.add("kpi-value", cls);
 }
-export function _updatePnlHeader(d, total, realized, curDeposit) {
+/**
+ * Draw the Current panel's Net P&L card: the figure, its percent of the
+ * deposit, its APR since the NFT's mint, and the dates it runs between.
+ * A figure that is not known shows a dash with no percent or APR. Before
+ * the first P&L snapshot, a managed position's card says it is waiting
+ * for one.
+ * @param {object} d  The status answer.
+ * @param {number|null} total  Net P&L for this position
+ *   (`_resolveKpiTotals`).
+ * @param {number} curDeposit  Initial Deposit for This LP.
+ */
+export function _updatePnlHeader(d, total, curDeposit) {
   const pnl = g("kpiPnl"),
     pnlSub = g("kpiPnlPct");
   if (d.pnlSnapshot) {
@@ -182,10 +187,6 @@ export function _updatePnlHeader(d, total, realized, curDeposit) {
         });
     } else pnlSub.textContent = "cumulative";
   } else if (d.running) {
-    if (realized > 0) {
-      _setLeadingText(pnl, _fmtUsd(realized));
-      pnl.className = "kpi-value 9mm-pos-mgr-kpi-pct-row pos";
-    }
     pnlSub.textContent = "Awaiting First P\u0026L Snapshot";
   }
 }
@@ -203,7 +204,7 @@ export function _updateCurIL(d, deposit) {
         (_isDisplayZero(raw) ? "neu" : raw > 0 ? "pos" : "neg");
     }
   }
-  _setPctSpan("curILPct", raw ?? 0, deposit);
+  _setPctSpan("curILPct", raw, deposit);
 }
 export function _updatePosDuration(d) {
   const el = g("kpiPosDuration");
@@ -232,7 +233,16 @@ export function _updatePosDuration(d) {
       ? "Active: " + fmtDuration(ms) + " \u00B7 Minted: " + fmtDateTime(label)
       : "";
 }
-export function _applySnapshotKpis(d, deposit, curRealized) {
+/**
+ * Draw the Current panel's figures for a managed position from its P&L
+ * snapshot: Current Value, the fee rows, Gas, Price Gain/Loss, the IL/G,
+ * the position's age and Profit, and keep the parts the Net P&L dialog
+ * explains (`getCurBreakdown`). Fees Left Over that is not known leaves
+ * Profit and Net P&L with no figure.
+ * @param {object} d  The status answer, with its `pnlSnapshot`.
+ * @param {number} deposit  Initial Deposit for This LP.
+ */
+export function _applySnapshotKpis(d, deposit) {
   const ep = d.pnlSnapshot.liveEpoch,
     cv = d.pnlSnapshot.currentValue || 0;
   const val = g("kpiValue");
@@ -267,18 +277,16 @@ export function _applySnapshotKpis(d, deposit, curRealized) {
   _renderPnlGas(curGas);
   const curPc = deposit > 0 ? cv - deposit : 0;
   setKpiValue("pnlPrice", curPc);
-  setKpiValue("pnlRealized", curRealized);
   Object.assign(_curBreakdown, {
     fees: curFees,
     compounded: curCompounded,
     feesLeft: curLeft,
     gas: curGas,
     priceChange: curPc,
-    realized: curRealized,
     /*- No subtraction: `curFees` is unclaimed only, and the compounded
      *  part is already inside `currentValue`, which `curPc` measures. The
      *  fees left in the wallet are outside it (`_resolveKpiTotals`). */
-    total: curLeft === null ? null : curPc + curFees + curRealized + curLeft,
+    total: curLeft === null ? null : curPc + curFees + curLeft,
     currentValue: cv,
     deposit,
   });
@@ -351,8 +359,6 @@ export function _priceChangePnl(d, deposit) {
   return cv - deposit;
 }
 export function _resolveKpiTotals(d) {
-  const ltRealized = loadRealizedGains(),
-    curRealized = loadCurRealized();
   /*-
    *  The fees still unclaimed in the position: the live reading, or the
    *  open period's fees before the first one arrives.
@@ -387,22 +393,16 @@ export function _resolveKpiTotals(d) {
     curTotal:
       curLeft === null
         ? null
-        : curPc +
-          _currentUnclaimedFees(d, curCompounded) +
-          curRealized +
-          curLeft,
+        : curPc + _currentUnclaimedFees(d, curCompounded) + curLeft,
     ltTotal: lifetimeNetPnl({
       priceChange: ltPc,
       currentFees: ltCurrentFees,
-      realized: ltRealized,
       gas: ltGas,
       residual: ltResidual,
     }),
     curDep,
     ltDep,
-    curRealized,
     ltCurrentFees,
-    ltRealized,
     ltPriceChange: ltPc,
     ltResidual,
   };
@@ -428,14 +428,9 @@ export function _updateLifetimeKpis(d) {
     t.ltDep,
     t.ltCurrentFees,
     t.ltPriceChange,
-    t.ltRealized,
     t.ltResidual,
   );
-  _setDepositDisplay(
-    t.ltDep,
-    d.pnlSnapshot?.totalLifetimeDeposit,
-    d.pnlSnapshot?.depositUsedFallback,
-  );
+  _setDepositDisplay(t.ltDep, d.pnlSnapshot?.depositUsedFallback);
 }
 /*- Render Current-panel Gas with the dust-friendly "< $0.01" label
  *  for sub-cent values. Shared by managed (_applySnapshotKpis) and
@@ -484,8 +479,8 @@ export function _updateKpis(d) {
   const t = _resolveKpiTotals(d);
   // Current-epoch KPIs: only for managed (unmanaged sets these via quick details)
   if (d.running) {
-    _updatePnlHeader(d, t.curTotal, t.curRealized, t.curDep);
-    if (d.pnlSnapshot) _applySnapshotKpis(d, t.curDep, t.curRealized);
+    _updatePnlHeader(d, t.curTotal, t.curDep);
+    if (d.pnlSnapshot) _applySnapshotKpis(d, t.curDep);
     else _resetCurrentKpis();
   } else _applyUnmanagedSnapshotOverlay(d);
   // Lifetime + deposit: for both managed and unmanaged
@@ -496,14 +491,9 @@ export function _updateKpis(d) {
       t.ltDep,
       t.ltCurrentFees,
       t.ltPriceChange,
-      t.ltRealized,
       t.ltResidual,
     );
-    _setDepositDisplay(
-      t.ltDep,
-      d.pnlSnapshot?.totalLifetimeDeposit,
-      d.pnlSnapshot?.depositUsedFallback,
-    );
+    _setDepositDisplay(t.ltDep, d.pnlSnapshot?.depositUsedFallback);
   }
   /*- Historical prices found if hodlBaseline.entryValue > 0, else the
    *  minted coins are at the prices when the bot started; and a compound
@@ -572,13 +562,7 @@ function _renderLtBreakdown(d, total, ltDeposit, parts) {
   const ltCompounded = d.pnlSnapshot?.totalCompoundedUsd ?? null;
   const ltGas2 = d.pnlSnapshot?.totalGas || 0;
   const resid = parts.ltResidual;
-  _updateNetBreakdown(
-    parts.ltPriceChange,
-    parts.ltRealized,
-    ltGas2,
-    resid,
-    ltCompounded,
-  );
+  _updateNetBreakdown(parts.ltPriceChange, ltGas2, resid, ltCompounded);
   _setLtCurrentValue(d);
   // currentValue is LP-only; residuals are tracked separately.
   const cv = d.pnlSnapshot.currentValue || 0;
@@ -591,20 +575,32 @@ function _renderLtBreakdown(d, total, ltDeposit, parts) {
     gas: ltGas2,
     priceChange: parts.ltPriceChange,
     residual: resid,
-    realized: parts.ltRealized,
     total,
     currentValue: cv,
     deposit: ltDeposit,
   });
 }
 
+/**
+ * Draw the Lifetime panel's Net P&L card, its percent and APR since the
+ * Lifetime start, the days it covers, the breakdown rows, and the
+ * Lifetime IL/G and Profit, and keep the parts the Lifetime dialog
+ * explains (`getLtBreakdown`). A figure that is not known shows a dash
+ * with no percent or APR.
+ * @param {object} d  The status answer.
+ * @param {number|null} total  Lifetime Net P&L (`lifetimeNetPnl`).
+ * @param {number|null} ltDeposit  The deposit it is worked out from.
+ * @param {number} ltCurrentFees  The fees still unclaimed in the
+ *   position.
+ * @param {number|null} ltPriceChange  Current Value less that deposit.
+ * @param {number|null} ltResidual  The position's Wallet Residual.
+ */
 export function _updateNetReturn(
   d,
   total,
   ltDeposit,
   ltCurrentFees,
   ltPriceChange,
-  ltRealized,
   ltResidual,
 ) {
   const net = g("kpiNet");
@@ -633,7 +629,6 @@ export function _updateNetReturn(
     _renderLtBreakdown(d, total, ltDeposit, {
       ltCurrentFees,
       ltPriceChange,
-      ltRealized,
       ltResidual,
     });
   }

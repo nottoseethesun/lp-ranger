@@ -17,10 +17,10 @@
  * price overrides already applied). A Rebalance's percents show as whole
  * numbers, a Compound's to three decimal places (`PCT_DECIMALS`).
  *
- * An entry written before these figures existed holds none of them, and
- * shows "Old Log: Unavailable" until a scan gives its record figures: a
- * rebuild of the compound list, such as Re-scan Prices makes, works out
- * from the chain the figures of each compound that had none. When a scan
+ * An entry whose record holds none of these figures shows "Figures: Not
+ * Recorded" until a scan gives its record figures: a rebuild of the
+ * compound list, such as Re-scan Prices makes, works out from the chain
+ * the figures of each compound that had none. When a scan
  * of the position on screen has finished, the log takes that position's
  * entries off (`removePositionActivityEntries`) and the history pass
  * draws them again from the records the scan left, so they show the
@@ -62,7 +62,7 @@ const DASH = "—";
 /**
  * The Rebalance and Compound entries the log shows, by kind and
  * transaction; an entry with no transaction under a key of its own. Each
- * holds its page element, whether it reads "Old Log: Unavailable", its
+ * holds its page element, whether it reads "Figures: Not Recorded", its
  * position's pool key, the two figure elements, and the texts last
  * written to them.
  */
@@ -107,10 +107,10 @@ function _prices(state) {
 /** What a Rebalance entry shows. */
 function _rebalanceView(record, state) {
   const stored = isPlainObject(record?.historical);
-  if (!stored && record?.figuresDue !== true) return { old: true };
+  if (!stored && record?.figuresDue !== true) return { notRecorded: true };
   const p = _prices(state);
   return {
-    old: false,
+    notRecorded: false,
     historical: stored ? record.historical.impermanentLossGainPct : null,
     current:
       p === null
@@ -127,10 +127,10 @@ function _rebalanceView(record, state) {
 
 /** What a Compound entry shows. */
 function _compoundView(record, state) {
-  if (!isPlainObject(record?.historical)) return { old: true };
+  if (!isPlainObject(record?.historical)) return { notRecorded: true };
   const p = _prices(state);
   return {
-    old: false,
+    notRecorded: false,
     historical: record.historical.percentGainForPosition,
     current:
       p === null
@@ -146,12 +146,13 @@ function _compoundView(record, state) {
 
 /**
  * What an entry shows, from its stored record and its position's state:
- * `old` when the record holds no figures, otherwise the Current and
- * Historical percents, each null when not known.
+ * `notRecorded` when the record holds no figures, otherwise the Current
+ * and Historical percents, each null when not known.
  * @param {string} kind  `"rebalance"` or `"compound"`.
  * @param {object} record  The entry's record from the server.
  * @param {object} state  Its position's state from the status answer.
- * @returns {{old: boolean, current?: number|null, historical?: number|null}}
+ * @returns {{notRecorded: boolean, current?: number|null,
+ *   historical?: number|null}}
  */
 export function figuresView(kind, record, state) {
   return kind === "rebalance"
@@ -250,16 +251,16 @@ export function fillActivityFigures(entryEl, figures) {
   const item = {
     el: entryEl,
     kind: figures.kind,
-    old: view.old,
+    notRecorded: view.notRecorded,
     poolKey: isPlainObject(figures.state) ? figures.state.poolKey : undefined,
     currentEl: fin.querySelector('[data-tpl="finCurrent"]'),
     historicalEl: fin.querySelector('[data-tpl="finHistorical"]'),
     shown: { current: null, historical: null },
   };
-  if (view.old) {
+  if (view.notRecorded) {
     fin.querySelector('[data-tpl="finFigures"]').remove();
   } else {
-    fin.querySelector('[data-tpl="finOld"]').remove();
+    fin.querySelector('[data-tpl="finNotRecorded"]').remove();
     _paint(item, view);
   }
   fin.hidden = false;
@@ -325,14 +326,14 @@ function _eachWithRecord(states, visit) {
 /**
  * Bring every entry's figures up to date from a status answer: today's
  * prices for Current, and any record the server has finished since the
- * entry was drawn. An entry drawn as "Old Log: Unavailable" stays so
+ * entry was drawn. An entry drawn as "Figures: Not Recorded" stays so
  * until its position's entries are drawn again at the end of a scan.
  * @param {object} states  The answer's positions, by key
  *   (`data._allPositionStates`).
  */
 export function refreshActivityCurrent(states) {
   _eachWithRecord(states, (item, view) => {
-    if (!item.old) _paint(item, view);
+    if (!item.notRecorded) _paint(item, view);
   });
 }
 

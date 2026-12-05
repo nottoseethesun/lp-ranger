@@ -167,9 +167,9 @@ function _buildPnlTable(b, feesLabel, isLifetime) {
     set("gas", "\u2212" + f(b.gas));
   } else {
     /*-
-     *  Current: Net P&L is Price Change + Fees Earned + Fees Left Over +
-     *  Realized Gains. Fees Compounded and Gas are shown for reference,
-     *  unsigned, since neither enters the total (`_resolveKpiTotals`).
+     *  Current: Net P&L is Price Change + Fees Earned + Fees Left Over.
+     *  Fees Compounded and Gas are shown for reference, unsigned, since
+     *  neither enters the total (`_resolveKpiTotals`).
      */
     set("feesLabel", feesLabel);
     set("fees", f(b.fees));
@@ -182,7 +182,6 @@ function _buildPnlTable(b, feesLabel, isLifetime) {
    *  Wallet Residual row is in the Lifetime table only; the Current one
    *  has none, so this finds nothing there. */
   set("residual", f(b.residual));
-  set("realized", f(b.realized));
   set("total", f(b.total));
   return frag;
 }

@@ -773,8 +773,11 @@ async function startBotLoop(opts) {
    *    1. `lifetimeScanComplete === false` — no scan has ended with the
    *       position's LP Position Accounting Ledger able to give its
    *       Lifetime figures: the startup scan failed, the ledger is behind
-   *       the position's last move, or money put in or taken out waits
-   *       for a price (e.g. while a price service's quota was exhausted).
+   *       the position's last move, the ledgers wait for a position not
+   *       yet started, or money put in or taken out waits for a price
+   *       (e.g. while a price service's quota was exhausted). A poll asks
+   *       for no pass then (`ledgerFigures`, src/bot/bot-pnl-updater.js),
+   *       so this retry is the only one.
    *
    *    2. `_needsFullRescan === true` — a rebalance fired and asked for
    *       the chain-wide figures to be re-derived, but `_triggerScan`

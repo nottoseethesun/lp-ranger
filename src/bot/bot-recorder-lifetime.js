@@ -12,11 +12,13 @@
  * raised mid-scan survives to the next pass:
  *
  *   - `_needsFullRescan` — set after a rebalance, and by Reload.
- *   - `_needsPriceRevalue` — set by Re-scan Prices.  Every dollar figure
- *     is rebuilt at freshly fetched prices: the compound totals, the
- *     additions' prices, and the HODL baseline's entry value.  Each one
- *     is overwritten only once its new value exists, so a failed scan or
- *     a silent price source leaves the saved figure intact.
+ *   - `_needsPriceRevalue` — set by Re-scan Prices, and by Reload.
+ *     Every dollar figure is rebuilt at freshly fetched prices: the
+ *     compound totals, the additions' prices, the HODL baseline's entry
+ *     value, and the prices in the position's LP Position Accounting
+ *     Ledger (`repriceKey`, src/bot/bot-recorder.js).  Each one is
+ *     overwritten only once its new value exists, so a failed scan or a
+ *     silent price source leaves the saved figure intact.
  *   - `_needsCompoundReclassify` — set by a compound or a rebalance fee
  *     credit that found no established total to add to.  Those coins are
  *     on chain and in no saved figure until a classification counts

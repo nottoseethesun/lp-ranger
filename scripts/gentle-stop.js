@@ -41,6 +41,7 @@
 
 const http = require("http");
 const { log } = require("../src/lib/log");
+const { replyForLog } = require("../src/lib/http-error-reply");
 const { serverHost, serverPort } = require("../src/lib/server-address");
 const { readShutdownTimings } = require("../src/lib/shutdown-timing");
 const { readPid } = require("../src/lib/pid-file");
@@ -111,7 +112,11 @@ const _isUnderWay = (u) =>
  * @returns {{state: string, detail?: string, waitingFor?: object[]}}
  */
 function _readStopAnswer(status, text) {
-  if (status !== 200) return { state: "silent", detail: `HTTP ${status}` };
+  if (status !== 200)
+    return {
+      state: "silent",
+      detail: `HTTP ${status}, its reply: ${replyForLog(text)}`,
+    };
   const body = _json(text);
   if (body === undefined)
     return { state: "silent", detail: "an answer that is not JSON" };
@@ -141,7 +146,10 @@ async function askToStop({ host, port, timeoutMs }) {
   if (t.error !== undefined) return _noAnswer(t.error);
   const token = t.status === 200 ? _json(t.text)?.token : undefined;
   if (typeof token !== "string")
-    return { state: "silent", detail: `no CSRF token (HTTP ${t.status})` };
+    return {
+      state: "silent",
+      detail: `no CSRF token (HTTP ${t.status}, its reply: ${replyForLog(t.text)})`,
+    };
   const r = await _request({
     host,
     port,

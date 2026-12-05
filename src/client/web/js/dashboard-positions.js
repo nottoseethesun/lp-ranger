@@ -327,7 +327,7 @@ function _clearKpiElements() {
       el.className = "kpi-value 9mm-pos-mgr-kpi-pct-row neu";
     }
   }
-  for (const id of ["kpiPnlPct", ...LT_BD_IDS, "kpiPosDuration", "pnlRealized"])
+  for (const id of ["kpiPnlPct", ...LT_BD_IDS, "kpiPosDuration"])
     _setText(id, "\u2014");
   for (const id of [
     "kpiPnlPctVal",

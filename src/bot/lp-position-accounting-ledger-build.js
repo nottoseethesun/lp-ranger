@@ -59,7 +59,9 @@
  * **Prices.** Given a price source (`o.priceAt`), each entry of money put
  * into a position or taken out of it that has no dollar value yet is
  * priced after the build, under the same lock
- * (src/bot/lp-position-accounting-ledger-prices.js).
+ * (src/bot/lp-position-accounting-ledger-prices.js); and every such entry
+ * of the ledger `o.repriceKey` names is priced again, past the price
+ * cache, which Re-scan Prices and Reload Current Position ask for.
  *
  * **The one wait.** A managed position nothing records yet cannot be
  * described, and no ledger is built while there is one: a ledger built
@@ -119,7 +121,6 @@ const {
   ledgerPositionsOf,
 } = require("./lp-position-accounting-ledger-positions");
 const { cachedPoolHistory, walletPoolHistories } = require("./pool-scanner");
-const { getCachedLifetimeHodl } = require("./epoch-cache");
 const {
   priceLedgerEntries,
 } = require("./lp-position-accounting-ledger-prices");
@@ -379,12 +380,6 @@ function _recordReaders(o) {
   return {
     poolHistory: (pair) => cachedPoolHistory(pair, o.wallet),
     walletHistories: () => (histories ??= walletPoolHistories(o.wallet)),
-    poolAddress: (pair) =>
-      getCachedLifetimeHodl({
-        contract: config.POSITION_MANAGER,
-        wallet: o.wallet,
-        ...pair,
-      })?.poolAddress ?? null,
     compounds: (key) =>
       _compoundNfts((records ??= readPositionRecords(o.recordsDir))[key]),
   };
@@ -598,6 +593,8 @@ function _logNotBuilt(who, r) {
  *   are money put in or taken out (`ledgerPriceAt`,
  *   src/bot/lp-position-accounting-ledger-prices.js). Given, each entry
  *   with no price yet is priced after the build, under the same lock.
+ * @param {string|null} [o.repriceKey]  The position whose ledger is
+ *   priced again in full after the build, past the price cache.
  * @returns {Promise<{built: boolean, full?: boolean, fromBlock?: number,
  *   toBlock?: number, transactions?: number, added?: number,
  *   unknown?: Array<{key: string, why: string}>, upToDate?: boolean,
@@ -634,6 +631,7 @@ async function buildWalletLedgers(o) {
           provider: o.provider,
           ethersLib: o.ethersLib,
           priceAt: o.priceAt,
+          repriceKey: o.repriceKey ?? null,
         });
       }
       return r;

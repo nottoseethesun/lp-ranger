@@ -127,8 +127,8 @@ async function _pricesFor(ev, logged, ctx) {
  *
  * A finished record always holds a `historical` object, its percent null
  * when not known. That object is how the dashboard tells a finished
- * entry, which shows a dash for each unknown figure, from one written
- * before the figures existed, which reads "Old Log: Unavailable"
+ * entry, which shows a dash for each unknown figure, from one whose
+ * record holds no figures, which reads "Figures: Not Recorded"
  * (`_rebalanceView`, src/client/web/js/dashboard-activity-figures.js).
  *
  * @param {object} entry  The record to finish.

@@ -158,7 +158,6 @@ export function _applyCurrentKpis(d) {
    *  fetch put there, and each status answer puts back
    *  (`_applyUnmanagedSnapshotOverlay`, src/client/web/js/dashboard-data-kpi.js). */
   setKpiValue("curIL", d.il);
-  setKpiValue("pnlRealized", 0);
   // Populate the trailing %/APR spans on the pct-row cards so the layout
   // is consistent with the managed-view flow (which uses _updatePnlHeader
   // / _updateCurIL). Without these, the spans remain empty and the row
@@ -169,7 +168,8 @@ export function _applyCurrentKpis(d) {
   const curDep = d.entryValue || d.baselineEntryValue || 0;
   _setPctSpan("kpiPnlPctVal", d.netPnl ?? 0, curDep);
   _setAprSpan("kpiPnlApr", d.netPnl ?? 0, curDep, d.mintDate || null);
-  _setPctSpan("curILPct", d.il ?? 0, curDep);
+  // No percent beside a dash: an IL/G not known yet is not 0%.
+  _setPctSpan("curILPct", d.il, curDep);
 }
 
 /** Position age + mint date. */

@@ -39,7 +39,6 @@ const _ALL_KPIS = [
   "kpiPnl",
   "curProfit",
   "curIL",
-  "pnlRealized",
   "kpiNet",
   "ltProfit",
   "netIL",

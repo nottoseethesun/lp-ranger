@@ -132,7 +132,7 @@ describe("withFinishedFigures", () => {
     /*-
      *  An unknown Historical is still an object, with its percent null:
      *  the object tells the dashboard the record is finished, and shows
-     *  dashes, not "Old Log: Unavailable".
+     *  dashes, not "Figures: Not Recorded".
      */
     const done = withFinishedFigures(event(), {});
     assert.equal(done.beforeRebalance, null);

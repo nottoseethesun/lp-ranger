@@ -155,6 +155,24 @@ test("a request is sent on below the target's address with the key in its header
   }
 });
 
+test("an error the service answers is said with its reply, the key taken out", async () => {
+  const service = standInService({
+    status: 401,
+    body: `{"message":"key ${DEXTOOLS_KEY} is not on this plan"}`,
+  });
+  const forwarder = await forwarderWithDexToolsKey(service);
+  try {
+    const answer = await request(forwarder, "/dextools/trial/v2/blockchain");
+    assert.equal(answer.status, 401);
+    assert.deepEqual(forwarder.said, [
+      'GET dextools/trial/v2/blockchain → 401, its reply: {"message":"key [key] is not on this plan"}',
+    ]);
+  } finally {
+    forwarder.close("test");
+    await forwarder.ended;
+  }
+});
+
 test("the forwarder listens on this machine alone", async () => {
   const forwarder = await forwarderWithDexToolsKey(standInService());
   try {

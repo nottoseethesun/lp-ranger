@@ -90,6 +90,9 @@ async function loadCache(cache, cacheKey, fromBlock) {
       evts.chainFirstMintBlock = cached.chainFirstMintBlock;
       evts.chainFirstMintTimestamp = cached.chainFirstMintTimestamp;
     }
+    /*- The pool's address, kept so a scan given none writes it back
+     *  (`scanRebalanceHistory`, src/bot/event-scanner.js). */
+    if (cached.poolAddress) evts.poolAddress = cached.poolAddress;
     return { cachedEvents: evts, scanFrom: cached.lastBlock + 1 };
   }
   return { cachedEvents: [], scanFrom: fromBlock };

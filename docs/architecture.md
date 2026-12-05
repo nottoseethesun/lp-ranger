@@ -215,8 +215,7 @@ The bot persists its state to three locations:
    (docs/engineering.md § "LP Position Accounting Ledgers").
 
 The dashboard persists its own state to browser `localStorage` — the position
-store (up to 300 entries), last-viewed position, realized gains, and initial
-deposit values.
+store (up to 300 entries), last-viewed position, and initial deposit values.
 
 ---
 
@@ -360,7 +359,9 @@ Three figures feed the Lifetime panel's P&L:
   Lifetime IL/G balance. Total Lifetime Deposit is the same entries'
   dollars, each at its own block, which the ledgers' build gives it.
   While the ledger is behind the chain or the wallet, these figures
-  show a dash and the poll asks for a scan pass. Full detail in
+  show a dash and the poll asks for a scan pass, which starts when the
+  poll has decided its move; after a pass that could not build the
+  ledger, the 30-minute retry asks instead. Full detail in
   [`docs/engineering.md` § Lifetime Figures from the
   Ledger](engineering.md#lifetime-figures-from-the-ledger).
 
@@ -491,9 +492,9 @@ moves since the ledgers' last block. These make it read again
   wallet enters the position's ledger at the pass's build, as money put in
   where it came from outside the position.
 - **Re-scan Prices asks for a re-pricing.** The amounts stand; the
-  additions another wallet paid for and the HODL baseline's entry value
-  are priced again at fresh prices, and the ledger's amounts keep the
-  price of their own block. See docs/engineering.md
+  additions another wallet paid for, the HODL baseline's entry value and
+  each amount of the position's ledger are priced again at freshly
+  fetched prices, each at its own block. See docs/engineering.md
   § `POST /api/position/rescan-prices`.
 - **A request lost to a stop costs nothing.** A rebalance's request lives
   in memory, so a stop before its scan finished drops it; the next

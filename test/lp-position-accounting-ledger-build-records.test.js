@@ -224,6 +224,30 @@ describe("the positions a wallet's ledgers know, from their records", () => {
     );
   });
 
+  it("builds on a first start, when no position has saved a Lifetime figure: each other position is known from its pool's history alone", async () => {
+    /*-
+     *  As after `npm run clear-blockchain-scan-cache`: each position's
+     *  first scan pass has read its pool's history, which keeps the pool's
+     *  address, and none has saved a Lifetime figure, since a Lifetime
+     *  scan works them out only once the ledgers are built. The build of
+     *  either position's pass knows the other and builds.
+     */
+    const chain = chainToTheStops();
+    for (const own of [positionA(false), positionB()]) {
+      const r = await buildWith(chain, [positionA(false), positionB()], {
+        dir: makeTestTempFolder("ledger-build-records-first-start"),
+        recordsDir,
+        own,
+      });
+      assert.equal(r.built, true, JSON.stringify(r));
+    }
+    assert.equal(
+      logged.some((l) => l.includes("wait for NFT")),
+      false,
+      logged.join("\n"),
+    );
+  });
+
   it("writes the same ledgers whichever managed position's pass builds them", async () => {
     const stepped = chainToTheStops();
     await buildWith(stepped, [positionA(false), positionB()], {

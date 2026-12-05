@@ -37,6 +37,8 @@
  */
 
 const { log } = require("../lib/log");
+const { replyForLog } = require("../lib/http-error-reply");
+const { getApiKey } = require("../lib/api-key-holder");
 const { heldDexToolsPlan, inDexToolsTurn } = require("../lib/dextools-key");
 const { formatToken } = require("./price-source-cascade");
 const {
@@ -99,7 +101,7 @@ function _priceIn(body) {
  */
 function _noteFailure(err, address) {
   if (isKeyRefusal(err.status)) {
-    restKey(_SERVICE, err.status);
+    restKey(_SERVICE, err.status, err.reply ?? null);
     return;
   }
   const ms = noteRefusal(_SOURCE);
@@ -159,7 +161,15 @@ async function _askInTurn(send, chain, address) {
     return 0;
   }
   noteOk(_SOURCE);
-  noteKeyAnswer(_SERVICE, answer.status);
+  noteKeyAnswer(_SERVICE, answer.status, answer.body);
+  // A refusal of the key is logged as its rest begins.
+  if (!answer.ok && !isKeyRefusal(answer.status))
+    log.warn(
+      "[price-fetcher] DexTools price of %s status=%d, its reply: %s",
+      formatToken(address),
+      answer.status,
+      replyForLog(answer.body, [getApiKey(_SERVICE)]),
+    );
   return answer.ok ? _priceIn(answer.body) : 0;
 }
 

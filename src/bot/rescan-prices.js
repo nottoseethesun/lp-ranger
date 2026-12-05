@@ -11,11 +11,12 @@
  *   (`src/bot/price-source-cascade.js`) that accepts the first source
  *   returning any positive number, with no plausibility check. One bad
  *   response therefore lands in whichever stored dollar figure was being
- *   computed — the price of an addition another wallet paid for, or the
- *   HODL baseline's entry value, the NFT's value at its mint, which the
- *   open period's P&L starts from — and the lifetime scan deliberately
- *   refuses to rebuild a figure that is already saved, so the bad one is
- *   permanent. (Fees Compounded is kept as coins and priced at every
+ *   computed — the price of an addition another wallet paid for, the
+ *   price of an amount in the position's LP Position Accounting Ledger,
+ *   or the HODL baseline's entry value, the NFT's value at its mint,
+ *   which the open period's P&L starts from — and neither the lifetime
+ *   scan nor the ledgers' build prices again what is already priced, so
+ *   the bad one is permanent. (Fees Compounded is kept as coins and priced at every
  *   poll, so a bad price there passes with the next good one.) Reload
  *   Current Position fixes it, but wipes every on-chain-derived figure
  *   and re-scans the pool's whole Transfer history, back
@@ -26,9 +27,10 @@
  *   additions another wallet paid for and the HODL baseline's entry
  *   value, from token amounts it re-reads from the chain, and to count
  *   the compounded coins again. The rest of Total Lifetime Deposit is the
- *   position's LP Position Accounting Ledger: each of its amounts keeps
- *   the price the ledgers' build gave it at its own block, and the pass's
- *   build prices only those that have none yet.
+ *   position's LP Position Accounting Ledger: the pass's build prices each
+ *   of its amounts of money put in or taken out again at its own block,
+ *   past the price cache (`repriceKey`,
+ *   src/bot/lp-position-accounting-ledger-prices.js).
  *
  *   It deletes nothing. Each figure is overwritten once its replacement
  *   exists, so a scan that fails, or a price source that answers with
@@ -53,8 +55,9 @@
  *
  * Cost: one batched read of the chain's three event histories
  * (`src/bot/nft-events-batch.js`), from each NFT's mint
- * (`prepareLifetimeRead`), plus one price lookup per deposit. On a long
- * chain that takes minutes.
+ * (`prepareLifetimeRead`), plus one price lookup per deposit, and one per
+ * block of the position's ledger that holds money put in or taken out.
+ * On a long chain that takes minutes.
  */
 
 "use strict";

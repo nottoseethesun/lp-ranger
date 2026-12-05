@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: feedback
   originSessionId: 01dbcc05-c2af-4091-ac37-493cbfdfa591
-  modified: 2026-12-05T06:04:08.019Z
+  modified: 2026-12-05T19:23:33.662Z
 ---
 
 # Explaining to the user
@@ -260,3 +260,17 @@ then ruled.
 **How to apply:** before offering options, write the consequence of
 doing nothing as a step the operator would see. If an option needs an
 internal name to make sense, the explanation is not done yet.
+
+## a pending change is named by the problem it fixes
+
+Never give a proposed change a label of my own ("the scan-request
+change") and keep using it: name it by the symptom the user saw ("the
+fix for the repeated scans"). When the user asks "what is X?" a second
+time, the first answer failed: answer in a few lines, symptom first,
+then the change, then what the user will see, nothing else.
+
+**Why:** the user, 2026-12-05, asked three times what "the scan-request
+change" was ("I've asked twice now: What is this?"). Two long, abstract
+answers (checks, marks, passes) did not land; the third, which opened
+with the positions scanning nonstop, then gave the two rules and the
+result, did, and they ruled at once.

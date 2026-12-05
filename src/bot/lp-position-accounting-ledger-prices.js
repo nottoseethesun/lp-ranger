@@ -24,6 +24,13 @@
  * about again at the next build; until then the dollar figure that needs
  * it shows no figure.
  *
+ * Re-scan Prices, and Reload Current Position, ask for one position's
+ * ledger to be priced again in full (`repriceKey`): each of its entries of
+ * money put in or taken out is priced again past the price cache, and its
+ * `usd` replaced only once a new price arrives, so a bad price a service
+ * once gave can be put right and a lookup that answers nothing changes
+ * nothing.
+ *
  * The lookups take time, so they are made outside the build's checked
  * write, and this pass writes the same careful way: each ledger is read
  * again, in one step with no read of the chain, and written only if it is
@@ -50,28 +57,33 @@ const { abbrAddr } = require("./logger");
 /** What a coin's contract is asked for its decimals. */
 const _DECIMALS_ABI = ["function decimals() view returns (uint8)"];
 
+/** Whether an entry is money put in or taken out. */
+const _priceable = (e) => ENTRY_KINDS[e.kind].priced === true;
+
 /** Whether an entry is money put in or taken out and has no price yet. */
-const _unpriced = (e) =>
-  ENTRY_KINDS[e.kind].priced === true && e.usd === undefined;
+const _unpriced = (e) => _priceable(e) && e.usd === undefined;
 
 /**
  * The price source the scan pass hands the build: a pool's two coins'
  * prices at a block, in dollars for one whole coin, from the price
- * services in the operator's order, the price at the minute first. It
- * answers null when the block's time is not known.
+ * services in the operator's order, the price at the minute first; past
+ * the price cache when `refresh` is asked, for a ledger priced again in
+ * full. It answers null when the block's time is not known.
  *
  * @param {object} provider  ethers provider, for the block's time.
  * @returns {(pool: {address: string, token0: string, token1: string},
- *   block: number) => Promise<{price0: number, price1: number}|null>}
+ *   block: number, refresh?: boolean) =>
+ *   Promise<{price0: number, price1: number}|null>}
  */
 function ledgerPriceAt(provider) {
-  return async (pool, block) => {
+  return async (pool, block, refresh = false) => {
     const ts = await getBlockTimestamp(provider, config.CHAIN_NAME, block);
     if (!(ts > 0)) return null;
     return fetchHistoricalPriceGecko(pool.address, ts, {
       token0Address: pool.token0,
       token1Address: pool.token1,
       blockNumber: block,
+      refresh,
     });
   };
 }
@@ -96,22 +108,25 @@ async function _decimalsOf(o, seen, coin) {
 }
 
 /**
- * The dollar value of each unpriced entry of one ledger that a price is
- * known for, by the entry's place in the list.
+ * The dollar value of each entry of one ledger that a price is known for,
+ * by the entry's place in the list: each unpriced entry, or, priced again
+ * in full, each entry of money put in or taken out, at a price fetched
+ * past the cache.
  *
  * @param {object} o  `priceLedgerEntries`' options.
  * @param {object} ledger  The ledger.
  * @param {Map<string, number>} decimals  The decimals read so far.
+ * @param {boolean} reprice  Whether the ledger is priced again in full.
  * @returns {Promise<Map<number, number>>}
  */
-async function _usdOfEntries(o, ledger, decimals) {
+async function _usdOfEntries(o, ledger, decimals, reprice) {
   const priceAt = o.priceAt;
   const prices = new Map();
   const usd = new Map();
   for (const [i, e] of ledger.entries.entries()) {
-    if (!_unpriced(e)) continue;
+    if (!(reprice ? _priceable(e) : _unpriced(e))) continue;
     if (!prices.has(e.block))
-      prices.set(e.block, await priceAt(ledger.pool, e.block));
+      prices.set(e.block, await priceAt(ledger.pool, e.block, reprice));
     const p = prices.get(e.block);
     const coin = e.coin.toLowerCase();
     const price =
@@ -131,8 +146,9 @@ async function _usdOfEntries(o, ledger, decimals) {
 }
 
 /**
- * Price the unpriced entries of a wallet's ledgers, and write each ledger
- * that gained a price, if it is as it was before the lookups.
+ * Price the unpriced entries of a wallet's ledgers, and every entry of
+ * money put in or taken out of the ledger `repriceKey` names, and write
+ * each ledger that gained a price, if it is as it was before the lookups.
  *
  * @param {object} o
  * @param {string} o.blockchain  The chain's name, as the positions' keys
@@ -142,8 +158,10 @@ async function _usdOfEntries(o, ledger, decimals) {
  * @param {object} o.provider  ethers provider, for the blocks' times and
  *   the coins' decimals.
  * @param {object} o.ethersLib  ethers, for `Contract`.
- * @param {Function} o.priceAt  `(pool, block) => {price0, price1}|null`:
- *   `ledgerPriceAt`, or a test's stand-in.
+ * @param {Function} o.priceAt  `(pool, block, refresh) =>
+ *   {price0, price1}|null`: `ledgerPriceAt`, or a test's stand-in.
+ * @param {string|null} [o.repriceKey]  The position whose ledger is priced
+ *   again in full, past the price cache; none when omitted.
  * @param {Function} [o.decimalsOf]  `(coin) => decimals`, in place of the
  *   coin's contract (tests).
  * @returns {Promise<{priced: number, waiting: number}>}  The entries
@@ -160,14 +178,19 @@ async function priceLedgerEntries(o) {
       if (named.wallet.toLowerCase() !== wallet) continue;
       const ledger = readLedger(key, o.dir);
       if (ledger === null || ledger.rebuildRequested === true) continue;
-      const needed = ledger.entries.filter(_unpriced).length;
-      if (needed === 0) continue;
-      const usd = await _usdOfEntries(o, ledger, decimals);
-      tally.waiting += needed - usd.size;
+      const reprice = key === o.repriceKey;
+      if (!ledger.entries.some(reprice ? _priceable : _unpriced)) continue;
+      const usd = await _usdOfEntries(o, ledger, decimals, reprice);
+      /*- What still has no price after this pass, a write that fails
+       *  included. */
+      const newlyPriced = [...usd.keys()].filter((i) =>
+        _unpriced(ledger.entries[i]),
+      ).length;
+      tally.waiting += ledger.entries.filter(_unpriced).length - newlyPriced;
       if (usd.size === 0) continue;
       const now = readLedger(key, o.dir);
       if (JSON.stringify(now) !== JSON.stringify(ledger)) {
-        tally.waiting += usd.size;
+        tally.waiting += newlyPriced;
         continue;
       }
       const entries = ledger.entries.map((e, i) =>
@@ -175,7 +198,7 @@ async function priceLedgerEntries(o) {
       );
       if (writeLedger(key, { ...ledger, entries }, o.dir))
         tally.priced += usd.size;
-      else tally.waiting += usd.size;
+      else tally.waiting += newlyPriced;
     }
   } catch (err) {
     log.warn(

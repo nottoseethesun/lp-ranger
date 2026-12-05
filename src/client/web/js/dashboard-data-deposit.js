@@ -1,7 +1,7 @@
 /**
  * @file dashboard-data-deposit.js
- * @description Deposit, realized gains, lifetime-days override, and
- * shared localStorage helpers. Split from dashboard-data.js.
+ * @description Deposit and lifetime-days overrides, and the localStorage
+ * helpers they share.
  */
 import { log } from "./dashboard-log.js";
 import { g, compositeKey, fetchWithCsrf } from "./dashboard-helpers.js";
@@ -117,11 +117,17 @@ export function _poolKey(prefix) {
     a?.fee,
   );
 }
-export function _loadNum(key, allowZero) {
+/**
+ * A saved override above zero, or 0 for none: zero and below mean the
+ * figure is worked out automatically.
+ * @param {string|null} key  The localStorage key.
+ * @returns {number}
+ */
+export function _loadNum(key) {
   if (!key) return 0;
   try {
     const v = parseFloat(localStorage.getItem(key));
-    return Number.isFinite(v) && (allowZero ? v >= 0 : v > 0) ? v : 0;
+    return Number.isFinite(v) && v > 0 ? v : 0;
   } catch {
     return 0;
   }
@@ -139,12 +145,24 @@ export function _toggleWrap(wrapId, inputId, loadFn) {
     }
   }
 }
-export function _saveInput(key, inputId, wrapId, afterSave, allowZero) {
+/**
+ * Save what the operator typed in an inline edit dialog as the figure's
+ * override, and close the dialog. An amount above zero is kept in the
+ * browser's localStorage under `key`; zero, nothing or text saves 0,
+ * which every reader takes as no override (`_loadNum`), so the figure
+ * goes back to the one worked out automatically.
+ * @param {string|null} key  The localStorage key; nothing is saved
+ *   without one.
+ * @param {string} inputId  The dialog's input.
+ * @param {string} wrapId  The dialog, closed once the amount is saved.
+ * @param {Function} [afterSave]  Called with the amount saved, to draw
+ *   the figures again.
+ */
+export function _saveInput(key, inputId, wrapId, afterSave) {
   const inp = g(inputId);
   if (!key || !inp) return;
   const val = parseFloat(inp.value);
-  const amount =
-    Number.isFinite(val) && (allowZero ? val >= 0 : val > 0) ? val : 0;
+  const amount = Number.isFinite(val) && val > 0 ? val : 0;
   try {
     localStorage.setItem(key, String(amount));
   } catch {
@@ -157,9 +175,9 @@ export function _saveInput(key, inputId, wrapId, afterSave, allowZero) {
 /*- Shared reset helper — clears the localStorage override and closes
  *  the inline edit dialog.  Used by the "Return to Automatic Detection"
  *  button on every inline-edit dialog whose value is stored in
- *  localStorage (realized gains, per-position deposit, per-position
- *  realized gains).  Auto-detection resumes on the next KPI update
- *  because the load path returns 0 when localStorage lacks the key. */
+ *  localStorage (the per-position deposit).  Auto-detection resumes on
+ *  the next KPI update because the load path returns 0 when localStorage
+ *  lacks the key. */
 export function _resetInput(key, wrapId, afterReset) {
   if (key) {
     try {
@@ -173,71 +191,10 @@ export function _resetInput(key, wrapId, afterReset) {
   if (afterReset) afterReset();
 }
 
-// ── Realized gains ────────────────────────────────
-
-export function loadRealizedGains() {
-  return _loadNum(_poolKey("9mm_realized_pool_"), true);
-}
-export function toggleRealizedInput() {
-  _toggleWrap(
-    "realizedGainsInputWrap",
-    "realizedGainsInput",
-    loadRealizedGains,
-  );
-}
-export function saveRealizedGains() {
-  const key = _poolKey("9mm_realized_pool_");
-  _saveInput(
-    key,
-    "realizedGainsInput",
-    "realizedGainsInputWrap",
-    () => {
-      const ls = _lastStatusRef?.();
-      if (ls && _updateKpisRef) _updateKpisRef(ls);
-    },
-    true,
-  );
-}
-/** Clear the lifetime Realized Gains override for this pool. */
-export function resetRealizedGains() {
-  _resetInput(_poolKey("9mm_realized_pool_"), "realizedGainsInputWrap", () => {
-    const ls = _lastStatusRef?.();
-    if (ls && _updateKpisRef) _updateKpisRef(ls);
-  });
-}
-
-// ── Per-position realized gains ───────────────────
-
-export function loadCurRealized() {
-  return _loadNum(_posKey("9mm_realized_pos_"), true);
-}
-export function toggleCurRealized() {
-  _toggleWrap("curRealizedInputWrap", "curRealizedInput", loadCurRealized);
-}
-export function saveCurRealized() {
-  _saveInput(
-    _posKey("9mm_realized_pos_"),
-    "curRealizedInput",
-    "curRealizedInputWrap",
-    () => {
-      const ls = _lastStatusRef?.();
-      if (ls && _updateKpisRef) _updateKpisRef(ls);
-    },
-    true,
-  );
-}
-/** Clear the per-position Realized Gains override for this tokenId. */
-export function resetCurRealized() {
-  _resetInput(_posKey("9mm_realized_pos_"), "curRealizedInputWrap", () => {
-    const ls = _lastStatusRef?.();
-    if (ls && _updateKpisRef) _updateKpisRef(ls);
-  });
-}
-
 // ── Initial deposit ───────────────────────────────
 
 export function loadInitialDeposit() {
-  return _loadNum(_poolKey("9mm_deposit_pool_"), false);
+  return _loadNum(_poolKey("9mm_deposit_pool_"));
 }
 export function refreshDepositLabel() {
   const s = loadInitialDeposit(),
@@ -247,7 +204,7 @@ export function refreshDepositLabel() {
   if (l) l.textContent = "Edit Total Lifetime Deposit for This Pool";
 }
 export function loadCurDeposit() {
-  return _loadNum(_posKey("9mm_deposit_pos_"), false);
+  return _loadNum(_posKey("9mm_deposit_pos_"));
 }
 export function refreshCurDepositDisplay(fallback, usedFallback) {
   const userVal = loadCurDeposit();
@@ -274,7 +231,6 @@ export function saveCurDeposit() {
     "curDepositInput",
     "curDepositInputWrap",
     () => refreshCurDepositDisplay(),
-    false,
   );
 }
 /** Clear the per-position Initial Deposit override for this tokenId.
@@ -355,7 +311,6 @@ export function saveInitialDeposit() {
       });
       _afterDepositSaved(active, onScreen);
     },
-    false,
   );
 }
 
@@ -561,27 +516,6 @@ export function resetLifetimeDays() {
 // ── Parameterized loaders for iterating positions other than the active one ──
 
 /**
- * Load per-pool realized gains for an arbitrary position (not
- * necessarily the active one).  Matches loadRealizedGains() but
- * accepts the pool identity explicitly.
- * @param {{walletAddress:string, contractAddress:string, token0:string, token1:string, fee:number}} ctx
- * @returns {number}
- */
-export function loadRealizedGainsForPool(ctx) {
-  return _loadNum(
-    _poolKeyFrom(
-      "9mm_realized_pool_",
-      ctx?.walletAddress,
-      ctx?.contractAddress,
-      ctx?.token0,
-      ctx?.token1,
-      ctx?.fee,
-    ),
-    true,
-  );
-}
-
-/**
  * Load per-pool initial deposit override for an arbitrary position.
  * Matches loadInitialDeposit() but accepts the pool identity
  * explicitly.
@@ -598,6 +532,5 @@ export function loadInitialDepositForPool(ctx) {
       ctx?.token1,
       ctx?.fee,
     ),
-    false,
   );
 }

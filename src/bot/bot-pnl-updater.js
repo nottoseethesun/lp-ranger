@@ -26,6 +26,7 @@ const {
 const { readWalletPoolCoins, walletCoinsUsd } = require("./wallet-pool-coins");
 const { PM_ABI } = require("./pm-abi");
 const { logCtx } = require("./logger");
+const { isAscanRunningOnThisPosition } = require("./scan-state");
 const {
   maybeNotifyBalanced,
 } = require("./telegram-notifications/balanced-notifier");
@@ -234,9 +235,14 @@ async function addPoolShare(
  * balances of the two coins are read here, and the ledger is read only
  * while they are what its build saw at its last block. A ledger that is
  * not current, or balances that cannot be read, give no figures, and the
- * poll asks for a scan pass, whose Lifetime scan builds the ledgers; a
- * pass asked for while one runs is dropped, so every such poll asks again
- * (src/bot/scan-state.js).
+ * poll marks a scan pass as waiting (`_scanWaiting`), whose Lifetime scan
+ * builds the ledgers: the bot loop starts it when the poll ends, after
+ * the poll has decided its move (src/bot/scan-state.js). It asks for
+ * none while a pass runs, which is the same work, nor after a pass that
+ * ended without the Lifetime figures ready (`lifetimeScanComplete`
+ * false), as while the ledgers wait for a position not yet started: a
+ * pass after every poll could not help, and the 30-minute retry asks
+ * instead (`lifetimeRescanTimer`, src/bot/bot-loop.js).
  *
  * The same balances, valued at the poll's prices, are kept for the rest
  * of the poll (`deps._walletPoolCoinsUsd`): the wallet's whole balance of
@@ -289,18 +295,24 @@ async function ledgerFigures(
       err.message,
     );
   }
-  const scan = deps._botState?._triggerScan;
-  if (figures.current || typeof scan !== "function") return figures;
+  const state = deps._botState;
+  if (figures.current || typeof state?._triggerScan !== "function")
+    return figures;
+  if (
+    isAscanRunningOnThisPosition(state) ||
+    state.lifetimeScanComplete === false
+  )
+    return figures;
+  /*-
+   *  The pass waits for the end of this check, which decides a move
+   *  first (`_scanWaiting`, `_startWaitingScan` in src/bot/bot-loop.js):
+   *  started now, it would hold back this check's rebalance or compound
+   *  (`checkStateGates`, src/bot/bot-cycle-gates.js).
+   */
+  state._scanWaiting = true;
   log.info(
-    "[bot] %s: the position's LP Position Accounting Ledger is behind the chain or the wallet, or the wallet could not be read, so its Wallet Residual and Lifetime figures show none, and a scan pass is asked for to build it",
+    "[bot] %s: the position's LP Position Accounting Ledger is behind the chain or the wallet, or the wallet could not be read, so its Wallet Residual and Lifetime figures show none, and a scan pass to build it starts when this check ends",
     _ctx(position, wallet),
-  );
-  scan().catch((err) =>
-    log.warn(
-      "[bot] %s: the scan pass asked for to bring the LP Position Accounting Ledgers up to date failed: %s",
-      _ctx(position, wallet),
-      err.message,
-    ),
   );
   return figures;
 }

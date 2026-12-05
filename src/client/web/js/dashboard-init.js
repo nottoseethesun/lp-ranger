@@ -52,7 +52,6 @@ import {
   initDataDepositWiring,
 } from "./dashboard-data.js";
 import {
-  loadRealizedGains,
   loadInitialDeposit,
   refreshCurDepositDisplay,
   injectDataDeps,
@@ -502,11 +501,8 @@ function _afterDisclaimer() {
   if (!_path || _path === "/" || _path.split("/").length < 5)
     restoreLastPosition();
 
-  // Populate realized gains and lifetime deposit displays from localStorage
+  // Populate the lifetime deposit display from localStorage
   (function initSavedValues() {
-    const rg = loadRealizedGains();
-    const rgEl = g("pnlRealized");
-    if (rgEl) rgEl.textContent = _fmtUsd(rg);
     const dep = loadInitialDeposit();
     const depDisp = g("lifetimeDepositDisplay");
     if (depDisp) depDisp.textContent = dep > 0 ? _fmtUsd(dep) : "\u2014";

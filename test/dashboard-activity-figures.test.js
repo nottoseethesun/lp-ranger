@@ -5,8 +5,8 @@
  * @description The figures under the date of each Rebalance and Compound
  *   entry in the Activity Log (src/client/web/js/dashboard-activity-figures.js), as
  *   `act()` draws them into the page's own entry template: the label, the
- *   Current and Historical percents, and "Old Log: Unavailable" for an
- *   entry written before the figures existed. Also the one record of the
+ *   Current and Historical percents, and "Figures: Not Recorded" for an
+ *   entry whose record holds none. Also the one record of the
  *   entries the log shows, which keeps an entry from being drawn twice,
  *   lets each status answer bring Current up to date, and takes a
  *   position's entries off so they can be drawn again from the records a
@@ -153,7 +153,7 @@ describe("figuresView", () => {
       rebalanceRecord(),
       stateAt(1, 2),
     );
-    assert.equal(view.old, false);
+    assert.equal(view.notRecorded, false);
     assert.equal(view.historical, LOSS_PCT);
     assert.ok(Math.abs(view.current - 6.25) < 1e-9, String(view.current));
   });
@@ -188,7 +188,7 @@ describe("figuresView", () => {
   it("leaves both figures unknown for a rebalance whose figures are still due", () => {
     const due = { txHash: REBALANCE_TX, figuresDue: true };
     assert.deepEqual(figs.figuresView("rebalance", due, stateAt(1, 1)), {
-      old: false,
+      notRecorded: false,
       historical: null,
       current: null,
     });
@@ -196,16 +196,20 @@ describe("figuresView", () => {
 
   it("works out a compound's Current against the position's value today", () => {
     const view = figs.figuresView("compound", compoundRecord(), stateAt(2, 1));
-    assert.deepEqual(view, { old: false, historical: 12.5, current: 10 });
+    assert.deepEqual(view, {
+      notRecorded: false,
+      historical: 12.5,
+      current: 10,
+    });
   });
 
-  it("is old for a record that holds no figures", () => {
-    const old = { txHash: REBALANCE_TX, newTokenId: "7" };
-    assert.deepEqual(figs.figuresView("rebalance", old, stateAt(1, 1)), {
-      old: true,
+  it("is not recorded for a record that holds no figures", () => {
+    const bare = { txHash: REBALANCE_TX, newTokenId: "7" };
+    assert.deepEqual(figs.figuresView("rebalance", bare, stateAt(1, 1)), {
+      notRecorded: true,
     });
-    assert.deepEqual(figs.figuresView("compound", old, stateAt(1, 1)), {
-      old: true,
+    assert.deepEqual(figs.figuresView("compound", bare, stateAt(1, 1)), {
+      notRecorded: true,
     });
   });
 
@@ -263,17 +267,17 @@ describe("an entry's figures in the Activity Log", () => {
     ]);
   });
 
-  it("read Old Log: Unavailable for an entry written before they existed", () => {
+  it("read Figures: Not Recorded for an entry whose record holds none", () => {
     drawRebalance({ txHash: REBALANCE_TX }, stateAt(1, 1));
     assert.deepEqual(shown(), [
       "Impermanent Loss/Gain:",
-      "Old Log: Unavailable",
+      "Figures: Not Recorded",
     ]);
     document.getElementById("actList").replaceChildren();
     drawCompound({ txHash: COMPOUND_TX }, stateAt(1, 1));
     assert.deepEqual(shown(), [
       "Percent Gain for Position:",
-      "Old Log: Unavailable",
+      "Figures: Not Recorded",
     ]);
   });
 
@@ -285,7 +289,7 @@ describe("an entry's figures in the Activity Log", () => {
     ]);
   });
 
-  it("show a dash for each figure of a Rebalance the bot finished without them, not Old Log", () => {
+  it("show a dash for each figure of a Rebalance the bot finished without them, not Figures: Not Recorded", () => {
     /*-
      *  The record as the bot stores it when the position's ledger is
      *  built past the rebalance and holds no mint of its NFT: finished,
@@ -420,12 +424,12 @@ describe("refreshActivityCurrent", () => {
     assert.equal(figuresLine(), "Current: 5.000% · Historical: 12.500%");
   });
 
-  it("leaves an old entry and an entry no answer carries as they are", () => {
+  it("leaves an entry with no figures recorded and an entry no answer carries as they are", () => {
     drawRebalance({ txHash: REBALANCE_TX }, stateAt(1, 1));
     figs.refreshActivityCurrent({
       [KEY]: stateAt(1, 2, { rebalanceEvents: [rebalanceRecord()] }),
     });
-    assert.equal(figuresLine(), "Old Log: Unavailable");
+    assert.equal(figuresLine(), "Figures: Not Recorded");
     document.getElementById("actList").replaceChildren();
     figs.clearActivityEntries();
     drawCompound(compoundRecord(), stateAt(2, 1));

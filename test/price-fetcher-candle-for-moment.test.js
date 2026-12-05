@@ -35,6 +35,8 @@
 
 const { describe, it, beforeEach, afterEach } = require("node:test");
 const assert = require("node:assert/strict");
+const { format } = require("node:util");
+const { _setSinkForTests } = require("../src/lib/log");
 
 const config = require("../src/lib/config");
 const { fetchHistoricalPriceGecko } = require("../src/bot/price-fetcher");
@@ -295,6 +297,37 @@ describe("a candle size that fails is passed over for the next", () => {
     serveCandles(tradedAllDay, { minute: 500 });
     assert.strictEqual(await priceAt(MOMENT), 1.9);
     assert.deepStrictEqual(baseRequests(), asked(MOMENT, "minute", "hour"));
+  });
+
+  it("logs GeckoTerminal's reply to the error, which says why", async () => {
+    const logged = [];
+    const keep = (...a) => logged.push(format(...a));
+    const restoreLog = _setSinkForTests({ log: keep, warn: keep, error: keep });
+    try {
+      services = standInForPriceServices({
+        baseToken: TOKEN0,
+        candles: tradedAllDay,
+        failing: { "GeckoTerminal minute candle": 401 },
+        failingBody: {
+          "GeckoTerminal minute candle": {
+            errors: [{ status: "401", title: "Unauthorized" }],
+          },
+        },
+      });
+      assert.strictEqual(await priceAt(MOMENT), 1.9);
+    } finally {
+      restoreLog();
+    }
+    assert.ok(
+      logged.some(
+        (l) =>
+          l.includes("GeckoTerminal OHLCV minute") &&
+          l.includes(
+            'status=401, its reply: {"errors":[{"status":"401","title":"Unauthorized"}]}',
+          ),
+      ),
+      logged.join("\n"),
+    );
   });
 
   it("takes the hour's candle when the minute request cannot be made", async () => {

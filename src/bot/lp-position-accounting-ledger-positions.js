@@ -17,11 +17,13 @@
  *   entries hold, its fee, and the pool's address, which a removal's coins
  *   come from and a mint's go to. Every NFT of a position is in one pool,
  *   so its ledger keeps the pool once (`pool`). A position with no ledger
- *   yet has its pair and fee from its pool's history, which the wallet's
- *   event caches hold and name in full (src/bot/pool-scanner.js), and its
- *   pool's address from its Lifetime results
- *   (`getCachedLifetimeHodl`, src/bot/epoch-cache.js). The position whose
- *   scan pass it is has all of it from that pass.
+ *   yet has all of it from its pool's history, which the wallet's event
+ *   caches hold and name in full (src/bot/pool-scanner.js): the pair and
+ *   fee from the entry's key, and the pool's address, which the scan
+ *   keeps with the history (src/bot/event-scanner.js). So every position
+ *   is described once its first scan pass has read its pool's history,
+ *   before any Lifetime figure, which needs the ledgers, is worked out.
+ *   The position whose scan pass it is has all of it from that pass.
  * - **its mints**: each later NFT by the transaction that minted it, from
  *   its pool's history (`newTokenId`, `txHash`), and each compound's
  *   deposit by its transaction, from its records (`compoundHistory`). A
@@ -116,7 +118,7 @@ function _lists(history, tokenId) {
 /**
  * A position's pool, its pair, fee and address, or null while nothing
  * records it: from its ledger; for the position whose pass it is, from
- * that pass; else from the wallet's event caches and its Lifetime results.
+ * that pass; else from its pool's history in the wallet's event caches.
  *
  * @param {string} key  The position's key.
  * @param {object} o  `ledgerPositionsOf`'s options.
@@ -138,7 +140,7 @@ function _poolOf(key, o) {
       .find((h) => _lists(h.history, tokenId));
     if (found === undefined) return null;
     pair = { token0: found.token0, token1: found.token1, fee: found.fee };
-    address = o.read.poolAddress(pair);
+    address = found.history.poolAddress;
   }
   if (typeof address !== "string" || address === "") return null;
   return { address, ...pair };
@@ -208,8 +210,7 @@ function _describe(key, o) {
  * @param {object} o.read  What reads the records:
  *   `poolHistory({token0, token1, fee})`, a pool's cached history or null;
  *   `walletHistories()`, every cached history of the wallet with its
- *   pair; `poolAddress({token0, token1, fee})`, a pool's address from its
- *   Lifetime results or null; `compounds(key)`, a position's compounds'
+ *   pair, each holding its pool's address; `compounds(key)`, a position's compounds'
  *   deposits, the NFT each went into by its transaction's hash,
  *   lower-cased.
  * @returns {{positions: object[], unknown: Array<{key: string,

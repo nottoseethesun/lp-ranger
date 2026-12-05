@@ -5,8 +5,10 @@
  * @description A poll's read of the position's LP Position Accounting
  *   Ledger (`ledgerFigures`, src/bot/bot-pnl-updater.js): it reads the
  *   wallet's balances of the two coins, gives the ledger's figures while
- *   the ledger is current, and otherwise gives none and asks for a scan
- *   pass, whose Lifetime scan builds the ledgers.
+ *   the ledger is current, and otherwise gives none and marks a scan pass
+ *   as waiting, whose Lifetime scan builds the ledgers. The pass is never
+ *   started during the check: running, it would hold back the check's
+ *   rebalance or compound.
  *
  *   The ledgers' folder is the test process's own under `node --test`
  *   (src/lib/scan-cache-dir.js), and the install's otherwise, so the file
@@ -91,14 +93,24 @@ const ethersWith = (balanceOf) => ({
 
 const BALANCES = { [WPLS]: 100n, [HEX]: 0n };
 
-/** A poll's read for the NFT, and the scan passes it asked for. */
-async function read({ tokenId = "7", balanceOf, withScan = true } = {}) {
-  const asked = [];
+/**
+ * A poll's read for the NFT: its figures; whether it marked a scan pass
+ * as waiting, for the bot loop to start when the check ends; and the
+ * passes it started itself, which must be none.
+ */
+async function read({
+  tokenId = "7",
+  balanceOf,
+  withScan = true,
+  state = {},
+} = {}) {
+  const started = [];
   const deps = {
     signer: { getAddress: async () => WALLET },
     _botState: {
       rebalanceEvents: [{ blockNumber: 900 }],
-      ...(withScan ? { _triggerScan: async () => asked.push(tokenId) } : {}),
+      ...(withScan ? { _triggerScan: async () => started.push(tokenId) } : {}),
+      ...state,
     },
   };
   const figures = await ledgerFigures(
@@ -110,6 +122,8 @@ async function read({ tokenId = "7", balanceOf, withScan = true } = {}) {
     2,
     3,
   );
+  assert.deepEqual(started, [], "no scan pass is started during the check");
+  const asked = deps._botState._scanWaiting === true ? [tokenId] : [];
   return { figures, asked, deps };
 }
 
@@ -160,6 +174,32 @@ describe("a poll's read of the position's ledger", () => {
   it("gives no figure, and asks nothing, before the bot loop can start a scan pass", async () => {
     const { figures } = await read({ tokenId: "9", withScan: false });
     assert.deepEqual(figures, { current: false, feesLeftUsd: 0 });
+  });
+
+  it("asks for no scan pass while one is running: the running pass is the same work", async () => {
+    const { figures, asked } = await read({
+      tokenId: "9",
+      state: { _scanRunning: true },
+    });
+    assert.equal(figures.current, false);
+    assert.deepEqual(asked, []);
+  });
+
+  it("asks for no scan pass after a pass that ended without the Lifetime figures ready: the 30-minute retry asks", async () => {
+    /*- As on a first start, while the ledgers wait for a position not yet
+     *  started: a pass after every check could not build them. Once a
+     *  pass has left the figures ready, a ledger that falls behind is
+     *  asked for at once again. */
+    const waiting = await read({
+      tokenId: "9",
+      state: { lifetimeScanComplete: false },
+    });
+    assert.deepEqual(waiting.asked, []);
+    const ready = await read({
+      tokenId: "9",
+      state: { lifetimeScanComplete: true },
+    });
+    assert.deepEqual(ready.asked, ["9"]);
   });
 
   it("keeps the wallet's whole balance of the two coins, at the poll's prices, for the cleanup, current ledger or not", async () => {

@@ -17,9 +17,9 @@
  *   The build knows each managed position from what is recorded of it,
  *   never from a bot state. `buildWith` writes those records as the scans
  *   would before it builds: each pool's history in its event cache, read
- *   to the chain's head, and each pool's address in its Lifetime results,
- *   both in the test process's own scan-cache folder
- *   (src/lib/scan-cache-dir.js), which `forgetRecords` empties.
+ *   to the chain's head and holding the pool's address, in the test
+ *   process's own scan-cache folder (src/lib/scan-cache-dir.js), which
+ *   `forgetRecords` empties.
  */
 
 const fs = require("node:fs");
@@ -36,7 +36,6 @@ const {
 } = require("../../src/lib/cache-store");
 const { scanCacheDir } = require("../../src/lib/scan-cache-dir");
 const { buildCacheKey } = require("../../src/bot/event-scanner");
-const { setCachedLifetimeHodl } = require("../../src/bot/epoch-cache");
 const {
   buildWalletLedgers,
 } = require("../../src/bot/lp-position-accounting-ledger-build");
@@ -105,8 +104,8 @@ const positionB = () =>
 
 /**
  * A position's pool's history as the event scanner caches it, read to a
- * block: each rebalance by its mint's transaction, and the first NFT and
- * its mint.
+ * block: each rebalance by its mint's transaction, the first NFT and its
+ * mint, and the pool's address.
  */
 function historyOf(chain, p, lastBlock) {
   const first = p.rebalances.length > 0 ? p.rebalances[0][0] : p.tokenId;
@@ -118,6 +117,7 @@ function historyOf(chain, p, lastBlock) {
       txHash: chain.hashOf(block),
     })),
     lastBlock,
+    poolAddress: p.pool,
     firstMintTokenId: first,
     firstMintBlockNumber: p.firstMint,
     ...(p.rebalances.length > 0
@@ -128,9 +128,10 @@ function historyOf(chain, p, lastBlock) {
 }
 
 /**
- * Write what the scans record of each position: its pool's history, read
- * to `o.scannedTo` or else the chain's head, and its pool's address in its
- * Lifetime results.
+ * Write what the scans record of each position before its Lifetime scan:
+ * its pool's history, read to `o.scannedTo` or else the chain's head. No
+ * Lifetime figure is saved, as on a first start: a Lifetime scan works
+ * them out only once the ledgers are built.
  */
 async function writeRecords(chain, positions, o = {}) {
   for (const p of positions) {
@@ -154,10 +155,6 @@ async function writeRecords(chain, positions, o = {}) {
       ),
       historyOf(chain, p, o.scannedTo ?? chain.head()),
     );
-    setCachedLifetimeHodl(
-      { contract: config.POSITION_MANAGER, wallet: WALLET, ...pair },
-      { poolAddress: p.pool },
-    );
   }
 }
 
@@ -165,7 +162,7 @@ async function writeRecords(chain, positions, o = {}) {
 function forgetRecords() {
   const dir = scanCacheDir();
   for (const name of fs.readdirSync(dir))
-    if (name.startsWith("event-cache-") || name === "pnl-epochs-cache.json")
+    if (name.startsWith("event-cache-"))
       fs.rmSync(path.join(dir, name), { force: true });
 }
 

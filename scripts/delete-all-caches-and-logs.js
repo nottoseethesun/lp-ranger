@@ -124,7 +124,9 @@ function _sleep(ms) {
 
 /**
  * Ask `question` on the terminal, and answer what was typed, or "" when
- * the input ends first, as with no terminal to type into.
+ * the input ends first, as with no terminal to type into. The blockchain
+ * scan cache transfer tool asks its questions with it too, and refuses
+ * on what `runningPrograms` finds (util/end-user/blockchain-scan-cache-transfer/).
  * @param {string} question
  * @returns {Promise<string>}
  */
@@ -508,6 +510,7 @@ if (require.main === module) main();
 module.exports = {
   deleteAllCachesAndLogs,
   runningPrograms,
+  askTerminal,
   stopBotGently,
   _exitStatus, // exported for tests
 };

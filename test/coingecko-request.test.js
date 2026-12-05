@@ -13,7 +13,9 @@
  *   that type's header and never in the url, at the key's own pace. A
  *   request the key is refused for is sent again without the key at
  *   once, and the key rests. A refusal that is the request's, not the
- *   key's, is answered as it comes.
+ *   key's, is answered as it comes. CoinGecko's http 401 for a moment
+ *   older than the history it serves is put right to 403 and logged as
+ *   an incorrect code.
  *
  *   A stand-in answers as each place does
  *   (test/helpers/price-service-stand-in.js), so no case reaches the
@@ -318,6 +320,116 @@ describe("a refusal that is the request's, not the key's", () => {
   });
 });
 
+/**
+ * CoinGecko's answers to a moment older than the history it serves, by
+ * where each came from: its own api with the key, and GeckoTerminal.
+ */
+const PAST_PLAN_HISTORY = {
+  CoinGecko: {
+    status: {
+      timestamp: "2026-12-05T19:45:15.663Z",
+      error_code: 401,
+      error_message:
+        "You can only access data from the past 180 days. To access data beyond 180 days, please upgrade to the Analyst plan or above. Learn more: https://docs.coingecko.com/reference/pool-ohlcv-contract-address",
+    },
+  },
+  GeckoTerminal: {
+    errors: [
+      {
+        status: "401",
+        title:
+          "You can only access data from the past 180 days with Public API. To access data beyond 180 days, please upgrade to the Analyst plan or above. Learn more: https://docs.coingecko.com/reference/pool-ohlcv-contract-address",
+      },
+    ],
+  },
+};
+
+/** A request for a pool's minute candle, where CoinGecko gives that answer. */
+const CANDLE_PATH =
+  "/networks/somenetwork/pools/0x1234567890abcdef1234567890abcdef12345678/ohlcv/minute?before_timestamp=1700000000&limit=1&token=base";
+
+/** Whether a line logged the incorrect 401 of a place, naming the 403. */
+const loggedTheCorrection = (place) =>
+  logged.some(
+    (line) =>
+      line.includes(
+        `${place} answered with an incorrect http error code: 401 (Unauthorized)`,
+      ) && line.includes("The correct code is 403 (Forbidden)"),
+  );
+
+describe("an answer CoinGecko gives an incorrect http error code", () => {
+  /*-
+   *  CoinGecko answers a moment older than the history it serves with
+   *  http 401, which says a valid key is missing, though the key is
+   *  valid. The correct code is 403: the request is refused for what it
+   *  asks. Taken as a refusal of the key, it would rest a valid key at
+   *  every old moment a lookup asks about.
+   */
+  it("is put right to 403 at CoinGecko's own api, and the key stays in use", async () => {
+    holdKey("paid");
+    serve({
+      failing: { "CoinGecko minute candle": 401 },
+      failingBody: { "CoinGecko minute candle": PAST_PLAN_HISTORY.CoinGecko },
+    });
+    const res = await coinGeckoPoolsRequest(CANDLE_PATH);
+    assert.equal(res.ok, false);
+    assert.equal(res.status, 403);
+    assert.deepEqual(res.body, PAST_PLAN_HISTORY.CoinGecko, "its reply");
+    assert.deepEqual(services.names(), ["CoinGecko minute candle"]);
+    assert.notEqual(usableKey("coingecko"), null, "the key does not rest");
+    assert.ok(loggedTheCorrection("CoinGecko"), logged.join("\n"));
+    services.asked.length = 0;
+    await coinGeckoPoolsRequest(PATH);
+    assert.deepEqual(services.names(), ["CoinGecko price now"]);
+  });
+
+  it("is put right to 403 at GeckoTerminal too, its reply logged", async () => {
+    serve({
+      failing: { "GeckoTerminal minute candle": 401 },
+      failingBody: {
+        "GeckoTerminal minute candle": PAST_PLAN_HISTORY.GeckoTerminal,
+      },
+    });
+    const res = await coinGeckoPoolsRequest(CANDLE_PATH);
+    assert.equal(res.ok, false);
+    assert.equal(res.status, 403);
+    assert.deepEqual(res.body, PAST_PLAN_HISTORY.GeckoTerminal, "its reply");
+    assert.ok(loggedTheCorrection("GeckoTerminal"), logged.join("\n"));
+    assert.ok(
+      logged.some((line) =>
+        line.includes("You can only access data from the past 180 days"),
+      ),
+      logged.join("\n"),
+    );
+  });
+
+  for (const [why, message] of [
+    ["in other words", "Invalid API Key"],
+    [
+      "the same words in other case",
+      "you can only access data from the past 180 days.",
+    ],
+  ])
+    it(`keeps its 401 when CoinGecko's message is ${why}, and the key rests`, async () => {
+      holdKey("paid");
+      serve({
+        failing: { "CoinGecko minute candle": 401 },
+        failingBody: {
+          "CoinGecko minute candle": {
+            status: { error_code: 401, error_message: message },
+          },
+        },
+      });
+      await coinGeckoPoolsRequest(CANDLE_PATH);
+      assert.equal(usableKey("coingecko"), null, "the key rests");
+      assert.deepEqual(services.names(), [
+        "CoinGecko minute candle",
+        "GeckoTerminal minute candle",
+      ]);
+      assert.equal(loggedTheCorrection("CoinGecko"), false);
+    });
+});
+
 describe("an answer that is not a refusal", () => {
   it("is a 400 that carries no code of CoinGecko's, or one of the request's", async () => {
     /*-
@@ -356,18 +468,13 @@ describe("an answer that is not a refusal", () => {
     }
   });
 
-  it("has no body when the body is not JSON", async () => {
-    globalThis.fetch = async () => ({
-      ok: true,
-      status: 200,
-      json: async () => {
-        throw new SyntaxError("Unexpected token <");
-      },
-    });
+  it("keeps a body that is not JSON as its text, so an error's reply can be logged", async () => {
+    globalThis.fetch = async () =>
+      new Response("<html>Bad Gateway</html>", { status: 502 });
     assert.deepEqual(await coinGeckoPoolsRequest(PATH), {
-      ok: true,
-      status: 200,
-      body: null,
+      ok: false,
+      status: 502,
+      body: "<html>Bad Gateway</html>",
     });
   });
 });

@@ -138,6 +138,43 @@ describe("the dollar value of money put into a position and taken out of it", ()
     assert.deepEqual(tally, { priced: 1, waiting: 0 });
   });
 
+  it("prices again in full, past the cache, the ledger Re-scan Prices names, keeping a price no lookup replaces", async () => {
+    await pass(dir);
+    const asked = [];
+    const tally = await pass(dir, {
+      repriceKey: KEY,
+      priceAt: async (pool, block, refresh) => {
+        asked.push([block, refresh]);
+        return block === 100 ? { price0: 0.02, price1: 0.005 } : null;
+      },
+    });
+    const { entries } = readLedger(KEY, dir);
+    assert.equal(entries[0].usd, 12); // 600 WPLS at the fresh $0.02
+    assert.equal(entries[3].usd, 0.01); // no new price at block 200: kept
+    assert.equal("usd" in entries[4], false); // still none at block 300
+    assert.equal("usd" in entries[1], false); // a mint is never priced
+    assert.deepEqual(asked, [
+      [100, true],
+      [200, true],
+      [300, true],
+    ]);
+    assert.deepEqual(tally, { priced: 1, waiting: 1 });
+  });
+
+  it("prices only what has no price yet in a ledger Re-scan Prices does not name", async () => {
+    await pass(dir);
+    const asked = [];
+    await pass(dir, {
+      repriceKey: `pulsechain-${WALLET}-${MANAGER}-999`,
+      priceAt: async (pool, block, refresh) => {
+        asked.push([block, refresh]);
+        return PRICES[block];
+      },
+    });
+    assert.deepEqual(asked, [[300, false]]);
+    assert.equal(readLedger(KEY, dir).entries[0].usd, 6);
+  });
+
   it("writes nothing to a ledger that changed during the lookups, for the next build", async () => {
     const tally = await pass(dir, {
       priceAt: async (pool, block) => {

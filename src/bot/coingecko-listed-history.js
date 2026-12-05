@@ -29,6 +29,7 @@
  */
 
 const { log } = require("../lib/log");
+const { replyForLog } = require("../lib/http-error-reply");
 const { priceServiceNumber } = require("../lib/price-service-settings");
 const { coinGeckoKeyedRequest } = require("./coingecko-request");
 const { formatToken } = require("./price-source-cascade");
@@ -93,7 +94,17 @@ async function listedCoinPriceNear(platform, address, timestamp) {
     );
     return 0;
   }
-  if (res === null || !res.ok) return 0;
+  // null: no key to ask with, or a refusal of the key, logged as it rests.
+  if (res === null) return 0;
+  if (!res.ok) {
+    log.warn(
+      "[price-fetcher] CoinGecko listed-coin price of %s status=%d, its reply: %s",
+      formatToken(address),
+      res.status,
+      replyForLog(res.body),
+    );
+    return 0;
+  }
   const nearest = _nearest(res.body?.prices, moment);
   if (nearest === null || nearest.awaySec > withinSec) return 0;
   return nearest.price;

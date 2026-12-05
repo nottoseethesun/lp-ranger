@@ -480,9 +480,10 @@ engineering reference for this project.
 line you can copy — see
 **[`docs/npm-project-commands.md`](docs/npm-project-commands.md)**. The
 server, the headless bot, `npm run build-and-start`, `npm run clean`,
-`npm stop`, `npm run clear-blockchain-scan-cache`, `npm run reset-wallet`
-and `npm run delete-all-caches-and-logs` also answer `--help`, for example
-`npm run build-and-start -- --help`.
+`npm stop`, `npm run clear-blockchain-scan-cache`, `npm run reset-wallet`,
+`npm run delete-all-caches-and-logs`, `npm run export-blockchain-scan-cache`
+and `npm run import-blockchain-scan-cache` also answer `--help`, for
+example `npm run build-and-start -- --help`.
 
 **For bookkeeping** — a csv of every transaction behind your positions,
 with the coins each moved and the gas it paid, valued in USD — see the
@@ -492,6 +493,16 @@ Their commands are in
 [`commands.md`](docs/util/bookkeeping-for-coins-in-transactions/commands.md),
 and how they work in
 [`engineering.md`](docs/util/bookkeeping-for-coins-in-transactions/engineering.md).
+
+**For a second installation** — to carry what LP Ranger has read from the
+blockchain and the price services to another installation of the same
+version, so it need not read it all again — see the blockchain scan cache
+transfer tool's
+**[User Manual](docs/util/blockchain-scan-cache-transfer/user-manual.md)**.
+Its commands are in
+[`commands.md`](docs/util/blockchain-scan-cache-transfer/commands.md),
+and how it works in
+[`engineering.md`](docs/util/blockchain-scan-cache-transfer/engineering.md).
 
 ---
 

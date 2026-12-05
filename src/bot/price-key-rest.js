@@ -32,6 +32,7 @@
  */
 
 const { log } = require("../lib/log");
+const { replyForLog } = require("../lib/http-error-reply");
 const { SERVICE_NAMES } = require("../lib/price-service-rankings");
 const {
   getApiKey,
@@ -82,17 +83,27 @@ function isKeyRefusal(status) {
 }
 
 /**
- * Rest a service's key after the service refused it, and log how long.
+ * Rest a service's key after the service refused it, and log how long,
+ * with the service's reply, which says why (src/lib/http-error-reply.js;
+ * the key itself is taken out of it).
  *
  * @param {string} service  The service whose key was refused.
  * @param {number} status   The http status it was refused with.
+ * @param {*} [reply]  The refusal's reply: parsed JSON, text, or null
+ *   when none could be read. Left out for a refusal found some other
+ *   way than one answer, which logs no reply.
  */
-function restKey(service, status) {
+function restKey(service, status, reply) {
   const ms = noteRefusal(_source(service));
+  const said =
+    reply === undefined
+      ? ""
+      : `, its reply: ${replyForLog(reply, [getApiKey(service)])}`;
   log.warn(
-    "[price-fetcher] %s refused its API key (status %d): the key rests for %d s, and prices come from the other services meanwhile",
+    "[price-fetcher] %s refused its API key (status %d%s): the key rests for %d s, and prices come from the other services meanwhile",
     SERVICE_NAMES[service],
     status,
+    said,
     Math.ceil(ms / 1000),
   );
 }
@@ -115,9 +126,11 @@ function noteKeyTaken(service) {
  *
  * @param {string} service  The service the request went to.
  * @param {number} status   The http status of its answer, 0 for none.
+ * @param {*} [reply]  Its reply, logged with a refusal; null when none
+ *   could be read.
  */
-function noteKeyAnswer(service, status) {
-  if (isKeyRefusal(status)) restKey(service, status);
+function noteKeyAnswer(service, status, reply = null) {
+  if (isKeyRefusal(status)) restKey(service, status, reply);
   else if (status > 0 && status < 500) noteKeyTaken(service);
 }
 

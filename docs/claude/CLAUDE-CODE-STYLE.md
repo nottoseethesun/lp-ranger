@@ -56,3 +56,8 @@ rules that are most commonly violated, so they are impossible to miss.
 - All dollar amounts denominated in USD.
 - Log hashes with a space after `=` — write `hash= %s` so the hash is a
   separate word that can be double-click-copied.
+- A line that logs an http error logs the reply with it, which says why:
+  `its reply: %s` filled by `replyForLog` (src/lib/http-error-reply.js),
+  given any key the request carried so it is taken out, or
+  `errorWithReply` for an error ethers raised. A message the operator may
+  be shown, such as an error a dialog displays, names the status alone.

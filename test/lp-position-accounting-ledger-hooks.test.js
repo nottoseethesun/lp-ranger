@@ -139,6 +139,14 @@ describe("a scan pass", () => {
       "./bot-rebalance-figures": {
         finishPassRebalanceFigures: async () => ran.order.push("figures"),
       },
+      "./residual-warning": {
+        residualWarningDue: () => null,
+        publishDueResidualWarning: (o) => {
+          ran.order.push("residual warning");
+          ran.warning = o;
+          return false;
+        },
+      },
     };
     /*-
      *  TEST-ONLY swap: bot-recorder.js takes each of its steps by
@@ -203,13 +211,21 @@ describe("a scan pass", () => {
 
     await pass(scan, botState, provider, ethersLib);
 
-    // Built once, inside the Lifetime scan, before the entries' figures.
+    /*- Built once, inside the Lifetime scan, before the entries' figures;
+     *  and a Residual Above Threshold warning still due is published last,
+     *  from the ledger the build brought up to date. */
     assert.deepEqual(ran.order, [
       "lifetime scan starts",
       "ledgers",
       "lifetime scan ends",
       "figures",
+      "residual warning",
     ]);
+    assert.equal(ran.warning.botState, botState);
+    assert.equal(ran.warning.address, WALLET);
+    assert.equal(ran.warning.position.tokenId, "300");
+    // No Re-scan Prices asked: no ledger priced again in full.
+    assert.equal(ran.build.repriceKey, null);
     assert.equal(ran.ready, true);
     assert.deepEqual(asked, [WALLET]);
     assert.deepEqual(ran.build.managed, [keyOf("300"), keyOf("400")]);
@@ -224,6 +240,12 @@ describe("a scan pass", () => {
     assert.equal(ran.build.wallet, WALLET);
     assert.equal(ran.build.provider, provider);
     assert.equal(ran.build.ethersLib, ethersLib);
+  });
+
+  it("asks for the position's ledger to be priced again in full when Re-scan Prices or Reload asked for fresh prices", async () => {
+    const { scan, ran } = loadPass();
+    await pass(scan, { _needsPriceRevalue: true }, {}, {});
+    assert.equal(ran.build.repriceKey, keyOf("300"));
   });
 
   it("takes the pool's address from the saved Lifetime results when no poll has recorded it", async () => {
@@ -263,6 +285,7 @@ describe("a scan pass", () => {
       "lifetime scan starts",
       "lifetime scan ends",
       "figures",
+      "residual warning",
     ]);
   });
 });

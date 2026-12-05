@@ -13,6 +13,7 @@ system works. This file covers how to drive it.
 - [Getting Help on Any Command](#getting-help-on-any-command)
 - [Lifecycle Commands](#lifecycle-commands)
 - [Developer Tools](#developer-tools)
+- [End-User Tools](#end-user-tools)
 - [Test](#test)
 - [Commands That Are Usually Not Run Alone](#commands-that-are-usually-not-run-alone)
 - [Command Notes](#command-notes)
@@ -66,6 +67,11 @@ npm run delete-all-caches-and-logs -- --help
 
 Those five also refuse an argument they do not take, before they delete
 or stop anything, so a mistyped flag never sets them to work.
+
+The blockchain scan cache transfer tool's two commands,
+`npm run export-blockchain-scan-cache` and
+`npm run import-blockchain-scan-cache`, take `--help` too, and refuse an
+argument they do not take ([End-User Tools](#end-user-tools)).
 
 `--help` starts no server and no bot, writes nothing to the log file, and
 prints no startup banner — so a help listing can never be mistaken for a
@@ -134,6 +140,18 @@ resetting local state.
 | `show-gallery` | — | Serve a Pages-accurate preview of the screenshot gallery at `http://localhost:5557`. Architecture in [engineering.md § Previewing the Screenshot Gallery](engineering.md#previewing-the-screenshot-gallery). | `npm run show-gallery` |
 | `view-report` | — | Open the PDF report produced by the last `check`. | `npm run view-report` |
 | `wipe-settings` | — | Back up operator settings to `tmp/.settings-backup/`, and remove them, to simulate a fresh install. Never run it against a live server. | `npm run wipe-settings` |
+
+---
+
+## End-User Tools
+
+Tools an operator runs on an installation, besides starting and stopping
+it.
+
+| Command | Flags | Description | Example |
+| ------- | ----- | ----------- | ------- |
+| `export-blockchain-scan-cache` | `--help`/`-h` | The blockchain scan cache transfer tool (`util/end-user/blockchain-scan-cache-transfer/`): write this installation's blockchain scan cache, what `clear-blockchain-scan-cache` removes with each position's records a scan builds, to one transfer file in `app-data/util/blockchain-scan-cache-transfer/`, for an installation of the same version. Refuses while LP Ranger runs. Every command and argument: [The Blockchain Scan Cache Transfer Tool — Commands](util/blockchain-scan-cache-transfer/commands.md). | `npm run export-blockchain-scan-cache` |
+| `import-blockchain-scan-cache` | `<file>`, `--help`/`-h` | Put a transfer file's data in place of this installation's blockchain scan cache, once you answer `y` to clearing it and, when anything is in the way, to overwriting that; Enter answers no, and a no changes nothing. Refuses a file another LP Ranger version wrote, and refuses while LP Ranger runs. | `npm run import-blockchain-scan-cache -- <file>` |
 
 ---
 

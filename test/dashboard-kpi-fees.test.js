@@ -153,7 +153,6 @@ describe("Current panel composition", () => {
       "pnlFeesLeft",
       "pnlGas",
       "pnlPrice",
-      "pnlRealized",
       "curProfit",
       "curIL",
     ]
@@ -166,11 +165,9 @@ describe("Current panel composition", () => {
 
   it("shows unclaimed fees and counts compounded exactly once in Profit", () => {
     /*-
-     *  The shipped defect, at the site it was visible. `liveEpoch.fees`
-     *  is unclaimed + compounded (pnl-tracker.js builds it that way), so
-     *  rendering it as Fees Earned and then adding Fees Compounded
-     *  charged the compounded figure to Profit twice. On a real position
-     *  that was $40.76 of a reported $79.78.
+     *  `liveEpoch.fees` is unclaimed + compounded (pnl-tracker.js builds
+     *  it that way), so rendering it as Fees Earned and then adding Fees
+     *  Compounded would charge the compounded figure to Profit twice.
      *
      *  Profit = Fees Earned + Fees Compounded - Gas +/- IL/G
      *         = 0.27 + 40.76 - 0.28 + (-1.72) = 39.03
@@ -188,7 +185,6 @@ describe("Current panel composition", () => {
         },
       },
       0,
-      0,
     );
     assert.equal(usd("pnlFees"), 0.27, "Fees Earned is unclaimed only");
     assert.equal(usd("pnlCompounded"), 40.76);
@@ -198,7 +194,7 @@ describe("Current panel composition", () => {
   it("leaves Net P&L unmoved by the decomposition", () => {
     /*- unclaimed + compounded - compounded gives the same total. The
      *  decomposition must not move it.
-     *  total = (currentValue - deposit) + unclaimed + realized
+     *  total = (currentValue - deposit) + unclaimed + fees left over
      *        = (3143.94 - 3000) + 0.27 + 0 = 144.21 */
     kpi._applySnapshotKpis(
       {
@@ -213,7 +209,6 @@ describe("Current panel composition", () => {
         },
       },
       3000,
-      0,
     );
     const bd = kpi.getCurBreakdown();
     assert.equal(Number(bd.total.toFixed(2)), 144.21, "Net P&L must not move");
@@ -230,7 +225,7 @@ describe("Current panel composition", () => {
      *  wallet's coins it took (src/bot/current-lp-deposit.js), so they
      *  still count once.
      *  Profit = 0.27 + 40.76 + 5.00 - 0.28 + (-1.72) = 44.03
-     *  Net P&L = (3143.94 - 3000) + 0.27 + 0 + 5.00 = 149.21
+     *  Net P&L = (3143.94 - 3000) + 0.27 + 5.00 = 149.21
      */
     const snap = {
       liveEpoch: { fees: 41.03, gas: 0 },
@@ -241,7 +236,7 @@ describe("Current panel composition", () => {
       currentValue: 3143.94,
       totalIL: -1.72,
     };
-    kpi._applySnapshotKpis({ pnlSnapshot: snap }, 3000, 0);
+    kpi._applySnapshotKpis({ pnlSnapshot: snap }, 3000);
     assert.equal(usd("pnlFeesLeft"), 5);
     assert.equal(usd("pnlCompounded"), 40.76, "Fees Compounded unchanged");
     assert.equal(usd("curProfit"), 44.03);
@@ -253,7 +248,6 @@ describe("Current panel composition", () => {
   it("shows a dash on the line when no compound left any", () => {
     kpi._applySnapshotKpis(
       { pnlSnapshot: { currentFeesUsd: 0.27, currentFeesLeftUsd: 0 } },
-      0,
       0,
     );
     assert.equal(
@@ -279,7 +273,6 @@ describe("Current panel composition", () => {
         },
       },
       3000,
-      0,
     );
     const dash = (id) => document.getElementById(id).textContent.includes("—");
     assert.equal(dash("pnlFeesLeft"), true);
@@ -320,7 +313,7 @@ describe("the Current panel's Initial Deposit for This LP", () => {
   });
 
   it("keeps those coins out of Net P&L, and adds the fees left in the wallet", () => {
-    // (3600 - 3500) + 0.50 unclaimed + 0 realized + 5.00 left = 105.50
+    // (3600 - 3500) + 0.50 unclaimed + 5.00 left = 105.50
     const t = kpi._resolveKpiTotals(status());
     assert.equal(t.curDep, 3500);
     assert.equal(Number(t.curTotal.toFixed(2)), 105.5);
@@ -371,7 +364,6 @@ describe("an unmanaged position's Profit", () => {
       "kpiPnl",
       "curProfit",
       "curIL",
-      "pnlRealized",
     ]
       .map((id) => '<div id="' + id + '"></div>')
       .join("");
@@ -509,14 +501,13 @@ describe("lifetimeNetPnl", () => {
   const parts = (over) => ({
     priceChange: 100,
     currentFees: 5,
-    realized: 2,
     gas: 1,
     residual: 10,
     ...over,
   });
 
-  it("adds the Price Change, the unclaimed fees, the realized gains and the Wallet Residual, less the gas", () => {
-    assert.equal(lifetimeNetPnl(parts({})), 100 + 5 + 2 - 1 + 10);
+  it("adds the Price Change, the unclaimed fees and the Wallet Residual, less the gas", () => {
+    assert.equal(lifetimeNetPnl(parts({})), 100 + 5 - 1 + 10);
   });
 
   it("is none while the Price Change or the Wallet Residual is not known", () => {
@@ -525,6 +516,6 @@ describe("lifetimeNetPnl", () => {
   });
 
   it("counts a Wallet Residual of nothing as nothing, not as not known", () => {
-    assert.equal(lifetimeNetPnl(parts({ residual: 0 })), 100 + 5 + 2 - 1);
+    assert.equal(lifetimeNetPnl(parts({ residual: 0 })), 100 + 5 - 1);
   });
 });

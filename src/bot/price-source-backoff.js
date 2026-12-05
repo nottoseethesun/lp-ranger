@@ -44,6 +44,7 @@
 "use strict";
 
 const { log } = require("../lib/log");
+const { replyForLog } = require("../lib/http-error-reply");
 const {
   priceServiceNumber,
   priceServiceNumbers,
@@ -196,7 +197,9 @@ function noteOk(source) {
  * @param {object} o
  * @param {string} o.source     Price-source name, e.g. "gecko".
  * @param {string} o.label      What is being fetched, for the log.
- * @param {() => Promise<{status: number}>} o.fetchOnce
+ * @param {() => Promise<{status: number, reply?: *}>} o.fetchOnce  One
+ *   request; its `reply`, with an error status, is what the service
+ *   answered, logged with each refusal.
  * @returns {Promise<{status: number}>} The final response.
  */
 async function retryOn429({ source, label, fetchOnce }) {
@@ -206,9 +209,10 @@ async function retryOn429({ source, label, fetchOnce }) {
     const delay = delays[i];
     note429(source, delay);
     log.warn(
-      "[price-backoff] %s %s 429 — retry %d/%d in %ds",
+      "[price-backoff] %s %s 429, its reply: %s — retry %d/%d in %ds",
       source,
       label,
+      replyForLog(res.reply),
       i + 1,
       delays.length,
       Math.round(delay / 1000),
@@ -218,10 +222,11 @@ async function retryOn429({ source, label, fetchOnce }) {
   }
   if (res.status === 429)
     log.warn(
-      "[price-backoff] %s %s still refusing after %d retries — giving up",
+      "[price-backoff] %s %s still refusing after %d retries, its reply: %s — giving up",
       source,
       label,
       delays.length,
+      replyForLog(res.reply),
     );
   else noteOk(source);
   return res;

@@ -33,6 +33,7 @@ const {
   fetchWithinTimeLimit,
 } = require("crypto-price-fetchers/lib/time-limited-fetch");
 const { log } = require("./log");
+const { readErrorReply, replyForLog } = require("./http-error-reply");
 const { getApiKey, getApiKeyType } = require("./api-key-holder");
 const { priceServiceBaseUrl } = require("./price-service-urls");
 const { priceServiceNumber } = require("./price-service-settings");
@@ -88,7 +89,8 @@ function coinGeckoKeyApi(keyType) {
  *   or "invalid" when it refuses the key (http 400, 401 or 403).
  * @throws {Error} When the answer says nothing of the key: CoinGecko
  *   cannot be reached, gives no answer in time, or answers with any
- *   other status, which the error carries as `status`.
+ *   other status, which the error carries as `status`. Any answer that is
+ *   not a success is logged with CoinGecko's reply, which says why.
  */
 async function askCoinGeckoAbout(key, keyType) {
   const keyApi = coinGeckoKeyApi(keyType);
@@ -106,6 +108,12 @@ async function askCoinGeckoAbout(key, keyType) {
     },
   );
   if (res.ok) return "valid";
+  log.warn(
+    "[coingecko] The check of the key as %s answered status %d, its reply: %s",
+    keyType,
+    res.status,
+    replyForLog(await readErrorReply(res), [key]),
+  );
   if (res.status === 429) return "quota";
   if (_KEY_REFUSED.includes(res.status)) return "invalid";
   throw Object.assign(

@@ -90,18 +90,12 @@ import {
 import {
   toggleInitialDeposit,
   saveInitialDeposit,
-  toggleRealizedInput,
-  saveRealizedGains,
   toggleCurDeposit,
   saveCurDeposit,
-  toggleCurRealized,
-  saveCurRealized,
   toggleLifetimeDays,
   saveLifetimeDays,
   resetLifetimeDays,
   resetInitialDeposit,
-  resetRealizedGains,
-  resetCurRealized,
   resetCurDeposit,
 } from "./dashboard-data-deposit.js";
 import {
@@ -186,9 +180,7 @@ function _wireResetAndCancelButtons() {
   const rows = [
     ["lifetimeDays", resetLifetimeDays],
     ["initialDeposit", resetInitialDeposit],
-    ["realizedGains", resetRealizedGains],
     ["curDeposit", resetCurDeposit],
-    ["curRealized", resetCurRealized],
   ];
   for (const [prefix, resetFn] of rows) {
     _click(`${prefix}ResetBtn`, resetFn);
@@ -403,10 +395,10 @@ export function bindAllEvents() {
   if (priv) priv.addEventListener("change", _togglePrivacy);
 
   /* ── KPI / P&L section ────────────────── */
-  /*- Table-driven binding for the three "inline edit" rows
-   *  (initialDeposit / lifetimeDays / realizedGains).  Each row has a
-   *  label that toggles the input open, a number input whose `change`
-   *  event triggers save, and a `.realized-gains-save` button. */
+  /*- Table-driven binding for the two Lifetime "inline edit" rows
+   *  (initialDeposit / lifetimeDays).  Each row has a label that toggles
+   *  the input open, a number input whose `change` event triggers save,
+   *  and a `.realized-gains-save` button. */
   const _editRows = [
     [
       "initialDepositRow",
@@ -421,13 +413,6 @@ export function bindAllEvents() {
       "lifetimeDaysInput",
       toggleLifetimeDays,
       saveLifetimeDays,
-    ],
-    [
-      "realizedGainsRow",
-      "realizedGainsLabel",
-      "realizedGainsInput",
-      toggleRealizedInput,
-      saveRealizedGains,
     ],
   ];
   for (const [rowId, labelId, inputId, toggleFn, saveFn] of _editRows) {
@@ -444,9 +429,6 @@ export function bindAllEvents() {
   _click("curDepositLabel", toggleCurDeposit);
   _change("curDepositInput", saveCurDeposit);
   _click("curDepositSaveBtn", saveCurDeposit);
-  _click("curRealizedLabel", toggleCurRealized);
-  _change("curRealizedInput", saveCurRealized);
-  _click("curRealizedSaveBtn", saveCurRealized);
 
   /* ── Bot configuration ────────────────── */
   /*-

@@ -4,13 +4,9 @@
  * @file test/dashboard-position-keys.test.js
  * @description Every figure the browser keeps for one position or pool
  *   is stored under a key naming the chain, the wallet and the position's
- *   contract, as well as the NFT number or the pool.
- *
- *   The Current panel's deposit and realized-gains figures were kept
- *   under the NFT number alone, so two positions sharing an NFT number,
- *   or the same pair under another wallet, contract or chain, would have
- *   shared them, so every such value is stored under a fully-qualified
- *   key. Driven through the real modules
+ *   contract, as well as the NFT number or the pool, so two positions
+ *   sharing an NFT number, or the same pair under another wallet,
+ *   contract or chain, never share one. Driven through the real modules
  *   under jsdom, once the dashboard has learned its chain the way startup
  *   does; until then no such key is built at all. (The price override is
  *   kept by the server alone: test/dashboard-price-override-dialog.test.js.)
@@ -94,8 +90,8 @@ describe("once the chain is known", () => {
 
   it("gives two positions sharing an NFT number under two contracts two keys", () => {
     assert.notEqual(
-      deposit._posKeyFrom("9mm_realized_pos_", WALLET, PM, "7"),
-      deposit._posKeyFrom("9mm_realized_pos_", WALLET, OTHER_PM, "7"),
+      deposit._posKeyFrom("9mm_deposit_pos_", WALLET, PM, "7"),
+      deposit._posKeyFrom("9mm_deposit_pos_", WALLET, OTHER_PM, "7"),
     );
   });
 
@@ -119,9 +115,6 @@ describe("once the chain is known", () => {
     const full = `pulsechain-testnet_${WALLET.toLowerCase()}_${PM.toLowerCase()}_162249`;
     localStorage.setItem(`9mm_deposit_pos_${full}`, "250");
     localStorage.setItem("9mm_deposit_pos_162249", "999");
-    localStorage.setItem(`9mm_realized_pos_${full}`, "75");
-    localStorage.setItem("9mm_realized_pos_162249", "888");
     assert.equal(deposit.loadCurDeposit(), 250);
-    assert.equal(deposit.loadCurRealized(), 75);
   });
 });

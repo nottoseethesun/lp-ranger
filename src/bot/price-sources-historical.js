@@ -46,7 +46,8 @@
 const { log } = require("../lib/log");
 const { MORALIS_API } = require("../lib/price-service-urls");
 const { _moralisKey } = require("./price-sources-current");
-const { noteKeyAnswer } = require("./price-key-rest");
+const { noteKeyAnswer, isKeyRefusal } = require("./price-key-rest");
+const { readErrorReply, replyForLog } = require("../lib/http-error-reply");
 const { candleCloseAt } = require("./gecko-candles");
 const { listedCoinPriceNear } = require("./coingecko-listed-history");
 const {
@@ -120,8 +121,20 @@ async function _fetchMoralisHistorical(tokenAddress, blockNumber, chain) {
       // A redirect to another address would carry the key there.
       redirect: "error",
     });
-    noteKeyAnswer("moralis", res.status);
-    if (!res.ok) return 0;
+    const reply = res.ok ? null : await readErrorReply(res);
+    noteKeyAnswer("moralis", res.status, reply);
+    if (!res.ok) {
+      // A refusal of the key is logged as its rest begins.
+      if (!isKeyRefusal(res.status))
+        log.warn(
+          "[price-fetcher] Moralis historical price of %s at block %s status=%d, its reply: %s",
+          formatToken(tokenAddress),
+          blockNumber,
+          res.status,
+          replyForLog(reply, [apiKey]),
+        );
+      return 0;
+    }
     const json = await res.json();
     const price = Number(json?.usdPrice ?? 0);
     return Number.isFinite(price) && price > 0 ? price : 0;

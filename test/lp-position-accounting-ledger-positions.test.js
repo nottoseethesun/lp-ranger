@@ -5,8 +5,9 @@
  * @description A wallet's managed positions as the LP Position Accounting
  *   Ledgers' build takes them, from what is recorded of each
  *   (src/bot/lp-position-accounting-ledger-positions.js): its ledger, its
- *   pool's history as the scans cached it, its Lifetime results and its
- *   compounds' records; for the position whose scan pass it is, the pass.
+ *   pool's history as the scans cached it, the pool's address with it,
+ *   and its compounds' records; for the position whose scan pass it is,
+ *   the pass.
  *
  *   No position is described from another's bot state, so the test hands
  *   in only readers of records. A position nothing records yet is not
@@ -36,9 +37,10 @@ const hashAt = (block) => "0x" + String(block).padStart(64, "0");
 /**
  * The WPLS/HEX pool's history as the scans cached it: NFT 101 minted at
  * block 60, then rebalances to 102 at block 500 and to 103 at block 800,
- * read to block 1000.
+ * read to block 1000, with the pool's address.
  */
 const HISTORY = Object.freeze({
+  poolAddress: POOL,
   events: [
     {
       oldTokenId: "101",
@@ -77,7 +79,6 @@ function readers(over = {}) {
     walletHistories: () => [
       { token0: WPLS, token1: HEX, fee: 10000, history: HISTORY },
     ],
-    poolAddress: () => POOL,
     compounds: () => new Map([[hashAt(900), "103"]]),
     ...over,
   };
@@ -99,7 +100,7 @@ function describeThem(over = {}) {
 }
 
 describe("a managed position with no ledger yet", () => {
-  it("has its pool from the wallet's event caches and its Lifetime results, its mints and compounds by transaction, and its first NFT, whose mint a build from the first mint starts at", () => {
+  it("has its pool, its address included, from the wallet's event caches, its mints and compounds by transaction, and its first NFT, whose mint a build from the first mint starts at", () => {
     const { positions, unknown } = describeThem();
     assert.deepEqual(unknown, []);
     assert.deepEqual(positions, [
@@ -133,6 +134,7 @@ describe("a managed position with no ledger yet", () => {
     const once = {
       events: [],
       lastBlock: 1000,
+      poolAddress: POOL,
       firstMintTokenId: "103",
       firstMintBlockNumber: 70,
     };
@@ -157,7 +159,6 @@ describe("a managed position with no ledger yet", () => {
     };
     const read = readers({
       walletHistories: () => assert.fail("the pass named its pool"),
-      poolAddress: () => assert.fail("the pass named its pool's address"),
     });
     const [p] = describeThem({ own, read }).positions;
     assert.deepEqual(p.coins, [WPLS, HEX]);
@@ -192,7 +193,6 @@ describe("a managed position with a ledger", () => {
   it("has its pool from its ledger, and holds the last NFT its entries name", () => {
     const read = readers({
       walletHistories: () => assert.fail("its ledger names its pool"),
-      poolAddress: () => assert.fail("its ledger names its pool's address"),
     });
     const [p] = describeThem({
       ledgers: new Map([[keyOf(103), ledger]]),
@@ -226,10 +226,15 @@ describe("a managed position with a ledger", () => {
 });
 
 describe("a managed position that cannot be described yet", () => {
-  it("waits while its history has not been read: no event cache lists its NFT, or its pool's address is not recorded", () => {
+  it("waits while its history has not been read: no event cache lists its NFT, or the history holds no pool's address", () => {
+    const { poolAddress: _address, ...noAddress } = HISTORY;
     for (const read of [
       readers({ walletHistories: () => [] }),
-      readers({ poolAddress: () => null }),
+      readers({
+        walletHistories: () => [
+          { token0: WPLS, token1: HEX, fee: 10000, history: noAddress },
+        ],
+      }),
     ])
       assert.deepEqual(describeThem({ read }), {
         positions: [],
@@ -247,7 +252,12 @@ describe("a managed position that cannot be described yet", () => {
   });
 
   it("waits in a build from the first mint while its history holds no first mint", () => {
-    const noMint = { events: [], lastBlock: 1000, firstMintTokenId: "103" };
+    const noMint = {
+      events: [],
+      lastBlock: 1000,
+      poolAddress: POOL,
+      firstMintTokenId: "103",
+    };
     const read = readers({
       poolHistory: () => noMint,
       walletHistories: () => [

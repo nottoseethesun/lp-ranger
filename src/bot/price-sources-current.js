@@ -39,7 +39,8 @@ const { currentPriceOrder } = require("./price-order");
 const { defiLlamaCurrent } = require("./defillama-prices");
 const { dexToolsCurrent, dexToolsUsable } = require("./dextools-prices");
 const { coinGeckoPoolsRequest } = require("./coingecko-request");
-const { usableKey, noteKeyAnswer } = require("./price-key-rest");
+const { usableKey, noteKeyAnswer, isKeyRefusal } = require("./price-key-rest");
+const { readErrorReply, replyForLog } = require("../lib/http-error-reply");
 const { DEXSCREENER_API, MORALIS_API } = require("../lib/price-service-urls");
 
 /**
@@ -127,6 +128,12 @@ async function _fetchDexScreener(tokenAddress, chain) {
   });
 
   if (!res.ok) {
+    log.warn(
+      "[price-fetcher] DexScreener price of %s status=%d, its reply: %s",
+      _formatToken(tokenAddress),
+      res.status,
+      replyForLog(await readErrorReply(res)),
+    );
     return 0;
   }
 
@@ -176,7 +183,15 @@ async function _fetchGeckoTerminalCurrent(tokenAddress, network) {
   const res = await coinGeckoPoolsRequest(
     `/simple/networks/${network}/token_price/${token}`,
   );
-  if (!res.ok) return 0;
+  if (!res.ok) {
+    log.warn(
+      "[price-fetcher] GeckoTerminal price of %s status=%d, its reply: %s",
+      _formatToken(tokenAddress),
+      res.status,
+      replyForLog(res.body),
+    );
+    return 0;
+  }
   const prices = res.body?.data?.attributes?.token_prices;
   if (!prices) return 0;
   const price = Number(prices[token]);
@@ -208,8 +223,20 @@ async function _fetchMoralisCurrent(tokenAddress, chain) {
       // A redirect to another address would carry the key there.
       redirect: "error",
     });
-    noteKeyAnswer("moralis", res.status);
-    if (!res.ok) return 0;
+    const reply = res.ok ? null : await readErrorReply(res);
+    noteKeyAnswer("moralis", res.status, reply);
+    if (!res.ok) {
+      // A refusal of the key is logged as its rest begins.
+      if (!isKeyRefusal(res.status))
+        log.warn(
+          "[price-fetcher] Moralis current price of %s on %s status=%d, its reply: %s",
+          _formatToken(tokenAddress),
+          chain,
+          res.status,
+          replyForLog(reply, [apiKey]),
+        );
+      return 0;
+    }
     const json = await res.json();
     const price = Number(json?.usdPrice ?? 0);
     return Number.isFinite(price) && price > 0 ? price : 0;

@@ -2,7 +2,7 @@
  * @file dashboard-data-kpi-breakdown.js
  * @description Populates the pre-declared rows in the Lifetime Net P&L
  *   breakdown table (kpiNetBreakdown): Fees Compounded, Gas, Price
- *   Change, Wallet Residual (Pool), Realized Gains.
+ *   Change, Wallet Residual (Pool).
  *
  *   There is no aggregate "Lifetime Fees" row: a per-epoch sum would
  *   miss the fees folded into rebalances.  Current
@@ -23,7 +23,6 @@ export const LT_BD_IDS = [
   "ltBdGas",
   "ltBdPriceChange",
   "ltBdResidual",
-  "ltBdRealized",
 ];
 
 /** Write a row, colour-coding pos/neg to match the KPI cards (green/red). */
@@ -73,23 +72,15 @@ function _setSubtracted(id, val) {
  * dash.
  * @param {number|null} priceChange  Lifetime price change (currentValue −
  *   deposit).
- * @param {number} realized        User-entered realized gains (USD).
  * @param {number} gas             Lifetime gas spent (USD, subtracted).
  * @param {number|null} residual   The position's Wallet Residual: its own
  *   coins in the wallet, from its LP Position Accounting Ledger (USD).
  * @param {number|null} compounded  Lifetime fees compounded back into
  *   liquidity (USD).
  */
-export function updateNetBreakdown(
-  priceChange,
-  realized,
-  gas,
-  residual,
-  compounded,
-) {
+export function updateNetBreakdown(priceChange, gas, residual, compounded) {
   _setRow("ltBdCompounded", compounded);
   _setSubtracted("ltBdGas", gas);
   _setRow("ltBdPriceChange", priceChange);
   _setRow("ltBdResidual", residual);
-  _setRow("ltBdRealized", realized);
 }

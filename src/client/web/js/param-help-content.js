@@ -1607,9 +1607,9 @@ export function buildParamHelp(f) {
           heading: "How it differs from Net P&L",
           body:
             "<strong>Net P&amp;L</strong> includes Price Change (how much " +
-            "the position&rsquo;s value moved due to token prices) and " +
-            "Realized Gains (tokens you sold). Profit excludes both &mdash; " +
-            "it isolates the fee-earning performance from market movements.",
+            "the position&rsquo;s value moved due to token prices). Profit " +
+            "excludes it &mdash; it isolates the fee-earning performance " +
+            "from market movements.",
         },
         {
           heading: "For a position LP Ranger does not manage",
@@ -1656,8 +1656,8 @@ export function buildParamHelp(f) {
           heading: "How it differs from Net P&L",
           body:
             "<strong>Lifetime Net P&amp;L</strong> adds Price Change " +
-            "(Current Value &minus; Total Lifetime Deposit), Wallet " +
-            "Residual, and Realized Gains. Profit excludes those, showing " +
+            "(Current Value &minus; Total Lifetime Deposit) and Wallet " +
+            "Residual. Profit excludes those, showing " +
             "how the pool performed purely as a fee-generating instrument. " +
             "Click the (i) next to the Net P&amp;L figure above for the " +
             "full breakdown.",
@@ -1794,7 +1794,7 @@ export function buildParamHelp(f) {
           heading: "How it affects P&L",
           body:
             "Net P&amp;L = Current Position Value + Fees Earned + Fees Left " +
-            "Over + Realized Gains &minus; Initial Deposit for This LP. " +
+            "Over &minus; Initial Deposit for This LP. " +
             "Fees Compounded are not added in: they were reinvested as " +
             "additional liquidity, so they are already inside the Current " +
             "Position Value, and <strong>Fees Earned</strong> counts only " +
@@ -1806,46 +1806,6 @@ export function buildParamHelp(f) {
             "this deposit counts them among the coins it took, so they " +
             "still count once. A higher deposit value lowers your " +
             "reported profit; a lower value inflates it.",
-        },
-      ],
-    },
-
-    curRealizedInput: {
-      title: "Realized Gains (This Position)",
-      sections: [
-        {
-          heading: "What it does",
-          body:
-            "The USD value of tokens you have sold or withdrawn from this " +
-            "specific LP position. These are gains that have left the " +
-            "position and are no longer reflected in its on-chain value.",
-        },
-        {
-          heading: "When to edit",
-          body:
-            "Update this whenever you sell tokens that came from this " +
-            "position&rsquo;s residuals (tokens left in the wallet after " +
-            "rebalance). This is always a manual entry.",
-        },
-        {
-          heading: "How it affects P&L",
-          body:
-            "Realized gains entered here are added to this position&rsquo;s " +
-            "Net P&amp;L in the Current panel: Net P&amp;L = Current Value " +
-            "+ Fees Earned + Realized Gains &minus; Initial Deposit for " +
-            "This LP. The Lifetime panel does not read this figure, so " +
-            "update <strong>Lifetime Realized Gains</strong> there " +
-            "separately.",
-        },
-        {
-          heading: "Buttons on the edit dialog",
-          body:
-            "<strong>Save</strong> stores the amount you typed.  " +
-            "<strong>Return to Automatic Detection</strong> clears the " +
-            "value back to $0 (there is no on-chain auto-detection for " +
-            "realized gains, so the default state is zero).  " +
-            "<strong>Cancel</strong> just closes the dialog without " +
-            "changing anything.",
         },
       ],
     },
@@ -1906,7 +1866,7 @@ export function buildParamHelp(f) {
             "figure; a lower value inflates it." +
             "<br><br>" +
             "For the full breakdown of how Price Change combines with " +
-            "Current Fees, Fees Compounded, Gas, and Realized Gains to " +
+            "Current Fees, Gas and the Wallet Residual to " +
             "produce the Net P&amp;L figure, click the (i) button next to " +
             "the <strong>Net Profit and Loss Return</strong> value at the " +
             "top of this Lifetime panel.",
@@ -1957,43 +1917,6 @@ export function buildParamHelp(f) {
             "clears the override and lets the auto-detected start date take " +
             "over again.  <strong>Cancel</strong> just closes the dialog " +
             "without changing anything.",
-        },
-      ],
-    },
-
-    realizedGainsInput: {
-      title: "Lifetime Realized Gains",
-      sections: [
-        {
-          heading: "What it does",
-          body:
-            "The total USD value of all tokens sold or withdrawn from this " +
-            "pool across the entire position history. This is a " +
-            "pool-level (not per-NFT) figure.",
-        },
-        {
-          heading: "When to edit",
-          body:
-            "Update whenever you sell residual tokens from any position in " +
-            "this pool. This is always a manual entry &mdash; the bot " +
-            "cannot detect off-chain sales.",
-        },
-        {
-          heading: "How it affects P&L",
-          body:
-            "Added to Lifetime Net P&amp;L. Without this entry, sold " +
-            "tokens appear as &ldquo;missing&rdquo; value, understating " +
-            "your true returns.",
-        },
-        {
-          heading: "Buttons on the edit dialog",
-          body:
-            "<strong>Save</strong> stores the amount you typed.  " +
-            "<strong>Return to Automatic Detection</strong> clears the " +
-            "value back to $0 (there is no on-chain auto-detection for " +
-            "realized gains, so the default state is zero).  " +
-            "<strong>Cancel</strong> just closes the dialog without " +
-            "changing anything.",
         },
       ],
     },

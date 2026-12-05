@@ -347,18 +347,19 @@ async function _scanHistory(
 function _ledgersStep(provider, ethersLib, address, position, botState) {
   if (botState === null || botState === undefined) return null;
   return async () => {
+    const ownKey = compositeKey(
+      config.CHAIN_NAME,
+      address,
+      config.POSITION_MANAGER,
+      position.tokenId,
+    );
     const r = await buildWalletLedgers({
       managed:
         typeof botState._managedKeys === "function"
           ? botState._managedKeys(address)
           : [],
       own: {
-        key: compositeKey(
-          config.CHAIN_NAME,
-          address,
-          config.POSITION_MANAGER,
-          position.tokenId,
-        ),
+        key: ownKey,
         token0: position.token0,
         token1: position.token1,
         fee: position.fee,
@@ -369,6 +370,10 @@ function _ledgersStep(provider, ethersLib, address, position, botState) {
       provider,
       ethersLib,
       priceAt: ledgerPriceAt(provider),
+      /*- Re-scan Prices and Reload Current Position ask for the dollar
+       *  figures at fresh prices: this position's ledger is priced again
+       *  in full, past the price cache. */
+      repriceKey: botState._needsPriceRevalue === true ? ownKey : null,
     });
     return r.built === true || r.upToDate === true;
   };

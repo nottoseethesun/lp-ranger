@@ -5,15 +5,17 @@ metadata:
   node_type: memory
   type: project
   originSessionId: e17d18d9-be7e-475d-b752-a1fab7b154c0
-  modified: 2026-12-05T08:26:12.851Z
+  modified: 2026-12-05T15:22:17.186Z
 ---
 
 The dashboard's Lifetime panel surfaces two related-but-distinct
 profit metrics. Do not conflate them when reasoning about residuals.
 
 **Lifetime Net Profit / Loss Return** — comprehensive lifetime
-accounting: price change against Total Lifetime Deposit, fees, realized
-gains, gas, and the Wallet Residual (Pool).
+accounting: price change against Total Lifetime Deposit, fees, gas, and
+the Wallet Residual (Pool). The user had Edit Realized Gains removed
+(2026-12-05): coins sold out of the wallet are money taken out in the
+ledger, so a typed figure would count them twice.
 
 **Lifetime Impermanent Gain / Loss (IL/G)** — simple "a vs b"
 comparison: `(LP_value − compounded fees + Wallet Residual) −

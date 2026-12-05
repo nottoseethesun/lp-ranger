@@ -50,6 +50,7 @@ Durable knowledge **not derivable from the code**: the rules for HOW to work (`f
 - [PLS/wPLS interchangeable](feedback_pls_wpls_interchangeable.md) — Don't ask which
 - [operator controls the wallet](feedback_operator_controls_the_wallet.md) — What the owner sends from the bot's wallet is not a bot bug
 - [bad operator, not a bug](feedback_bad_operator_not_a_bug.md) — A scenario needing LP Ranger run wrongly (second OS account, sudo) is a feature, not a bug
+- [operability first](feedback_operability_trumps_guidelines.md) — Operability trumps every other guideline; migration may name old versions
 - [audit the same as the previous one](feedback_audit_same_as_previous.md) — After a fix round passes: three read-only auditors, verify, record, fix rule breaches BEFORE the report, open bugs first, wait
 - [token cost first](feedback_token_cost_first.md) — Before a big multi-agent spend, say the rough cost and offer a cheaper scope
 - [report that resolved](feedback_report_that_resolved.md) — "It finally went" closes it: acknowledge, don't investigate
@@ -108,6 +109,7 @@ Durable knowledge **not derivable from the code**: the rules for HOW to work (`f
 - [JSDoc style](feedback_jsdoc_style.md) — One flowing argument: what, how, how it integrates
 - [never compact code](feedback_never_compact_code.md) — Extract a file; don't compress to fit max-lines
 - [no delay patches](feedback_no_delay_patches.md) — Never setTimeout where flow control belongs
+- [leave scan scheduling alone](feedback_leave_scan_scheduling_alone.md) — A pass cancels the next check; never optimize that
 - [no duplication](feedback_no_duplication.md) — Fetch once, pass it down; share the pure part
 - [no computation in params](feedback_no_computation_in_params.md) — Hoist any await/lookup out of an argument
 - [no extra state](feedback_no_extra_state.md) — No new tracker/Map/flag when existing state can serve
@@ -126,7 +128,7 @@ Durable knowledge **not derivable from the code**: the rules for HOW to work (`f
 - [think ahead](feedback_think_ahead.md) — Consider fetch → cache → invalidate → incremental first
 - [trace patterns first](feedback_trace_patterns_first.md) — UI bugs: check existing guard/flag systems first
 - [trace semantic coherence](feedback_trace_semantic_coherence.md) — Trace a display convention end-to-end
-- [util/ tools](feedback_util_subdir_per_utility.md) — Two or more files: a directory with index.js; writes only `app-data/util/<tool>/`; core settings only; docs in `docs/util/<folder>/`
+- [util/ tools](feedback_util_subdir_per_utility.md) — Two or more files: a directory with index.js; writes only `app-data/util/<tool>/` (the scan cache transfer import excepted, on the user's two conditions); core settings only; docs in `docs/util/<folder>/`
 - [canonical info icon](feedback_canonical_info_icon.md) — Circle-i is `.9mm-pos-mgr-il-info-btn` + a literal "i"
 - [CSS rules](feedback_css_rules.md) — No inline styles, zoom or !important; layout values ship in the build
 - [help cursor on title](feedback_help_cursor_on_title.md) — An inert element with a title shows the help cursor
@@ -137,7 +139,7 @@ Durable knowledge **not derivable from the code**: the rules for HOW to work (`f
 - [JSON Schema for settings](feedback_json_schema_for_settings.md) — Ajv; every object refuses unnamed keys
 - [where data lives](feedback_where_data_lives.md) — bot-config.json: settings only; records and scan caches in `app-data/`
 - [docs](feedback_docs_always_updated.md) — A doc a change makes stale is updated in the same change; a setting's meaning and range once; user-facing rules live in the manual
-- **[no history in docs](feedback_no_history_in_docs.md) — Never an earlier version or a dated incident, ever, code comments included: docs say what the code does now; old data by its shape, not its origin**
+- **[no history in docs](feedback_no_history_in_docs.md) — Never an earlier version or a dated incident, ever, code comments included: docs say what the code does now; old data by its shape, not its origin; migration and the README's update steps excepted**
 - **"doc" always includes the code comments** — see [docs](feedback_docs_always_updated.md)
 - [terminal secrets never shown](feedback_terminal_secrets_never_shown.md) — Secrets typed at a terminal never echo
 - [built-in before package](feedback_builtin_before_package.md) — Node's own way first; else only a widely used npm package

@@ -12,6 +12,7 @@
 
 import { log } from "./dashboard-log.js";
 import { activeChainId } from "./dashboard-chain.js";
+import { readErrorReply, replyForLog } from "../../../lib/http-error-reply.js";
 /*- The zone designator the `Date` itself emits, not a spelled-out
  *  name. See `src/lib/utc-timestamp.js` for why "UTC" cannot be derived. */
 import { UTC_LABEL } from "../../../lib/utc-timestamp.js";
@@ -701,8 +702,9 @@ export async function refreshCsrfToken() {
     const res = await fetch("/api/csrf-token");
     if (!res.ok) {
       log.warn(
-        "[csrf] refresh failed: HTTP %d — token may expire before next attempt",
+        "[csrf] refresh failed: HTTP %d, its reply: %s — token may expire before next attempt",
         res.status,
+        replyForLog(await readErrorReply(res)),
       );
       return;
     }
