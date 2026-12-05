@@ -24,16 +24,16 @@
  * it holds the private key, and quotes no value in the report.
  */
 
-const { valueOf, retiredVariable, rewriteEnv } = require("../env-file");
+const { valueOf, unreadVariable, rewriteEnv } = require("../env-file");
 
 /** The variables LP Ranger does not read, and why. */
-const _RETIRED = Object.freeze({
-  SLIPPAGE_PCT: "slippage is two settings of each position now",
-  AGGREGATOR_API_KEY: "no aggregator takes a key now",
+const _UNREAD = Object.freeze({
+  SLIPPAGE_PCT: "slippage is two settings of each position",
+  AGGREGATOR_API_KEY: "no aggregator takes a key",
 });
 
 /** How each on/off variable's value is taken: on for these, off otherwise. */
-const _ON_IN_099 = Object.freeze({
+const _READ_AS_ON = Object.freeze({
   DRY_RUN: (t) => ["1", "true", "yes"].includes(t.toLowerCase()),
   VERBOSE: (t) => t === "1",
 });
@@ -44,19 +44,19 @@ const _ON_IN_099 = Object.freeze({
  */
 function _change(line, s, v) {
   const { prefix, name, rest } = s;
-  if (Object.hasOwn(_RETIRED, name))
-    return retiredVariable(line, name, _RETIRED[name], v);
-  const readAs = _ON_IN_099[name];
+  if (Object.hasOwn(_UNREAD, name))
+    return unreadVariable(line, name, _UNREAD[name], v);
+  const readAs = _READ_AS_ON[name];
   const value = valueOf(rest);
   if (readAs === undefined || value === "") return null;
   if (value === "true" || value === "false") return null;
   const now = readAs(value) ? "true" : "false";
   return {
     lines: [
-      `# util/migration wrote this as 0.9.9 read it; it was: ${line}`,
+      `# util/migration wrote this as true or false; it was: ${line}`,
       `${prefix}${name}=${now}`,
     ],
-    said: `${v("wrote", "would write")} ${name} as ${now}, as 0.9.9 read it`,
+    said: `${v("wrote", "would write")} ${name} as ${now}, since LP Ranger reads only true or false`,
   };
 }
 

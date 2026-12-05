@@ -47,8 +47,8 @@ const ZERO = "0x0000000000000000000000000000000000000000";
  * Without this reconciliation, incremental scans that see any new mint
  * would overwrite the cached value with a later one and "first mint"
  * would creep toward the chain tip.  The block number travels with
- * whichever timestamp wins so initial-residual lookups have block-level
- * granularity.
+ * whichever timestamp wins, since it is the floor no NFT's history read
+ * starts below (`chainScanFloor`, src/bot/nft-mint-blocks.js).
  *
  * @param {object} provider  ethers provider.
  * @param {object} ethersLib ethers namespace (v6 shape).

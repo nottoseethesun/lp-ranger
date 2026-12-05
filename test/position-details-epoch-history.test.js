@@ -93,7 +93,6 @@ function loadSnapshot() {
     "./position-details-compound": {},
     "./resolve-position-symbols": {},
     "./block-time-cache": {},
-    "./bot-pnl-initial-residual": {},
   };
   const loadedBefore = new Set(Object.keys(require.cache));
   const origRequire = Module.prototype.require;

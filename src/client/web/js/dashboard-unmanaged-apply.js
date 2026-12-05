@@ -117,36 +117,26 @@ export function _applyPositionStats(d) {
         : "\u2014";
   const tc = g("sTC");
   if (tc && d.poolState.tick !== undefined) tc.textContent = d.poolState.tick;
-  _applyUnmanagedResiduals(d);
+  _applyUnmanagedResiduals();
 }
 
-/*- Populate the Residual fields + tooltips for the unmanaged (one-shot)
- *  detail flow. Server returns residualAmount0/1 + residualUsd0/1 at the
- *  top level of the quick-details payload. Tooltip includes an extra
- *  note that the position is unmanaged so residuals are wallet-balance
- *  snapshots (not bot-tracked over time). */
-function _applyUnmanagedResiduals(d) {
+/*- The Residual fields and their tips for an unmanaged position: dashes.
+ *  Which of the wallet's coins are a position's own is in its LP Position
+ *  Accounting Ledger, which only a managed position has, so the server
+ *  sends no figure (`_currentPnl`, src/bot/position-details-quick.js). */
+function _applyUnmanagedResiduals() {
   const r0 = g("sResidual0"),
     r1 = g("sResidual1");
-  const fmt = (v) =>
-    typeof v === "number" && isFinite(v) ? v.toFixed(3) : "\u2014";
-  if (r0) r0.textContent = fmt(d.residualAmount0);
-  if (r1) r1.textContent = fmt(d.residualAmount1);
-  const tip0 = g("sResidual0Tip"),
-    tip1 = g("sResidual1Tip");
-  const usdFmt = (v) =>
-    typeof v === "number" && isFinite(v) ? v.toFixed(2) : "0.00";
-  const note =
-    " (Unmanaged position: this is a current wallet-balance snapshot," +
-    " not tracked over time. Click Manage to enable bot-tracked residuals.)";
-  if (tip0)
-    tip0.textContent =
-      `Coins left liquid on the wallet; ~ $usd ${usdFmt(d.residualUsd0)}.` +
-      note;
-  if (tip1)
-    tip1.textContent =
-      `Coins left liquid on the wallet; ~ $usd ${usdFmt(d.residualUsd1)}.` +
-      note;
+  if (r0) r0.textContent = "\u2014";
+  if (r1) r1.textContent = "\u2014";
+  const tip =
+    "Coins left liquid on the wallet: \u2014. Only a managed position has" +
+    " an LP Position Accounting Ledger, which records which of the" +
+    " wallet's coins are its own. Click Manage to start one.";
+  for (const id of ["sResidual0Tip", "sResidual1Tip"]) {
+    const el = g(id);
+    if (el) el.textContent = tip;
+  }
 }
 
 /** Apply current-panel KPIs from phase-1 data. */
@@ -164,7 +154,7 @@ export function _applyCurrentKpis(d) {
   );
   setKpiValue("kpiPnl", d.netPnl);
   /*- No Profit: an unmanaged position can never have the compound records
-   *  it needs (the user's ruling, 2026-10-23). Its card keeps the dash the
+   *  it needs. Its card keeps the dash the
    *  fetch put there, and each status answer puts back
    *  (`_applyUnmanagedSnapshotOverlay`, src/client/web/js/dashboard-data-kpi.js). */
   setKpiValue("curIL", d.il);

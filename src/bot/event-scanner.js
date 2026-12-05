@@ -689,7 +689,8 @@ async function scanRebalanceHistory(provider, ethersLib, opts) {
      *  cache may still carry firstMintTimestamp/firstMintBlockNumber from
      *  an earlier scan that found the original mint but no pairs. Returning
      *  `cachedEvents` (an empty array with those props attached by
-     *  loadCache) preserves the initial-residual lookup path. */
+     *  loadCache) keeps the first mint, which Lifetime Days counts from and
+     *  no NFT's history read starts below. */
     return cachedEvents;
   }
   if (rawEvents.length === 0) {

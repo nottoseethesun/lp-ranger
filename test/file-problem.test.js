@@ -70,8 +70,8 @@ describe("a caught file failure, told", () => {
 
   it("names the cause Node's error gives, and what to do about it, never another cause", () => {
     /*-
-     *  No "permissions or disk full" where that is not the case (the
-     *  user's ruling, 2026-11-27): each cause from the error itself.
+     *  No "permissions or disk full" where that is not the case: each
+     *  cause from the error itself.
      */
     const told = (err) =>
       tellFileProblem({ doing: "read", file: "/x/c.json", err });

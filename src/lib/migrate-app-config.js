@@ -121,7 +121,7 @@ function migrateAppConfig(cwd) {
     const src = path.join(base, f);
     if (!fs.existsSync(src)) continue;
     fs.unlinkSync(src);
-    log.info("[migrate] dropped legacy root file %s", f);
+    log.info("[migrate] deleted %s from the project root", f);
     dropped++;
   }
 

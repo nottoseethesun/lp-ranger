@@ -47,7 +47,7 @@ const { scanLogCtx } = require("./logger");
 function prepareSharedRead(position, botState, evts, epochKey) {
   if (botState === undefined || botState === null) return null;
   try {
-    const plan = lifetimeScanPlan(botState, epochKey, position, evts);
+    const plan = lifetimeScanPlan(botState, epochKey, position);
     if (!plan.needed) return null;
     return prepareLifetimeRead(position, botState, evts, epochKey);
   } catch (err) {

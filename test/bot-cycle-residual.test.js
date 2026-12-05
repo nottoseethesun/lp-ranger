@@ -1,7 +1,10 @@
 /**
  * @file test/bot-cycle-residual.test.js
- * @description Tests for src/bot/bot-cycle-residual.js — automatic
- *   residual-cleanup rebalance detection.
+ * @description Tests for src/bot/bot-cycle-residual.js — the Automatic
+ *   Residual Cleanup: it measures the wallet's whole balance of the
+ *   pool's two coins, whoever's they are (`deps._walletPoolCoinsUsd`, read
+ *   once by the poll), against the position's value, and reads the wallet
+ *   again once its rebalance holds the lock.
  */
 
 "use strict";
@@ -10,13 +13,17 @@ const { describe, it } = require("node:test");
 const assert = require("assert");
 const {
   checkResidualCleanup,
+  confirmResidualCleanup,
+  cancelResidualCleanup,
   classifyTrigger: _classifyTrigger,
   updateCleanupState: _updateCleanupState,
-  computeWalletResidualUsd,
   TUNABLES,
 } = require("../src/bot/bot-cycle-residual");
 
-/** Build a deps object with a fresh botState and a throttle mock. */
+/**
+ * Build a deps object with a fresh botState, a throttle mock, and the
+ * wallet's coins of the pool as this poll valued them.
+ */
 function mkDeps(overrides = {}) {
   const state = {
     lastRebalanceAt: Date.now() - TUNABLES.delayMs - 1000,
@@ -36,19 +43,20 @@ function mkDeps(overrides = {}) {
     throttle,
     updateBotState: (patch) => emitted.push(patch),
     _emitted: emitted,
+    _walletPoolCoinsUsd: overrides.wallet === undefined ? 10 : overrides.wallet,
     ...overrides.extra,
   };
 }
 
-function mkSnap({ lp = 100, residual = 10 } = {}) {
-  return { currentValue: lp, residualValueUsd: residual };
+/** This poll's P&L snapshot: the position's value. */
+function mkSnap({ lp = 90 } = {}) {
+  return { currentValue: lp };
 }
 
 describe("bot-cycle-residual: checkResidualCleanup", () => {
-  it("arms cleanup when all gates pass and residual exceeds threshold", () => {
-    const deps = mkDeps();
-    const snap = mkSnap({ lp: 90, residual: 10 }); // 10/100 = 10% > 5%
-    const fired = checkResidualCleanup(deps, snap);
+  it("arms cleanup when all gates pass and the wallet's coins exceed the threshold", () => {
+    const deps = mkDeps({ wallet: 10 });
+    const fired = checkResidualCleanup(deps, mkSnap({ lp: 90 })); // 10/100 = 10% > 5%
     assert.strictEqual(fired, true);
     assert.strictEqual(deps._botState.forceRebalance, true);
     assert.strictEqual(deps._botState.residualCleanupInProgress, true);
@@ -58,54 +66,66 @@ describe("bot-cycle-residual: checkResidualCleanup", () => {
     );
   });
 
-  it("does NOT arm when residual share is at or below threshold", () => {
-    const deps = mkDeps();
-    // 5/100 = ~4.76% which is below 5% threshold default
-    const snap = mkSnap({ lp: 100, residual: 5 });
-    assert.strictEqual(checkResidualCleanup(deps, snap), false);
+  it("measures the wallet's whole balance, not the position's own Wallet Residual", () => {
+    /*- The position's ledger holds $1 of the wallet's coins; the rest is a
+     *  deposit still waiting and another position's coins, which its mint
+     *  would sweep in too. */
+    const deps = mkDeps({ wallet: 20 });
+    const snap = { currentValue: 80, residualValueUsd: 1 };
+    assert.strictEqual(checkResidualCleanup(deps, snap), true);
+  });
+
+  it("does NOT arm when the wallet's coins are at or below the threshold", () => {
+    // 5/105 = ~4.76% which is below the 5% threshold default
+    const deps = mkDeps({ wallet: 5 });
+    assert.strictEqual(checkResidualCleanup(deps, mkSnap({ lp: 100 })), false);
     assert.strictEqual(deps._botState.residualCleanupInProgress, undefined);
   });
 
+  it("does NOT arm when this poll could not value the wallet's coins", () => {
+    const deps = mkDeps({ wallet: null });
+    assert.strictEqual(checkResidualCleanup(deps, mkSnap({ lp: 10 })), false);
+    assert.strictEqual(deps._botState.forceRebalance, false);
+  });
+
   it("does NOT arm when lastRebalanceAt is within the delay window", () => {
-    const deps = mkDeps({ state: { lastRebalanceAt: Date.now() - 1000 } });
-    const snap = mkSnap({ lp: 50, residual: 50 }); // 50% residual
-    assert.strictEqual(checkResidualCleanup(deps, snap), false);
+    const deps = mkDeps({
+      state: { lastRebalanceAt: Date.now() - 1000 },
+      wallet: 50,
+    });
+    assert.strictEqual(checkResidualCleanup(deps, mkSnap({ lp: 50 })), false);
   });
 
   it("does NOT arm when lastRebalanceAt is missing", () => {
-    const deps = mkDeps({ state: { lastRebalanceAt: 0 } });
-    const snap = mkSnap({ lp: 50, residual: 50 });
-    assert.strictEqual(checkResidualCleanup(deps, snap), false);
+    const deps = mkDeps({ state: { lastRebalanceAt: 0 }, wallet: 50 });
+    assert.strictEqual(checkResidualCleanup(deps, mkSnap({ lp: 50 })), false);
   });
 
   it("does NOT arm while residualCleanupUsed is set (no back-to-back)", () => {
-    const deps = mkDeps({ state: { residualCleanupUsed: true } });
-    const snap = mkSnap({ lp: 50, residual: 50 });
-    assert.strictEqual(checkResidualCleanup(deps, snap), false);
+    const deps = mkDeps({ state: { residualCleanupUsed: true }, wallet: 50 });
+    assert.strictEqual(checkResidualCleanup(deps, mkSnap({ lp: 50 })), false);
   });
 
   it("does NOT arm while rebalanceInProgress", () => {
-    const deps = mkDeps({ state: { rebalanceInProgress: true } });
-    const snap = mkSnap({ lp: 50, residual: 50 });
-    assert.strictEqual(checkResidualCleanup(deps, snap), false);
+    const deps = mkDeps({ state: { rebalanceInProgress: true }, wallet: 50 });
+    assert.strictEqual(checkResidualCleanup(deps, mkSnap({ lp: 50 })), false);
   });
 
   it("does NOT arm while rebalancePaused", () => {
-    const deps = mkDeps({ state: { rebalancePaused: true } });
-    const snap = mkSnap({ lp: 50, residual: 50 });
-    assert.strictEqual(checkResidualCleanup(deps, snap), false);
+    const deps = mkDeps({ state: { rebalancePaused: true }, wallet: 50 });
+    assert.strictEqual(checkResidualCleanup(deps, mkSnap({ lp: 50 })), false);
   });
 
   it("does NOT arm when forceRebalance is already set (manual pending)", () => {
-    const deps = mkDeps({ state: { forceRebalance: true } });
-    const snap = mkSnap({ lp: 50, residual: 50 });
-    assert.strictEqual(checkResidualCleanup(deps, snap), false);
+    const deps = mkDeps({ state: { forceRebalance: true }, wallet: 50 });
+    assert.strictEqual(checkResidualCleanup(deps, mkSnap({ lp: 50 })), false);
     // Must not set residualCleanupInProgress on an existing manual request.
     assert.strictEqual(deps._botState.residualCleanupInProgress, undefined);
   });
 
   it("does NOT arm when throttle blocks", () => {
     const deps = mkDeps({
+      wallet: 50,
       throttle: {
         canRebalance: () => ({
           allowed: false,
@@ -114,8 +134,7 @@ describe("bot-cycle-residual: checkResidualCleanup", () => {
         }),
       },
     });
-    const snap = mkSnap({ lp: 50, residual: 50 });
-    assert.strictEqual(checkResidualCleanup(deps, snap), false);
+    assert.strictEqual(checkResidualCleanup(deps, mkSnap({ lp: 50 })), false);
   });
 
   it("does NOT arm when snap is null", () => {
@@ -124,15 +143,108 @@ describe("bot-cycle-residual: checkResidualCleanup", () => {
   });
 
   it("does NOT arm when currentValue is zero (drained position)", () => {
-    const deps = mkDeps();
-    const snap = mkSnap({ lp: 0, residual: 10 });
-    assert.strictEqual(checkResidualCleanup(deps, snap), false);
+    const deps = mkDeps({ wallet: 10 });
+    assert.strictEqual(checkResidualCleanup(deps, mkSnap({ lp: 0 })), false);
   });
 
-  it("does NOT arm when residual is zero", () => {
-    const deps = mkDeps();
-    const snap = mkSnap({ lp: 100, residual: 0 });
-    assert.strictEqual(checkResidualCleanup(deps, snap), false);
+  it("does NOT arm when the wallet holds none of the pool's coins", () => {
+    const deps = mkDeps({ wallet: 0 });
+    assert.strictEqual(checkResidualCleanup(deps, mkSnap({ lp: 100 })), false);
+  });
+});
+
+describe("bot-cycle-residual: confirmResidualCleanup", () => {
+  const TOKEN0 = "0x" + "aa".repeat(20);
+  const TOKEN1 = "0x" + "bb".repeat(20);
+
+  /*- Minimal ethers-like stub: new Contract(addr, abi, provider) returns
+   *  an object whose balanceOf() resolves to the balance given for addr. */
+  function mkEthers(balances) {
+    return {
+      Contract: function (addr) {
+        this.balanceOf = async () => {
+          if (balances instanceof Error) throw balances;
+          return balances[addr] ?? 0n;
+        };
+      },
+    };
+  }
+
+  /** The cleanup's deps, with this poll's prices. */
+  function mkConfirmDeps({ price0 = 2, price1 = 3 } = {}) {
+    return {
+      provider: {},
+      signer: { getAddress: async () => "0x" + "11".repeat(20) },
+      position: { token0: TOKEN0, token1: TOKEN1 },
+      _lastPrice0: price0,
+      _lastPrice1: price1,
+    };
+  }
+
+  const POOL = { decimals0: 0, decimals1: 0 };
+
+  it("sends the cleanup when the wallet read again still holds coins enough", async () => {
+    // 5 × $2 + 2 × $3 = $16; 16 / (16 + 84) = 16% > 5%
+    const ethersLib = mkEthers({ [TOKEN0]: 5n, [TOKEN1]: 2n });
+    const send = await confirmResidualCleanup(
+      mkConfirmDeps(),
+      ethersLib,
+      POOL,
+      mkSnap({ lp: 84 }),
+    );
+    assert.strictEqual(send, true);
+  });
+
+  it("sends no cleanup when the coins left the wallet after it armed", async () => {
+    // $2 / ($2 + $98) = 2%, at or below the threshold
+    const ethersLib = mkEthers({ [TOKEN0]: 1n });
+    const send = await confirmResidualCleanup(
+      mkConfirmDeps(),
+      ethersLib,
+      POOL,
+      mkSnap({ lp: 98 }),
+    );
+    assert.strictEqual(send, false);
+  });
+
+  it("sends no cleanup when the wallet cannot be read again", async () => {
+    const ethersLib = mkEthers(new Error("rpc down"));
+    const send = await confirmResidualCleanup(
+      mkConfirmDeps(),
+      ethersLib,
+      POOL,
+      mkSnap({ lp: 10 }),
+    );
+    assert.strictEqual(send, false);
+  });
+
+  it("sends no cleanup when a coin the wallet holds has no price", async () => {
+    const ethersLib = mkEthers({ [TOKEN0]: 50n, [TOKEN1]: 50n });
+    const send = await confirmResidualCleanup(
+      mkConfirmDeps({ price1: 0 }),
+      ethersLib,
+      POOL,
+      mkSnap({ lp: 10 }),
+    );
+    assert.strictEqual(send, false);
+  });
+});
+
+describe("bot-cycle-residual: cancelResidualCleanup", () => {
+  it("takes an armed cleanup down, and tells the dashboard", () => {
+    const state = { residualCleanupInProgress: true };
+    const emitted = [];
+    cancelResidualCleanup(state, (p) => emitted.push(p));
+    assert.strictEqual(state.residualCleanupInProgress, false);
+    assert.deepStrictEqual(emitted, [{ residualCleanupInProgress: false }]);
+    assert.strictEqual(state.residualCleanupUsed, undefined, "not used");
+  });
+
+  it("does nothing when no cleanup is armed", () => {
+    const state = {};
+    const emitted = [];
+    cancelResidualCleanup(state, (p) => emitted.push(p));
+    assert.deepStrictEqual(emitted, []);
   });
 });
 
@@ -196,108 +308,5 @@ describe("bot-cycle: _updateCleanupState", () => {
       emitted.some((p) => p.residualCleanupInProgress === false),
       "clears residualCleanupInProgress via emit",
     );
-  });
-});
-
-describe("bot-cycle-residual: computeWalletResidualUsd", () => {
-  function mkDepsWithTracker({ bal0 = 0n, bal1 = 0n, cappedUsd = 0 } = {}) {
-    let cappedCall = null;
-    /*- Minimal ethers-like stub: new Contract(addr, abi, provider) returns
-     *  an object with an async balanceOf() that resolves to a preset value. */
-    const ethersLib = {
-      Contract: function (addr) {
-        this.addr = addr;
-        this.balanceOf = async () =>
-          addr === "0xtoken0" ? bal0 : addr === "0xtoken1" ? bal1 : 0n;
-      },
-    };
-    return {
-      deps: {
-        provider: {},
-        signer: { getAddress: async () => "0xwallet" },
-        _ethersLib: ethersLib,
-        _residualTracker: {
-          cappedValueUsd: (poolAddr, b0, b1, p0, p1, d0, d1) => {
-            cappedCall = { poolAddr, b0, b1, p0, p1, d0, d1 };
-            return cappedUsd;
-          },
-        },
-      },
-      getCappedCall: () => cappedCall,
-    };
-  }
-
-  it("returns the tracker's capped USD value using on-chain balances and result prices", async () => {
-    const { deps, getCappedCall } = mkDepsWithTracker({
-      bal0: 100n,
-      bal1: 200n,
-      cappedUsd: 193.45,
-    });
-    const result = {
-      poolAddress: "0xpool",
-      token0UsdPrice: 1.23,
-      token1UsdPrice: 4.56,
-      decimals0: 18,
-      decimals1: 6,
-    };
-    const usd = await computeWalletResidualUsd(
-      deps,
-      result,
-      "0xtoken0",
-      "0xtoken1",
-    );
-    assert.strictEqual(usd, 193.45);
-    const call = getCappedCall();
-    assert.strictEqual(call.poolAddr, "0xpool");
-    assert.strictEqual(call.b0, 100n);
-    assert.strictEqual(call.b1, 200n);
-    assert.strictEqual(call.p0, 1.23);
-    assert.strictEqual(call.p1, 4.56);
-    assert.strictEqual(call.d0, 18);
-    assert.strictEqual(call.d1, 6);
-  });
-
-  it("returns 0 when no residual tracker is available", async () => {
-    const deps = { provider: {}, signer: { getAddress: async () => "0x" } };
-    const usd = await computeWalletResidualUsd(
-      deps,
-      { poolAddress: "0xpool" },
-      "0xtoken0",
-      "0xtoken1",
-    );
-    assert.strictEqual(usd, 0);
-  });
-
-  it("returns 0 when the rebalance result has no poolAddress", async () => {
-    const { deps } = mkDepsWithTracker({ cappedUsd: 77 });
-    const usd = await computeWalletResidualUsd(
-      deps,
-      { poolAddress: null },
-      "0xtoken0",
-      "0xtoken1",
-    );
-    assert.strictEqual(usd, 0);
-  });
-
-  it("swallows RPC errors and returns 0", async () => {
-    const deps = {
-      provider: {},
-      signer: { getAddress: async () => "0x" },
-      _ethersLib: {
-        Contract: function () {
-          this.balanceOf = async () => {
-            throw new Error("rpc down");
-          };
-        },
-      },
-      _residualTracker: { cappedValueUsd: () => 100 },
-    };
-    const usd = await computeWalletResidualUsd(
-      deps,
-      { poolAddress: "0xpool" },
-      "0xtoken0",
-      "0xtoken1",
-    );
-    assert.strictEqual(usd, 0);
   });
 });

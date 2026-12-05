@@ -72,7 +72,7 @@ describe("computeHodlIL — base behaviour", () => {
   });
 });
 
-describe("computeHodlIL — residual credit (Wallet Residual fix)", () => {
+describe("computeHodlIL — residual credit (Wallet Residual)", () => {
   /*- The pool-scoped wallet residual is credited to the LP-side of the
    *  HODL comparison, so the overall profit and loss includes it.
    *  Initial-mint residual is deliberately NOT mixed in here — see

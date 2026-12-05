@@ -24,9 +24,10 @@
  * src/bot/compound-activity-figures.js), else today's prices, which flags
  * the figure as the mint's own missing price does. A compound whose record
  * does not tell its fees apart from the rest of its deposit adds nothing.
- * Another wallet's addition is valued at the price Total Lifetime Deposit
- * gave its entry at its block (src/bot/bot-deposit.js), and adds nothing
- * until it is priced, as it adds nothing there. The compound list holds
+ * Another wallet's addition is valued at the price its entry was given at
+ * its block (`priceAdditions`, src/bot/bot-hodl-scan.js), and adds nothing
+ * until it is priced; Total Lifetime Deposit shows none meanwhile
+ * (src/bot/lp-position-accounting-ledger-figures.js). The compound list holds
  * such an addition too, as a compound with no collect before it, so it is
  * counted once, from the deposit list (`paidForByAnotherWallet`,
  * src/bot/counted-deposits.js).

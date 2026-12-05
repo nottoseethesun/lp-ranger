@@ -245,8 +245,7 @@ function cacheKey(chain, ...parts) {
 
 /**
  * Build the canonical "liquidity-pair scope" key string used as the suffix of
- * `event-cache-*.json` filenames and as the top-level key of
- * `liquidity-pair-details-cache.json`.
+ * `event-cache-*.json` filenames.
  *
  * Format: `{cacheTag}-{factory:6hex}-{wallet:6hex}-{t0:8hex}-{t1:8hex}-{fee}`
  * where the chain is its `chainCacheTag` and all hex segments are

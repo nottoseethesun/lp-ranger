@@ -10,7 +10,7 @@
  * whose count was saved: one whose log entry could not be written, and
  * those in a log `npm run delete-all-caches-and-logs`, or
  * `npm run build-and-start -- --delete-all-caches-and-logs`, removed,
- * included (the user's decision, 2026-11-27). The position manager
+ * included. The position manager
  * (src/bot/position-manager.js) saves the counts at each rebalance, and
  * takes them back as the bot starts, beside the counts it reads from the
  * rebalance log, keeping the larger for each pool.

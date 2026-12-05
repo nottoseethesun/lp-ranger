@@ -2,10 +2,9 @@
  * @file test/build-status-positions.test.js
  * @description Tests for src/bot/position-states.js `buildStatusPositions`.
  *
- * The post-auto-retire "stuck Syncing badge" bug fix lives here: a
- * position that was managed, attempted a re-open, failed, then
- * auto-retired now needs the /api/status payload to publish a
- * terminal sync state so the dashboard's syncBadge resolves to
+ * A position that was managed, attempted a re-open, failed, then
+ * auto-retired needs the /api/status payload to publish a
+ * terminal sync state, so the dashboard's syncBadge resolves to
  * "Synced" (and the closed-position Manage button re-enables for the
  * user to retry).  See the loop-2 comment block in
  * src/bot/build-status-positions.js.

@@ -297,11 +297,13 @@ describe("compoundHistoryFrom", () => {
     assert.equal(got[0].amount1FeesLeft, "0");
   });
 
-  it("keeps the deposit's block from the chain, and the wallet's coins before the collect the bot read", async () => {
+  it("keeps the deposit's block from the chain, and no reading of the wallet a saved record holds", async () => {
     /*-
-     *  Both say which deposits to the wallet the compound took
-     *  (src/bot/deposit-attribution.js); only the bot's record knows the
-     *  wallet's coins before the collect.
+     *  The block is the position's last move, which its LP Position
+     *  Accounting Ledger is built past before its figures show
+     *  (src/bot/lp-position-accounting-ledger-figures.js). Nothing reads
+     *  the wallet's coins before the collect, so a rebuilt entry drops
+     *  them.
      */
     const onChain = { ...COMPOUND, blockNumber: 4321 };
     const saved = [
@@ -317,8 +319,8 @@ describe("compoundHistoryFrom", () => {
     const o = opts({ savedCompoundHistory: () => saved });
     const got = await compoundHistoryFrom([onChain], events(), o);
     assert.equal(got[0].blockNumber, 4321);
-    assert.equal(got[0].amount0WalletBefore, "500");
-    assert.equal(got[0].amount1WalletBefore, "0");
+    assert.equal("amount0WalletBefore" in got[0], false);
+    assert.equal("amount1WalletBefore" in got[0], false);
   });
 
   it("writes a live entry's $usd at the rebuild's prices, without the compound's own", async () => {

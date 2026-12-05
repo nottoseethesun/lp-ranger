@@ -7,8 +7,8 @@
  * What an LP Position Accounting Ledger's file holds, as a JSON Schema,
  * and every problem with one that does not hold it.
  *
- * A ledger is one managed position's account of its coins in the wallet
- * (the user's design, 2026-12-03). A wallet's positions can share a coin,
+ * A ledger is one managed position's account of its coins in the wallet.
+ * A wallet's positions can share a coin,
  * as two pools that both contain WPLS do, and a rebalance or a compound
  * of one uses the wallet's whole balance, the other's coins included. So
  * each position keeps a list of entries, each one transfer of a group of
@@ -49,27 +49,24 @@
  * | `fromDeposit`         | in    | a deposit that waited, used by it             | the deposit, `usd`  |
  * | `fromAnotherPosition` | in    | another position's coins, used by it          | `position`, `usd`   |
  * | `toAnotherPosition`   | out   | its coins, used by another position           | `position`, `usd`   |
- * | `foundInWallet`       | in    | coins in no ledger that it used or began with |                     |
- * | `goneFromWallet`      | out   | coins that left by no transaction of a move   |                     |
+ * | `foundInWallet`       | in    | coins in no ledger that it used or began with | `usd`               |
+ * | `goneFromWallet`      | out   | coins that left by no transaction of a move   | `usd`               |
  *
  * `tokenId` is the NFT the coins came out of or went into, and `position`
  * the other position's key as it was at that block, with the NFT it had
  * then. An entry from a deposit names the deposit: its transaction
- * (`depositTxHash`) and its block (`depositBlock`). `usd` is the coins'
- * dollar value, left out while no price for it is known: at the
- * deposit's own block's prices for coins from a deposit, at the entry's
- * block's prices for coins moved between positions.
+ * (`depositTxHash`) and its block (`depositBlock`). The last five kinds
+ * are the money put into the position and taken out of it, and `usd` is
+ * their dollar value at the entry's own block, the moment the coins
+ * became or stopped being the position's, left out while no price for it
+ * is known (src/bot/lp-position-accounting-ledger-prices.js).
  *
  * A deposit waits in no ledger until a position's transaction uses it.
  * The deposits a wallet's positions have not used yet are kept in one
  * more file for the wallet, beside the ledgers, so the next scan knows
- * them: its layout's number, the last block it was built to, each deposit
- * that waits, with what is left of it, and every deposit the wallet
- * received, as it came in (`WAITING_SCHEMA`). A deposit a position used
- * is entered in its ledger only as the part it took, and a part that left
- * the wallet by hand is entered nowhere, so the deposits as they came in
- * are kept apart: the Lifetime scan and the deposit count take them from
- * there, and read none from the chain.
+ * them: its layout's number, the last block it was built to, the wallet's
+ * balance of each coin of its positions at that block, and each deposit
+ * that waits, with what is left of it (`WAITING_SCHEMA`).
  *
  * The schema is strict in the way every schema here is: each group names
  * the keys it takes and refuses any other. Two rules a schema cannot say
@@ -92,7 +89,7 @@ const { AJV } = require("./value-kinds");
 const { K, problemsFromErrors } = require("./settings-schema-parts");
 
 /** The number of this layout. A file of another layout is refused. */
-const LEDGER_SCHEMA_VERSION = 2;
+const LEDGER_SCHEMA_VERSION = 3;
 
 /** What a key the schema does not name is, in a ledger. */
 const _NOT_PART = "is not part of an LP Position Accounting Ledger";
@@ -171,8 +168,8 @@ const ENTRY_KINDS = Object.freeze({
     holds: { position: K.positionKey },
     priced: true,
   }),
-  foundInWallet: Object.freeze({ coins: "in", holds: {} }),
-  goneFromWallet: Object.freeze({ coins: "out", holds: {} }),
+  foundInWallet: Object.freeze({ coins: "in", holds: {}, priced: true }),
+  goneFromWallet: Object.freeze({ coins: "out", holds: {}, priced: true }),
 });
 
 const _KIND_NAMES = Object.freeze(Object.keys(ENTRY_KINDS));
@@ -269,56 +266,54 @@ const _WAITING_DEPOSIT = Object.freeze({
     amount: _AMOUNT,
     txHash: _TX_HASH,
     block: _BLOCK,
-    usd: K.usd,
   },
   required: ["coin", "amount", "txHash", "block"],
   additionalProperties: false,
 });
 
-/** A deposit as it came in: its coin, its whole amount, and where from. */
-const _RECEIVED_DEPOSIT = Object.freeze({
+/** The wallet's balance of each coin at the file's last block. */
+const _BALANCES = Object.freeze({
   type: "object",
   description:
-    "a deposit as it came in: its coin, its whole amount, its transaction and its block, as a group of keys",
-  properties: {
-    coin: K.address,
-    amount: _AMOUNT,
-    txHash: _TX_HASH,
-    block: _BLOCK,
+    "the wallet's balance of each coin at the file's last block, as a group of keys: each coin's address, and its balance written in digits, in the coin's smallest unit",
+  propertyNames: {
+    type: "string",
+    pattern: "^0x[0-9a-fA-F]{40}$",
+    description: "a coin's address, which is 0x and 40 hex digits",
   },
-  required: ["coin", "amount", "txHash", "block"],
-  additionalProperties: false,
+  additionalProperties: {
+    type: "string",
+    pattern: "^(0|[1-9][0-9]*)$",
+    description:
+      "a whole number written in digits, in the coin's smallest unit",
+  },
 });
 
 /**
  * The JSON Schema (draft 2020-12) of a wallet's file of deposits that
- * wait. `usd` is what is left of the deposit's dollar value at its own
- * block's prices, left out while no price for it is known. `received` is
- * every deposit the wallet received, as it came in, from the first mint
- * the wallet's ledgers are built from.
+ * wait. `balances` is the wallet's balance of each coin of its positions
+ * at `lastBlock`, which tells a poll whether anything moved those coins
+ * since. A deposit that waits has no dollar value: an entry of a position
+ * that uses it is priced at its own block.
  */
 const WAITING_SCHEMA = Object.freeze({
   type: "object",
   description:
-    "a wallet's deposits that wait: its layout's number, the last block it was built to, the deposits that wait, and every deposit as it came in",
+    "a wallet's deposits that wait: its layout's number, the last block it was built to, the wallet's balances there, and the deposits that wait",
   properties: {
     schemaVersion: {
       const: LEDGER_SCHEMA_VERSION,
       description: `${LEDGER_SCHEMA_VERSION}, the number of the layout`,
     },
     lastBlock: _BLOCK,
+    balances: _BALANCES,
     deposits: {
       type: "array",
       items: _WAITING_DEPOSIT,
       description: "a list of deposits",
     },
-    received: {
-      type: "array",
-      items: _RECEIVED_DEPOSIT,
-      description: "a list of deposits as they came in",
-    },
   },
-  required: ["schemaVersion", "lastBlock", "deposits", "received"],
+  required: ["schemaVersion", "lastBlock", "balances", "deposits"],
   additionalProperties: false,
 });
 
@@ -383,13 +378,6 @@ const _DEPOSITS = Object.freeze({
   whose: "the file's",
 });
 
-/** A wallet's deposits as they came in, as a line about their order words them. */
-const _RECEIVED = Object.freeze({
-  list: "received",
-  one: "deposit",
-  whose: "the file's",
-});
-
 /**
  * Every place a ledger's entries take out more of a coin than they hold
  * by then: the first such entry for each coin.
@@ -450,10 +438,7 @@ function waitingContentProblems(file, value) {
       _validateWaiting.errors,
       _NOT_PART_OF_WAITING,
     );
-  return [
-    ..._orderProblems(file, value, _DEPOSITS),
-    ..._orderProblems(file, value, _RECEIVED),
-  ];
+  return _orderProblems(file, value, _DEPOSITS);
 }
 
 module.exports = {

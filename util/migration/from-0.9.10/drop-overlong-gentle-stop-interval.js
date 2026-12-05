@@ -1,7 +1,7 @@
 "use strict";
 
 /**
- * @file util/migration/from-0.9.10/drop-old-gentle-stop-interval.js
+ * @file util/migration/from-0.9.10/drop-overlong-gentle-stop-interval.js
  * @description
  * A migration step: take a `npm run gentle-stop` interval longer than
  * its range allows out of the operator's copy of app-runtime.json.
@@ -56,7 +56,7 @@ function _change(copy, v, longest) {
   return dropKeys(
     shutdown,
     ["gentleStopPollMs"],
-    `${ms} is over the ${longest} ms this release allows, now that the ` +
+    `${ms} is over the ${longest} ms LP Ranger allows, since the ` +
       "server holds a gentle stop itself; the shipped default applies",
     v,
     "shutdown.",
@@ -71,7 +71,7 @@ function _change(copy, v, longest) {
  * @param {boolean} o.dryRun  Report what would change, and change nothing.
  * @returns {string[]}  One line for each change, or none.
  */
-function dropOldGentleStopInterval({ root, dryRun }) {
+function dropOverlongGentleStopInterval({ root, dryRun }) {
   const longest = _longestInterval();
   const o = migrationOptions(dryRun);
   return updateSettingsCopy(
@@ -82,4 +82,4 @@ function dropOldGentleStopInterval({ root, dryRun }) {
   );
 }
 
-module.exports = { dropOldGentleStopInterval };
+module.exports = { dropOverlongGentleStopInterval };

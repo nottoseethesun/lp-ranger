@@ -281,9 +281,9 @@ fs.writeFileSync(
 );
 
 // ── Lint (SVG) — strict XML + no-id policy ───────────────────────────────
-// Ran only in `npm run lint` until now, so the pre-commit hook was the
-// sole enforcement and CI — which runs `npm run check` and nothing else
-// — never saw it.  See docs/engineering.md § "SVG Assets".
+// Run here as well as in `npm run lint`: CI runs `npm run check` and
+// nothing else, so without this it would never see it.  See
+// docs/engineering.md § "SVG Assets".
 const lintSvgRun = run("node", [
   path.join(ROOT, "scripts", "lint-svg.js"),
   "--json",

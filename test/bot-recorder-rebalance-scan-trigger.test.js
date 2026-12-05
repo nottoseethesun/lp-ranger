@@ -70,31 +70,22 @@ describe("_applyRebalanceResult — post-rebalance scan trigger", () => {
     amount1Minted: 0n,
   };
 
-  it("REGRESSION: does NOT null lifetimeHodl/freshDeposits on disk", () => {
+  it("does NOT null the pool's Lifetime results on disk", () => {
     /*-
      *  Nulling them on every rebalance would leave the refill to the
-     *  following `_triggerScan`. That scan can fail: Moralis quota
-     *  exhausted, an RPC hiccup, a caught error in bot-recorder-lifetime.
-     *  The cache then stays null until a scan succeeds. Meanwhile the
-     *  dashboard falls through to `closedEpochs[0].entryValue` and shows
-     *  a wrong Total Lifetime Deposit. The `_needsFullRescan` flag drives
-     *  the next scan instead; see bot-recorder.js:_applyRebalanceResult.
+     *  following `_triggerScan`. That scan can fail: a price service's
+     *  quota exhausted, an RPC hiccup, a caught error in
+     *  bot-recorder-lifetime. The cache would then stay null until a scan
+     *  succeeds, and Total Lifetime Deposit would leave out the additions
+     *  another wallet paid for. The `_needsFullRescan` flag drives the next
+     *  scan instead; see bot-recorder.js:_applyRebalanceResult.
      */
     const key = uniqKey("A");
-    epochCache.setCachedLifetimeHodl(key, { amount0: 100, amount1: 200 });
-    epochCache.setCachedFreshDeposits(key, {
-      raw0: "1",
-      raw1: "2",
-      lastBlock: 26_312_976,
-    });
+    epochCache.setCachedLifetimeHodl(key, { deposits: [] });
     _applyRebalanceResult(makeDeps(key), result);
     assert.ok(
       epochCache.getCachedLifetimeHodl(key),
       "lifetimeHodlAmounts must NOT be nulled — old data is strictly better than null until the next scan succeeds",
-    );
-    assert.ok(
-      epochCache.getCachedFreshDeposits(key),
-      "freshDeposits must NOT be nulled — same reasoning",
     );
   });
 
@@ -106,23 +97,16 @@ describe("_applyRebalanceResult — post-rebalance scan trigger", () => {
     assert.strictEqual(deps._botState._needsFullRescan, true);
   });
 
-  it("does NOT zero in-memory lifetimeHodlAmounts/totalLifetimeDepositUsd mirrors", () => {
-    /*- The pre-rebalance in-memory values are stale-but-non-null after a
-     *  rebalance.  Keeping them lets the dashboard render the last-known
-     *  Lifetime Deposit until the next scan refreshes them, instead of
-     *  flashing to null (which triggers "Pending Re-scan…" on the UI). */
+  it("does NOT zero the in-memory Lifetime results", () => {
+    /*- The pre-rebalance in-memory results are stale-but-non-null after a
+     *  rebalance: the additions another wallet paid for stay what they
+     *  were until the next scan works them out again. */
     const key = uniqKey("C");
     const deps = makeDeps(key);
-    deps._botState.lifetimeHodlAmounts = { amount0: 9, amount1: 8 };
-    deps._botState.totalLifetimeDepositUsd = 1234;
-    deps._botState.depositUsedFallback = true;
+    const held = { deposits: [{ kind: "external", txHash: "0xadd" }] };
+    deps._botState.lifetimeHodlAmounts = held;
     _applyRebalanceResult(deps, result);
-    assert.deepStrictEqual(deps._botState.lifetimeHodlAmounts, {
-      amount0: 9,
-      amount1: 8,
-    });
-    assert.strictEqual(deps._botState.totalLifetimeDepositUsd, 1234);
-    assert.strictEqual(deps._botState.depositUsedFallback, true);
+    assert.deepStrictEqual(deps._botState.lifetimeHodlAmounts, held);
   });
 
   it("sets _needsFullRescan even when no _epochKey is present", () => {

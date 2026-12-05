@@ -23,6 +23,18 @@ const fs = require("fs");
 const path = require("path");
 const { RECORD_POSITION_KEYS } = require("../../../src/lib/bot-config-keys");
 
+/*-
+ *  Records an install of 0.9.9 keeps in bot-config.json that LP Ranger
+ *  keeps no more. They move with the rest, so bot-config.json holds
+ *  settings alone; the scan-cache wipe the update asks for then drops
+ *  them from the records file (README, Step Ten).
+ */
+const _NO_LONGER_KEPT = Object.freeze([
+  "residuals",
+  "totalLifetimeDepositUsd",
+  "depositUsedFallback",
+]);
+
 /** Whether `v` is a plain object. */
 const _isGroup = (v) =>
   v !== null && typeof v === "object" && !Array.isArray(v);
@@ -55,7 +67,7 @@ function _takeRecords(cfg, records) {
   let moved = 0;
   for (const [key, slot] of Object.entries(cfg.positions)) {
     if (!_isGroup(slot)) continue;
-    for (const k of RECORD_POSITION_KEYS) {
+    for (const k of [...RECORD_POSITION_KEYS, ..._NO_LONGER_KEPT]) {
       if (!(k in slot)) continue;
       if (!_isGroup(records[key])) records[key] = {};
       if (records[key][k] === undefined) records[key][k] = slot[k];

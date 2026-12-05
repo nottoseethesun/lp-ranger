@@ -4060,7 +4060,7 @@ span[title]:not([title=""]):hover {
 
 .\39 mm-pos-mgr-cloud-top {
   top: 10px;
-  background-image: url("../images/background-cloud_top.png?v=1796440515519");
+  background-image: url("../images/background-cloud_top.png?v=1796464688800");
   animation-duration: var(--cloud-top-speed);
 
   /* - ⅔-through the bottom's cycle; phase drifts over time because
@@ -4073,7 +4073,7 @@ span[title]:not([title=""]):hover {
 
 .\39 mm-pos-mgr-cloud-middle {
   top: 40%;
-  background-image: url("../images/background-cloud_middle.png?v=1796440515519");
+  background-image: url("../images/background-cloud_middle.png?v=1796464688800");
   animation-duration: var(--cloud-middle-speed);
   animation-delay: calc(-1 * var(--cloud-max-speed) / 3);
 
@@ -4083,7 +4083,7 @@ span[title]:not([title=""]):hover {
 
 .\39 mm-pos-mgr-cloud-bottom {
   top: 70%;
-  background-image: url("../images/background-cloud_bottom.png?v=1796440515519");
+  background-image: url("../images/background-cloud_bottom.png?v=1796464688800");
   animation-duration: var(--cloud-max-speed);
 
   /* - Nearest to viewer — densest for atmospheric perspective. */

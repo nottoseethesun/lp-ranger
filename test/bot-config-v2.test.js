@@ -137,7 +137,7 @@ describe("bot-config-v2", () => {
       );
     });
 
-    it("strips legacy fields", () => {
+    it("strips the version and managedPositions fields", () => {
       const dir = tmpDir();
       const cfg = {
         global: {},

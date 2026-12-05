@@ -1,11 +1,10 @@
 /**
  * @file src/bot/bot-hodl-scan.js
- * @description Lifetime HODL scan helpers: compute and cache HODL amounts,
- * resolve total lifetime deposit USD from per-deposit historical prices,
- * and re-value the HODL baseline when Re-scan Prices asks for it. The
- * deposit count (src/bot/deposit-count.js) prices what it finds here too, and
- * writes the same cache record. Extracted from bot-recorder.js to stay
- * within the 500-line limit.
+ * @description Lifetime scan helpers: work out and save the pool's
+ * Lifetime results, the additions of liquidity another wallet paid for
+ * (src/bot/lifetime-hodl.js), price each at its own block, and re-value the
+ * HODL baseline when Re-scan Prices asks for it. Extracted from
+ * bot-recorder.js to stay within the 500-line limit.
  */
 
 "use strict";
@@ -24,21 +23,15 @@ const {
   flushBlockTimeCache,
 } = require("./block-time-cache");
 const { emojiId } = require("./logger");
-const { withLaterCounts } = require("./counted-deposits");
 
 /**
- * Compute lifetime HODL amounts and persist fresh deposit cache.
+ * Work out the pool's Lifetime results and save them in the epoch cache.
  *
- * The tally takes its deposits and the payer of each addition from the
- * wallet's LP Position Accounting Ledgers, through the readers the
- * Lifetime scan hands in (`opts.depositsIn`, `opts.walletPaid`,
- * src/bot/lp-position-accounting-ledger-reads.js), and reads nothing
- * from the chain for them.
- *
- * The scan's results replace the saved ones, with any deposits the
- * deposit count recorded while the scan ran put back
- * (`withLaterCounts`, src/bot/counted-deposits.js), and with how far that
- * count has read (`countedThrough`), which the next count starts from.
+ * The tally takes the payer of each addition from the wallet's LP Position
+ * Accounting Ledgers, through the reader the Lifetime scan hands in
+ * (`opts.walletPaid`, src/bot/lp-position-accounting-ledger-reads.js), and
+ * reads nothing from the chain for it. The results replace the saved
+ * ones, each addition keeping the price they gave it.
  */
 async function computeAndCacheHodl(
   computeFn,
@@ -49,8 +42,8 @@ async function computeAndCacheHodl(
   walletAddress,
   epochKey,
 ) {
-  const cachedFresh = epochKey
-    ? _epochCache.getCachedFreshDeposits(epochKey)
+  const cachedHodl = epochKey
+    ? _epochCache.getCachedLifetimeHodl(epochKey)
     : null;
   const ps = await getPoolState(ethers, {
     factoryAddress: config.FACTORY,
@@ -68,89 +61,40 @@ async function computeAndCacheHodl(
     typeof opts.savedCompoundHistory === "function"
       ? opts.savedCompoundHistory()
       : undefined;
-  const computed = await computeFn(allNftEvents, {
+  const hodl = await computeFn(allNftEvents, {
     rebalanceEvents,
-    position: {
-      ...position,
-      decimals0: opts.decimals0,
-      decimals1: opts.decimals1,
-    },
-    walletAddress,
-    depositsIn: opts.depositsIn,
+    position,
     walletPaid: opts.walletPaid,
-    cachedFreshDeposits: cachedFresh,
+    cachedHodl,
     compoundHistory,
   });
-  const hodl = epochKey
-    ? withLaterCounts(
-        computed,
-        _epochCache.getCachedFreshDeposits(epochKey),
-        opts.decimals0,
-        opts.decimals1,
-      )
-    : computed;
-  // Attach pool address BEFORE caching so deposit USD computation can read it
+  // Attach pool address BEFORE caching so the additions' pricing can read it
   // on subsequent bot restarts (it's needed to fetch historical prices from
   // GeckoTerminal; without it the historical lookup passes an empty pool and
-  // silently falls back to current prices, skewing lifetime deposit USD).
+  // silently falls back to current prices).
   if (ps.poolAddress) hodl.poolAddress = ps.poolAddress;
-  if (epochKey) {
-    _epochCache.setCachedLifetimeHodl(epochKey, hodl);
-    /*-
-     *  Rewritten when the scan counted a mint it had not reached, or
-     *  kept a count recorded while it ran, so the saved list is the one
-     *  the scan's results hold.
-     */
-    const kept = hodl !== computed;
-    if (kept || hodl.lastBlock > (cachedFresh?.lastBlock || 0))
-      _epochCache.setCachedFreshDeposits(epochKey, freshDepositsOf(hodl));
-  }
+  if (epochKey) _epochCache.setCachedLifetimeHodl(epochKey, hodl);
   const tokenIdStr = String(position.tokenId || "");
   log.info(
-    "[bot] %s/%s NFT #%s %s: Lifetime HODL: amount0=%s amount1=%s pool=%s deposits=%d",
+    "[bot] %s/%s NFT #%s %s: Lifetime results: %d addition(s) another wallet paid for, pool=%s",
     position.token0Symbol || "Token0",
     position.token1Symbol || "Token1",
     tokenIdStr,
     emojiId(tokenIdStr),
-    hodl.amount0.toFixed(6),
-    hodl.amount1.toFixed(6),
+    hodl.deposits.length,
     ps.poolAddress || "unknown",
-    hodl.deposits?.length || 0,
   );
   return hodl;
 }
 
 /**
- * The fresh-deposit cache's record of a pool's Lifetime results: the
- * fresh totals, the newest mint whose deposits are counted, the deposit
- * list, and how far the deposit count has read. The Lifetime scan and
- * the deposit count both write it.
- *
- * @param {object} hodl  The pool's `lifetimeHodlAmounts`.
- * @returns {{raw0: string, raw1: string, lastBlock: number,
- *   deposits: object[], countedThrough?: number}}
- */
-function freshDepositsOf(hodl) {
-  const out = {
-    raw0: hodl.raw0,
-    raw1: hodl.raw1,
-    lastBlock: hodl.lastBlock,
-    deposits: hodl.deposits,
-  };
-  if (typeof hodl.countedThrough === "number")
-    out.countedThrough = hodl.countedThrough;
-  return out;
-}
-
-/**
- * Ensure the cached lifetime HODL entry has a pool address. Older cache
- * entries (written before the ordering fix in `computeAndCacheHodl`) lack it,
- * so we resolve it live via the factory and write it back to the cache so
- * subsequent restarts don't have to re-resolve.
+ * Ensure the cached Lifetime results have a pool address. An entry saved
+ * without one is given it, resolved live via the factory and written back
+ * to the cache so later restarts don't have to resolve it again.
  *
  * Without a pool address, `fetchHistoricalPriceGecko` silently fires with an
  * empty pool and returns 0, which then falls through to current-price
- * fallback — skewing lifetime deposit USD values.
+ * fallback — skewing the additions' dollar values.
  *
  * @param {object} botState  The bot's in-memory state.
  * @param {object} position  Position with token0/token1/fee.
@@ -185,7 +129,7 @@ async function _ensureHodlPoolAddress(botState, position, epochKey, ethers) {
   } catch (err) {
     const tokenIdStr = String(position.tokenId || "");
     log.warn(
-      "[bot] %s/%s NFT #%s %s: Could not resolve pool address for lifetime deposit USD: %s",
+      "[bot] %s/%s NFT #%s %s: Could not resolve the pool address to price its Lifetime results: %s",
       position.token0Symbol || "Token0",
       position.token1Symbol || "Token1",
       tokenIdStr,
@@ -200,11 +144,8 @@ async function _ensureHodlPoolAddress(botState, position, epochKey, ethers) {
  * Value deposit entries, each at the historical price for its own block,
  * so their total is the money that went in, not what it would be worth
  * today. Each entry keeps the dollar figure it is given (`usd`), and one
- * already given a figure keeps it unless the caller re-values.
- *
- * The Lifetime deposit total prices its whole list this way
- * (`computeDepositUsd`), and so does the deposit count, for what a poll
- * finds between moves (src/bot/deposit-count.js).
+ * already given a figure keeps it unless the caller re-values. The
+ * Lifetime results' additions are priced this way (`priceAdditions`).
  *
  * @param {object} botState   Per-position bot state; its
  *   `lifetimeHodlAmounts` holds the pool's address.
@@ -280,15 +221,11 @@ async function priceDepositEntries(
 }
 
 /**
- * Compute total lifetime deposit USD from HODL deposit entries, each at
- * its own block's price (`priceDepositEntries`).
- *
- * The total is for the list standing when it is written. A deposit count
- * or a Lifetime scan can save a newer list while this one is priced
- * (src/bot/deposit-count.js), and a total for the older list would then put
- * back a figure that leaves out what the newer one added. So the newer
- * list is priced in turn. An entry already priced keeps its figure, so
- * only what is new is asked for.
+ * Price the Lifetime results' additions, each at its own block's price
+ * (`priceDepositEntries`), and save them priced: in the epoch cache, and
+ * on the position's state, which Total Lifetime Deposit reads them from
+ * at each poll (src/bot/lp-position-accounting-ledger-figures.js). An
+ * addition already priced keeps its figure unless the caller re-values.
  *
  * @param {object} botState   Per-position bot state.
  * @param {Function} updateState  State-update channel.
@@ -298,40 +235,12 @@ async function priceDepositEntries(
  * @param {string|null} epochKey  Epoch cache key, or null.
  * @returns {Promise<void>}
  */
-async function computeDepositUsd(
-  botState,
-  updateState,
-  position,
-  opts,
-  epochKey,
-) {
-  let deposits = botState.lifetimeHodlAmounts?.deposits;
-  if (!deposits?.length) return;
-  let result = await priceDepositEntries(
-    botState,
-    position,
-    deposits,
-    opts,
-    epochKey,
-  );
-  while (botState.lifetimeHodlAmounts?.deposits !== deposits) {
-    deposits = botState.lifetimeHodlAmounts?.deposits;
-    if (!deposits?.length) return;
-    result = await priceDepositEntries(
-      botState,
-      position,
-      deposits,
-      { ...opts, refreshPrices: false },
-      epochKey,
-    );
-  }
-  if (result.total <= 0) return;
-  botState.totalLifetimeDepositUsd = result.total;
-  botState.depositUsedFallback = result.usedFallback;
-  updateState({
-    totalLifetimeDepositUsd: result.total,
-    depositUsedFallback: result.usedFallback,
-  });
+async function priceAdditions(botState, updateState, position, opts, epochKey) {
+  const hodl = botState.lifetimeHodlAmounts;
+  if (!hodl?.deposits?.length) return;
+  await priceDepositEntries(botState, position, hodl.deposits, opts, epochKey);
+  if (epochKey) _epochCache.setCachedLifetimeHodl(epochKey, hodl);
+  updateState({ lifetimeHodlAmounts: hodl });
 }
 
 /**
@@ -410,8 +319,7 @@ async function revalueHodlBaseline(
 
 module.exports = {
   computeAndCacheHodl,
-  computeDepositUsd,
-  freshDepositsOf,
+  priceAdditions,
   priceDepositEntries,
   revalueHodlBaseline,
   _ensureHodlPoolAddress,

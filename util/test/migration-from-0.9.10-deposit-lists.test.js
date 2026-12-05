@@ -3,7 +3,7 @@
  * @description Tests for the migration step that takes out each saved
  *   deposit list in a shape the Lifetime scan does not build, with the
  *   Total Lifetime Deposit priced from it
- *   (util/migration/from-0.9.10/drop-old-deposit-lists.js).
+ *   (util/migration/from-0.9.10/drop-miscounted-deposit-lists.js).
  *
  *   The step takes out a list in either of two shapes. Deposits a
  *   rebalance's mint took in, summed into one entry at the mint's block
@@ -31,10 +31,10 @@ const path = require("node:path");
 const { makeTestTempFolder } = require("../../src/lib/test-temp-folders");
 const { runMigration, report } = require("../migration");
 const {
-  dropOldDepositLists,
+  dropMiscountedDepositLists,
   countsCoinsTwice,
   sumsDepositsAtAMint,
-} = require("../migration/from-0.9.10/drop-old-deposit-lists");
+} = require("../migration/from-0.9.10/drop-miscounted-deposit-lists");
 
 const CHAINS = "app-config/app-defaults-for-user-configurable/chains.json";
 const CACHE = "app-data/scan-cache/pnl-epochs-cache.json";
@@ -52,9 +52,9 @@ const poolKey = (chain, t0, t1, fee) =>
   `${chain}.${PM}.${WALLET}.${t0}.${t1}.${fee}`;
 
 /** The PulseX/WPLS pool, whose list the step takes out in these cases. */
-const OLD = poolKey("pulsechain", PLSX, WPLS, 2500);
+const PLSX_POOL = poolKey("pulsechain", PLSX, WPLS, 2500);
 /** The WPLS/Gold Pieces pool, whose list holds only its first mint. */
-const RIGHT = poolKey("pulsechain", WPLS, GOLD, 20000);
+const GOLD_POOL = poolKey("pulsechain", WPLS, GOLD, 20000);
 
 /** The step's words for each kind of list it removes. */
 const TWICE =
@@ -80,7 +80,7 @@ const entry = (block, raw0, raw1, extra = {}) => ({
  * and, when `addition` is given, an addition filed at the mint block of
  * the NFT it was made to.
  */
-function list0910(addition) {
+function summedList(addition) {
   const deposits = [entry(10, 100, 200), entry(500, 0, 300)];
   if (addition !== undefined) deposits.push(addition);
   return { raw0: "0", raw1: "300", lastBlock: 500, deposits };
@@ -160,7 +160,7 @@ function installWith(files) {
 /** An install whose PulseX/WPLS pool holds `list`, its history saved. */
 function installHolding(list) {
   return installWith({
-    [CACHE]: { [OLD]: poolEntry(list) },
+    [CACHE]: { [PLSX_POOL]: poolEntry(list) },
     [HISTORY]: history(),
     [RECORDS]: {
       positions: { [positionKey("pulsechain", "101")]: recordWith(50) },
@@ -175,8 +175,8 @@ function installHolding(list) {
 function mainInstall({ symbols = false } = {}) {
   const files = {
     [CACHE]: {
-      [OLD]: poolEntry(list0910(entry(500, 7, 9))),
-      [RIGHT]: poolEntry(firstMintOnly()),
+      [PLSX_POOL]: poolEntry(summedList(entry(500, 7, 9))),
+      [GOLD_POOL]: poolEntry(firstMintOnly()),
     },
     [HISTORY]: history(),
     [RECORDS]: {
@@ -199,7 +199,7 @@ const read = (root, rel) =>
   JSON.parse(fs.readFileSync(path.join(root, rel), "utf8"));
 
 /** A list as the Lifetime scan builds it, each deposit naming its transaction. */
-const thisRelease = () => ({
+const scanBuilt = () => ({
   raw0: "20",
   raw1: "300",
   lastBlock: 500,
@@ -213,24 +213,24 @@ const thisRelease = () => ({
 
 describe("a deposit list that counts coins twice", () => {
   it("is one adding up to more than its first mint and its rebalances' deposits", () => {
-    assert.equal(countsCoinsTwice(list0910(entry(500, 7, 9))), true);
-    assert.equal(countsCoinsTwice(list0910()), false);
+    assert.equal(countsCoinsTwice(summedList(entry(500, 7, 9))), true);
+    assert.equal(countsCoinsTwice(summedList()), false);
   });
 
   it("is found when the addition was filed at the first NFT's own mint block", () => {
     /*- A filed addition follows the mint's own deposit, at the same block. */
-    assert.equal(countsCoinsTwice(list0910(entry(10, 3, 3))), true);
+    assert.equal(countsCoinsTwice(summedList(entry(10, 3, 3))), true);
   });
 });
 
 describe("a deposit list that sums a rebalance's deposits at its mint", () => {
   it("is one whose rebalances' deposits total more than its entries naming a transaction", () => {
-    assert.equal(sumsDepositsAtAMint(list0910()), true);
+    assert.equal(sumsDepositsAtAMint(summedList()), true);
     assert.equal(sumsDepositsAtAMint(firstMintOnly()), false);
     assert.equal(sumsDepositsAtAMint(additionOnly()), false);
   });
 
-  it("is found when the summed entry is tagged, as an earlier build of this release tagged it", () => {
+  it("is found when the summed entry is tagged fresh", () => {
     const list = {
       raw0: "0",
       raw1: "300",
@@ -243,11 +243,11 @@ describe("a deposit list that sums a rebalance's deposits at its mint", () => {
     assert.equal(sumsDepositsAtAMint(list), true);
   });
 
-  it("is found in such a list this release has since added to", () => {
+  it("is found in such a list with a later addition another wallet paid for", () => {
     /*- An addition another wallet paid for names its transaction but is
      *  no part of the rebalances' deposits, so it cannot make up for the
      *  summed entry. */
-    const list = list0910();
+    const list = summedList();
     list.deposits.push(entry(650, 9, 400, { kind: "external", txHash: "0xa" }));
     assert.equal(sumsDepositsAtAMint(list), true);
   });
@@ -266,38 +266,38 @@ describe("a deposit list that sums a rebalance's deposits at its mint", () => {
   });
 });
 
-describe("a deposit list this release built", () => {
+describe("a deposit list as the Lifetime scan builds it", () => {
   it("is neither, with the deposit count's entries and an addition another wallet paid for", () => {
     /*- The Lifetime scan enters each deposit a rebalance's mint took in
      *  at its own block, naming its transaction, as the deposit count
      *  does. */
-    assert.equal(countsCoinsTwice(thisRelease()), false);
-    assert.equal(sumsDepositsAtAMint(thisRelease()), false);
+    assert.equal(countsCoinsTwice(scanBuilt()), false);
+    assert.equal(sumsDepositsAtAMint(scanBuilt()), false);
   });
 
   it("stays, as a list holding only its first mint does", () => {
     const root = installWith({
       [CACHE]: {
-        [OLD]: poolEntry(thisRelease()),
-        [RIGHT]: poolEntry(firstMintOnly()),
+        [PLSX_POOL]: poolEntry(scanBuilt()),
+        [GOLD_POOL]: poolEntry(firstMintOnly()),
       },
       [HISTORY]: history(),
     });
-    assert.deepEqual(dropOldDepositLists({ root, dryRun: false }), []);
+    assert.deepEqual(dropMiscountedDepositLists({ root, dryRun: false }), []);
   });
 });
 
 describe("the migration step for deposit lists", () => {
   it("removes such a list and its position's saved Total Lifetime Deposit, and nothing else", () => {
     const root = mainInstall({ symbols: true });
-    const lines = dropOldDepositLists({ root, dryRun: false });
+    const lines = dropMiscountedDepositLists({ root, dryRun: false });
     const cache = read(root, CACHE);
-    assert.equal(cache[OLD].lifetimeHodlAmounts, undefined);
-    assert.equal(cache[OLD].freshDeposits, undefined);
-    assert.deepEqual(cache[OLD].closedEpochs, [{ entryValue: 5 }]);
-    assert.deepEqual(cache[OLD].liveEpoch, { entryValue: 6 });
-    assert.equal(cache[OLD].cachedAt, 1234);
-    assert.deepEqual(cache[RIGHT], poolEntry(firstMintOnly()));
+    assert.equal(cache[PLSX_POOL].lifetimeHodlAmounts, undefined);
+    assert.equal(cache[PLSX_POOL].freshDeposits, undefined);
+    assert.deepEqual(cache[PLSX_POOL].closedEpochs, [{ entryValue: 5 }]);
+    assert.deepEqual(cache[PLSX_POOL].liveEpoch, { entryValue: 6 });
+    assert.equal(cache[PLSX_POOL].cachedAt, 1234);
+    assert.deepEqual(cache[GOLD_POOL], poolEntry(firstMintOnly()));
     const { positions } = read(root, RECORDS);
     const moved = positions[positionKey("pulsechain", "101")];
     assert.equal(moved.totalLifetimeDepositUsd, undefined);
@@ -316,18 +316,21 @@ describe("the migration step for deposit lists", () => {
     assert.match(lines[1], /saved Total Lifetime Deposit of NFT #101/);
   });
 
-  it("says each thing a list holds that this release would not build", () => {
-    const [both] = dropOldDepositLists({ root: mainInstall(), dryRun: true });
+  it("says each thing a list holds that the Lifetime scan would not build", () => {
+    const [both] = dropMiscountedDepositLists({
+      root: mainInstall(),
+      dryRun: true,
+    });
     assert.ok(
       both.includes(`, which ${TWICE} and ${SUMMED}; the first start builds`),
       both,
     );
-    const [summed] = dropOldDepositLists({
-      root: installHolding(list0910()),
+    const [summed] = dropMiscountedDepositLists({
+      root: installHolding(summedList()),
       dryRun: true,
     });
     assert.ok(summed.includes(`, which ${SUMMED}; the first start`), summed);
-    const [twice] = dropOldDepositLists({
+    const [twice] = dropMiscountedDepositLists({
       root: installHolding(additionOnly()),
       dryRun: true,
     });
@@ -335,9 +338,9 @@ describe("the migration step for deposit lists", () => {
   });
 
   it("removes a list that summed a rebalance's deposits, though it adds up", () => {
-    const root = installHolding(list0910());
-    const lines = dropOldDepositLists({ root, dryRun: false });
-    assert.equal(read(root, CACHE)[OLD].lifetimeHodlAmounts, undefined);
+    const root = installHolding(summedList());
+    const lines = dropMiscountedDepositLists({ root, dryRun: false });
+    assert.equal(read(root, CACHE)[PLSX_POOL].lifetimeHodlAmounts, undefined);
     assert.equal(
       read(root, RECORDS).positions[positionKey("pulsechain", "101")]
         .totalLifetimeDepositUsd,
@@ -347,7 +350,7 @@ describe("the migration step for deposit lists", () => {
   });
 
   it("names a pool's coins by address when the token-symbol cache does not have them", () => {
-    const [line] = dropOldDepositLists({
+    const [line] = dropMiscountedDepositLists({
       root: mainInstall(),
       dryRun: false,
     });
@@ -356,17 +359,20 @@ describe("the migration step for deposit lists", () => {
 
   it("leaves a list whose positions no saved rebalance history names, saying so", () => {
     const root = installWith({
-      [CACHE]: { [OLD]: poolEntry(list0910(entry(500, 7, 9))) },
+      [CACHE]: { [PLSX_POOL]: poolEntry(summedList(entry(500, 7, 9))) },
       [RECORDS]: {
         positions: { [positionKey("pulsechain", "101")]: recordWith(50) },
       },
     });
-    const [line] = dropOldDepositLists({ root, dryRun: false });
+    const [line] = dropMiscountedDepositLists({ root, dryRun: false });
     assert.ok(line.includes(`${TWICE} and ${SUMMED}, but no saved`), line);
-    assert.match(line, /left as it was; click Reload Current Position/);
+    assert.match(
+      line,
+      /left as it was; the scan-cache clearing the update asks for/,
+    );
     assert.deepEqual(
-      read(root, CACHE)[OLD],
-      poolEntry(list0910(entry(500, 7, 9))),
+      read(root, CACHE)[PLSX_POOL],
+      poolEntry(summedList(entry(500, 7, 9))),
     );
     assert.equal(
       read(root, RECORDS).positions[positionKey("pulsechain", "101")]
@@ -377,21 +383,21 @@ describe("the migration step for deposit lists", () => {
 
   it("reads past a saved rebalance history that is not JSON, leaving its pool's list", () => {
     const root = installWith({
-      [CACHE]: { [OLD]: poolEntry(list0910(entry(500, 7, 9))) },
+      [CACHE]: { [PLSX_POOL]: poolEntry(summedList(entry(500, 7, 9))) },
       [HISTORY]: "{ not json",
     });
-    const [line] = dropOldDepositLists({ root, dryRun: false });
+    const [line] = dropMiscountedDepositLists({ root, dryRun: false });
     assert.match(line, /no saved rebalance history names its position/);
   });
 
   it("matches a history to its own chain only", () => {
     /*- The testnet's tag begins as the main chain's does. */
     const root = installWith({
-      [CACHE]: { [OLD]: poolEntry(list0910(entry(500, 7, 9))) },
+      [CACHE]: { [PLSX_POOL]: poolEntry(summedList(entry(500, 7, 9))) },
       "app-data/scan-cache/event-cache-pulsetest-cc05bf-4e4484-95b30398-a1077a29-2500.json":
         history(),
     });
-    const [line] = dropOldDepositLists({ root, dryRun: false });
+    const [line] = dropMiscountedDepositLists({ root, dryRun: false });
     assert.match(line, /no saved rebalance history names its position/);
   });
 
@@ -401,7 +407,7 @@ describe("the migration step for deposit lists", () => {
       cache: fs.readFileSync(path.join(root, CACHE), "utf8"),
       records: fs.readFileSync(path.join(root, RECORDS), "utf8"),
     };
-    const lines = dropOldDepositLists({ root, dryRun: false });
+    const lines = dropMiscountedDepositLists({ root, dryRun: false });
     const kept = (name) =>
       lines.find((l) => l.includes(`old ${name}`)).match(/tmp\/(\S+)$/)[1];
     assert.equal(
@@ -423,23 +429,26 @@ describe("the migration step for deposit lists", () => {
   it("changes nothing on a dry run, and nothing more when run again", () => {
     const root = mainInstall();
     const before = { cache: read(root, CACHE), records: read(root, RECORDS) };
-    const dry = dropOldDepositLists({ root, dryRun: true });
+    const dry = dropMiscountedDepositLists({ root, dryRun: true });
     assert.match(dry[0], /would remove the deposit list/);
     assert.match(dry[1], /would remove the saved Total Lifetime Deposit/);
     assert.deepEqual(read(root, CACHE), before.cache);
     assert.deepEqual(read(root, RECORDS), before.records);
-    dropOldDepositLists({ root, dryRun: false });
+    dropMiscountedDepositLists({ root, dryRun: false });
     const once = { cache: read(root, CACHE), records: read(root, RECORDS) };
-    assert.deepEqual(dropOldDepositLists({ root, dryRun: false }), []);
+    assert.deepEqual(dropMiscountedDepositLists({ root, dryRun: false }), []);
     assert.deepEqual(read(root, CACHE), once.cache);
     assert.deepEqual(read(root, RECORDS), once.records);
   });
 
   it("does nothing without the cache, and leaves one that is not JSON as it was", () => {
     const bare = makeTestTempFolder("migration-deposit-lists");
-    assert.deepEqual(dropOldDepositLists({ root: bare, dryRun: false }), []);
+    assert.deepEqual(
+      dropMiscountedDepositLists({ root: bare, dryRun: false }),
+      [],
+    );
     const root = installWith({ [CACHE]: "{ not json" });
-    const [line] = dropOldDepositLists({ root, dryRun: false });
+    const [line] = dropMiscountedDepositLists({ root, dryRun: false });
     assert.match(line, /not valid JSON/);
     assert.equal(fs.readFileSync(path.join(root, CACHE), "utf8"), "{ not json");
   });

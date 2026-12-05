@@ -373,12 +373,11 @@ describe("coins that come in from elsewhere", () => {
 
   it("are a deposit when one coin comes in, nothing goes out, and someone else sent the transaction", () => {
     const [deposit] = told([depositTx], { sender: OWNER });
-    // With no dollar value: the deposit count prices each deposit.
+    // With no dollar value: an entry is priced after the rules, at its block.
     assert.deepEqual(kindOf(deposit), {
       kind: "deposit",
       coin: WPLS,
       amount: 60n,
-      usd: null,
     });
   });
 
@@ -464,7 +463,7 @@ describe("a wrap and an unwrap of the native coin", () => {
       tx(150, [[WPLS, "unwrap", 200]]),
     ]).map(kindOf);
     assert.deepEqual(kinds, [
-      { kind: "deposit", coin: WPLS, amount: 700n, usd: null },
+      { kind: "deposit", coin: WPLS, amount: 700n },
       { kind: "left", coin: WPLS, amount: 200n },
     ]);
   });
@@ -483,7 +482,7 @@ describe("a wrap and an unwrap of the native coin", () => {
       ]),
     ]).map(kindOf);
     assert.deepEqual(kinds, [
-      { kind: "deposit", coin: WPLS, amount: 700n, usd: null },
+      { kind: "deposit", coin: WPLS, amount: 700n },
       {
         kind: "swap",
         sold: { coin: WPLS, amount: 700n },

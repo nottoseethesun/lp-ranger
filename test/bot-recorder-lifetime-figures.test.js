@@ -5,10 +5,11 @@
  * read only when all three are saved. A read that computes a missing
  * figure starts from the pool's creation block.
  *
- * One read of the chain feeds three figures — lifetime HODL, Fees
- * Compounded, Lifetime Deposit — each saved on its own. A missing figure
- * is computed from scratch. A read that covered only part of the chain
- * would sum that part as if it were the whole.
+ * One read of the chain feeds three figures — the Lifetime results (the
+ * additions another wallet paid for), Fees Compounded, and the additions'
+ * prices — each saved on its own. A missing figure is computed from
+ * scratch. A read that covered only part of the chain would sum that part
+ * as if it were the whole.
  *
  * The share test (`bot-recorder-lifetime-share.test.js`) pins where every
  * read starts, for every combination of saved figures. The mock harness
@@ -41,9 +42,9 @@ describe("lifetimeFiguresSaved", () => {
 
   /** Every figure saved, then `changes` applied. */
   const figures = (changes) => ({
-    cachedHodl: { poolAddress: "0xPOOL" },
+    cachedHodl: { poolAddress: "0xPOOL", deposits: [] },
     hasCompoundData: true,
-    hasDepositData: true,
+    additionsPriced: true,
     ...changes,
   });
 
@@ -59,13 +60,13 @@ describe("lifetimeFiguresSaved", () => {
     assert.equal(saved, false);
   });
 
-  it("is false when the deposit total is missing", () => {
-    const disk = figures({ hasDepositData: false });
+  it("is false while an addition has no price", () => {
+    const disk = figures({ additionsPriced: false });
     const saved = lifetimeFiguresSaved(disk);
     assert.equal(saved, false);
   });
 
-  it("is false when the cached HODL is missing", () => {
+  it("is false when the cached Lifetime results are missing", () => {
     const disk = figures({ cachedHodl: null });
     const saved = lifetimeFiguresSaved(disk);
     assert.equal(saved, false);
@@ -106,23 +107,27 @@ describe("_scanLifetimePoolData — one figure missing", () => {
   };
 
   it("computes the compound total from a read of the whole chain", async () => {
-    // HODL and deposit saved, compounds not.
-    await _run({ totalLifetimeDepositUsd: 1704.15 });
+    // The Lifetime results saved and priced, compounds not.
+    await _run({});
     assert.equal(state.classifyCalled, true, "compounds must be classified");
-    assert.equal(state.depositCalled, false, "the saved deposit is kept");
+    assert.equal(state.pricedCalled, false, "the saved prices are kept");
     assert.equal(state.scanFromBlock, 100, "read from pool creation");
   });
 
-  it("recomputes only the deposit total when it alone is missing", async () => {
+  it("prices only the additions when their prices alone are missing", async () => {
+    state.cachedHodl = {
+      poolAddress: "0xPOOL",
+      deposits: [{ kind: "external", txHash: "0xadd" }],
+    };
     await _run({ compoundedAmount0: 12.5, compoundedAmount1: 40 });
-    assert.equal(state.depositCalled, true, "deposit must be recomputed");
+    assert.equal(state.pricedCalled, true, "the additions must be priced");
     assert.equal(state.classifyCalled, false, "the saved compounds are kept");
     assert.equal(state.scanFromBlock, 100, "read from pool creation");
   });
 
-  it("keeps the saved HODL amounts when no rebalance forced the scan", async () => {
-    await _run({ totalLifetimeDepositUsd: 1704.15 });
-    assert.equal(state.hodlComputed, false, "the cached amounts stand");
+  it("keeps the saved Lifetime results when no rebalance forced the scan", async () => {
+    await _run({});
+    assert.equal(state.hodlComputed, false, "the cached results stand");
   });
 });
 
@@ -279,7 +284,6 @@ describe("_recordScanSuccess — which requests a scan answers", () => {
   const ctx = { t0Sym: "A", t1Sym: "B", tokenIdStr: "1", tokenEmoji: "" };
   /** A state carrying both requests, mid-scan. */
   const both = () => ({
-    totalLifetimeDepositUsd: 1704.15,
     _needsFullRescan: true,
     _needsPriceRevalue: true,
   });
@@ -292,16 +296,20 @@ describe("_recordScanSuccess — which requests a scan answers", () => {
      *  with nothing left to say it is owed.
      */
     const state = both();
-    _recordScanSuccess(state, () => {}, ctx, { revalue: true });
+    _recordScanSuccess(state, () => {}, ctx, { revalue: true }, true);
     assert.equal(state._needsPriceRevalue, false, "this scan's request");
     assert.equal(state._needsFullRescan, true, "the rebalance's, kept");
   });
 
   it("publishes only the cleared request", () => {
     const patches = [];
-    _recordScanSuccess(both(), (p) => patches.push(p), ctx, {
-      fullRescan: true,
-    });
+    _recordScanSuccess(
+      both(),
+      (p) => patches.push(p),
+      ctx,
+      { fullRescan: true },
+      true,
+    );
     const [patch] = patches;
     assert.equal(patch._needsFullRescan, false);
     assert.equal(patch._needsPriceRevalue, undefined);
@@ -309,10 +317,18 @@ describe("_recordScanSuccess — which requests a scan answers", () => {
 
   it("still records readiness when it carried no request", () => {
     const state = both();
-    _recordScanSuccess(state, () => {}, ctx, {});
+    _recordScanSuccess(state, () => {}, ctx, {}, true);
     assert.equal(state.lifetimeScanComplete, true);
     assert.equal(state._needsFullRescan, true);
     assert.equal(state._needsPriceRevalue, true);
+  });
+
+  it("records the position not ready while its ledger cannot give its Lifetime figures", () => {
+    const patches = [];
+    const state = both();
+    _recordScanSuccess(state, (p) => patches.push(p), ctx, {}, false);
+    assert.equal(state.lifetimeScanComplete, false);
+    assert.equal(patches[0].lifetimeScanComplete, false);
   });
 });
 
@@ -333,7 +349,6 @@ describe("_scanLifetimePoolData — after a rebalance", () => {
     const botState = makeBotState({
       compoundedAmount0: 12.5,
       compoundedAmount1: 40,
-      totalLifetimeDepositUsd: 1704.15,
     });
     botState._needsFullRescan = true;
     await _scanLifetimePoolData(
@@ -348,16 +363,14 @@ describe("_scanLifetimePoolData — after a rebalance", () => {
     return botState;
   };
 
-  it("re-derives the lifetime HODL, since the mint took the wallet balance", async () => {
+  it("works the Lifetime results out again, and prices them", async () => {
     /*-
-     *  A rebalance mints with everything in the wallet, so coins that
-     *  arrived since the previous mint are deposits in the new NFT. Only
-     *  this step finds them, and the deposit total is built from what it
-     *  finds.
+     *  The scan reads the chain after a rebalance anyway, so the additions
+     *  another wallet paid for are worked out again from it, and priced.
      */
     await _run();
-    assert.equal(state.hodlComputed, true, "the HODL must be re-derived");
-    assert.equal(state.depositCalled, true, "the deposit total follows it");
+    assert.equal(state.hodlComputed, true, "the results are worked out");
+    assert.equal(state.pricedCalled, true, "and priced");
   });
 
   it("keeps the saved compound total, which the rebalance already credited", async () => {
@@ -396,7 +409,6 @@ describe("_scanLifetimePoolData — Re-scan Prices", () => {
   const SAVED = {
     compoundedAmount0: 12.5,
     compoundedAmount1: 40,
-    totalLifetimeDepositUsd: 1704.15,
   };
 
   /** One scan of a position whose figures are all saved. */
@@ -419,11 +431,11 @@ describe("_scanLifetimePoolData — Re-scan Prices", () => {
     botState._needsPriceRevalue = true;
     await _run(botState);
     assert.equal(state.classifyCalled, true, "Fees Compounded re-valued");
-    assert.equal(state.depositCalled, true, "Lifetime Deposit re-valued");
+    assert.equal(state.pricedCalled, true, "the additions re-priced");
     assert.equal(state.baselineRevalued, true, "HODL baseline re-valued");
   });
 
-  it("keeps the saved HODL amounts, which no price can change", async () => {
+  it("keeps the saved Lifetime results, which no price can change", async () => {
     const botState = makeBotState(SAVED);
     botState._needsPriceRevalue = true;
     await _run(botState);

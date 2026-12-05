@@ -57,9 +57,9 @@ function _ensureLoaded() {
 }
 
 /**
- * One-time migration: strip date prefix from block-scoped keys.
- * Old format: `chain-token-YYYY-MM-DDTHH:MM@blockNumber`
- * New format: `chain-token-@blockNumber`
+ * Strip the date from each block-scoped key that carries one:
+ * `chain-token-YYYY-MM-DDTHH:MM@blockNumber` becomes
+ * `chain-token-@blockNumber`.
  * On collision (same block cached on multiple dates), keep the earliest
  * `cachedAt` entry — it is most likely the original historical fetch
  * rather than a same-day current-price fallback.
@@ -67,21 +67,21 @@ function _ensureLoaded() {
  * Applied to the file read at load, and to the file read again at each
  * write, so a write does not bring back a key the load moved.
  * @param {Record<string, object>} entries  Changed in place.
- * @returns {number}  How many old keys it moved.
+ * @returns {number}  How many dated keys it moved.
  */
 function _migrateBlockKeys(entries) {
   const re = /^(.+)-\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(@\d+)$/;
   let migrated = 0;
-  for (const oldKey of Object.keys(entries)) {
-    const m = oldKey.match(re);
+  for (const datedKey of Object.keys(entries)) {
+    const m = datedKey.match(re);
     if (!m) continue;
     const newKey = `${m[1]}-${m[2]}`;
-    const oldEntry = entries[oldKey];
+    const datedEntry = entries[datedKey];
     const existing = entries[newKey];
-    if (!existing || (oldEntry.cachedAt || "") < (existing.cachedAt || "")) {
-      entries[newKey] = oldEntry;
+    if (!existing || (datedEntry.cachedAt || "") < (existing.cachedAt || "")) {
+      entries[newKey] = datedEntry;
     }
-    delete entries[oldKey];
+    delete entries[datedKey];
     migrated++;
   }
   return migrated;

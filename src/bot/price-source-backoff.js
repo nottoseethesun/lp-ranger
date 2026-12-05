@@ -20,16 +20,16 @@
  *      counter.
  *   2. **Every OTHER call slows down too.** A per-call schedule cannot
  *      do this: it restarts at its first delay for each caller, so under
- *      a sustained refusal each one rediscovers the limit from scratch.
- *      Measured on a 132-epoch rebuild: 239 retries, 131 of which gave
- *      up with no price. A figure that gave up is not a slow figure, it
- *      is a missing one — and an epoch whose price is unknown is
- *      withheld from the Per-Day table entirely.
+ *      a sustained refusal each one rediscovers the limit from scratch,
+ *      and on a long rebuild many give up with no price. A figure that
+ *      gave up is not a slow figure, it is a missing one — and an epoch
+ *      whose price is unknown is withheld from the Per-Day table
+ *      entirely.
  *
  * The second is why this module holds state. `streak` counts refusals
  * with no success between them, and the penalty doubles with it, so the
- * process as a whole backs off rather than 131 callers each waiting the
- * same insufficient ten seconds. Any success clears the streak, so an
+ * process as a whole backs off rather than each caller waiting the same
+ * insufficient ten seconds. Any success clears the streak, so an
  * isolated 429 costs nothing.
  *
  * State is keyed by SOURCE. GeckoTerminal refusing says nothing about

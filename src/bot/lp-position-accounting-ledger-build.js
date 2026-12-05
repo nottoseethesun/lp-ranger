@@ -12,9 +12,9 @@
  * A rebalance or a compound writes nothing to a ledger itself. The next
  * scan pass of any of the wallet's positions enters its moves, here,
  * before it works out the other figures. A pass follows a rebalance that
- * succeeds, and the poll after any rebalance or compound asks for one
- * while the ledgers fall short of the chain's head
- * (src/bot/deposit-count.js). The build reads every move of the
+ * succeeds, and a poll asks for one while the position's ledger is behind
+ * its last move or the wallet's balances (`ledgerFigures`,
+ * src/bot/bot-pnl-updater.js). The build reads every move of the
  * positions' coins into and out of the wallet since the ledgers' last
  * block (src/bot/wallet-transfers.js),
  * tells what each transaction was
@@ -48,13 +48,18 @@
  * nothing says any more which transactions were its own.
  *
  * **The coins in no ledger.** The deposits that wait are kept in the
- * wallet's file, beside every deposit as it came in (`received`), which
- * the Lifetime scan and the deposit count take their deposits from. The
- * other coins in no ledger are not kept: they are
+ * wallet's file. The other coins in no ledger are not kept: they are
  * what the wallet holds beyond the ledgers and the deposits that wait.
  * The build reads the wallet's balance of each coin at the block it
  * builds to, and takes away what the transactions it read brought in,
- * which gives the balance where it starts.
+ * which gives the balance where it starts. It keeps those balances in the
+ * wallet's file (`balances`), so a poll can tell whether anything has
+ * moved the coins since.
+ *
+ * **Prices.** Given a price source (`o.priceAt`), each entry of money put
+ * into a position or taken out of it that has no dollar value yet is
+ * priced after the build, under the same lock
+ * (src/bot/lp-position-accounting-ledger-prices.js).
  *
  * **The one wait.** A managed position nothing records yet cannot be
  * described, and no ledger is built while there is one: a ledger built
@@ -115,6 +120,9 @@ const {
 } = require("./lp-position-accounting-ledger-positions");
 const { cachedPoolHistory, walletPoolHistories } = require("./pool-scanner");
 const { getCachedLifetimeHodl } = require("./epoch-cache");
+const {
+  priceLedgerEntries,
+} = require("./lp-position-accounting-ledger-prices");
 
 /** What a coin's contract is asked for the wallet's balance. */
 const _BALANCE_ABI = ["function balanceOf(address) view returns (uint256)"];
@@ -334,34 +342,12 @@ async function _sendersOf(provider, hashes) {
  * @returns {object}
  */
 function _waitingRecord(d) {
-  const record = {
+  return {
     coin: d.coin,
     amount: String(d.amount),
     txHash: d.txHash,
     block: d.block,
   };
-  if (typeof d.usd === "number") record.usd = d.usd;
-  return record;
-}
-
-/**
- * The deposits a run of transactions brought, each as it came in, as the
- * wallet's file keeps them (`received`): one for each coin of each
- * deposit, a wrap's included. A transfer of nothing is no deposit.
- *
- * @param {object[]} transactions  From `ledgerTransactions`.
- * @returns {Array<{coin: string, amount: string, txHash: string,
- *   block: number}>}
- */
-function _receivedOf(transactions) {
-  return transactions
-    .filter((t) => t.kind === "deposit" && BigInt(t.amount) > 0n)
-    .map((t) => ({
-      coin: t.coin,
-      amount: String(t.amount),
-      txHash: t.txHash,
-      block: t.block,
-    }));
 }
 
 /**
@@ -417,8 +403,8 @@ function _recordReaders(o) {
  * blockchain.
  *
  * @param {object} b  What the build worked out: `named`, `files`, `full`,
- *   `participants`, `result`, `received` (the deposits it read, as they
- *   came in), `toBlock` and `dir`.
+ *   `participants`, `coins`, `result`, `balances` (the wallet's at
+ *   `toBlock`), `toBlock` and `dir`.
  * @returns {boolean}  Whether it wrote; false when a file had changed.
  */
 function _writeIfUnchanged(b) {
@@ -438,11 +424,13 @@ function _writeIfUnchanged(b) {
   const waiting = b.result.waiting.deposits
     .map(_waitingRecord)
     .sort((x, y) => x.block - y.block);
-  const received = [...(b.full ? [] : b.files.waiting.received), ...b.received];
+  const balances = Object.fromEntries(
+    b.coins.map((coin) => [coin, String(b.balances.get(_lower(coin)) ?? 0n)]),
+  );
   writeWaitingDeposits(
     b.named.blockchain,
     b.named.wallet,
-    waitingDeposits(b.toBlock, waiting, received),
+    waitingDeposits(b.toBlock, waiting, balances),
     b.dir,
   );
   const kept = new Set(b.participants.map((p) => p.key));
@@ -456,8 +444,9 @@ function _writeIfUnchanged(b) {
  * @param {object} o  `buildWalletLedgers`' options.
  * @param {object} w  The build so far: `files`, `full`, `participants`,
  *   `coins`, `txs` and `toBlock`.
- * @returns {Promise<{result: object, received: object[]}>}  The rules'
- *   answer, and the deposits the transactions brought, as they came in.
+ * @returns {Promise<{result: object, balances: Map<string, bigint>}>}
+ *   The rules' answer, and the wallet's balance of each coin at the block
+ *   the build reads to.
  */
 async function _entriesOf(o, w) {
   const told = {
@@ -484,7 +473,7 @@ async function _entriesOf(o, w) {
     positions: w.participants,
     entries,
     waiting: {
-      deposits: deposits.map((d) => ({ ...d, usd: d.usd ?? null })),
+      deposits,
       loose: _looseAtStart(
         w.coins,
         balances,
@@ -495,7 +484,7 @@ async function _entriesOf(o, w) {
     },
     transactions,
   });
-  return { result, received: _receivedOf(transactions) };
+  return { result, balances };
 }
 
 /**
@@ -537,8 +526,14 @@ async function _build(o) {
     label: "ledgers",
   });
   const w = { files, full, participants, coins, txs, toBlock };
-  const { result, received } = await _entriesOf(o, w);
-  const wrote = _writeIfUnchanged({ ...w, named, result, received, dir });
+  const { result, balances } = await _entriesOf(o, w);
+  const wrote = _writeIfUnchanged({
+    ...w,
+    named,
+    result,
+    balances,
+    dir,
+  });
   if (!wrote) return { built: false, changed: true };
   return {
     built: true,
@@ -599,6 +594,10 @@ function _logNotBuilt(who, r) {
  *   test names another.
  * @param {string} [o.recordsDir]  The folder of the positions' records;
  *   the install's unless a test names another.
+ * @param {Function} [o.priceAt]  The price source for the entries that
+ *   are money put in or taken out (`ledgerPriceAt`,
+ *   src/bot/lp-position-accounting-ledger-prices.js). Given, each entry
+ *   with no price yet is priced after the build, under the same lock.
  * @returns {Promise<{built: boolean, full?: boolean, fromBlock?: number,
  *   toBlock?: number, transactions?: number, added?: number,
  *   unknown?: Array<{key: string, why: string}>, upToDate?: boolean,
@@ -626,6 +625,17 @@ async function buildWalletLedgers(o) {
           r.added === 1 ? "y" : "ies",
         );
       else _logNotBuilt(who, r);
+      if (typeof o.priceAt === "function") {
+        const named = parseCompositeKey(o.own.key);
+        await priceLedgerEntries({
+          blockchain: named.blockchain,
+          wallet: named.wallet,
+          dir: o.dir ?? ledgersDir(),
+          provider: o.provider,
+          ethersLib: o.ethersLib,
+          priceAt: o.priceAt,
+        });
+      }
       return r;
     } catch (err) {
       log.warn(

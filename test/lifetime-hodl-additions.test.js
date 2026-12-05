@@ -9,15 +9,14 @@
  *   src/bot/lp-position-accounting-ledger-reads.js, whose own tests read
  *   a real ledger).
  *
- *   An addition the wallet paid for took coins already counted: a deposit
- *   counted when it reached the wallet, or the position's own coins, a
- *   rebalance's leftovers or fees. Counting it again would count those
+ *   An addition the wallet paid for took coins the ledger counts already:
+ *   a deposit a position used, or the position's own coins, a
+ *   rebalance's leftovers or fees. Entering it here would count those
  *   coins twice.
  *
- *   An addition another wallet paid for brought coins nothing had
- *   counted, so all of it is money put in, as an entry of its own at its
- *   own block: filed under the NFT's mint, it would be dropped whenever
- *   the saved list already held an entry there.
+ *   An addition another wallet paid for brought coins no ledger counts,
+ *   since they never passed the wallet, so all of it is money put in, as
+ *   an entry of its own at its own block.
  */
 
 const { describe, it } = require("node:test");
@@ -29,27 +28,11 @@ const {
   dlEvent,
 } = require("./helpers/lifetime-hodl-fixtures");
 
-const T0 = "0xToken0";
-const T1 = "0xToken1";
 const WALLET = "0xWallet";
 const OTHER = "0xOtherWallet";
 
-/** A position of two 8-decimal coins. */
-const POSITION = {
-  tokenId: "100",
-  decimals0: 8,
-  decimals1: 8,
-  token0: T0,
-  token1: T1,
-};
-
-/** The mint's deposit entry, as the tally records it. */
-const MINT_ENTRY = {
-  raw0: "100000000000",
-  raw1: "200000000000",
-  block: 10,
-  kind: "fresh",
-};
+/** The position: the NFT it holds. */
+const POSITION = { tokenId: "100" };
 
 /**
  * The addition's entry, as the tally records one another wallet paid for,
@@ -96,7 +79,7 @@ function sweptNft(extra = []) {
  * @param {object} [o]
  * @param {object} [o.payers]  Who paid, by transaction.
  * @param {object[]} [o.compoundHistory]  The position's compound list.
- * @param {object} [o.cachedFreshDeposits]  The saved results.
+ * @param {object} [o.cachedHodl]  The saved results.
  * @returns {Promise<{result: object, asked: string[]}>}
  */
 async function tally(events, o = {}) {
@@ -113,23 +96,19 @@ async function tally(events, o = {}) {
   const result = await computeLifetimeHodl(events, {
     rebalanceEvents: [],
     position: POSITION,
-    walletAddress: WALLET,
-    depositsIn: () => [],
     walletPaid,
     compoundHistory: o.compoundHistory,
-    cachedFreshDeposits: o.cachedFreshDeposits,
+    cachedHodl: o.cachedHodl,
   });
   return { result, asked };
 }
 
 describe("the Lifetime tally — an addition the wallet paid for", () => {
-  it("counts it as no money put in, however far it passes the NFT's fees", async () => {
+  it("enters it as no money put in, however far it passes the NFT's fees", async () => {
     const { result } = await tally(sweptNft(), {
       payers: { "0x1f4": WALLET },
     });
-    assert.strictEqual(result.amount0, 1000);
-    assert.strictEqual(result.amount1, 2000);
-    assert.deepStrictEqual(result.deposits, [MINT_ENTRY]);
+    assert.deepStrictEqual(result.deposits, []);
   });
 
   it("asks the ledger nothing for a compound LP Ranger recorded as it made it", async () => {
@@ -138,7 +117,7 @@ describe("the Lifetime tally — an addition the wallet paid for", () => {
     const { result, asked } = await tally(sweptNft(), {
       compoundHistory: [{ txHash: "0x1F4", trigger: "auto" }],
     });
-    assert.strictEqual(result.amount0, 1000);
+    assert.deepStrictEqual(result.deposits, []);
     assert.deepStrictEqual(asked, []);
   });
 
@@ -149,7 +128,7 @@ describe("the Lifetime tally — an addition the wallet paid for", () => {
       compoundHistory: [{ txHash: "0x1f4", trigger: "historical" }],
       payers: { "0x1f4": WALLET },
     });
-    assert.strictEqual(result.amount0, 1000);
+    assert.deepStrictEqual(result.deposits, []);
     assert.deepStrictEqual(asked, ["0x1f4"]);
   });
 
@@ -164,45 +143,28 @@ describe("the Lifetime tally — an addition the wallet paid for", () => {
       dlEvents: [dlEvent(1000, 1000, 1000_00000000, 2000_00000000)],
     });
     const { result, asked } = await tally(events);
-    assert.strictEqual(result.amount0, 1000);
+    assert.deepStrictEqual(result.deposits, []);
     assert.deepStrictEqual(asked, []);
   });
 });
 
 describe("the Lifetime tally — an addition another wallet paid for", () => {
-  it("counts all of it as money put in, as an entry of its own at its own block", async () => {
+  it("enters all of it as money put in, as an entry of its own at its own block", async () => {
     const { result } = await tally(sweptNft(), {
       payers: { "0x1f4": OTHER },
     });
-    assert.strictEqual(result.amount0, 1110);
-    assert.strictEqual(result.amount1, 2110);
-    assert.deepStrictEqual(result.deposits, [MINT_ENTRY, ADDITION_ENTRY]);
+    assert.deepStrictEqual(result.deposits, [ADDITION_ENTRY]);
   });
 
-  it("counts it even when it fits within the NFT's fees", async () => {
+  it("enters it even when it fits within the NFT's fees", async () => {
     const events = sweptNft();
     events.get("100").ilEvents[1] = ilEvent(5_00000000, 5_00000000, 500);
     const { result } = await tally(events, {
       payers: { "0x1f4": OTHER },
     });
-    assert.strictEqual(result.amount0, 1005);
-    assert.strictEqual(result.amount1, 2005);
-  });
-
-  it("enters it even when the saved list holds an entry at the NFT's mint", async () => {
-    /*- Filed under the mint's block, it would be dropped here: the block
-     *  is already in the saved list, the mint's own deposit. */
-    const { result } = await tally(sweptNft(), {
-      payers: { "0x1f4": OTHER },
-      cachedFreshDeposits: {
-        raw0: "0",
-        raw1: "0",
-        lastBlock: 10,
-        deposits: [MINT_ENTRY],
-      },
-    });
-    assert.deepStrictEqual(result.deposits, [MINT_ENTRY, ADDITION_ENTRY]);
-    assert.strictEqual(result.amount0, 1110);
+    assert.deepStrictEqual(result.deposits, [
+      { ...ADDITION_ENTRY, raw0: "500000000", raw1: "500000000" },
+    ]);
   });
 });
 
@@ -210,37 +172,26 @@ describe("the Lifetime tally — additions it saved before", () => {
   it("works them out again from the ledger, keeping each one's price", async () => {
     const { result } = await tally(sweptNft(), {
       payers: { "0x1f4": OTHER },
-      cachedFreshDeposits: {
-        raw0: "0",
-        raw1: "0",
-        lastBlock: 10,
+      cachedHodl: {
         deposits: [
-          MINT_ENTRY,
           { ...ADDITION_ENTRY, txHash: "0x1F4", usd: 12.5, fallback: false },
-          /*- One the rule this replaced filed under the mint. */
+          /*- One that names no transaction is not carried over. */
           { raw0: "500", raw1: "500", block: 10, kind: "external" },
         ],
       },
     });
     assert.deepStrictEqual(result.deposits, [
-      MINT_ENTRY,
       { ...ADDITION_ENTRY, usd: 12.5, fallback: false },
     ]);
   });
 
-  it("names the NFT on an entry saved before entries named one, keeping its price", async () => {
+  it("names the NFT on an entry saved without one, keeping its price", async () => {
     const { tokenId: _none, ...unnamed } = ADDITION_ENTRY;
     const { result } = await tally(sweptNft(), {
       payers: { "0x1f4": OTHER },
-      cachedFreshDeposits: {
-        raw0: "0",
-        raw1: "0",
-        lastBlock: 10,
-        deposits: [MINT_ENTRY, { ...unnamed, usd: 12.5, fallback: false }],
-      },
+      cachedHodl: { deposits: [{ ...unnamed, usd: 12.5, fallback: false }] },
     });
     assert.deepStrictEqual(result.deposits, [
-      MINT_ENTRY,
       { ...ADDITION_ENTRY, usd: 12.5, fallback: false },
     ]);
   });
@@ -248,15 +199,9 @@ describe("the Lifetime tally — additions it saved before", () => {
   it("drops one the wallet paid for after all", async () => {
     const { result } = await tally(sweptNft(), {
       payers: { "0x1f4": WALLET },
-      cachedFreshDeposits: {
-        raw0: "0",
-        raw1: "0",
-        lastBlock: 10,
-        deposits: [MINT_ENTRY, { ...ADDITION_ENTRY, usd: 12.5 }],
-      },
+      cachedHodl: { deposits: [{ ...ADDITION_ENTRY, usd: 12.5 }] },
     });
-    assert.deepStrictEqual(result.deposits, [MINT_ENTRY]);
-    assert.strictEqual(result.amount0, 1000);
+    assert.deepStrictEqual(result.deposits, []);
   });
 });
 

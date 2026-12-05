@@ -178,30 +178,6 @@ test("_wipePnlEpochs — reports an absent file without failing", async () => {
   assert.match(res.out.join("\n"), /file absent/);
 });
 
-test("_wipeLiquidityPairDetails — matches on prefix AND suffix", async () => {
-  const dir = scratch();
-  const a = cpc._abbrevScope(SCOPE);
-  const mine = `${a.bc}-${a.pm}-abcdef-${a.t0}-${a.t1}-${a.fee}`;
-  const otherFee = `${a.bc}-${a.pm}-abcdef-${a.t0}-${a.t1}-10000`;
-  const p = writeJson(dir, "pair.json", { [mine]: 1, [otherFee]: 2 });
-
-  const res = await captureConsole(() =>
-    cpc._wipeLiquidityPairDetails(SCOPE, p),
-  );
-  assert.equal(res.value, 1);
-  assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(p, "utf8"))), [
-    otherFee,
-  ]);
-});
-
-test("_wipeLiquidityPairDetails — reports an absent file", async () => {
-  const res = await captureConsole(() =>
-    cpc._wipeLiquidityPairDetails(SCOPE, path.join(scratch(), "absent.json")),
-  );
-  assert.equal(res.value, 0);
-  assert.match(res.out.join("\n"), /file absent/);
-});
-
 test("_wipeLpPositionCache — keeps other pools and preserves lastBlock", async () => {
   const dir = scratch();
   const p = path.join(dir, lpCacheName("aaaaaa"));
@@ -372,7 +348,6 @@ test("_mainPaths — defaults to the real locations", () => {
   inDir(p.poolCreationPath, "pool-creation-blocks-cache.json");
   inDir(p.geckoPath, "gecko-pool-cache.json");
   inDir(p.epochPath, "pnl-epochs-cache.json");
-  inDir(p.detailsPath, "liquidity-pair-details-cache.json");
   assert.match(p.chainsPath, /chains\.json$/);
   assert.equal(typeof p.resolveTokens, "function");
 });
@@ -420,7 +395,6 @@ function fixtureInstall() {
       [GECKO_OTHER_CHAIN]: "normal",
     }),
     epochPath: path.join(dir, "epochs.json"),
-    detailsPath: path.join(dir, "pair.json"),
   };
 }
 
@@ -496,10 +470,6 @@ test("main — full mode sweeps every surface and totals the removals", async ()
   writeJson(f.dir, path.basename(f.epochPath), {
     [`pulsechain.${FACTORY}.0xW.${TOKEN0}.${TOKEN1}.2500`]: {},
   });
-  const a = cpc._abbrevScope(SCOPE);
-  writeJson(f.dir, path.basename(f.detailsPath), {
-    [`${a.bc}-${a.pm}-abcdef-${a.t0}-${a.t1}-${a.fee}`]: {},
-  });
   fs.writeFileSync(
     path.join(f.dir, lpCacheName("aaaaaa")),
     JSON.stringify({
@@ -523,10 +493,10 @@ test("main — full mode sweeps every surface and totals the removals", async ()
 
   const out = res.out.join("\n");
   assert.match(out, /full \(every pool-scoped surface\)/);
-  assert.match(out, /across 7 surface\(s\)/);
-  /*- 1 pool-creation + 1 gecko + 1 event file + 1 epoch + 1 pair
-   *  detail + 1 lp position = 6. The seventh surface, the ledgers, holds
-   *  none here (clean-pool-cache-ledgers.test.js). */
-  assert.match(out, /Removed 6 entry\(ies\)\/file\(s\)/);
+  assert.match(out, /across 6 surface\(s\)/);
+  /*- 1 pool-creation + 1 gecko + 1 event file + 1 epoch + 1 lp
+   *  position = 5. The sixth surface, the ledgers, holds none here
+   *  (clean-pool-cache-ledgers.test.js). */
+  assert.match(out, /Removed 5 entry\(ies\)\/file\(s\)/);
   assert.equal(fs.existsSync(evFile), false);
 });

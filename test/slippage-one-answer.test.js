@@ -25,7 +25,7 @@ const assert = require("node:assert/strict");
 const { resolveSlippagePct } = require("../src/bot/slippage-resolver");
 const {
   POSITION_KEYS,
-  RETIRED_POSITION_KEYS,
+  UNUSED_POSITION_KEYS,
 } = require("../src/lib/bot-config-keys");
 
 describe("slippage is two settings, and no more", () => {
@@ -37,11 +37,11 @@ describe("slippage is two settings, and no more", () => {
     ]);
   });
 
-  it("retires the single per-position slippagePct", () => {
-    /*- Retired rather than merely unlisted, so it is dropped from
-     *  bot-config.json on the next load instead of sitting there
-     *  looking like a setting. */
-    assert.ok(RETIRED_POSITION_KEYS.includes("slippagePct"));
+  it("names the single per-position slippagePct an unused key", () => {
+    /*- Listed as unused, not merely left out of the settings, so it is
+     *  dropped from bot-config.json on the next save instead of
+     *  sitting there looking like a setting. */
+    assert.ok(UNUSED_POSITION_KEYS.includes("slippagePct"));
   });
 });
 
@@ -91,7 +91,7 @@ describe("the compound path carries the same settings the rebalance does", () =>
     for (const f of ["bot-cycle-compound.js", "bot-cycle-opts.js"]) {
       assert.ok(
         !reads.test(read(f)),
-        `${f} still reads the retired single slippagePct`,
+        `${f} reads the unused single slippagePct`,
       );
     }
   });

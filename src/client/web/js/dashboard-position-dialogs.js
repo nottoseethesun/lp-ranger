@@ -12,8 +12,8 @@
  *   another can come on screen underneath an open dialog, by the
  *   browser's Back or Forward button, say. So a switch to another
  *   position (`_activateCore`, dashboard-positions.js) closes them all,
- *   as the user ruled for every answer that is not about the position on
- *   screen: it is discarded. A rebalance moving the position to its new
+ *   as for every answer that is not about the position on screen: it is
+ *   discarded. A rebalance moving the position to its new
  *   NFT is no such switch, since the same position stays on screen; and
  *   an alert the server raises names its own position and stays open
  *   (dashboard-alerts.js).

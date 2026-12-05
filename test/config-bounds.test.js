@@ -5,10 +5,8 @@
  * @description Tests for `src/lib/config-bounds.js`, which decides whether a
  *   value an operator typed into the dashboard may be saved.
  *
- *   This is the only place that decision is made. The browser used to
- *   make it, differently per control — four settings quietly rewrote
- *   what was typed and saved the rewrite, three refused with no message,
- *   and none of it bound a request that did not come from the form. So
+ *   This is the only place that decision is made: one made in the
+ *   browser would bind only a request that came from the form. So
  *   what these tests pin is not one control's manners: it is that every
  *   dashboard-settable key has a rule, that the rule refuses rather than
  *   corrects, and that the refusal names the setting so the dashboard

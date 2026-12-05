@@ -9,11 +9,9 @@
  *   The main case: save Slippage at 2% on one position, switch to
  *   another, type a value the server refuses there. Putting back the
  *   last value the browser saw accepted would put the first position's
- *   2% there, for a second Save to store on the second position. The
- *   user, 2026-10-19: "The bot should request
- *   the correct value from the server (even if it means fetching a large
- *   json) and put that in, in order to recover the state of the form
- *   field correctly."
+ *   2% there, for a second Save to store on the second position. So the
+ *   dashboard asks the server for the right value, even when that means
+ *   fetching a large answer, and puts it back in the field.
  *
  *   Driven through the page's own Save, switch and status poll on its
  *   markup from src/client/web/index.html, with the server's answers scripted.

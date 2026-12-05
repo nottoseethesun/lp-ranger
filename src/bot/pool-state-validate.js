@@ -63,7 +63,7 @@ function validateField(field, value, predicate, rpcUrl) {
 
 /*- Address-string: must be a non-empty string that starts with `0x`.
  *  We intentionally DON'T enforce the strict 40-hex EIP-55 shape here
- *  because (a) the user's spec was datatype + not-null only, (b) some
+ *  because (a) the check is datatype + not-null only, (b) some
  *  forks return non-canonical address strings, and (c) test fixtures
  *  use sentinel addresses like `0xPOOL…` that wouldn't be valid hex
  *  but are still valid string types.  The ZeroAddress check (separate)

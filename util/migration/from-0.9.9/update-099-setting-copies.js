@@ -152,10 +152,10 @@ function _uiValuesByFile(copy) {
 
 /** Split a ui-defaults.json copy into the three files. */
 function _splitUiDefaults(root, o) {
-  const old = path.join(root, USER_DIR, "ui-defaults.json");
+  const uiDefaults = path.join(root, USER_DIR, "ui-defaults.json");
   const into = {};
   try {
-    const copy = readJson(old);
+    const copy = readJson(uiDefaults);
     if (copy === null) return [];
     Object.assign(into, _uiValuesByFile(copy));
     // A value the operator already set in a new file is kept.
@@ -172,7 +172,10 @@ function _splitUiDefaults(root, o) {
       `ui-defaults.json: ${o.verb("moved", "would move")} its settings to ${file}`,
   );
   if (o.dryRun)
-    return [...lines, "ui-defaults.json: would move it to tmp/, unread now"];
+    return [
+      ...lines,
+      "ui-defaults.json: would move it to tmp/, since LP Ranger does not read it",
+    ];
   for (const [file, values] of Object.entries(into))
     writeJson(path.join(root, USER_DIR, file), values);
   const kept = path.join(
@@ -181,10 +184,10 @@ function _splitUiDefaults(root, o) {
     `ui-defaults.pre-migration-${o.stamp}.json`,
   );
   fs.mkdirSync(path.dirname(kept), { recursive: true });
-  fs.renameSync(old, kept);
+  fs.renameSync(uiDefaults, kept);
   return [
     ...lines,
-    `ui-defaults.json: moved it to tmp/${path.basename(kept)}, since this release reads it no more`,
+    `ui-defaults.json: moved it to tmp/${path.basename(kept)}, since LP Ranger does not read it`,
   ];
 }
 

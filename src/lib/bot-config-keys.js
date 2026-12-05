@@ -7,10 +7,10 @@
  *   and which are the bot's records, kept in
  *   `app-data/position-records.json`, and what each one means.
  *
- *   Pure data, no dependencies. Split out of `bot-config-v2.js` at the
- *   500-line cap, and the right seam besides: the openapi-sync gate and
- *   a util migration (util/migration/from-0.9.9/) ask only "what keys are
- *   there?" and have no business loading the config machinery to find out.
+ *   Pure data, no dependencies, apart from `bot-config-v2.js`: the
+ *   openapi-sync gate and a util migration (util/migration/from-0.9.9/)
+ *   ask only "what keys are there?" and have no business loading the
+ *   config machinery to find out.
  */
 
 "use strict";
@@ -28,16 +28,16 @@ const GLOBAL_KEYS = [
    *  old address.  That belongs to a fresh install.  See
    *  docs/configuration.md § "Contract Addresses".
    *
-   *  A value in bot-config.json is retired (`RETIRED_GLOBAL_KEYS`):
-   *  nothing reads it, the next save drops it, and POST /api/config does
-   *  not accept one. */
+   *  A value of either in bot-config.json is unused
+   *  (`UNUSED_GLOBAL_KEYS`): nothing reads it, the next save drops it,
+   *  and POST /api/config does not accept one. */
   "rpcUrls",
   /*-
    *  Whether the stored Moralis key may be used.  Separate from whether
    *  a key exists: an operator whose quota has run out wants the calls
    *  to stop without throwing the key away and pasting it back later.
-   *  Default true, so a key that has never been toggled behaves exactly
-   *  as it did before this setting existed.
+   *  Default true, so a stored key is used until the operator turns it
+   *  off.
    */
   "moralisEnabled",
   /*-
@@ -130,8 +130,8 @@ const GLOBAL_KEYS = [
  *   cold start is actually cold rather than cold for the scan caches only.
  *
  * Not included, deliberately: settings, and values recorded live that a
- * scan cannot reproduce — `residuals` (collected minus minted at each
- * rebalance) and `lastCompoundAt` (the auto-compound throttle).
+ * scan cannot reproduce — `lastCompoundAt` (the auto-compound throttle)
+ * and `failedMoveGas` (the gas failed moves paid).
  *
  * Nor is `compoundHistory`. A scan does rebuild it, but its entries also
  * carry what the bot recorded when each compound happened: whether it was
@@ -148,25 +148,18 @@ const CHAIN_DERIVED_POSITION_KEYS = Object.freeze([
   "nftGasWeiByTokenId",
   "hodlBaseline",
   "lifetimeHodlAmounts",
-  "totalLifetimeDepositUsd",
-  /*-
-   *  Travels with the total: a stale "fallback price was used" flag left
-   *  behind would mislabel the freshly rebuilt deposit.
-   */
-  "depositUsedFallback",
 ]);
 
 /**
  * A position's records: what the bot worked out or logged about it, as
  * against a setting, which the operator chooses. The chain-derived ones
- * above, less the retired `lifetimeHodlAmounts`; `compoundHistory`, which
+ * above, less `lifetimeHodlAmounts`, which nothing reads; `compoundHistory`, which
  * a scan rebuilds while keeping what the bot recorded live in it; and
- * three the bot records live that no scan can reproduce: `residuals`
- * (collected minus minted at each rebalance), `lastCompoundAt` (the
- * auto-compound spacing) and `failedMoveGas` (the gas each failed
- * rebalance or compound paid, with when: src/bot/spent-gas.js). Reload Current
- * Position clears the chain-derived ones for its rebuild, which also
- * replaces `compoundHistory`, and leaves those three alone.
+ * two the bot records live that no scan can reproduce: `lastCompoundAt`
+ * (the auto-compound spacing) and `failedMoveGas` (the gas each failed
+ * rebalance or compound paid, with when: src/bot/spent-gas.js). Reload
+ * Current Position clears the chain-derived ones for its rebuild, which
+ * also replaces `compoundHistory`, and leaves those two alone.
  *
  * They are kept in `app-data/position-records.json`, apart from the
  * settings in bot-config.json (src/lib/util/position-records.js), and each is saved
@@ -176,15 +169,12 @@ const CHAIN_DERIVED_POSITION_KEYS = Object.freeze([
  */
 const RECORD_POSITION_KEYS = Object.freeze([
   "hodlBaseline",
-  "residuals",
   "compoundHistory",
   "compoundedAmount0",
   "compoundedAmount1",
   "nftGasWeiByTokenId",
   "nftCompoundedAmountsByTokenId",
   "lastCompoundAt",
-  "totalLifetimeDepositUsd",
-  "depositUsedFallback",
   "failedMoveGas",
 ]);
 
@@ -203,14 +193,14 @@ const RECORD_POSITION_KEYS = Object.freeze([
  * operators open and read. `saveConfig` drops them from every slot on
  * the next write, except a running slot the drop would leave holding its
  * status alone, which keeps them until a save gives it real content
- * (`_stripRetiredKeys`, src/lib/bot-config-v2.js). They carry no
+ * (`_dropUnusedKeys`, src/lib/bot-config-v2.js). They carry no
  * information the app wants back: the compound totals' replacement is
  * re-derived from the chain, never from these.
  *
  * This is not a migration and must not grow into one. A key belongs
  * here only once it has no reader anywhere.
  */
-const RETIRED_POSITION_KEYS = Object.freeze([
+const UNUSED_POSITION_KEYS = Object.freeze([
   "totalCompoundedUsd",
   "nftCompoundedUsdByTokenId",
   "collectedFeesUsd",
@@ -246,28 +236,25 @@ const RETIRED_POSITION_KEYS = Object.freeze([
 /**
  * Global-section keys the app does not read or write, dropped from
  * `bot-config.json` on the next save on the same terms as
- * `RETIRED_POSITION_KEYS`: nothing reads them, and nothing is carried
+ * `UNUSED_POSITION_KEYS`: nothing reads them, and nothing is carried
  * over from them.
  */
-const RETIRED_GLOBAL_KEYS = Object.freeze([
+const UNUSED_GLOBAL_KEYS = Object.freeze([
   /*-
-   *  The rebalance trigger's type. It was saved through
-   *  `POST /api/config` with no control on the page, and only one type,
-   *  out of range, ever existed. Nothing read it.
+   *  A rebalance trigger's type. No control on the page sets one, and
+   *  nothing reads it.
    */
   "triggerType",
   /*-
-   *  The position manager's and the pool factory's addresses, saved by
-   *  Bot Settings fields that releases from April to September 2026
-   *  offered. The bot takes both from `.env` and chains.json, and the
-   *  dashboard takes a position's contract from its key.
+   *  The position manager's and the pool factory's addresses. The bot
+   *  takes both from `.env` and chains.json, and the dashboard takes a
+   *  position's contract from its key.
    */
   "positionManager",
   "factory",
   /*-
-   *  The single rpc address that releases before September 2026 saved
-   *  whenever the rpc field changed or one of its presets was clicked.
-   *  The list in `rpcUrls` replaced it, and nothing reads it.
+   *  A single rpc address. The rpc endpoints are the list in `rpcUrls`,
+   *  and nothing reads this one.
    */
   "rpcUrl",
 ]);
@@ -333,19 +320,16 @@ const POSITION_KEYS = [
    *  (0.75 as shipped, overridable by the operator's copy), which is a
    *  default and not a per-position setting.
    *
-   *  There was a third, `slippagePct` saved per position, left behind
-   *  when the single Slippage row became two. It was dormant for
-   *  rebalances and still honoured by compounds, so one position could
-   *  swap at two different slippages depending on which move it was
-   *  making. Retired: `RETIRED_POSITION_KEYS` drops it on the next
-   *  save, and nothing reads it in the meantime.
+   *  A `slippagePct` in a position's slot is unused
+   *  (`UNUSED_POSITION_KEYS`): nothing reads it, and the next save drops
+   *  it. Read by one kind of move and not the other, it would have one
+   *  position swap at two slippages, depending on the move it makes.
    */
   "slippagePctToken0",
   "slippagePctToken1",
   "minRebalanceIntervalMin",
   "maxRebalancesPerDay",
   "hodlBaseline",
-  "residuals",
   "initialDepositUsd",
   "priceOverride0",
   "priceOverride1",
@@ -387,15 +371,6 @@ const POSITION_KEYS = [
   "nftCompoundedAmountsByTokenId",
   "lastCompoundAt",
   "offsetToken0Pct",
-  /*-
-   *  Lifetime deposit (USD) and the "fallback price source was used" flag
-   *  produced by `computeDepositUsd` in `bot-hodl-scan.js`.  Persisted so
-   *  that the disk-as-source-of-truth gate in `_scanLifetimePoolData` can
-   *  read them on the next bot start and skip a redundant deposit
-   *  recompute.
-   */
-  "totalLifetimeDepositUsd",
-  "depositUsedFallback",
   /*-
    *  The gas each failed rebalance or compound paid, with when
    *  (`src/bot/spent-gas.js`): no chain scan finds it, so it is a record the
@@ -494,8 +469,8 @@ module.exports = {
   SETTING_POSITION_KEYS,
   RECORD_POSITION_KEYS,
   CHAIN_DERIVED_POSITION_KEYS,
-  RETIRED_POSITION_KEYS,
-  RETIRED_GLOBAL_KEYS,
+  UNUSED_POSITION_KEYS,
+  UNUSED_GLOBAL_KEYS,
   hasCompoundedTotal,
   isRecordedCoinTotal,
 };

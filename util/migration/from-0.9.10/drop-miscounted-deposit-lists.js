@@ -1,66 +1,52 @@
 "use strict";
 
 /**
- * @file util/migration/from-0.9.10/drop-old-deposit-lists.js
+ * @file util/migration/from-0.9.10/drop-miscounted-deposit-lists.js
  * @description
- * A migration step: take out each saved deposit list in a shape the
- * Lifetime scan does not build, with the Total Lifetime Deposit priced
- * from it, so the next start builds the list again from the blockchain
- * and prices it again.
+ * A migration step: take out each saved deposit list in either of the
+ * two shapes below, with the saved Total Lifetime Deposit of each
+ * position in its pool, so no start reads them.
  *
- * For each pool a position is in, LP Ranger keeps the list of every
- * deposit into it, each with its coins and the block it is priced at, in
- * `app-data/scan-cache/pnl-epochs-cache.json`: once as the Lifetime
- * figures read it (`lifetimeHodlAmounts`), and once as the next scan's
- * starting point (`freshDeposits`). Total Lifetime Deposit adds the list
- * up, priced, and the position's records keep that dollar figure
- * (`totalLifetimeDepositUsd`, `app-data/position-records.json`); the
- * Lifetime IL/G measures against the list's coins.
+ * Such a list is a pool's entry in
+ * `app-data/scan-cache/pnl-epochs-cache.json`, kept twice: as
+ * `lifetimeHodlAmounts` and as `freshDeposits`. The dollar figure priced
+ * from it is a position's record `totalLifetimeDepositUsd` in
+ * `app-data/position-records.json`. LP Ranger builds neither now: its
+ * Lifetime results hold only the additions another wallet paid for
+ * (src/bot/lifetime-hodl.js), and Total Lifetime Deposit is worked out at
+ * each poll from the position's LP Position Accounting Ledger. An install
+ * this old also clears every scan cache before its first start (README,
+ * Step Ten), which removes the lists whole and the record with them.
  *
  * The step takes out a list in either of two shapes:
  *
  * - **Deposits summed at a mint**: the deposits a rebalance's mint took
- *   in, summed into one entry at the mint's block, so Total Lifetime
- *   Deposit prices them all at the mint's day. Such a sum can also hold
- *   the coins another managed pool's rebalance or compound brought the
- *   wallet, when the two pools share a coin. The Lifetime scan enters
- *   each deposit on its own, at its own block and naming its transaction
- *   (src/bot/lifetime-hodl.js), and counts no transaction the wallet sent
- *   itself as a deposit (`_mayBeDeposit`,
- *   src/bot/lp-position-accounting-ledger-transactions.js).
+ *   in, summed into one entry at the mint's block. Such a sum can also
+ *   hold the coins another managed pool's rebalance or compound brought
+ *   the wallet, when the two pools share a coin.
  * - **An addition filed at a mint**: an addition of liquidity to a
  *   position NFT after its mint, filed at the NFT's mint block with
- *   nothing to mark it, which can count a compound's coins a second
- *   time. The Lifetime scan counts an addition as money put in only when
- *   another wallet paid for it.
+ *   nothing to mark it, which can count a compound's coins a second time.
  *
- * A saved list's entries are kept as they are, so neither would change
- * until the list was built again. Each is found from the list
- * alone. A list keeps beside it the total of the deposits rebalances took
- * in (`raw0`, `raw1`; the deposit count's entries join that total too).
- * Summed deposits leave that total larger than the entries naming their
- * transaction add up to (`sumsDepositsAtAMint`), and a filed addition
- * makes the list add up to more than its first position NFT's mint plus
- * that total (`countsCoinsTwice`). For a list holding either, this step
- * removes both of its copies, and the saved Total Lifetime Deposit of
- * each position in that pool. The saved figure has to go too: a start
- * that builds a list from nothing prices it only when no figure is saved,
- * a guard against a partial list overwriting a whole one
- * (`_resolveDiskState`, src/bot/bot-recorder-lifetime.js). The first start
- * then builds the list from the blockchain and prices it, which takes
- * minutes for a position rather than the hour Reload Current Position
- * takes. Nothing else changes: the pool's per-day P&L history stays, and
- * so does every other figure and file. A list holding only its first
- * mint stays too, since the Lifetime scan builds the same one.
+ * Each is found from the list alone. A list keeps beside it the total of
+ * the deposits rebalances took in (`raw0`, `raw1`). Summed deposits leave
+ * that total larger than the entries naming their transaction add up to
+ * (`sumsDepositsAtAMint`), and a filed addition makes the list add up to
+ * more than its first position NFT's mint plus that total
+ * (`countsCoinsTwice`). For a list holding either, this step removes
+ * both of its copies, and the saved Total Lifetime Deposit of each
+ * position in that pool. Nothing else changes: the pool's per-day P&L
+ * history stays, and so does every other figure and file. A list holding
+ * only its first mint stays too.
  *
  * A pool's positions are the ones whose position NFT its saved rebalance
  * history names (the event caches, `event-cache-<chain's tag>-…json`). A
  * pool with no history saved keeps its list, since its positions' figures
- * cannot be found, and the report says to reload it. The records are
+ * cannot be found, and the report says the scan-cache clearing the update
+ * asks for takes it out (README, Step Ten). The records are
  * written before the list is removed, so a run cut off between the two
- * leaves a list priced again on the next start, and the step finds it
- * again on the next run. A list the Lifetime scan built holds neither
- * shape, so a second run finds nothing to remove.
+ * leaves the list for the next run to find again. A run finds neither
+ * shape where it removed them, so a second run finds nothing to remove.
  *
  * Runs on Node built-ins and the dependency-free src/lib/composite-key.js,
  * like the rest of the migration.
@@ -324,8 +310,8 @@ function _reasonFor(entry) {
 }
 
 /**
- * The pools whose deposit list the Lifetime scan builds otherwise, each
- * with what its list holds.
+ * The pools whose deposit list holds either shape, each with what its
+ * list holds.
  *
  * @param {object} cache  The epoch cache.
  * @returns {Array<[string, string]>}  The pool's key and `_reasonFor`'s
@@ -351,15 +337,15 @@ function _save(root, file, value, o) {
 }
 
 /**
- * Take each deposit list the Lifetime scan builds otherwise out of the
- * scan cache, with its positions' saved Total Lifetime Deposit.
+ * Take each deposit list that holds either shape out of the scan cache,
+ * with its positions' saved Total Lifetime Deposit.
  *
  * @param {object} o
  * @param {string} o.root     The install's folder.
  * @param {boolean} o.dryRun  Report what would come out, and change nothing.
  * @returns {string[]}  A line for each list and figure taken out, or left.
  */
-function dropOldDepositLists({ root, dryRun }) {
+function dropMiscountedDepositLists({ root, dryRun }) {
   const o = migrationOptions(dryRun);
   const cacheFile = path.join(root, _SCAN_CACHE, _EPOCH_CACHE);
   let cache;
@@ -384,7 +370,7 @@ function dropOldDepositLists({ root, dryRun }) {
     const name = _poolName(pool, names);
     if (nfts === undefined) {
       cacheLines.push(
-        `${_EPOCH_CACHE}: the deposit list of ${name} ${reason}, but no saved rebalance history names its position, so it is left as it was; click Reload Current Position on that position`,
+        `${_EPOCH_CACHE}: the deposit list of ${name} ${reason}, but no saved rebalance history names its position, so it is left as it was; the scan-cache clearing the update asks for before the first start takes it out (README, Step Ten)`,
       );
       continue;
     }
@@ -403,7 +389,7 @@ function dropOldDepositLists({ root, dryRun }) {
 }
 
 module.exports = {
-  dropOldDepositLists,
+  dropMiscountedDepositLists,
   countsCoinsTwice,
   sumsDepositsAtAMint,
 };

@@ -47,7 +47,7 @@ async function loadCache(cache, cacheKey, fromBlock) {
      *  `mintSchemaVersion: 2`, so later runs read on from it. */
     if (cached.mintSchemaVersion !== 2) {
       log.info(
-        "[event-scanner] mintSchemaVersion migration: dropping old-schema cache (%s events, firstMintTs=%s) — forcing full re-scan from block %d",
+        "[event-scanner] the cached history has no mintSchemaVersion 2 (%s events, firstMintTs=%s), so the pool's history is read again from block %d",
         cached.events?.length ?? 0,
         cached.firstMintTimestamp ?? "null",
         fromBlock,
@@ -55,10 +55,11 @@ async function loadCache(cache, cacheKey, fromBlock) {
       return { cachedEvents: [], scanFrom: fromBlock };
     }
     /*- A rebalance recorded with no block cannot place its mint. The
-     *  deposit count would not run for the position, the Lifetime scan's
-     *  check of its deposits would take them for counted, and the
-     *  division of a deposit between positions would put the mint at
-     *  block 0. The chain names every block, so the pool's history is
+     *  check that the position's LP Position Accounting Ledger is built
+     *  past its last move would pass that rebalance by (`lastMoveBlock`,
+     *  src/bot/lp-position-accounting-ledger-figures.js), and the
+     *  Rebalance entry's figures would wait for a block never named. The
+     *  chain names every block, so the pool's history is
      *  read again, once: every record that read writes carries its block.
      *  Such a record can only be the bot's own append of a rebalance whose
      *  result named no block (`appendToPoolCache`, src/bot/pool-scanner.js). */
@@ -78,9 +79,9 @@ async function loadCache(cache, cacheKey, fromBlock) {
       evts.firstMintTimestamp = cached.firstMintTimestamp;
     if (cached.firstMintBlockNumber)
       evts.firstMintBlockNumber = cached.firstMintBlockNumber;
-    /*- Absent on caches written before this field existed.  Consumers
+    /*- Absent on a cache that holds no first mint's id.  Consumers
      *  treat a missing id as "cannot attribute the first mint" and fall
-     *  back to reading it from chain, so an old cache degrades rather
+     *  back to reading it from chain, so such a cache degrades rather
      *  than mis-attributing. */
     if (cached.firstMintTokenId)
       evts.firstMintTokenId = cached.firstMintTokenId;

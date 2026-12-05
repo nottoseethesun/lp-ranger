@@ -137,7 +137,6 @@ describe("a rebalance whose log cannot be read or written", () => {
       },
       [RECORDER]: {
         _closePnlEpoch: async () => {},
-        _recordResidual: () => {},
         _applyRebalanceResult: (_deps, result) => applied.push(result),
       },
       [PNL]: { fetchTokenPrices: async () => ({ price0: 1, price1: 1 }) },

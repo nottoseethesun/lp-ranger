@@ -168,7 +168,7 @@ function createAutoStartManagedPositions(deps) {
    * src/bot/position-states.js): its saved status `stopped`, its other
    * settings kept for history, and its auto-compound off, so a later
    * Manage, which re-opens it, does not find it on. It comes off at once,
-   * without the retire's wait (the user's ruling, 2026-11-25): that wait
+   * without the retire's wait: that wait
    * is the owner's time to rescue a stopped rebalance, which rests on
    * state the bot keeps only in memory, and a restart has cleared it.
    *

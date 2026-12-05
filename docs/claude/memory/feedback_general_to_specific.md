@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: feedback
   originSessionId: 01dbcc05-c2af-4091-ac37-493cbfdfa591
-  modified: 2026-12-03T16:26:02.304Z
+  modified: 2026-12-05T06:04:08.019Z
 ---
 
 # Explaining to the user
@@ -241,3 +241,22 @@ visibly absent. When a log-only signal matters operationally, that is a
 sign the UI is missing something, not that the operator should learn to
 grep. Related: [[feedback_no_internal_constants_in_design_talk]],
 [[project_unmanaged_na_principle]], [[feedback_keep_browser_logs]].
+
+## a decision put to the user explains itself
+
+A choice offered in a plan says, in operator terms: what the thing is,
+what happens on the user's install if nothing is done, and what each
+option means for them. Internal names (`UNUSED_POSITION_KEYS`, "the
+records check") are evidence for after that, never the explanation.
+
+**Why:** the user, 2026-12-04, on a plan's decision about the old
+`residuals` record ("the startup check would refuse every records file
+that still holds one ... list it as an unused record"): "You'll have to
+explain much better." The second draft said what the file is, that LP
+Ranger checks it at every start, that the start would then refuse on
+every install that ever rebalanced, and what each option does; the user
+then ruled.
+
+**How to apply:** before offering options, write the consequence of
+doing nothing as a step the operator would see. If an option needs an
+internal name to make sense, the explanation is not done yet.

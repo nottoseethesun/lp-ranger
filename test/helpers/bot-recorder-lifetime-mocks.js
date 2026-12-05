@@ -16,10 +16,13 @@
  *   - `scanError`         an Error for the chain read to throw
  *   - `duringRead`        run as the chain read is served, standing in
  *                         for what else the bot does while a scan runs
+ *   - `ledgerReady`       whether the position's LP Position Accounting
+ *                         Ledger can give its Lifetime figures, as
+ *                         `ledgerReady` answers it
  *
  * and observations through the same object:
  *
- *   - `scanCalled` / `classifyCalled` / `depositCalled` / `hodlComputed` /
+ *   - `scanCalled` / `classifyCalled` / `pricedCalled` / `hodlComputed` /
  *     `baselineRevalued`
  *   - `classifyOpts`    the options `classifyCompounds` was last given
  *   - `scanCount`       how many chain reads `fetchAllNftEvents` served
@@ -63,10 +66,12 @@ function resetState() {
   state.scanOpts = null;
   state.classifyCalled = false;
   state.classifyOpts = null;
-  state.depositCalled = false;
+  state.pricedCalled = false;
+  state.ledgerReady = true;
   state.hodlComputed = false;
   state.baselineRevalued = false;
-  state.cachedHodl = { poolAddress: "0xPOOL" };
+  // Saved results with no addition another wallet paid for: all priced.
+  state.cachedHodl = { poolAddress: "0xPOOL", deposits: [] };
   state.currentPrices = { price0: 1, price1: 1 };
   state.compoundResult = {
     compounds: [],
@@ -134,13 +139,16 @@ function _installMocks() {
           state.hodlComputed = true;
           return {};
         },
-        computeDepositUsd: async () => {
-          state.depositCalled = true;
+        priceAdditions: async () => {
+          state.pricedCalled = true;
         },
         revalueHodlBaseline: async () => {
           state.baselineRevalued = true;
         },
       };
+    }
+    if (id === "./lp-position-accounting-ledger-figures") {
+      return { ledgerReady: () => state.ledgerReady };
     }
     if (id === "./pool-creation-block") {
       return {

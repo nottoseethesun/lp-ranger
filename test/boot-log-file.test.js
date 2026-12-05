@@ -173,9 +173,9 @@ describe("_readLoggingConfig", () => {
 
   it("tells a shipped logging.json that is not valid JSON by its full path and as not valid JSON, naming no cause the error does not show", () => {
     /*-
-     *  Read before the settings check, it stops LP Ranger at once (the
-     *  user's ruling, 2026-11-27: "avoid a false negative of 'can't read
-     *  file or disk full' if that's not the case"). The handler a program
+     *  Read before the settings check, it stops LP Ranger at once, saying
+     *  the cause the error shows, never "can't read file or disk full"
+     *  where that is not the case. The handler a program
      *  sets, its stop, and the log are stand-ins, put back after.
      */
     const { handleFileProblemsWith } = require("../src/lib/file-problem");

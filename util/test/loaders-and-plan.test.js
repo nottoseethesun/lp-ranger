@@ -88,7 +88,6 @@ test("_printPlan — lists every field that will be cleared", async () => {
     totalCompoundedUsd: 277.05,
     compoundHistory: [{}, {}, {}],
     lastCompoundAt: "2026-07-18T04:08:36Z",
-    totalLifetimeDepositUsd: 2500,
   };
   const { out } = await captureConsole(() =>
     _printPlan(KEY, pos, ["pool.key.one"], { "clear-hodl": true }),
@@ -105,11 +104,13 @@ test("_printPlan — lists every field that will be cleared", async () => {
     "position.totalCompoundedUsd",
     "position.compoundHistory",
     "position.lastCompoundAt",
-    "position.totalLifetimeDepositUsd",
-    "position.depositUsedFallback",
   ]) {
     assert.ok(text.includes(field), `plan must name ${field}`);
   }
+  assert.ok(
+    !text.includes("totalLifetimeDepositUsd"),
+    "no Total Lifetime Deposit is saved to clear",
+  );
   assert.match(text, /lifetimeHodlAmounts/);
   assert.match(text, /pool\.key\.one/);
 });

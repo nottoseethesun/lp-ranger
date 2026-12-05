@@ -52,8 +52,8 @@ export async function runReopenFlow(active, opts) {
     /*- Server returns 503 + `wallet-read-unavailable` when the RPC /
      *  Moralis read couldn't complete after the retry budget was
      *  exhausted.  Surface in a dedicated modal that tells the user
-     *  to try again in 10+ minutes (per the user-approved wording)
-     *  rather than the generic alert, so the failure mode is
+     *  to try again in 10+ minutes rather than the generic alert, so
+     *  the failure mode is
      *  recoverable without a restart. */
     if (res.status === 503 && body.error === "wallet-read-unavailable") {
       _showWalletReadUnavailableModal(body, active, formatPositionSpec);

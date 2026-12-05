@@ -121,7 +121,7 @@ pin a meaningless input as if it were correct:
 - `app-config/user-configurable/bot-config.backup.json` — automatic snapshot
 - `app-config/user-configurable/wallet.json` — encrypted wallet key
 - `app-config/user-configurable/api-keys.json` — encrypted third-party API keys (Moralis, Telegram, etc.)
-- `app-data/position-records.json` — each position's records: HODL baseline, compound history, gas, deposits, residuals
+- `app-data/position-records.json` — each position's records: HODL baseline, compound history, gas, last compound time, failed moves' gas
 - `app-data/rebalance_log.json` — historical rebalance event log
 - `app-data/pool-daily-counts.json` — each pool's rebalances today, which keep Max Rebalances / Day across a restart
 

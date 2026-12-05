@@ -154,7 +154,7 @@ describe("the figures", () => {
   });
 
   it("say an OOR timeout of 0 is Turned Off, not a duration of none", () => {
-    // The user, 2026-10-18: 0 means "Turned Off", worded so in the UI.
+    // 0 means "Turned Off", worded so in the UI.
     const at = (rebalanceTimeoutMin) =>
       helpFigures({
         botDefaults: { ...BOT, rebalanceTimeoutMin },

@@ -82,13 +82,13 @@ describe("buildRebalanceOpts — rebalanceRangeWidthPct source", () => {
     const opts = buildRebalanceOpts(deps, staleState);
     assert.ok(
       !("customRangeWidthPct" in opts),
-      "state.customRangeWidthPct must not leak into opts anymore",
+      "state.customRangeWidthPct must not leak into opts",
     );
   });
 
   it("preserves the other opts fields (slippage, offset, gasFeePct, symbols)", () => {
-    /*- Sanity check: the seam refactor didn't disturb any other
-     *  option the rebalancer consumes. */
+    /*- Sanity check: the seam leaves every other option the
+     *  rebalancer consumes as it is. */
     const deps = makeDeps((k) => {
       if (k === "slippagePctToken1") return 1.25;
       if (k === "offsetToken0Pct") return 60;
@@ -131,7 +131,7 @@ describe("buildRebalanceOpts — per-token slippage source", () => {
     assert.strictEqual(opts.slippagePctToken1, 0.5);
   });
 
-  it("omits both when unset (legacy single-slippage path)", () => {
+  it("omits both when unset (the default slippage)", () => {
     /*- When neither per-token field is set, the opts
      *  MUST NOT carry either key.  The presence of either key is what
      *  the resolver uses to detect opt-in.  A stray `undefined` value
@@ -250,9 +250,8 @@ describe("buildRebalanceOpts — the Range section's No Override toggle", () => 
     assert.equal(opts.offsetToken0Pct, CENTERED_OFFSET);
   });
 
-  it("a slot saved before the toggle existed keeps applying its settings", () => {
-    /*- Upgrade path.  `rangeOverrideEnabled` is absent because the key
-     *  did not exist when this position was configured; the derive tier
+  it("a slot with no toggle saved keeps applying its settings", () => {
+    /*- `rangeOverrideEnabled` is absent from the slot; the derive tier
      *  must keep the user's width in force rather than silently
      *  switching a live position to preserve-range. */
     const opts = buildRebalanceOpts(
@@ -294,7 +293,7 @@ describe("buildRebalanceOpts — fullRangeRebalanceEnabled source", () => {
     assert.ok(!("fullRangeRebalanceEnabled" in opts));
   });
 
-  it("only accepts strict boolean true (regression guard on truthy coercion)", () => {
+  it("only accepts strict boolean true, not a truthy value", () => {
     /*- Non-boolean truthy values like "true" or 1 must NOT enable
      *  full-range — safety measure so a stray string in bot-config.json
      *  can't accidentally force full-range rebalances. */

@@ -78,12 +78,11 @@ describe("Manage's re-open flag propagation", () => {
      *  retire timer instead of letting the rebalance pipeline run on
      *  the drained NFT.
      *
-     *  As of the "Migrate Rebalance UI dialog into Bot Settings" plan,
-     *  the range-width override is a persistent per-position config
-     *  key (`rebalanceRangeWidthPct` POSITION_KEY) — no longer sent in
-     *  the request body and no longer stamped on state.  Even if a
-     *  stale caller sends `customRangeWidthPct` in the body, this
-     *  test asserts state stays clean of it. */
+     *  The range-width override is a persistent per-position config
+     *  key (`rebalanceRangeWidthPct` POSITION_KEY), not sent in the
+     *  request body and not stamped on state.  Even if a caller sends
+     *  `customRangeWidthPct` in the body, this test asserts state stays
+     *  clean of it. */
     let stateAtStartPosition = null;
     const dc = _makeDiskConfig();
     const deps = _makeRouteDeps({
@@ -320,8 +319,8 @@ describe("Manage's re-open flag propagation", () => {
 
 describe("a re-open of a position that still holds liquidity", () => {
   /*-
-   *  The user's ruling, 2026-11-25: a position whose NFT holds liquidity
-   *  is managed with no re-open rebalance, its Bot Settings deciding when
+   *  A position whose NFT holds liquidity is managed with no re-open
+   *  rebalance, its Bot Settings deciding when
    *  it rebalances. The page sends a re-open only for a position its list
    *  shows closed, which can be out of date.
    */

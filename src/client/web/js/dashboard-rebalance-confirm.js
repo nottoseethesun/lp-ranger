@@ -2,12 +2,9 @@
  * @file dashboard-rebalance-confirm.js
  * @description Mild-IL confirmation modal for the Rebalance action.
  *
- * Replaces the "Rebalance with Updated Range" modal shell that used to
- * live in `dashboard-throttle-rebalance.js`.  Range width is now a
- * persistent per-position config value (see the "Migrate Rebalance UI
- * dialog into Bot Settings" plan) — this modal's only job is to warn
- * about the impermanent-loss impact of a manual rebalance before
- * firing the request.
+ * Range width is a persistent per-position setting, in Bot Settings,
+ * so this modal's only job is to warn about the impermanent-loss
+ * impact of a manual rebalance before firing the request.
  *
  * Exports:
  *  - `openRebalanceConfirm()`    — Mission-Control-button handler

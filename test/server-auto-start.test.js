@@ -184,8 +184,7 @@ describe("the start-up", () => {
   it("starts no position without the shared signer, and leaves each on the list", async (t) => {
     /*-
      *  A position started without it would keep a nonce counter of its
-     *  own, and two counters for one wallet pick the same nonce (the
-     *  user's ruling, 2026-11-25).
+     *  own, and two counters for one wallet pick the same nonce.
      */
     const keys = [keyOf(101), keyOf(102)];
     const s = startUp({ keys, signerFails: true });
@@ -332,8 +331,8 @@ describe("a saved position that cannot be managed", () => {
   it("comes off the list when it is closed, its auto-compound off", async (t) => {
     /*-
      *  A closed position comes off at once, as the drain retire takes one
-     *  off after its wait, rather than holding its pool through that wait
-     *  (the user's ruling, 2026-11-25). Its auto-compound goes off as the
+     *  off after its wait, rather than holding its pool through that
+     *  wait. Its auto-compound goes off as the
      *  retire's does, so a later Manage, which re-opens it, does not find
      *  it on.
      */

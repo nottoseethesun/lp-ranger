@@ -7,8 +7,8 @@
  *   built over its positions' states and the positions whose start is
  *   under way (src/bot/position-manager.js `startingKeys`), as the
  *   server asks them. Both are refused while a rebalance or compound is
- *   under way or a position is starting, naming it (the user's design,
- *   2026-11-27: refuse, never wait). The test helpers that build the
+ *   under way or a position is starting, naming it (refuse, never wait).
+ *   The test helpers that build the
  *   Clear route and the status answer rebuild the same rule over
  *   stand-ins; this drives the interface's own binding, so a binding
  *   that dropped the states or the starts would fail here. A Rebalance

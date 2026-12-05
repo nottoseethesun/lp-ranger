@@ -85,10 +85,9 @@ describe("_recordScanSuccess — clears catastrophic flag", () => {
   it("nulls _catastrophicScanError on state and via updateState", () => {
     const state = {
       _catastrophicScanError: { message: "old", at: 1, tokenId: "1" },
-      totalLifetimeDepositUsd: 500,
     };
     const updated = [];
-    _recordScanSuccess(state, (u) => updated.push(u), _ctx());
+    _recordScanSuccess(state, (u) => updated.push(u), _ctx(), {}, true);
     assert.strictEqual(state._catastrophicScanError, null);
     const emit = updated.find((u) => u._catastrophicScanError !== undefined);
     assert.ok(emit);

@@ -4,13 +4,10 @@
  * @file test/operator-defaults-honoured.test.js
  * @description An operator's copy of `bot-config-defaults.json` under
  *   `app-config/user-configurable/` changes what the bot does, not only
- *   what Bot Settings shows.
- *
- *   Before, Bot Settings displayed an override of the default slippage,
- *   approval size, position offset or gas-fee limit while the bot went on
- *   using the shipped figure; the doubling rule could not be overridden
- *   at all. The user, 2026-10-17: "it should of course use the
- *   `user-configurable`". Each case reads a default through the module
+ *   what Bot Settings shows: the default slippage, approval size,
+ *   position offset, gas-fee limit and doubling rule all come from the
+ *   operator's copy when it sets them. Each case reads a default through
+ *   the module
  *   that acts on it, with an override file of the test's own in place,
  *   written before anything under `src/lib/` loads, because the loader reads
  *   the override directory's path at load.

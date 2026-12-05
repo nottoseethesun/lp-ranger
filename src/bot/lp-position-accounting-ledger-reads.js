@@ -9,13 +9,6 @@
  * (src/bot/lp-position-accounting-ledger-build.js), in place of reading
  * the chain itself:
  *
- * - **the deposits** of the position's two coins the wallet received
- *   between two blocks, one for each transaction, from the wallet's file
- *   of deposits, which keeps every deposit as it came in
- *   (`receivedDeposits`,
- *   src/bot/lp-position-accounting-waiting-deposits.js). The Lifetime
- *   scan counts what each rebalance's mint took in this way
- *   (src/bot/lifetime-hodl.js);
  * - **who paid for an addition** of liquidity: the wallet, when the
  *   position's ledger holds the wallet's coins going into its pool in
  *   that transaction (an `intoPosition` entry); another wallet when it
@@ -26,49 +19,17 @@
  *   The rebuild of the compound list works out from them the fees a
  *   compound put back (`feesFromChain`, src/bot/compound-fees-on-chain.js).
  *
- * A reader never answers from files that fall short. The deposits and
- * the payer stop the scan, by throwing, when the files are not built to
- * the block asked about, or the ledger is marked to be built again: a
- * figure worked out from them would be saved as fact, and the scan tried
- * again works it out. The swaps answer null then, which leaves the
- * compound's fees unknown until a later rebuild, as a failed read of the
- * chain did.
+ * A reader never answers from a ledger that falls short. The payer stops
+ * the scan, by throwing, when the ledger is not built to the block asked
+ * about, or is marked to be built again: a figure worked out from it
+ * would be saved as fact, and the scan tried again works it out. The
+ * swaps answer null then, which leaves the compound's fees unknown until
+ * a later rebuild, as a failed read of the chain did.
  */
 
 const config = require("../lib/config");
 const { compositeKey } = require("../lib/bot-config-v2");
 const { readLedger } = require("../lib/lp-position-accounting-ledger-files");
-const {
-  receivedDeposits,
-} = require("./lp-position-accounting-waiting-deposits");
-
-/**
- * The deposits of the position's two coins received after block `after`,
- * through block `through`, one entry for each transaction.
- *
- * @param {object} o  `ledgerReadsFor`'s position, wallet and folder.
- * @param {number} after  The last block left out.
- * @param {number} through  The last block counted.
- * @returns {Array<{txHash: string, block: number, raw0: bigint,
- *   raw1: bigint}>}  In block order, amounts in each coin's smallest unit.
- */
-function _depositsIn(o, after, through) {
-  const got = receivedDeposits(
-    config.CHAIN_NAME,
-    o.wallet,
-    { token0: o.position.token0, token1: o.position.token1, after, through },
-    o.dir,
-  );
-  if (got === null)
-    throw new Error(
-      `the wallet's LP Position Accounting Ledgers are not built yet, so the deposits after block ${after} are not known`,
-    );
-  if (got.builtTo < through)
-    throw new Error(
-      `the wallet's LP Position Accounting Ledgers are built to block ${got.builtTo}, short of block ${through}, so the deposits up to it are not known`,
-    );
-  return got.deposits;
-}
 
 /**
  * The position's ledger when it is built to `block` and not marked to be
@@ -172,14 +133,12 @@ function _walletSwaps(o, range) {
  *   pool's two coins.
  * @param {string} wallet  The wallet.
  * @param {string} [dir]  The ledgers' folder; left out, the scan cache's.
- * @returns {{depositsIn: (after: number, through: number) => object[],
- *   walletPaid: (txHash: string, block: number) => boolean,
+ * @returns {{walletPaid: (txHash: string, block: number) => boolean,
  *   walletSwaps: (range: object) => object[]|null}}
  */
 function ledgerReadsFor(position, wallet, dir) {
   const o = { position, wallet, dir };
   return {
-    depositsIn: (after, through) => _depositsIn(o, after, through),
     walletPaid: (txHash, block) => _walletPaid(o, txHash, block),
     walletSwaps: (range) => _walletSwaps(o, range),
   };

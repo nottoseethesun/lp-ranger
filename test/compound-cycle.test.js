@@ -153,14 +153,14 @@ describe("atomic config write", () => {
     fs.rmSync(dir, { recursive: true });
   });
 
-  it("strips legacy version and managedPositions fields", () => {
+  it("strips the version and managedPositions fields", () => {
     const { saveConfig, loadConfig } = require("../src/lib/bot-config-v2");
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "strip-test-"));
     /*- A real setting makes this a legitimately-running entry (not the
      *  bare {status:"running"} phantom signature that the load-time
-     *  purge removes).  It has to be a key that is not retired — the
-     *  single `slippagePct` this used to carry now IS retired, so the
-     *  slot was stripped back to a phantom and purged. */
+     *  purge removes).  It has to be a key in use: with only the single
+     *  `slippagePct`, an unused key, the slot would be stripped back to
+     *  a phantom and purged. */
     const cfg = {
       version: 1,
       managedPositions: ["old"],
@@ -355,13 +355,6 @@ describe("bot-recorder helpers", () => {
     assert.equal(botState.hodlBaseline.hodlAmount1, 2);
   });
 
-  it("_recordResidual skips without tracker", () => {
-    const { _recordResidual } = require("../src/bot/bot-recorder");
-    // Should not throw
-    _recordResidual({}, { poolAddress: "0x1" });
-    _recordResidual({ _residualTracker: null }, {});
-  });
-
   it("_notifyRebalance updates bot state", () => {
     const { _notifyRebalance } = require("../src/bot/bot-recorder");
     const state = {};
@@ -382,36 +375,6 @@ describe("bot-recorder helpers", () => {
     assert.equal(state.rebalanceCount, 1);
     assert.equal(state.activePositionId, "55");
     assert.ok(state.lastRebalanceAt);
-  });
-});
-
-describe("_recordResidual with tracker", () => {
-  it("records residual delta and persists", () => {
-    const { _recordResidual } = require("../src/bot/bot-recorder");
-    const state = {};
-    const tracker = {
-      addDelta: (pool, d0, d1) => {
-        state.pool = pool;
-        state.d0 = d0;
-        state.d1 = d1;
-      },
-      serialize: () => ({ pools: {} }),
-    };
-    _recordResidual(
-      {
-        _residualTracker: tracker,
-        updateBotState: (p) => Object.assign(state, p),
-      },
-      {
-        poolAddress: "0xPool",
-        amount0Collected: 100n,
-        amount0Minted: 90n,
-        amount1Collected: 200n,
-        amount1Minted: 180n,
-      },
-    );
-    assert.equal(state.d0, 10n);
-    assert.equal(state.d1, 20n);
   });
 });
 

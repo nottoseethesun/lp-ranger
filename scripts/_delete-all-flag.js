@@ -9,8 +9,8 @@
  *   start when the operator's answer was not YES, on which build-and-start
  *   stops with no error. Run on its own, as
  *   `npm run delete-all-caches-and-logs`, the step gets no argument and
- *   starts nothing after (the user's ruling, 2026-11-28: the way to clear
- *   the caches and logs when you run the headless bot). Dependency-free,
+ *   starts nothing after: the way to clear the caches and logs when you
+ *   run the headless bot. Dependency-free,
  *   so build-and-start loads nothing that reads `.env`: the server it
  *   starts would take `.env`'s values for ones the shell set
  *   (src/lib/env-settings.js `setBeforeEnvFile`). The leading underscore

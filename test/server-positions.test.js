@@ -115,10 +115,10 @@ describe("createPerPositionBotState", () => {
     assert.deepStrictEqual(state.hodlBaseline, { amount0: "10" });
   });
 
-  it("restores residuals from saved config", () => {
+  it("restores no running tally of the wallet's coins: the position's ledger gives its Wallet Residual", () => {
     const saved = { residuals: { token0: 5 } };
     const state = createPerPositionBotState({}, saved);
-    assert.deepStrictEqual(state.residuals, { token0: 5 });
+    assert.strictEqual(state.residuals, undefined);
   });
 
   it("restores the compounded coins from saved config", () => {
@@ -489,7 +489,9 @@ describe("createPositionRoutes", () => {
       const cfg = require("../src/lib/config");
       const stoppedKey = `pulsechain-${WALLET}-${cfg.POSITION_MANAGER}-77`;
       const dc = makeDiskConfig({
-        positions: { [stoppedKey]: { status: "stopped", residuals: { x: 1 } } },
+        positions: {
+          [stoppedKey]: { status: "stopped", compoundedAmount0: 2 },
+        },
       });
       const deps = makeRouteDeps({
         diskConfig: dc,
@@ -507,8 +509,8 @@ describe("createPositionRoutes", () => {
       await routes["POST /api/position/manage"]({}, res);
       assert.strictEqual(res._status, 500);
       assert.strictEqual(dc.positions[stoppedKey].status, "stopped");
-      // Existing config (residuals) survived
-      assert.deepStrictEqual(dc.positions[stoppedKey].residuals, { x: 1 });
+      // An existing record survived
+      assert.strictEqual(dc.positions[stoppedKey].compoundedAmount0, 2);
     });
 
     it("returns alreadyRunning for duplicate position", async () => {

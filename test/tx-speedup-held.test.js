@@ -8,8 +8,8 @@
  *   - The speed-up is timed from the transaction's first submission. A
  *     transaction recovered after an endpoint answered "already known"
  *     may have been waiting longer than the speed-up time already, and
- *     is then resubmitted at higher gas at once, as the user asked,
- *     rather than given the whole wait again.
+ *     is then resubmitted at higher gas at once, rather than given the
+ *     whole wait again.
  *   - A speed-up that replaced the transaction and then reverted is a
  *     failure, not a confirmation: ethers hands its receipt over as
  *     TRANSACTION_REPLACED, and the pipeline must read its status.

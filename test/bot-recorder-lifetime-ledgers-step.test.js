@@ -79,12 +79,7 @@ describe("the Lifetime scan's first step, the ledgers' build", () => {
 
   /** A position with every figure saved, so the scan has none to work out. */
   function everythingSaved() {
-    const botState = makeBotState({
-      compoundedAmount0: 148.38,
-      totalLifetimeDepositUsd: 1704,
-    });
-    botState.totalLifetimeDepositUsd = 1704;
-    return botState;
+    return makeBotState({ compoundedAmount0: 148.38 });
   }
 
   it("builds the ledgers first, then reads the chain and works out the figures, once they are up to date", async () => {
@@ -95,20 +90,19 @@ describe("the Lifetime scan's first step, the ledgers' build", () => {
     assert.deepEqual(order, ["ledgers", "chain read"]);
     assert.equal(state.classifyCalled, true);
     assert.equal(state.hodlComputed, true);
-    assert.equal(state.depositCalled, true);
+    assert.equal(state.pricedCalled, true);
   });
 
   it("works out no figure while the ledgers are not up to date, and leaves the Sync badge on Syncing with every request standing", async () => {
     state.cachedHodl = null;
     const botState = makeBotState({});
     botState._needsFullRescan = true;
-    botState.totalLifetimeDepositUsd = 1704;
     await scan(botState, buildThat(false));
     assert.deepEqual(order, ["ledgers"]);
     assert.equal(state.scanCalled, false, "no chain read");
     assert.equal(state.classifyCalled, false);
     assert.equal(state.hodlComputed, false);
-    assert.equal(state.depositCalled, false);
+    assert.equal(state.pricedCalled, false);
     // Neither marked ready nor the request answered: the next scan tries.
     assert.notEqual(botState.lifetimeScanComplete, true);
     assert.equal(botState._needsFullRescan, true);

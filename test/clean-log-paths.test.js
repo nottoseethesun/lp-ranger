@@ -6,8 +6,8 @@
  *   deal with the log files where logging.json puts them, not where they
  *   are by default.
  *
- *   The user, 2026-10-17: `npm run clean` uses the configured value, and
- *   never deletes above the install folder. An operator's logging.json of
+ *   `npm run clean` uses the configured value, and never deletes above
+ *   the install folder. An operator's logging.json of
  *   this file's own moves both logs, so a script that still named the
  *   defaults could not pass. It is set before the script loads, because
  *   the loader reads the override directory's path at load.

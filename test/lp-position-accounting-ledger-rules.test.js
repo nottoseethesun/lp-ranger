@@ -89,7 +89,7 @@ describe("another position rebalances in between", () => {
       107,
       WPLS,
       500,
-      { position: B.key, usd: 500 },
+      { position: B.key },
     ]);
     assert.deepEqual(entries[B.key].map(brief), [
       ["fromPosition", 105, WPLS, 200, { tokenId: "201" }],
@@ -97,13 +97,7 @@ describe("another position rebalances in between", () => {
       ["swappedAway", 106, PLSX, 100, {}],
       ["swappedFor", 106, WPLS, 95, {}],
       // A is named by the NFT it had at that block, 101.
-      [
-        "fromAnotherPosition",
-        107,
-        WPLS,
-        500,
-        { position: keyOf(101), usd: 500 },
-      ],
+      ["fromAnotherPosition", 107, WPLS, 500, { position: keyOf(101) }],
       ["intoPosition", 107, WPLS, 795, { tokenId: "202" }],
       ["intoPosition", 107, PLSX, 200, { tokenId: "202" }],
     ]);
@@ -115,7 +109,7 @@ describe("another position rebalances in between", () => {
       ["fromPosition", 100, WPLS, 1000, { tokenId: "101" }],
       ["swappedAway", 101, WPLS, 500, {}],
       ["swappedFor", 101, HEX, 490, {}],
-      ["toAnotherPosition", 107, WPLS, 500, { position: B.key, usd: 500 }],
+      ["toAnotherPosition", 107, WPLS, 500, { position: B.key }],
       ["swappedAway", 200, HEX, 245, {}],
       ["swappedFor", 200, WPLS, 240, {}],
       ["intoPosition", 201, WPLS, 240, { tokenId: "102" }],
@@ -169,7 +163,7 @@ describe("another position's rebalance has stopped half-way too", () => {
     assert.deepEqual(entries[A.key].slice(-5).map(brief), [
       ["swappedAway", 200, WPLS, 155, {}],
       ["swappedFor", 200, HEX, 152, {}],
-      ["fromAnotherPosition", 201, WPLS, 300, { position: B.key, usd: 300 }],
+      ["fromAnotherPosition", 201, WPLS, 300, { position: B.key }],
       ["intoPosition", 201, WPLS, 645, { tokenId: "102" }],
       ["intoPosition", 201, HEX, 642, { tokenId: "102" }],
     ]);
@@ -178,7 +172,7 @@ describe("another position's rebalance has stopped half-way too", () => {
       201,
       WPLS,
       300,
-      { position: A.key, usd: 300 },
+      { position: A.key },
     ]);
     assert.deepEqual(holds(entries[A.key]), {});
     assert.deepEqual(holds(entries[B.key]), { PLSX: 300n });
@@ -196,9 +190,7 @@ describe("a compound that takes more than its fees", () => {
     [C.key]: [heldBefore("301", 100)],
   };
   const waiting = {
-    deposits: [
-      { coin: WPLS, amount: 20n, txHash: hashAt(40), block: 40, usd: 20 },
-    ],
+    deposits: [{ coin: WPLS, amount: 20n, txHash: hashAt(40), block: 40 }],
     loose: [{ coin: WPLS, amount: 5n }],
   };
   /** A's compound: its fees collected, then its deposit. */
@@ -224,14 +216,14 @@ describe("a compound that takes more than its fees", () => {
       ["fromPosition", 100, WPLS, 10, { tokenId: "102" }],
       ["fromPosition", 100, HEX, 10, { tokenId: "102" }],
       // Its own 25 first; then the deposit, the largest holder, the rest.
-      ["fromDeposit", 101, WPLS, 20, { ...depositAt(40), usd: 20 }],
-      ["fromAnotherPosition", 101, WPLS, 10, { position: C.key, usd: 10 }],
+      ["fromDeposit", 101, WPLS, 20, depositAt(40)],
+      ["fromAnotherPosition", 101, WPLS, 10, { position: C.key }],
       ["foundInWallet", 101, WPLS, 5, {}],
       ["intoPosition", 101, WPLS, 60, { tokenId: "102" }],
       ["intoPosition", 101, HEX, 10, { tokenId: "102" }],
     ]);
     assert.deepEqual(entries[C.key].map(brief), [
-      ["toAnotherPosition", 101, WPLS, 10, { position: A.key, usd: 10 }],
+      ["toAnotherPosition", 101, WPLS, 10, { position: A.key }],
     ]);
     // B's ledger is not touched: the fewest ledgers change.
     assert.deepEqual(entries[B.key], []);
@@ -248,15 +240,9 @@ describe("a compound that takes more than its fees", () => {
     assert.deepEqual(
       entries[A.key].filter((e) => e.kind === "fromAnotherPosition").map(brief),
       [
-        ["fromAnotherPosition", 101, WPLS, 100, { position: C.key, usd: 100 }],
+        ["fromAnotherPosition", 101, WPLS, 100, { position: C.key }],
         // B is named by the NFT it had at that block, 201.
-        [
-          "fromAnotherPosition",
-          101,
-          WPLS,
-          25,
-          { position: keyOf(201), usd: 25 },
-        ],
+        ["fromAnotherPosition", 101, WPLS, 25, { position: keyOf(201) }],
       ],
     );
     assert.deepEqual(holds([...before[B.key], ...entries[B.key]]), {
@@ -295,14 +281,14 @@ describe("a compound that takes more than its fees", () => {
 });
 
 describe("a deposit that waits", () => {
-  const deposit = (block, amount, usd) =>
-    at(block, { kind: "deposit", coin: WPLS, amount: BigInt(amount), usd });
+  const deposit = (block, amount) =>
+    at(block, { kind: "deposit", coin: WPLS, amount: BigInt(amount) });
 
   it("is in no ledger while it waits, through a compound that needs none of it", () => {
     const { entries, waiting } = run({
       positions: [A, B],
       transactions: [
-        deposit(50, 100, 80),
+        deposit(50, 100),
         removal(60, "102", [[WPLS, 10]]),
         mint(61, "102", [[WPLS, 10]]),
       ],
@@ -310,7 +296,7 @@ describe("a deposit that waits", () => {
     assert.ok(entries[A.key].every((e) => e.kind !== "fromDeposit"));
     assert.deepEqual(entries[B.key], []);
     assert.deepEqual(waiting.deposits, [
-      { coin: WPLS, amount: 100n, txHash: hashAt(50), block: 50, usd: 80 },
+      { coin: WPLS, amount: 100n, txHash: hashAt(50), block: 50 },
     ]);
   });
 
@@ -323,17 +309,17 @@ describe("a deposit that waits", () => {
      */
     const { entries, waiting } = run({
       positions: [A],
-      transactions: [deposit(50, 0, null)],
+      transactions: [deposit(50, 0)],
     });
     assert.deepEqual(entries[A.key], []);
     assert.deepEqual(waiting.deposits, []);
   });
 
-  it("is money put in for the position whose mint uses it, at its own dollar value", () => {
+  it("is money put in for the position whose mint uses it", () => {
     const { entries, waiting } = run({
       positions: [A, B],
       transactions: [
-        deposit(50, 100, 80),
+        deposit(50, 100),
         removal(105, "201", [[WPLS, 200]]),
         mint(107, "202", [[WPLS, 300]]),
       ],
@@ -341,7 +327,7 @@ describe("a deposit that waits", () => {
     assert.deepEqual(entries[B.key].map(brief), [
       ["fromPosition", 105, WPLS, 200, { tokenId: "201" }],
       // The entry names the deposit: its transaction and its block.
-      ["fromDeposit", 107, WPLS, 100, { ...depositAt(50), usd: 80 }],
+      ["fromDeposit", 107, WPLS, 100, depositAt(50)],
       ["intoPosition", 107, WPLS, 300, { tokenId: "202" }],
     ]);
     assert.deepEqual(waiting.deposits, []);
@@ -351,57 +337,43 @@ describe("a deposit that waits", () => {
     const { entries, waiting } = run({
       positions: [A, B],
       transactions: [
-        deposit(50, 100, 80),
+        deposit(50, 100),
         // A's ledger holds no WPLS: the swap sells 40 of the deposit.
         swap(60, [WPLS, 40], [HEX, 39]),
       ],
     });
     assert.deepEqual(entries[A.key].map(brief), [
-      ["fromDeposit", 60, WPLS, 40, { ...depositAt(50), usd: 32 }],
+      ["fromDeposit", 60, WPLS, 40, depositAt(50)],
       ["swappedAway", 60, WPLS, 40, {}],
       ["swappedFor", 60, HEX, 39, {}],
     ]);
     assert.deepEqual(waiting.deposits, [
-      { coin: WPLS, amount: 60n, txHash: hashAt(50), block: 50, usd: 48 },
+      { coin: WPLS, amount: 60n, txHash: hashAt(50), block: 50 },
     ]);
   });
 
-  it("is used oldest first, a part at a time, each part with its share of the dollar value", () => {
+  it("is used oldest first, a part at a time", () => {
     const { entries, waiting } = run({
       positions: [A, B],
       transactions: [
-        deposit(50, 100, 80),
-        deposit(55, 40, 60),
+        deposit(50, 100),
+        deposit(55, 40),
         mint(61, "102", [[WPLS, 25]]),
         mint(107, "202", [[WPLS, 95]]),
       ],
     });
     assert.deepEqual(entries[A.key].map(brief), [
-      ["fromDeposit", 61, WPLS, 25, { ...depositAt(50), usd: 20 }],
+      ["fromDeposit", 61, WPLS, 25, depositAt(50)],
       ["intoPosition", 61, WPLS, 25, { tokenId: "102" }],
     ]);
     assert.deepEqual(entries[B.key].map(brief), [
-      // What was left of the first deposit, with all its remaining value.
-      ["fromDeposit", 107, WPLS, 75, { ...depositAt(50), usd: 60 }],
-      ["fromDeposit", 107, WPLS, 20, { ...depositAt(55), usd: 30 }],
+      // What was left of the first deposit, then the second.
+      ["fromDeposit", 107, WPLS, 75, depositAt(50)],
+      ["fromDeposit", 107, WPLS, 20, depositAt(55)],
       ["intoPosition", 107, WPLS, 95, { tokenId: "202" }],
     ]);
     assert.deepEqual(waiting.deposits, [
-      { coin: WPLS, amount: 20n, txHash: hashAt(55), block: 55, usd: 30 },
-    ]);
-  });
-
-  it("holds no dollar value while the deposit has no price", () => {
-    const { entries } = run({
-      positions: [A],
-      transactions: [deposit(50, 100, null), mint(61, "102", [[WPLS, 100]])],
-    });
-    assert.deepEqual(brief(entries[A.key][0]), [
-      "fromDeposit",
-      61,
-      WPLS,
-      100,
-      depositAt(50),
+      { coin: WPLS, amount: 20n, txHash: hashAt(55), block: 55 },
     ]);
   });
 });

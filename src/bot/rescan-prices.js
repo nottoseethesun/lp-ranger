@@ -11,9 +11,9 @@
  *   (`src/bot/price-source-cascade.js`) that accepts the first source
  *   returning any positive number, with no plausibility check. One bad
  *   response therefore lands in whichever stored dollar figure was being
- *   computed — the lifetime deposit, or the HODL baseline's entry value,
- *   the NFT's value at its mint, which the open period's P&L starts
- *   from — and the lifetime scan deliberately
+ *   computed — the price of an addition another wallet paid for, or the
+ *   HODL baseline's entry value, the NFT's value at its mint, which the
+ *   open period's P&L starts from — and the lifetime scan deliberately
  *   refuses to rebuild a figure that is already saved, so the bad one is
  *   permanent. (Fees Compounded is kept as coins and priced at every
  *   poll, so a bad price there passes with the next good one.) Reload
@@ -21,11 +21,14 @@
  *   and re-scans the pool's whole Transfer history, back
  *   `historyLookbackYears` (five years as shipped), which can take hours.
  *
- *   Re-scan Prices fixes only the prices. It asks the position's next
- *   lifetime scan to rebuild every stored dollar figure at freshly
- *   fetched prices, from token amounts it re-reads from the chain — the
- *   lifetime deposit and the HODL baseline's entry value — and to count
- *   the compounded coins again.
+ *   Re-scan Prices fixes only those prices. It asks the position's next
+ *   lifetime scan to price again, at freshly fetched prices, the
+ *   additions another wallet paid for and the HODL baseline's entry
+ *   value, from token amounts it re-reads from the chain, and to count
+ *   the compounded coins again. The rest of Total Lifetime Deposit is the
+ *   position's LP Position Accounting Ledger: each of its amounts keeps
+ *   the price the ledgers' build gave it at its own block, and the pass's
+ *   build prices only those that have none yet.
  *
  *   It deletes nothing. Each figure is overwritten once its replacement
  *   exists, so a scan that fails, or a price source that answers with

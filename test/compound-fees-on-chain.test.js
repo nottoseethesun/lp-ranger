@@ -31,7 +31,7 @@ const {
   namesNoFeesOn,
   compoundedCoinsByNft,
   walletCoinsPutIn,
-  feesLeftInWallet,
+  feesLeftOver,
 } = require("../src/bot/compounded-coins");
 
 /*-
@@ -277,9 +277,9 @@ describe("the counts, once the entry names the fees", () => {
       amount0: 2,
       amount1: 0,
     });
-    assert.deepEqual(feesLeftInWallet([ENTRY], "7", 0, 0), {
-      amount0: 0,
-      amount1: 10,
+    assert.deepEqual(feesLeftOver([ENTRY], "7", []), {
+      raw0: 0n,
+      raw1: 10n,
     });
   });
 

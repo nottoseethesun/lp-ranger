@@ -55,3 +55,6 @@ details, hostnames, wallet or contract addresses, and live position or P&L
 figures go in `private/`. Everything else goes here so it travels. If a rule
 is generally useful but its example identifies the operator, keep the rule
 public and replace the example with a placeholder — see `feedback_logging.md`.
+The NFT ids already in tracked notes and test data stay where they are: the
+user, 2026-12-04, "#1 (Real NFT ids) is okay by me". New notes still follow
+the rule above.

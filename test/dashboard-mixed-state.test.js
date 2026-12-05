@@ -1,9 +1,9 @@
 "use strict";
 
 /**
- * @file test/dashboard-mixed-state-fix.test.js
- * @description Tests for the "tokenId correct, pool name stale"
- *   mixed-state render bug fixes across three modules:
+ * @file test/dashboard-mixed-state.test.js
+ * @description Tests that a position never renders with its tokenId
+ *   right and its pool name stale, across three modules:
  *
  *     1. `posStore.add()` dedup branch in
  *        `src/client/web/js/dashboard-positions-store.js` refreshes pool-identity

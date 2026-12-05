@@ -14,8 +14,9 @@
  *   `lp-position-accounting-ledgers/` inside it.
  * - **Scan-derived records for each position** in
  *   `app-data/position-records.json` — compounded totals, per-NFT gas
- *   and compound figures, the HODL baseline and amounts, and the
- *   lifetime deposit (`CHAIN_DERIVED_POSITION_KEYS`).
+ *   and compound figures, and the HODL baseline
+ *   (`CHAIN_DERIVED_POSITION_KEYS`). The file is written again with only
+ *   the records LP Ranger keeps, so a record it does not keep goes too.
  *
  * The second matters as much as the first. The lifetime scan treats a
  * record already saved as settled and does not re-derive it, so
@@ -72,7 +73,11 @@ Anything else is refused before anything is deleted. The next start
 scans from the chain again, at about an hour per position.
 `.trim();
 const { loadConfig, saveConfig } = require("../src/lib/bot-config-v2");
-const { CHAIN_DERIVED_POSITION_KEYS } = require("../src/lib/bot-config-keys");
+const {
+  CHAIN_DERIVED_POSITION_KEYS,
+  RECORD_POSITION_KEYS,
+} = require("../src/lib/bot-config-keys");
+const { readPositionRecords } = require("../src/lib/util/position-records");
 const { scanCacheDir } = require("../src/lib/scan-cache-dir");
 const {
   LEDGERS_FOLDER,
@@ -216,11 +221,33 @@ function clearScanCache({
 }
 
 /**
+ * How many records the records file holds that LP Ranger does not keep:
+ * keys of a position's entry outside `RECORD_POSITION_KEYS`. Loading
+ * takes in only the records it keeps, so the save below writes the file
+ * without them, and the start-up check, which refuses them, passes.
+ *
+ * @param {string} [dir]  Config directory (tests).
+ * @returns {number}
+ */
+function _recordsNotKept(dir) {
+  let count = 0;
+  for (const rec of Object.values(readPositionRecords(dir))) {
+    if (rec === null || typeof rec !== "object" || Array.isArray(rec)) continue;
+    for (const k of Object.keys(rec))
+      if (!RECORD_POSITION_KEYS.includes(k)) count++;
+  }
+  return count;
+}
+
+/**
  * Remove scan-derived values from every position slot in the config.
  *
  * Clears exactly `CHAIN_DERIVED_POSITION_KEYS` — the set Reload Current
  * Position clears for one position — so the two commands cannot drift
- * on what "derived from the chain" means.
+ * on what "derived from the chain" means. A record LP Ranger does not
+ * keep goes too (`_recordsNotKept`): the start-up check refuses one, and
+ * the update asks for this command before the first start (README, Step
+ * Ten).
  *
  * Saves only when something was removed. That is also what makes a
  * config that fails to parse safe: `loadConfig` returns an empty config
@@ -235,10 +262,12 @@ function clearScanCache({
  * @param {object} [opts]
  * @param {boolean} [opts.dryRun]  Report without changing anything.
  * @param {string} [opts.dir]      Config directory (tests).
- * @returns {{positions: number, keys: number}}  Slots touched, keys
- *   removed (or that would be, on a dry run).
+ * @returns {{positions: number, keys: number, unkept: number}}  Slots
+ *   touched and scan-derived keys removed, and records LP Ranger does not
+ *   keep removed (or that would be, on a dry run).
  */
 function clearScanDerivedConfig({ dryRun = false, dir } = {}) {
+  const unkept = _recordsNotKept(dir);
   const cfg = loadConfig(dir);
   let positions = 0;
   let keys = 0;
@@ -252,8 +281,8 @@ function clearScanDerivedConfig({ dryRun = false, dir } = {}) {
     }
     if (touched) positions++;
   }
-  if (!dryRun && keys > 0) saveConfig(cfg, dir);
-  return { positions, keys };
+  if (!dryRun && (keys > 0 || unkept > 0)) saveConfig(cfg, dir);
+  return { positions, keys, unkept };
 }
 
 /** Print what a dry run would do. */
@@ -266,6 +295,11 @@ function _reportDryRun(r, c) {
     `[clear-cache] DRY RUN — would remove ${c.keys} scan-derived value(s) ` +
       `from ${c.positions} position(s) in app-data/position-records.json.`,
   );
+  if (c.unkept > 0)
+    console.log(
+      `[clear-cache] DRY RUN — would remove ${c.unkept} record(s) LP Ranger ` +
+        "does not keep from app-data/position-records.json.",
+    );
 }
 
 function main() {
@@ -288,7 +322,7 @@ function main() {
 
   const r = clearScanCache({ dryRun });
   const c = clearScanDerivedConfig({ dryRun });
-  if (r.files.length === 0 && c.keys === 0) {
+  if (r.files.length === 0 && c.keys === 0 && c.unkept === 0) {
     console.log("[clear-cache] Nothing to clear — already cold.");
     return;
   }
@@ -308,6 +342,11 @@ function main() {
         "until the next start.",
     );
   }
+  if (c.unkept > 0)
+    console.log(
+      `[clear-cache] Removed ${c.unkept} record(s) LP Ranger does not keep ` +
+        "from app-data/position-records.json.",
+    );
   console.log(
     "[clear-cache] Next start re-scans from chain. Let it finish so its " +
       "results are saved.",

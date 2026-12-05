@@ -117,9 +117,6 @@ describe("a scan pass", () => {
         updateCachedEvents: async () => {},
       },
       "./epoch-reconstructor": { reconstructEpochs: async () => 0 },
-      "./liquidity-pair-details": {
-        ensureInitialResidualData: async () => null,
-      },
       "./shared-chain-read": {
         prepareSharedRead: () => null,
         epochEventsFrom: () => undefined,
@@ -197,8 +194,6 @@ describe("a scan pass", () => {
         asked.push(wallet);
         return [keyOf("300"), keyOf("400")];
       },
-      // No other position's state is handed to the build.
-      _walletDepositStates: () => assert.fail("a running position's state"),
       // The pool's address, as the poll records it.
       poolAddress: "0xPOLLED",
       lifetimeHodlAmounts: { poolAddress: "0xSAVED" },

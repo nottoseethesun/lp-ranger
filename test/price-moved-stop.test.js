@@ -5,8 +5,7 @@
  * @description A rebalance the price outran (src/bot/price-moved-stop.js):
  *   the price left the new range before the mint, with the old position
  *   already emptied. The bot holds the position for the owner at once,
- *   with the advice on the dashboard and by Telegram, the user's ruling
- *   (2026-10-23).
+ *   with the advice on the dashboard and by Telegram.
  *
  *   The drained-position retire is set to 45 minutes, off its shipped 30,
  *   so a typed figure in the advice cannot pass.
@@ -37,8 +36,8 @@ const {
 describe("holdAfterPriceMove", () => {
   it("ends the rebalance and holds the position for the owner, with the advice", () => {
     /*-
-     *  The user's ruling, 2026-10-23: the bot does not try again on its
-     *  own; the owner weighs the impermanent loss and, if it is
+     *  The bot does not try again on its own; the owner weighs the
+     *  impermanent loss and, if it is
      *  acceptable, clicks Rebalance Now.
      */
     const state = { rebalanceInProgress: true };

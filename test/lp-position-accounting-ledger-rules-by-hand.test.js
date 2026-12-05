@@ -197,7 +197,7 @@ describe("a position that is no longer managed", () => {
     });
     assert.deepEqual(entries[OLD.key].map(brief), [
       ["goneFromWallet", 100, WPLS, 40, {}],
-      ["toAnotherPosition", 107, WPLS, 50, { position: B.key, usd: 50 }],
+      ["toAnotherPosition", 107, WPLS, 50, { position: B.key }],
     ]);
     assert.deepEqual(
       entries[B.key].map((e) => e.kind),
@@ -295,9 +295,7 @@ describe("coins in no ledger", () => {
         [B.key]: [heldBefore("201", 80)],
       },
       waiting: {
-        deposits: [
-          { coin: WPLS, amount: 100n, txHash: hashAt(40), block: 40, usd: 50 },
-        ],
+        deposits: [{ coin: WPLS, amount: 100n, txHash: hashAt(40), block: 40 }],
         loose: [{ coin: WPLS, amount: 20n }],
       },
     };
@@ -323,14 +321,12 @@ describe("coins in no ledger", () => {
     ]);
     assert.equal(more.waiting.deposits[0].amount, 100n);
 
-    // Everything else, then 25 of the deposit, with that part of its value.
+    // Everything else, then 25 of the deposit.
     const most = leaves(175n);
     assert.deepEqual(holds([...o.entries[A.key], ...most.entries[A.key]]), {});
     assert.deepEqual(holds([...o.entries[B.key], ...most.entries[B.key]]), {});
     assert.deepEqual(most.waiting, {
-      deposits: [
-        { coin: WPLS, amount: 75n, txHash: hashAt(40), block: 40, usd: 37.5 },
-      ],
+      deposits: [{ coin: WPLS, amount: 75n, txHash: hashAt(40), block: 40 }],
       loose: [],
     });
   });
@@ -338,7 +334,7 @@ describe("coins in no ledger", () => {
 
 describe("the rules, however the transactions are handed to them", () => {
   const txs = [
-    at(50, { kind: "deposit", coin: WPLS, amount: 60n, usd: 60 }),
+    at(50, { kind: "deposit", coin: WPLS, amount: 60n }),
     removal(100, "101", [[WPLS, 1000]]),
     swap(101, [WPLS, 500], [HEX, 490]),
     removal(105, "201", [
@@ -398,7 +394,7 @@ describe("the rules, however the transactions are handed to them", () => {
         transactions: [mint(100, "301", [[WPLS, 40]])],
       });
       assert.deepEqual(result.entries[A.key].map(brief), [
-        ["toAnotherPosition", 100, WPLS, 40, { position: C.key, usd: 40 }],
+        ["toAnotherPosition", 100, WPLS, 40, { position: C.key }],
       ]);
       assert.deepEqual(result.entries[B.key], []);
     }
@@ -430,22 +426,13 @@ describe("the rules, however the transactions are handed to them", () => {
     assert.equal(bare.entries[A.key][0].position, B.key);
   });
 
-  it("leave a coin's dollar value out where no price is known", () => {
-    const { entries } = run({
-      positions: [A, B],
-      transactions: txs,
-      usdOf: () => null,
-    });
+  it("put no dollar value on an entry: each is priced after, at its block", () => {
+    const { entries } = run({ positions: [A, B], transactions: txs });
     const moved = entries[A.key].find((e) => e.kind === "fromAnotherPosition");
     assert.equal(moved.amount, "300");
-    assert.equal(Object.hasOwn(moved, "usd"), false);
-    // With no price function at all, the same.
-    const bare = run({
-      positions: [A, B],
-      transactions: txs,
-      usdOf: undefined,
-    });
-    assert.deepEqual(bare.entries, entries);
+    assert.ok(
+      Object.values(entries).every((list) => list.every((e) => !("usd" in e))),
+    );
   });
 
   it("refuse a transaction of a kind they do not know", () => {

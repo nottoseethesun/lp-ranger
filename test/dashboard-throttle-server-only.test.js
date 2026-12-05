@@ -4,9 +4,8 @@
  * @file test/dashboard-throttle-server-only.test.js
  * @description The throttle badge, the Rebalance Interval countdown and
  *   the out-of-range banner show only what the server reported for the
- *   position on screen. The user, 2026-10-18: "The throttle badge, like
- *   everything in the app, must only read from what the server
- *   provides."
+ *   position on screen: the throttle badge, like everything in the app,
+ *   reads only from what the server provides.
  *
  *   Each figure has a page-side source that would be wrong. A midnight
  *   the page works out in local time is off by the time zone, since the

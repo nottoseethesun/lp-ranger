@@ -28,9 +28,9 @@ const {
   migrationOptions,
   updateSettingsCopy,
 } = require("../settings-copies");
-const { retiredVariable, rewriteEnv } = require("../env-file");
+const { unreadVariable, rewriteEnv } = require("../env-file");
 
-const _WHY = "LP Ranger no longer retries a rebalance the price outran";
+const _WHY = "LP Ranger does not retry a rebalance the price outran";
 
 /** The copy's change: the retry settings out of its `tx` group. */
 const _runtimeChange = (copy, v) =>
@@ -50,7 +50,7 @@ const _runtimeChange = (copy, v) =>
 /** `.env`'s change: the retry limit made a comment. */
 const _envChange = (line, s, v) =>
   s.name === "REBALANCE_RETRY_SWAP_LIMIT"
-    ? retiredVariable(line, s.name, _WHY, v)
+    ? unreadVariable(line, s.name, _WHY, v)
     : null;
 
 /**

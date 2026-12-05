@@ -2,7 +2,7 @@
 /**
  * @file util/migration/index.js
  * @description
- * Bring an updated install's files up to date with this release. Run
+ * Bring an updated install's files into the layout LP Ranger reads. Run
  * once, from the new install's folder, straight after Step Six of the
  * Update section in README.md has copied the old install's files across.
  *
@@ -37,9 +37,11 @@ const {
   retirePriceMoveRetries,
 } = require("./from-0.9.10/retire-price-move-retries");
 const {
-  dropOldGentleStopInterval,
-} = require("./from-0.9.10/drop-old-gentle-stop-interval");
-const { dropOldDepositLists } = require("./from-0.9.10/drop-old-deposit-lists");
+  dropOverlongGentleStopInterval,
+} = require("./from-0.9.10/drop-overlong-gentle-stop-interval");
+const {
+  dropMiscountedDepositLists,
+} = require("./from-0.9.10/drop-miscounted-deposit-lists");
 const {
   groupDustPriceServiceIds,
 } = require("./from-0.9.12/group-dust-price-service-ids");
@@ -56,12 +58,11 @@ const STEPS = Object.freeze([
     run: movePositionRecords,
   },
   {
-    title:
-      "Copies of the settings files, as 0.9.9 laid them out, take this release's layout",
+    title: "Copies of the settings files take the layout LP Ranger reads",
     run: update099SettingCopies,
   },
   {
-    title: ".env, as 0.9.9 read it, is written as this release reads it",
+    title: "Each line of .env is written as LP Ranger reads it",
     run: update099Env,
   },
   {
@@ -71,13 +72,13 @@ const STEPS = Object.freeze([
   },
   {
     title:
-      "A gentle-stop interval longer than this release allows comes out of app-runtime.json",
-    run: dropOldGentleStopInterval,
+      "A gentle-stop interval longer than LP Ranger allows comes out of app-runtime.json",
+    run: dropOverlongGentleStopInterval,
   },
   {
     title:
       "A deposit list that priced each rebalance's deposits at that rebalance's day, or counted coins the wallet paid with as money put in a second time, comes out, with the Total Lifetime Deposit priced from it, for the first start to build and price again",
-    run: dropOldDepositLists,
+    run: dropMiscountedDepositLists,
   },
   {
     title:
@@ -87,7 +88,7 @@ const STEPS = Object.freeze([
 ]);
 
 const HELP_TEXT = `
-migration — bring an updated install's files up to date with this release
+migration — bring an updated install's files into the layout LP Ranger reads
 
 USAGE
   cd lp-ranger-<new-version>

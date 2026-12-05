@@ -82,9 +82,9 @@ describe("POST /api/config", () => {
     assert.strictEqual(deps.diskConfig.global.gasFeePct, 2);
   });
 
-  it("no longer saves the retired triggerType or gasStrategy", async () => {
+  it("does not save triggerType or gasStrategy", async () => {
     /*-
-     *  Neither is a setting any more, so neither is applied, and a
+     *  Neither is a setting, so neither is applied, and a
      *  gasStrategy sent without a position key is not refused for the
      *  missing key: it is not a position setting either.
      */
@@ -246,10 +246,9 @@ describe("POST /api/config", () => {
 
   it("clears rebalancePaused when a per-token slippage changes", async () => {
     /*- Either Slippage row frees a position the swap-cost gate paused,
-     *  so the bot retries with the new figure. This keyed on the single
-     *  `slippagePct` until that key was retired, by which time no saver
-     *  had sent it since the row became two — the promise in CLAUDE.md
-     *  that changing Slippage un-pauses was quietly false. */
+     *  so the bot retries with the new figure. Keyed on the single
+     *  `slippagePct`, which no saver sends, the promise in CLAUDE.md
+     *  that changing Slippage un-pauses would be quietly false. */
     const pk = "pulsechain-0xAb5-0xCd9-42";
     const posStates = new Map();
     posStates.set(pk, {

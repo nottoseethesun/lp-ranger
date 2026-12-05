@@ -385,7 +385,7 @@ describe("computeNewRange — tick-derived prices", () => {
 // ── preserveRange ─────────────────────────────────────────────────────────────
 
 describe("preserveRange", () => {
-  const spacing = 60; // formerly TICK_SPACINGS[3000]
+  const spacing = 60; // the 0.3% fee tier's tick spacing
   const d0 = 18,
     d1 = 18;
 

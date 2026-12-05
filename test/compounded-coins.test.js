@@ -22,7 +22,7 @@ const {
   compoundedUnits,
   compoundedCoins,
   walletCoinsPutIn,
-  feesLeftInWallet,
+  feesLeftOver,
 } = require("../src/bot/compounded-coins");
 
 /** A pair of amounts in the coins' smallest units. */
@@ -223,28 +223,93 @@ describe("compoundedFields", () => {
   });
 });
 
-describe("feesLeftInWallet", () => {
+describe("feesLeftOver", () => {
   const history = [
-    { tokenId: "7", amount0FeesLeft: "200", amount1FeesLeft: "0" },
-    { tokenId: "7", amount0FeesLeft: "50", amount1FeesLeft: "30" },
-    { tokenId: "6", amount0FeesLeft: "999", amount1FeesLeft: "999" },
-    // Recorded before the fees left were kept, or without its fee coins.
+    {
+      tokenId: "7",
+      blockNumber: 100,
+      amount0FeesLeft: "200",
+      amount1FeesLeft: "0",
+    },
+    {
+      tokenId: "7",
+      blockNumber: 300,
+      amount0FeesLeft: "50",
+      amount1FeesLeft: "30",
+    },
+    {
+      tokenId: "6",
+      blockNumber: 100,
+      amount0FeesLeft: "999",
+      amount1FeesLeft: "999",
+    },
+    // With no fees left named: no fee coins read, or a bad amount.
     { tokenId: "7", amount0Compounded: "5", amount1Compounded: "5" },
     { tokenId: "7", amount0FeesLeft: "x", amount1FeesLeft: "1" },
     null,
   ];
 
-  it("sums the fees each of the NFT's compounds left, in whole coins", () => {
-    assert.deepEqual(feesLeftInWallet(history, 7, 2, 1), {
-      amount0: 2.5,
-      amount1: 3,
+  it("sums the fees each of the NFT's compounds left, in each coin's smallest unit, when nothing left since", () => {
+    assert.deepEqual(feesLeftOver(history, 7, []), { raw0: 250n, raw1: 30n });
+  });
+
+  it("takes off what left the position after each compound, in block order", () => {
+    /*- 150 of the first coin leave at block 200, after the first compound
+     *  and before the second; 40 of the second coin at block 400, after
+     *  both. */
+    const outflows = [
+      { block: 200, side: 0, raw: 150n },
+      { block: 400, side: 1, raw: 40n },
+    ];
+    assert.deepEqual(feesLeftOver(history, "7", outflows), {
+      raw0: 100n,
+      raw1: 0n,
     });
   });
 
-  it("answers no coins for no list", () => {
-    assert.deepEqual(feesLeftInWallet(undefined, "7", 18, 18), {
-      amount0: 0,
-      amount1: 0,
+  it("never goes below zero, and a move before any compound takes nothing", () => {
+    const outflows = [
+      { block: 50, side: 0, raw: 1000n },
+      { block: 150, side: 0, raw: 5000n },
+    ];
+    assert.deepEqual(feesLeftOver(history, "7", outflows), {
+      raw0: 50n,
+      raw1: 30n,
+    });
+  });
+
+  it("counts a move in the compound's own block against its fees", () => {
+    const one = [
+      {
+        tokenId: "7",
+        blockNumber: 100,
+        amount0FeesLeft: "10",
+        amount1FeesLeft: "0",
+      },
+    ];
+    assert.deepEqual(
+      feesLeftOver(one, "7", [{ block: 100, side: 0, raw: 4n }]),
+      { raw0: 6n, raw1: 0n },
+    );
+  });
+
+  it("takes a compound that names no block as before every move", () => {
+    const one = [{ tokenId: "7", amount0FeesLeft: "10", amount1FeesLeft: "0" }];
+    assert.deepEqual(feesLeftOver(one, "7", [{ block: 1, side: 0, raw: 3n }]), {
+      raw0: 7n,
+      raw1: 0n,
+    });
+  });
+
+  it("is not known when fees were left and no current ledger says what left since", () => {
+    assert.equal(feesLeftOver(history, "7", null), null);
+  });
+
+  it("is none when the NFT's compounds left no fees, ledger or not", () => {
+    assert.deepEqual(feesLeftOver(history, "8", null), { raw0: 0n, raw1: 0n });
+    assert.deepEqual(feesLeftOver(undefined, "7", null), {
+      raw0: 0n,
+      raw1: 0n,
     });
   });
 });

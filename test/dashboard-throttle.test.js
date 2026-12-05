@@ -137,7 +137,7 @@ describe("canRebalance()", () => {
 
 // ── Tests: dblWindowLabel ──────────────────────────────────────────────────
 
-describe("dblWindowLabel — regression pin for e22536c", () => {
+describe("dblWindowLabel — the doubling window from the minimum interval", () => {
   it("renders '40 min' at the 10-min default minIntervalMs (baseline)", () => {
     mod.throttle.minIntervalMs = 10 * 60 * 1000;
     mod.updateThrottleUI();
@@ -147,7 +147,7 @@ describe("dblWindowLabel — regression pin for e22536c", () => {
     );
   });
 
-  it("renders '60 min' when minIntervalMs is 15 min (the user-reported case)", () => {
+  it("renders '60 min' when minIntervalMs is 15 min", () => {
     mod.throttle.minIntervalMs = 15 * 60 * 1000;
     mod.updateThrottleUI();
     assert.strictEqual(
@@ -304,7 +304,7 @@ describe("typing must NOT move the saved-value displays", () => {
   it(
     "typing 15 into #inMinInterval WITHOUT clicking Save leaves " +
       "throttle.minIntervalMs and #dblWindowLabel unchanged " +
-      "(the user-reported contract: label updates only on Save)",
+      "(the label updates only on Save)",
     () => {
       document.getElementById("inMinInterval").value = "15";
       mod.updateThrottleUI();
@@ -363,7 +363,7 @@ describe("applySavedMinInterval() — per-position seed from saved config", () =
     assert.strictEqual(mod.throttle.minIntervalMs, 20 * 60 * 1000);
   });
 
-  it("countdown KPI renders the SAVED value, not the raw input (audit fix)", () => {
+  it("countdown KPI renders the SAVED value, not the raw input", () => {
     document.getElementById("inMinInterval").value = "60"; // unsaved typing
     mod.applySavedMinInterval(20);
     assert.strictEqual(

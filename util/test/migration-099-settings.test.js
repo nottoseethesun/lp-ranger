@@ -54,10 +54,10 @@ const read = (root, rel) =>
 const lines = (text) => text.split("\n");
 
 // An aggregator api key, which a whole-file copy of app-runtime.json can hold.
-const API_KEY = "the-aggregator-key-0.9.9-read";
+const API_KEY = "the-aggregator-key-value";
 
 /** Whole copies of each settings file, with the keys the steps change. */
-function copiesFrom099() {
+function copiesToUpdate() {
   const botDefaults = shipped("bot-config-defaults.json");
   Object.assign(botDefaults, {
     gasFeePctMin: 0.1,
@@ -102,7 +102,7 @@ function copiesFrom099() {
   };
 }
 
-const ENV_099 = [
+const ENV_TO_UPDATE = [
   "# The operator's own note stays.",
   "DRY_RUN=1",
   "VERBOSE=yes",
@@ -113,11 +113,11 @@ const ENV_099 = [
 ].join("\n");
 
 /** An install the from-0.9.9 steps update. */
-function installFrom099() {
+function installToUpdate() {
   const root = makeTestTempFolder("migration-099");
-  for (const [file, value] of Object.entries(copiesFrom099()))
+  for (const [file, value] of Object.entries(copiesToUpdate()))
     put(root, `${USER}/${file}`, value);
-  put(root, ".env", ENV_099);
+  put(root, ".env", ENV_TO_UPDATE);
   fs.chmodSync(path.join(root, ".env"), 0o600);
   return root;
 }
@@ -132,16 +132,16 @@ const problemsAt = (root) =>
     recordsFile: path.join(root, "app-data", "position-records.json"),
   });
 
-describe("an install updated from 0.9.9", () => {
+describe("an install the from-0.9.9 steps update", () => {
   it("would not start before the migration, and starts after it", () => {
-    const root = installFrom099();
+    const root = installToUpdate();
     assert.ok(problemsAt(root).length >= 10, problemsAt(root).join("\n"));
     runMigration({ root });
     assert.deepEqual(problemsAt(root), []);
   });
 
   it("keeps every value the operator set, in the file that reads it now", () => {
-    const root = installFrom099();
+    const root = installToUpdate();
     runMigration({ root });
     assert.deepEqual(read(root, `${USER}/ui-defaults_layout.json`), {
       dialogMaxHeightPx: 700,
@@ -165,7 +165,7 @@ describe("an install updated from 0.9.9", () => {
      *  them from. It names no other service, so each other id is ""
      *  (util/migration/from-0.9.12/).
      */
-    const named099 = ["dexScreenerChain", "moralisChain"];
+    const namedOnTheToken = ["dexScreenerChain", "moralisChain"];
     const tokens = read(root, `${USER}/dust-threshold.json`).priceSourceTokens;
     assert.deepEqual(
       tokens.map((t) => t.priceServices),
@@ -173,7 +173,7 @@ describe("an install updated from 0.9.9", () => {
         Object.fromEntries(
           Object.entries(t.priceServices).map(([key, id]) => [
             key,
-            named099.includes(key) ? id : "",
+            namedOnTheToken.includes(key) ? id : "",
           ]),
         ),
       ),
@@ -181,7 +181,7 @@ describe("an install updated from 0.9.9", () => {
   });
 
   it("keeps a copy of each file it changes, and moves ui-defaults.json aside", () => {
-    const root = installFrom099();
+    const root = installToUpdate();
     runMigration({ root });
     const kept = fs.readdirSync(path.join(root, "tmp"));
     for (const name of [
@@ -203,7 +203,7 @@ describe("an install updated from 0.9.9", () => {
   });
 
   it("keeps a value the operator already set in a file ui-defaults.json splits into", () => {
-    const root = installFrom099();
+    const root = installToUpdate();
     put(root, `${USER}/ui-defaults_layout.json`, { dialogMaxHeightPx: 800 });
     runMigration({ root });
     assert.deepEqual(read(root, `${USER}/ui-defaults_layout.json`), {
@@ -212,7 +212,7 @@ describe("an install updated from 0.9.9", () => {
   });
 
   it("changes nothing on a dry run, and nothing more when run again", () => {
-    const root = installFrom099();
+    const root = installToUpdate();
     const before = fs.readFileSync(path.join(root, ".env"), "utf8");
     const dry = report(runMigration({ root, dryRun: true }), true);
     assert.match(dry, /would remove gasFeePctMin/);
@@ -230,7 +230,7 @@ describe("an install updated from 0.9.9", () => {
   });
 });
 
-describe(".env, as 0.9.9 read it", () => {
+describe(".env's on/off values, and variables LP Ranger does not read", () => {
   /** `.env` after the migration, from `text`. */
   function migrated(text) {
     const root = makeTestTempFolder("migration-099-env");
@@ -239,7 +239,7 @@ describe(".env, as 0.9.9 read it", () => {
     return { text: fs.readFileSync(path.join(root, ".env"), "utf8"), said };
   }
 
-  it("writes DRY_RUN as 0.9.9 read it: on for 1, true or yes in any case", () => {
+  it("writes DRY_RUN true for 1, true or yes in any case, else false", () => {
     for (const [was, now] of [
       ["1", "true"],
       ["yes", "true"],
@@ -255,7 +255,7 @@ describe(".env, as 0.9.9 read it", () => {
       );
   });
 
-  it("writes VERBOSE as 0.9.9 read it: on for 1 alone", () => {
+  it("writes VERBOSE true for 1 alone, else false", () => {
     for (const [was, now] of [
       ["1", "true"],
       ["yes", "false"],
@@ -272,8 +272,8 @@ describe(".env, as 0.9.9 read it", () => {
     assert.equal(migrated(text).text, text);
   });
 
-  it("makes a variable it reads no more a comment, and never quotes its value", () => {
-    const { text, said } = migrated(ENV_099);
+  it("makes a variable LP Ranger does not read a comment, and never quotes its value", () => {
+    const { text, said } = migrated(ENV_TO_UPDATE);
     assert.match(text, /^# SLIPPAGE_PCT=0\.5$/m);
     assert.ok(lines(text).includes(`# AGGREGATOR_API_KEY=${API_KEY}`), text);
     assert.match(text, /^# The operator's own note stays\.$/m);
@@ -283,7 +283,7 @@ describe(".env, as 0.9.9 read it", () => {
   });
 
   it("keeps the file's permissions", () => {
-    const root = installFrom099();
+    const root = installToUpdate();
     runMigration({ root });
     assert.equal(fs.statSync(path.join(root, ".env")).mode & 0o777, 0o600);
   });

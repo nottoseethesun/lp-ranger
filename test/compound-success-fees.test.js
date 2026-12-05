@@ -73,8 +73,6 @@ Module.prototype.require = function (id) {
   if (from(this, "bot-cycle-compound.js")) {
     if (id === "./compounder")
       return { executeCompound: async () => ({ ...standIn }) };
-    if (id === "./deposit-count")
-      return { countDeposits: async () => ({ counted: true, added: false }) };
     if (id === "../lib/telegram-notifications/telegram")
       return { notify: (event, data) => notified.push({ event, data }) };
   }

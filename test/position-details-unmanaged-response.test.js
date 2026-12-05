@@ -105,15 +105,19 @@ function load(cachedEpochs) {
       computeQuickDetails: async () => ({}),
       _currentPnl: (...args) => {
         pnlArgs.push(args);
+        // No Wallet Residual, as `_currentPnl` answers for every position.
         return {
           value: 500,
           il: null,
           priceGainLoss: null,
-          residualValueUsd: 0,
+          residualValueUsd: null,
+          residualUsd0: null,
+          residualUsd1: null,
+          residualAmount0: null,
+          residualAmount1: null,
         };
       },
       _applyPriceOverrides: (_prices, saved) => overridesFrom.push(saved),
-      _walletResiduals: async () => ({ usd: 0 }),
     },
     "./position-details-compound": {
       _detectCurrentNftValues: async () => ({
@@ -123,15 +127,10 @@ function load(cachedEpochs) {
       savedNftCompoundedUsd: () => 0,
       // The wallet's coins the NFT's compounds took in, from the saved list.
       savedWalletCoinsPutIn: () => ({ amount0: 3, amount1: 4 }),
-      // The fees they left in the wallet, from the same list.
-      savedFeesLeftUsd: () => 2.25,
       // What Initial Deposit for This LP adds for those wallet coins.
       savedDepositAdded: async () => ({ usd: 6.5, fallback: true }),
     },
     "./resolve-position-symbols": { resolvePositionSymbols: async () => {} },
-    "./bot-pnl-initial-residual": {
-      applyInitialResidualFromCache: () => {},
-    },
     /*- Any whole-chain NFT read is the thing this change removed. */
     "./nft-events-batch": {
       scanChainNftEvents: async (ids) => {
@@ -189,16 +188,32 @@ describe("the unmanaged details response", () => {
     assert.equal(r.pnlSnapshot.currentCompoundedUsd, 7.5);
     assert.equal(r.pnlSnapshot.currentGasUsd, 1.25);
     assert.equal(
-      r.pnlSnapshot.currentFeesLeftUsd,
-      2.25,
-      "the fees the NFT's compounds left in the wallet, as the bot reports them",
-    );
-    assert.equal(
       r.pnlSnapshot.currentDepositAddedUsd,
       6.5,
       "what Initial Deposit for This LP adds, as the bot reports it",
     );
     assert.equal(r.pnlSnapshot.currentDepositAddedFallback, true);
+  });
+
+  it("writes no Wallet Residual and no Fees Left Over, each as none, so no earlier figure stays", async () => {
+    /*-
+     *  An unmanaged position has no LP Position Accounting Ledger, so
+     *  which of the wallet's coins are its own is not known. The snapshot
+     *  replaces the position's state, so each figure is written as none
+     *  rather than left out.
+     */
+    const { r } = await run();
+    for (const k of [
+      "residualValueUsd",
+      "residualUsd0",
+      "residualUsd1",
+      "residualAmount0",
+      "residualAmount1",
+      "currentFeesLeftUsd",
+    ]) {
+      assert.ok(Object.hasOwn(r.pnlSnapshot, k), `${k} is written`);
+      assert.equal(r.pnlSnapshot[k], null, `${k} is none`);
+    }
   });
 
   it("returns the rebalance events the table renders", async () => {

@@ -94,9 +94,8 @@ describe("resetOffset — the No Offset button", () => {
   it("fills the centered split whatever the default offset is", () => {
     /*-
      *  An operator's defaults can make the default offset an offset, so
-     *  No Offset fills centred, not the default: the user, 2026-10-17,
-     *  decided that No Offset always means centred, the value the bot
-     *  pins a re-used range to.
+     *  No Offset fills centred, not the default: No Offset always means
+     *  centred, the value the bot pins a re-used range to.
      */
     configInputs.setConfigInputDefault("offsetToken0Pct", 40);
     mod.resetOffset();
@@ -136,9 +135,9 @@ describe("saveOffset — the Save button", () => {
   });
 
   it("sends an out-of-range value rather than correcting it", () => {
-    /*- The browser used to rewrite 140 to 100 and save that, so the
-     *  operator got a setting they never chose and no sign of it.
-     *  `src/lib/config-bounds.js` refuses it by name instead, and
+    /*- Rewritten in the browser to 100 and saved, it would give the
+     *  operator a setting they never chose and no sign of it.
+     *  `src/lib/config-bounds.js` refuses it by name, and
      *  `dashboard-config-save.js` puts the field back. */
     document.getElementById("inOffsetToken0").value = "140";
     mod.saveOffset();
@@ -146,10 +145,9 @@ describe("saveOffset — the Save button", () => {
   });
 
   it("saves an empty field as a clear, rather than going quiet", () => {
-    /*- An empty field used to make Save do nothing at all — no save, no
-     *  message, a button that looked broken. It now sends `null`, which
-     *  is how the server is told to drop the override and fall back to
-     *  the shipped default. */
+    /*- An empty field sends `null`, which is how the server is told to
+     *  drop the override and fall back to the shipped default. A Save
+     *  that did nothing at all, with no message, would look broken. */
     document.getElementById("inOffsetToken0").value = "";
     mod.saveOffset();
     assert.equal(posted.length, 1);

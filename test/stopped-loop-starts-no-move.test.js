@@ -136,7 +136,7 @@ describe("a stopped bot loop starts no rebalance", () => {
     assert.equal(asked.forceRebalance, true, "still asked for");
   });
 
-  it("starts one, as before, on a loop that is running", async () => {
+  it("starts one on a loop that is running", async () => {
     const lock = countingLock();
     const { r, ownerReads } = await pollOutOfRange({
       _rebalanceLock: lock,
@@ -226,8 +226,8 @@ describe("the bot loop's stop flag", () => {
 
   it("is set by a halt, which waits for nothing", () => {
     /*-
-     *  A Clear and an import halt every loop at once (the user's design,
-     *  2026-11-27): each is refused while a move is under way, so the
+     *  A Clear and an import halt every loop at once: each is refused
+     *  while a move is under way, so the
      *  flag alone keeps a poll still reading from starting one.
      */
     const src = fs.readFileSync(

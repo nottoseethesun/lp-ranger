@@ -25,6 +25,9 @@ const {
   buildProgram,
   main,
 } = require("../diagnostic/validate-config-values-with-any-user-overrides");
+const {
+  LEDGER_SCHEMA_VERSION,
+} = require("../../src/lib/lp-position-accounting-ledger-schema");
 
 const dirs = [];
 after(() => {
@@ -92,7 +95,7 @@ describe("validate-config-values-with-any-user-overrides", () => {
     fs.writeFileSync(
       path.join(where.ledgersDir, name),
       JSON.stringify({
-        schemaVersion: 2,
+        schemaVersion: LEDGER_SCHEMA_VERSION,
         lastBlock: 5,
         pool: {
           address: "0x3333333333333333333333333333333333333333",

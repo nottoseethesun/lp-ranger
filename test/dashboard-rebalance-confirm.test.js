@@ -6,9 +6,9 @@
  *   `src/client/web/js/dashboard-rebalance-confirm.js`, plus the request-body
  *   shape for the two POST call sites.  Uses jsdom (via
  *   `global-jsdom/register`) so the browser module can be imported
- *   directly; the two previously-private helpers
- *   (`_computePreservedWidthPct`, `_rangeWidthPreviewText`) were
- *   promoted to exports per the extract-for-testability rule.
+ *   directly; the two helpers (`_computePreservedWidthPct`,
+ *   `_rangeWidthPreviewText`) are exported for testing, per the
+ *   extract-for-testability rule.
  *   `compositeKey` comes from the real `dashboard-helpers.js`.
  *
  *   Covered:

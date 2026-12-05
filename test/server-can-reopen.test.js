@@ -372,8 +372,8 @@ describe("the re-open check", () => {
   });
 
   it("partial failure (one token throws) counts as complete attempt failure", async () => {
-    /*- Per the user's spec: if either token's read fails, the whole
-     *  attempt fails.  Don't mix verified + unverified balances in
+    /*- If either token's read fails, the whole attempt fails.  Don't
+     *  mix verified + unverified balances in
      *  the response.  Here token0 always fails but token1 always
      *  succeeds — the Promise.all rejects, the orchestrator retries
      *  4 times, all fail the same way, response is 503. */

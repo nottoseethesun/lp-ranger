@@ -331,7 +331,7 @@ describe("server-routes createRouteHandlers", () => {
 
     it("answers a decrypt another wallet's import overtook 409, revealing nothing", async () => {
       /*-
-       *  The decrypt was stale (the user's rule, 2026-11-27): the answer
+       *  The decrypt was stale: the answer
        *  sets `walletReplaced`, which the dashboard takes quietly.
        */
       const h = createRouteHandlers(

@@ -2,18 +2,17 @@
 #
 # inject-stuck-lifetime-state.sh
 #
-# Reproduces the Production "stuck lifetime cache" state on the local
-# Dev install for testing the recovery + sync-state UI behavior.
+# Puts the local install's epoch cache into the state that drives the
+# lifetime-scan recovery path, for testing the recovery and the Sync
+# badge.
 #
-# Mutates the epoch cache, `app-data/scan-cache/pnl-epochs-cache.json`,
-# so every pool entry matches the exact shape observed on Prod's
-# 2026-06-09 paste of the file:
+# Sets every pool entry of the epoch cache,
+# `app-data/scan-cache/pnl-epochs-cache.json`, to
 #
-#   freshDeposits        : null
 #   lifetimeHodlAmounts  : null
 #
 # Everything else (closedEpochs, liveEpoch, cachedAt) is left untouched,
-# mirroring how the rebalance-then-fail path actually leaves the cache.
+# as a rebalance whose scan then fails leaves the cache.
 #
 # Backs the original file up to a timestamped copy in tmp/ so the test
 # is trivially reversible.
@@ -47,21 +46,18 @@ mkdir -p tmp
 BACKUP="tmp/pnl-epochs-cache.json.bak-stuck-test-$(date -u +%Y%m%dT%H%M%SZ)"
 cp "$CACHE" "$BACKUP"
 
-# 4. Apply the Prod stuck shape to every pool entry.  closedEpochs /
-#    liveEpoch / cachedAt are intentionally preserved — same as Prod.
-jq 'with_entries(.value |= (
-      .freshDeposits = null
-      | .lifetimeHodlAmounts = null
-    ))' "$CACHE" > "$CACHE.tmp" \
+# 4. Apply the stuck shape to every pool entry.  closedEpochs /
+#    liveEpoch / cachedAt are intentionally preserved.
+jq 'with_entries(.value |= (.lifetimeHodlAmounts = null))' "$CACHE" > "$CACHE.tmp" \
   && mv "$CACHE.tmp" "$CACHE"
 
 # 5. Show one entry to confirm the shape, then print next steps.
-echo "Stuck state injected (matches Prod 2026-06-09 paste). Sample entry:"
-jq 'to_entries[0].value | {freshDeposits, lifetimeHodlAmounts}' "$CACHE"
+echo "Stuck state injected. Sample entry:"
+jq 'to_entries[0].value | {lifetimeHodlAmounts}' "$CACHE"
 echo ""
 echo "Run \`npm start\` (or \`npm run debug\`) to test."
 echo ""
-echo "Expected (with the lifetimeScanComplete fix on this branch):"
+echo "Expected:"
 echo "  - Browser shows Syncing badge + blurred panels initially"
 echo "  - Console: '[bot] <t0>/<t1> NFT #... <emoji>: Starting lifetime scan (fullRescan=...)'"
 echo "  - Console: '[bot] <t0>/<t1> NFT #... <emoji>: Lifetime scan complete'"

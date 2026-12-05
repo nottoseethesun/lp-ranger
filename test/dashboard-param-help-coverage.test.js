@@ -210,11 +210,11 @@ test("the Rebalance Timing dialog opens through the shared help system", () => {
   );
 });
 
-test("the hand-rolled throttle modal is gone, markup and wiring alike", () => {
-  /*- It had its own overlay, its own two close buttons, its own
-   *  show/hide handlers and its own entry in the Escape-key list — four
-   *  places to keep in step for one dialog.  Leaving any of them behind
-   *  would be dead code that still answers to an id. */
+test("the throttle badge has no dialog of its own, in markup or wiring", () => {
+  /*- A dialog of its own would need its own overlay, its own two close
+   *  buttons, its own show/hide handlers and its own entry in the
+   *  Escape-key list — four places to keep in step for one dialog.  Any
+   *  of them left would be dead code that still answers to an id. */
   const html = fs.readFileSync(INDEX_HTML, "utf8");
   assert.equal(html.includes('id="throttleInfoModal"'), false);
   assert.equal(html.includes('id="throttleInfoBtn"'), false);
@@ -227,7 +227,7 @@ test("the hand-rolled throttle modal is gone, markup and wiring alike", () => {
     assert.equal(
       js.includes("throttleInfo"),
       false,
-      `${f} still references the removed modal`,
+      `${f} references a throttle dialog of its own`,
     );
   }
 });

@@ -3,12 +3,12 @@
 /**
  * @file test/wallet-clear.test.js
  * @description Clear Wallet (`DELETE /api/wallet`,
- *   src/server/wallet-clear.js). It removes the wallet and the key (the
- *   user's ruling, 2026-11-27): PRIVATE_KEY and WALLET_PASSWORD are set to
- *   unset in memory and their lines removed from `.env`, the session's
- *   wallet password is forgotten, and the bot halts every position and
- *   forgets its key. It waits for nothing and answers at once (the user's
- *   design, 2026-11-27: refuse, never wait). What it could not remove from
+ *   src/server/wallet-clear.js). It removes the wallet and the key:
+ *   PRIVATE_KEY and WALLET_PASSWORD are set to unset in memory and their
+ *   lines removed from `.env`, the session's wallet password is
+ *   forgotten, and the bot halts every position and forgets its key. It
+ *   waits for nothing and answers at once (refuse, never wait). What it
+ *   could not remove from
  *   `.env`, or what came from elsewhere, it logs and names in its answer,
  *   and the Clear still finishes.
  *
@@ -438,9 +438,9 @@ describe("Clear Wallet", () => {
 
   it("is refused at once while a rebalance is under way, naming the position", async () => {
     /*-
-     *  Refused rather than waited for (the user's design, 2026-11-27): a
-     *  Clear that waited stopped every position only once the move had
-     *  finished, the request hanging meanwhile.
+     *  Refused rather than waited for: a Clear that waited would stop
+     *  every position only once the move had finished, the request
+     *  hanging meanwhile.
      */
     const states = new Map([[KEY, { ...POSITION, rebalanceInProgress: true }]]);
     const c = clearRoute({ states: () => states });

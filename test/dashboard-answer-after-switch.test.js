@@ -10,11 +10,10 @@
  *   can move to another position meanwhile. So what an answer does to
  *   the screen waits until it names the position on screen: otherwise a
  *   Stop Managing's or a save's refetch would blank another position's
- *   figures, and a re-open's dialog would read as being about it. The
- *   user, 2026-10-18: "responses from the server need to be tagged with
- *   the fully-qualified position identifier ... Then the client will
- *   discard any that don't match the currently-loaded position." The
- *   server names the position in each such answer, and these cases hand
+ *   figures, and a re-open's dialog would read as being about it. So the
+ *   server tags each such answer with the position's fully qualified
+ *   key, and the dashboard discards any that does not match the position
+ *   on screen. These cases hand
  *   each answer handler one naming position A while position B is on
  *   screen.
  *

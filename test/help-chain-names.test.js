@@ -3,10 +3,8 @@
 /**
  * @file test/help-chain-names.test.js
  * @description The help names the chain the app runs on, and the
- *   aggregator its swaps try first, as chains.json names them. The user,
- *   2026-10-18, asked whether the help's "PulseChain" and "Watergun
- *   Aggregator" should come from chains.json: "On the Help, yes, pull
- *   those from the json."
+ *   aggregator its swaps try first, as chains.json names them: the
+ *   help's "PulseChain" and "Watergun Aggregator" come from chains.json.
  *
  *   Both names reach the dialogs and the User Manual as help figures
  *   (src/lib/help-figures.js). These cases build both from figures naming a

@@ -25,8 +25,8 @@ const _keyTypes = {};
  *  quota has run out wants to stop the calls without throwing the key
  *  away and having to paste it back later.
  *
- *  Absent means enabled — a service nobody has toggled behaves exactly
- *  as it did before this existed. */
+ *  Absent means enabled: a service is called until the operator turns
+ *  it off. */
 const _enabled = {};
 
 /**

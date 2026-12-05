@@ -6,15 +6,17 @@
  *   IL/G figures and the Impermanent Loss Guard (`_computeIL`,
  *   src/bot/bot-pnl-il.js).
  *
- *   The Current IL/G and the Guard compare evenly, the user's ruling
- *   (2026-10-23): the coins the NFT was minted with, held, against those
+ *   The Current IL/G and the Guard compare evenly: the coins the NFT was
+ *   minted with, held, against those
  *   coins as the position holds them now. A deposit sitting in the wallet
  *   is in neither, so it moves neither, counted or not; once a compound
  *   takes it into the NFT, it is in the position's value, so it counts
  *   with the minted coins, from the compound's record. The Lifetime IL/G
- *   credits the wallet's coins to the position, so there a deposit reads
- *   as a gain until the deposit count records it as put in. The unmanaged
- *   details view shows the same Current IL/G as the bot.
+ *   reads the position's LP Position Accounting Ledger: a deposit still
+ *   waiting is on neither side, in no Wallet Residual and not among the
+ *   coins put in, so it moves it neither; once a move uses it, the ledger
+ *   counts it as put in for that position. The unmanaged details view
+ *   shows the same Current IL/G as the bot.
  *
  *   Every case is a position minted at block 210 with 500 of each coin,
  *   at a dollar each, now worth $820, with 100 of coin A deposited at
@@ -29,32 +31,30 @@ const { _currentPnl } = require("../src/bot/position-details-quick");
 
 const TOKEN_ID = "100";
 const DECIMALS = { decimals0: 0, decimals1: 0 };
-const DEPOSIT = {
-  raw0: "100",
-  raw1: "0",
-  block: 300,
-  kind: "fresh",
-  txHash: "0xdep",
-};
+
+/** The ledger while the deposit waits: the 500 of each coin put in. */
+const WAITING = { current: true, held: { amount0: 500, amount1: 500 } };
+/** The ledger once a compound has used the deposit: 100 A more put in. */
+const USED = { current: true, held: { amount0: 600, amount1: 500 } };
 
 /**
  * Work out a poll's figures, then ask the Guard, set to 15%, about them.
  * @param {object} o
- * @param {object} [o.lifetime]  The pool's Lifetime results.
- * @param {object} [o.overlay]  What a poll's count holds.
+ * @param {object} [o.ledger]  The poll's figures from the position's
+ *   ledger.
  * @param {object|null} [o.baseline]  The coins the NFT was minted with.
  * @param {number} [o.lpValue]  The position's value.
- * @param {number} [o.residual]  The wallet's coins.
+ * @param {number} [o.residual]  The position's own coins in the wallet,
+ *   its Wallet Residual, which leaves the waiting deposit out.
  * @param {object} [o.compounded]  The NFT's Fees Compounded, in coins.
  * @param {object[]} [o.history]  The position's compound list.
  * @returns {{snap: object, verdict: object|null}}
  */
 function poll({
-  lifetime,
-  overlay = null,
+  ledger = WAITING,
   baseline,
   lpValue = 820,
-  residual = 100,
+  residual = 0,
   compounded,
   history = [],
 } = {}) {
@@ -69,13 +69,6 @@ function poll({
         baseline === undefined
           ? { hodlAmount0: 500, hodlAmount1: 500 }
           : baseline,
-      lifetimeHodlAmounts: lifetime ?? {
-        amount0: 500,
-        amount1: 500,
-        lastBlock: 210,
-        deposits: [],
-      },
-      _depositOverlay: overlay,
       nftCompoundedAmountsByTokenId:
         compounded === undefined ? {} : { [TOKEN_ID]: compounded },
       compoundHistory: history,
@@ -83,38 +76,27 @@ function poll({
     updateBotState: () => {},
   };
   const snap = { residualValueUsd: residual };
-  _computeIL(snap, deps, lpValue, 1, 1, TOKEN_ID, DECIMALS);
+  _computeIL(snap, deps, lpValue, 1, 1, TOKEN_ID, DECIMALS, ledger);
   return { snap, verdict: checkIlGuard(deps, false, snap, () => ({})) };
 }
 
-/** The Lifetime results once a move's count has recorded the deposit. */
-const RECORDED = {
-  amount0: 600,
-  amount1: 500,
-  lastBlock: 210,
-  deposits: [DEPOSIT],
-};
-
 describe("a deposit sitting in the wallet", () => {
-  it("leaves the Current IL/G and the Guard alone, counted or not", () => {
-    for (const lifetime of [undefined, RECORDED]) {
-      const { snap, verdict } = poll({ lifetime });
-      assert.equal(snap.ilInputs.cur.hodlAmount0, 500);
-      assert.equal(snap.totalIL, -180, "the $180 loss, the $100 left out");
-      assert.equal(verdict?.ilGuardRejected, true, "18% below: refused");
-    }
+  it("leaves the Current IL/G and the Guard alone", () => {
+    const { snap, verdict } = poll();
+    assert.equal(snap.ilInputs.cur.hodlAmount0, 500);
+    assert.equal(snap.totalIL, -180, "the $180 loss, the $100 left out");
+    assert.equal(verdict?.ilGuardRejected, true, "18% below: refused");
   });
 
-  it("reads as a gain in the Lifetime IL/G until a move's count records it", () => {
-    assert.equal(poll().snap.lifetimeIL, -80);
-    const { snap } = poll({ lifetime: RECORDED });
-    assert.equal(snap.ilInputs.lt.hodlAmount0, 600);
-    assert.equal(snap.lifetimeIL, -180);
+  it("is on neither side of the Lifetime IL/G: not in the Wallet Residual, not among the coins put in", () => {
+    const { snap } = poll();
+    assert.equal(snap.ilInputs.lt.hodlAmount0, 500);
+    assert.equal(snap.lifetimeIL, -180, "neither a gain nor a loss of $100");
   });
 
-  it("is put in, in the Lifetime IL/G, while only a poll's count holds it", () => {
-    const { snap } = poll({ overlay: { through: 400, entries: [DEPOSIT] } });
-    assert.equal(snap.lifetimeIL, -180);
+  it("gives no Lifetime IL/G while the ledger is not current, and leaves the Current IL/G", () => {
+    const { snap } = poll({ ledger: { current: false } });
+    assert.equal(snap.lifetimeIL, undefined);
     assert.equal(snap.totalIL, -180);
   });
 });
@@ -138,7 +120,7 @@ describe("a deposit a compound swept into the position", () => {
   };
   const swept = (history) =>
     poll({
-      lifetime: RECORDED,
+      ledger: USED,
       lpValue: 930,
       residual: 0,
       compounded: { amount0: 10, amount1: 0 },
@@ -164,7 +146,7 @@ describe("a deposit a compound swept into the position", () => {
 
 describe("what the figures leave alone", () => {
   it("a figure with no minted coins resolved, which stays unknown", () => {
-    const { snap, verdict } = poll({ lifetime: RECORDED, baseline: null });
+    const { snap, verdict } = poll({ ledger: USED, baseline: null });
     assert.equal(snap.totalIL, undefined);
     assert.equal(verdict, null, "the Guard fails open, as before");
   });
@@ -179,11 +161,10 @@ describe("the unmanaged details view", () => {
       0,
       1,
       1,
-      { usd: 100 },
       0,
       { amount0: 0, amount1: 0 },
     );
-    assert.equal(quick.il, poll({ lifetime: RECORDED }).snap.totalIL);
+    assert.equal(quick.il, poll().snap.totalIL);
   });
 
   it("counts a swept deposit as the bot does", () => {
@@ -194,7 +175,6 @@ describe("the unmanaged details view", () => {
       0,
       1,
       1,
-      { usd: 0 },
       10,
       { amount0: 100, amount1: 0 },
     );

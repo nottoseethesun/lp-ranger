@@ -8,10 +8,9 @@
  *   name until a full rescan. Now a scan served from the saved list gives
  *   each such token one read of its name, through the same reader a full
  *   scan uses, and a name that comes back replaces the address, in the
- *   answer and in the saved list. The user, 2026-10-18: "if the token's
- *   user-friendly name matches its c.a. (do a case-insensitive match),
- *   then attempt one single read of the user-friendly name with no extra
- *   effort given to re-try".
+ *   answer and in the saved list. A token whose name matches its contract
+ *   address, compared without regard to case, gets one read of its name,
+ *   with no retry.
  *
  *   The reader asks the token for `name()`, and for `symbol()` only when
  *   that fails, so "one read" is one pass of the reader: each question

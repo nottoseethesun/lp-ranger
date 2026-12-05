@@ -6,12 +6,11 @@
  *   Price Range Extension widthPct, or (c) preserveRange from the
  *   on-chain spread.
  *
- *   The full-range branch is now driven by a boolean `fullRange`
- *   argument (from the dashboard's Full-Range checkbox), replacing the
- *   old `crw === 100` sentinel.  Guarantees: (1) fullRange=true →
- *   MIN_TICK/MAX_TICK, (2) fullRange=false + crw=100 → custom widthPct
- *   (no longer a sentinel), (3) fullRange=false + crw=undefined →
- *   preserveRange.
+ *   The full-range branch is driven by a boolean `fullRange` argument
+ *   (from the dashboard's Full-Range checkbox), not by any width value.
+ *   Guarantees: (1) fullRange=true → MIN_TICK/MAX_TICK, (2)
+ *   fullRange=false + crw=100 → custom widthPct, a width like any other,
+ *   (3) fullRange=false + crw=undefined → preserveRange.
  */
 
 "use strict";
@@ -107,11 +106,11 @@ describe("_computeRange full-range flag (fullRange === true)", () => {
   });
 });
 
-describe("_computeRange non-fullRange paths (regression guards)", () => {
-  it("crw = 100 with fullRange=false is a normal concentrated range (no longer a sentinel)", () => {
-    /*- Sentinel semantics removed: 100 goes through computeNewRange
-     *  like any other value, producing a wide (but not full-range)
-     *  position — ±50% around current price. */
+describe("_computeRange non-fullRange paths", () => {
+  it("crw = 100 with fullRange=false is a normal concentrated range, not full-range", () => {
+    /*- 100 goes through computeNewRange like any other value, producing
+     *  a wide (but not full-range) position — ±50% around current
+     *  price. */
     const r = _computeRange(ps, pos, 100, 50, false);
     assert.ok(r.lowerTick > MIN_TICK + 100_000);
     assert.ok(r.upperTick < MAX_TICK - 100_000);

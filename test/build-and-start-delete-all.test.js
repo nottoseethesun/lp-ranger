@@ -67,7 +67,7 @@ describe("build-and-start --delete-all-caches-and-logs", () => {
      *  `npm run delete-all-caches-and-logs` when the headless bot runs, and
      *  answers an answer other than YES with DECLINED_EXIT. Run alone,
      *  as `npm run delete-all-caches-and-logs`, it is told nothing, and
-     *  starts nothing after (the user's ruling, 2026-11-28).
+     *  starts nothing after.
      */
     assert.match(
       SCRIPT,

@@ -16,7 +16,6 @@ const {
   gatesFromGuard,
   snapForGuard,
 } = require("./bot-cycle-gates");
-const { countDeposits } = require("./deposit-count");
 const { duringMoveInitiation } = require("./scan-state");
 const { buildRebalanceOpts } = require("./bot-cycle-opts");
 const { endIlGuardBlock } = require("./il-guard");
@@ -42,7 +41,6 @@ const {
 } = require("./bot-pnl-updater");
 const {
   _closePnlEpoch,
-  _recordResidual,
   _applyRebalanceResult,
   _activePosSummary,
 } = require("./bot-recorder");
@@ -60,10 +58,11 @@ const {
 } = require("./bot-cycle-drain");
 const {
   checkResidualCleanup: _checkResidualCleanup,
+  confirmResidualCleanup: _confirmResidualCleanup,
+  cancelResidualCleanup: _cancelResidualCleanup,
   classifyTrigger: _classifyTrigger,
   triggerReason: _triggerReason,
   updateCleanupState: _updateCleanupState,
-  computeWalletResidualUsd: _computeWalletResidualUsd,
 } = require("./bot-cycle-residual");
 const { holdAfterPriceMove } = require("./price-moved-stop");
 const {
@@ -204,19 +203,6 @@ async function _handleRebalanceSuccess(deps, result, state, throttle, pos) {
    *  and that scan finishes it (src/bot/rebalance-activity-figures.js).
    */
   result.figuresDue = true;
-  _recordResidual(deps, result);
-  /*- Enrich the residualWarning payload with the total tracked wallet
-   *  residual USD (the same number the Lifetime panel shows) so the
-   *  post-rebalance dialog can display it as the primary "Residual value"
-   *  figure.  `imbalanceUsd` (the corrective-swap loop's last uncorrected
-   *  swap amount) is kept on the payload as supporting technical detail. */
-  if (result.residualWarning)
-    result.residualWarning.walletResidualUsd = await _computeWalletResidualUsd(
-      deps,
-      result,
-      pos.token0,
-      pos.token1,
-    );
   // Never throws: a failure is told to the operator (src/bot/rebalance-log.js).
   appendLog(result);
   log.info(
@@ -242,21 +228,29 @@ async function _handleRebalanceSuccess(deps, result, state, throttle, pos) {
 /**
  * Make a rebalance and record it.
  *
- * Its first step counts the deposits the owner made since the last count
- * (src/bot/deposit-count.js), so the rebalance's records hold them as money
- * put in.
- *
  * @param {object} deps  Poll-cycle deps.
  * @param {object} ethersLib  ethers.
+ * @param {() => Promise<boolean>} [confirmCleanup]  Asked, once the
+ *   rebalance holds the lock, whether an Automatic Residual Cleanup still
+ *   has coins to sweep (`confirmResidualCleanup`,
+ *   src/bot/bot-cycle-residual.js); a cleanup is not sent when it answers
+ *   false.
  * @returns {Promise<object>}  The poll's result.
  */
-async function _executeAndRecord(deps, ethersLib) {
+async function _executeAndRecord(deps, ethersLib, confirmCleanup) {
   const { signer, position, throttle } = deps;
   const prepared = await _prepareRebalance(deps);
   if (prepared === null) return { rebalanced: false, stopped: true };
   const { release, state, trigger } = prepared;
   try {
-    await countDeposits(deps, "move");
+    if (
+      trigger === "residual-cleanup" &&
+      typeof confirmCleanup === "function" &&
+      !(await confirmCleanup())
+    ) {
+      _cancelResidualCleanup(state, deps.updateBotState);
+      return { rebalanced: false, cleanupSkipped: true, trigger };
+    }
     /*- Re-open detection: if the position is at zero liquidity when the
      *  rebalance starts, this attempt is a re-open of a previously
      *  retired position (user clicked Manage on a closed NFT, OR
@@ -612,7 +606,9 @@ async function _decideRebalance(deps, ethersLib, poolState, compounded, snap) {
   const execResult = await withFreshPricesAllowed(async () => {
     if (await _isGasTooHigh(deps.provider, deps.position, poolState))
       return { rebalanced: false, gasDeferred: true };
-    return _executeAndRecord(deps, ethersLib);
+    return _executeAndRecord(deps, ethersLib, () =>
+      _confirmResidualCleanup(deps, ethersLib, poolState, snap),
+    );
   });
   if (compounded) execResult.compounded = true;
   return execResult;

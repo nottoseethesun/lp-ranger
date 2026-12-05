@@ -7,8 +7,7 @@
  * `DELETE /api/wallet`: Clear Wallet, the dashboard's ✕ Clear button and
  * its Clear Wallet dialog. It removes the stored wallet: the server
  * forgets it and deletes its encrypted file (src/lib/wallet-manager.js
- * `clearWallet`). It also stops the positions and forgets the key (the
- * user's rulings, 2026-11-27):
+ * `clearWallet`). It also stops the positions and forgets the key:
  * - `PRIVATE_KEY` and `WALLET_PASSWORD` are set to unset in memory, and
  *   their lines removed from the `.env` the app reads;
  * - the session's wallet password is forgotten;
@@ -20,7 +19,7 @@
  * It waits for nothing, and answers at once: it is refused while a
  * rebalance or compound is under way or a position is starting, and a
  * check still reading the chain starts no move once its loop is halted
- * (the user's design, 2026-11-27: refuse, never wait).
+ * (refuse, never wait).
  *
  * A variable the environment the server was started from set, whether
  * or not `.env` also had a line, is logged and named in the answer
@@ -41,8 +40,7 @@
  *   starting (src/bot/under-way.js);
  * - while the server is using the wallet: an unlock, a Reveal Key or the
  *   launch's key step under way (src/server/wallet-in-use.js), so no
- *   decrypt finds its wallet gone partway (the user's design,
- *   2026-11-26).
+ *   decrypt finds its wallet gone partway.
  * Every status answer carries the same refusal as `clearWalletRefusal`
  * (src/server/handle-api-status.js), so each tab disables Clear Wallet
  * meanwhile, the refusal its tooltip.

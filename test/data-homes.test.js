@@ -66,8 +66,8 @@ const MODULES = SRC_DIRS.flatMap(jsFilesUnder).map(([f, p]) => [
 /*-
  *  The modules that own a file under app-config/, each something the
  *  operator chooses or the shipped defaults: the settings, the wallet,
- *  the api keys, the defaults and their copies, and the one-time move of
- *  an old layout's files into app-config/.
+ *  the api keys, the defaults and their copies, and the move into
+ *  app-config/ of the settings files found at the project root.
  */
 const APP_CONFIG_OWNERS = [
   "bot-config-v2.js",

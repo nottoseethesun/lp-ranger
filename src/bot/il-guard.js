@@ -23,10 +23,9 @@
  * compounded are left out of it: they are earnings, and counting them
  * would let them hide a loss.
  *
- * The comparison is even, the user's ruling (2026-10-23): its purpose
- * "is to compare the existing position in its state when it was first
- * minted, directly against a hypothetical rebalanced one. If you add in
- * residual coins, it's not an even comparison." So it counts no coin in
+ * The comparison is even: its purpose is to compare the position as it
+ * was first minted directly against a hypothetical rebalanced one, and
+ * residual coins added in would make it uneven. So it counts no coin in
  * the wallet, neither a rebalance's leftovers nor a deposit waiting
  * there; and the wallet's coins a compound took into the NFT after its
  * mint, beyond its fees, count with the minted coins on the holding
@@ -450,8 +449,8 @@ function _stampRejection(st) {
  * click is held by none of them, and it has already shown its own
  * impermanent-loss confirmation.
  *
- * Skipped too while the position holds no liquidity, the user's decision
- * (2026-10-23), as after a rebalance that emptied the old position and
+ * Skipped too while the position holds no liquidity, as after a
+ * rebalance that emptied the old position and
  * failed to mint the new one: the bot retries the mint as an automatic
  * rebalance. The drain locked the loss in, and that rebalance passed the
  * Guard before it drained, so there is nothing left to protect; and the

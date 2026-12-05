@@ -3,7 +3,7 @@
  * @description Unit tests for the BigInt replacer the rebalance log is
  *   written with (bigIntReplacer, src/lib/bigint-json.js) and for pure
  *   helper functions in bot-recorder.js: _activePosSummary, _collectTokenIds,
- *   _pushRebalanceEvent, _recordResidual and _notifyRebalance; and for
+ *   _pushRebalanceEvent and _notifyRebalance; and for
  *   `updateHodlBaseline`, split out of it into bot-recorder-baseline.js.
  *   The rebalance log's own reads and writes are tested in
  *   test/rebalance-log.test.js.
@@ -17,7 +17,6 @@ const {
   _activePosSummary,
   _collectTokenIds,
   _pushRebalanceEvent,
-  _recordResidual,
   _notifyRebalance,
 } = require("../src/bot/bot-recorder");
 const { bigIntReplacer } = require("../src/lib/bigint-json");
@@ -264,58 +263,6 @@ describe("_updateHodlBaseline", () => {
     );
     assert.strictEqual(botState.hodlBaseline.hodlAmount0, 0.5);
     assert.strictEqual(botState.hodlBaseline.entryValue, 1);
-  });
-});
-
-// ── _recordResidual ─────────────────────────────────────────────────
-
-describe("_recordResidual", () => {
-  it("records delta when tracker and pool address exist", () => {
-    let addedDelta = null;
-    let statePatch = null;
-    const deps = {
-      _residualTracker: {
-        addDelta: (pool, d0, d1) => {
-          addedDelta = { pool, d0, d1 };
-        },
-        serialize: () => ({ pools: {} }),
-      },
-      updateBotState: (p) => {
-        statePatch = p;
-      },
-    };
-    _recordResidual(deps, {
-      poolAddress: "0xPOOL",
-      amount0Collected: 100n,
-      amount1Collected: 50n,
-      amount0Minted: 90n,
-      amount1Minted: 45n,
-    });
-    assert.ok(addedDelta);
-    assert.strictEqual(addedDelta.pool, "0xPOOL");
-    assert.strictEqual(addedDelta.d0, 10n);
-    assert.strictEqual(addedDelta.d1, 5n);
-    assert.ok(statePatch.residuals);
-  });
-
-  it("does nothing without residual tracker", () => {
-    // Should not throw
-    _recordResidual({}, { poolAddress: "0xP" });
-  });
-
-  it("does nothing without pool address", () => {
-    let called = false;
-    _recordResidual(
-      {
-        _residualTracker: {
-          addDelta: () => {
-            called = true;
-          },
-        },
-      },
-      {},
-    );
-    assert.ok(!called);
   });
 });
 

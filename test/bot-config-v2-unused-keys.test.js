@@ -1,8 +1,7 @@
 /**
- * @file test/bot-config-v2-retired-keys.test.js
- * @description `saveConfig` drops the keys the app has retired.
- *
- *   Split from bot-config-v2.test.js for the 500-line max-lines cap.
+ * @file test/bot-config-v2-unused-keys.test.js
+ * @description `saveConfig` drops the keys nothing reads, the unused
+ *   keys of src/lib/bot-config-keys.js.
  */
 
 "use strict";
@@ -15,36 +14,34 @@ const { makeTestTempFolder } = require("../src/lib/test-temp-folders");
 const {
   POSITION_KEYS,
   GLOBAL_KEYS,
-  RETIRED_POSITION_KEYS,
-  RETIRED_GLOBAL_KEYS,
+  UNUSED_POSITION_KEYS,
+  UNUSED_GLOBAL_KEYS,
 } = require("../src/lib/bot-config-keys");
 
 /** Create a temp directory for each test, removed when the process exits. */
 function tmpDir() {
-  return makeTestTempFolder("bcv2-retired");
+  return makeTestTempFolder("bcv2-unused");
 }
 
-describe("saveConfig drops retired keys", () => {
+describe("saveConfig drops the unused keys", () => {
   /*-
-   *  Every entry stored a dollar total for compounded fees. The app
-   *  keeps the coins now and prices them where they are shown, so
-   *  nothing reads these — they are dead weight in a file operators
-   *  open and read.
+   *  Nothing reads these keys, so they are dead weight in a file
+   *  operators open and read.
    */
   const KEY = "pulsechain-0xWALLET-0xCONTRACT-100";
 
   /*-
-   *  Save a slot carrying every retired key, then read it back.
+   *  Save a slot carrying every unused key, then read it back.
    *  `slippagePctToken0` stands in for whatever real content a slot
    *  has: without it the stripped slot is status-only, which the
    *  phantom purge removes on load — a different mechanism, and not
-   *  the one under test here. It must be a key that is NOT retired,
-   *  which is why it is not the single `slippagePct`.
+   *  the one under test here. It must be a key in use, which is why it
+   *  is not the single `slippagePct`.
    */
   function saveAndReload(extra) {
     const dir = tmpDir();
     const slot = { status: "running", slippagePctToken0: 0.75 };
-    for (const k of RETIRED_POSITION_KEYS) slot[k] = 1;
+    for (const k of UNUSED_POSITION_KEYS) slot[k] = 1;
     Object.assign(slot, extra);
     saveConfig({ global: {}, positions: { [KEY]: slot } }, dir);
     const loaded = loadConfig(dir);
@@ -55,19 +52,17 @@ describe("saveConfig drops retired keys", () => {
   it("writes none of them to disk", () => {
     const slot = saveAndReload({});
     assert.ok(slot, "the position must survive the save");
-    for (const k of RETIRED_POSITION_KEYS)
+    for (const k of UNUSED_POSITION_KEYS)
       assert.equal(slot[k], undefined, `${k} should not survive the save`);
   });
 
   it("never strips a slot down to its status alone", () => {
     /*- The position would be gone by the next restart. A slot holding
-     *  status and one retired key strips to `{status:"running"}`, which
+     *  status and one unused key strips to `{status:"running"}`, which
      *  is exactly what `_purgePhantomEntries` deletes on load — so the
      *  operator's managed position would silently stop being managed.
-     *  Reproduced before this guard existed: save, reload, and the key
-     *  was no longer in `positions` at all.
      *
-     *  The retired key is left in place for that one slot instead. It
+     *  The unused key is left in place for that one slot instead. It
      *  is read by nothing, and the next save that leaves real content
      *  behind clears it. */
     const dir = tmpDir();
@@ -102,7 +97,7 @@ describe("saveConfig drops retired keys", () => {
     assert.equal(loaded.positions[KEY].status, "stopped");
   });
 
-  it("still purges a genuine phantom, which carries no retired key", () => {
+  it("still purges a genuine phantom, which carries no unused key", () => {
     /*- The guard above must not blunt the purge itself: a bare
      *  status-only stub is the stale composite key the purge exists
      *  for, and nothing was stripped to make it. */
@@ -118,9 +113,9 @@ describe("saveConfig drops retired keys", () => {
 
   it("keeps the coins and the settings around them", () => {
     /*-
-     *  The strip is by name, so a key whose name merely resembles a
-     *  retired one must be untouched — losing the coins here would
-     *  cost the very figure the retired keys were replaced by.
+     *  The strip is by name, so a key whose name merely resembles an
+     *  unused one must be untouched — losing the coins here would cost
+     *  the compounded fees' figure, which is priced from them.
      */
     const slot = saveAndReload({
       compoundedAmount0: 12.5,
@@ -137,42 +132,39 @@ describe("saveConfig drops retired keys", () => {
     assert.equal(slot.status, "running");
   });
 
-  it("names only keys that POST /api/config no longer accepts", () => {
+  it("names only keys that POST /api/config does not accept", () => {
     /*-
-     *  A retired key that is still settable would be deleted on every
+     *  An unused key the operator could set would be deleted on every
      *  save right after the operator set it.
      */
-    for (const k of RETIRED_POSITION_KEYS)
-      assert.ok(!POSITION_KEYS.includes(k), `${k} is still a live key`);
+    for (const k of UNUSED_POSITION_KEYS)
+      assert.ok(!POSITION_KEYS.includes(k), `${k} is a live key`);
   });
 
-  it("drops the retired Gas Strategy from a position", () => {
+  it("drops Gas Strategy from a position", () => {
     /*-
-     *  Its row offered Auto, Fast and Economy; the server refused all
-     *  but Auto and the bot never read it. The user ruled it removed.
+     *  The dashboard sets no Gas Strategy, and the bot reads none.
      */
-    assert.ok(RETIRED_POSITION_KEYS.includes("gasStrategy"));
+    assert.ok(UNUSED_POSITION_KEYS.includes("gasStrategy"));
     const slot = saveAndReload({ gasStrategy: "auto" });
     assert.equal(slot.gasStrategy, undefined);
   });
 
   it("drops a position's own Check Interval", () => {
     /*-
-     *  How often the bot checks is one global setting: the user ruled
-     *  it out of Bot Settings, since the dashboard's idle and wake
-     *  timing are built on that one value.
+     *  How often the bot checks is one global setting, since the
+     *  dashboard's idle and wake timing are built on that one value.
      */
-    assert.ok(RETIRED_POSITION_KEYS.includes("checkIntervalSec"));
+    assert.ok(UNUSED_POSITION_KEYS.includes("checkIntervalSec"));
     const slot = saveAndReload({ checkIntervalSec: 60 });
     assert.equal(slot.checkIntervalSec, undefined);
   });
 });
 
-describe("saveConfig drops retired global keys", () => {
-  it("drops the retired triggerType, keeping the live global keys", () => {
+describe("saveConfig drops the unused global keys", () => {
+  it("drops triggerType, keeping the global keys in use", () => {
     /*-
-     *  Saved through POST /api/config with no control on the page, one
-     *  value ever, and read by nothing. The user ruled it removed.
+     *  No control on the page sets it, and nothing reads it.
      */
     const dir = tmpDir();
     saveConfig(
@@ -193,7 +185,7 @@ describe("saveConfig drops retired global keys", () => {
     assert.equal(loaded.global.gasFeePct, 2);
   });
 
-  it("drops the single rpc address older releases saved", () => {
+  it("drops a single rpc address, keeping the list in rpcUrls", () => {
     const dir = tmpDir();
     saveConfig(
       {
@@ -216,8 +208,8 @@ describe("saveConfig drops retired global keys", () => {
     assert.deepEqual(loaded.global.rpcUrls, ["https://rpc.pulsechain.box"]);
   });
 
-  it("names only keys that POST /api/config no longer accepts", () => {
-    for (const k of RETIRED_GLOBAL_KEYS)
-      assert.ok(!GLOBAL_KEYS.includes(k), `${k} is still a live key`);
+  it("names only keys that POST /api/config does not accept", () => {
+    for (const k of UNUSED_GLOBAL_KEYS)
+      assert.ok(!GLOBAL_KEYS.includes(k), `${k} is a live key`);
   });
 });

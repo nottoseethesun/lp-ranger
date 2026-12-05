@@ -174,8 +174,8 @@ describe("_shouldFireEventSound()", () => {
   });
 
   it(
-    "does NOT fire when the event is stale (predates UI wake) — this is the " +
-      "backlog-suppression bug fix",
+    "does NOT fire when the event is stale (predates UI wake), so a " +
+      "backlog stays quiet",
     () => {
       assert.strictEqual(
         sounds._shouldFireEventSound(_at, _prev, true, true),

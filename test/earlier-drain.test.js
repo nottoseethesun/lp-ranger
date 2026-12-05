@@ -367,15 +367,12 @@ describe("the step that records a rebalance", () => {
   /** Run the cycle, with the rebalance and its records stood in for. */
   async function recordRebalance(stand) {
     const logged = [];
-    const residuals = [];
     const { _executeAndRecord } = loadWith(CYCLE, {
       ...stand,
       [REBALANCER]: { executeRebalance: async () => emptiedResult() },
       [LOG]: { appendLog: (result) => logged.push(structuredClone(result)) },
       [RECORDER]: {
         _closePnlEpoch: async () => {},
-        _recordResidual: (_deps, result) =>
-          residuals.push(result.amount0Collected),
         _applyRebalanceResult: () => {},
       },
       [PNL]: { fetchTokenPrices: async () => ({ ...PRICES }) },
@@ -388,12 +385,12 @@ describe("the step that records a rebalance", () => {
     } finally {
       log.restore();
     }
-    return { out, logged, residuals };
+    return { out, logged };
   }
 
   it("works the exit value out from what the NFT gave back, before its figures are recorded", async () => {
     const { asked, stand } = reads();
-    const { out, logged, residuals } = await recordRebalance(stand);
+    const { out, logged } = await recordRebalance(stand);
     /*-
      *  The cycle hands the search the position's rebalance events, which
      *  name the old NFT's mint. Without them every read's floor would be
@@ -413,8 +410,6 @@ describe("the step that records a rebalance", () => {
      *  is what the exit value was before.
      */
     assert.equal(logged[0].exitValueUsd.toFixed(2), "600.06");
-    // The wallet-leftover record is worked out from the same coins.
-    assert.deepEqual(residuals, [GAVE_BACK.amount0]);
   });
 
   it("logs what the rebalance read of the wallet, and leaves its Activity Log figures for the scan pass", async () => {

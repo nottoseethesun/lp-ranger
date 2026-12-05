@@ -33,7 +33,7 @@ const _CACHE_NAMES = Object.freeze([
 const _CACHE_FAMILIES = Object.freeze(["event-cache-", "lp-position-cache-"]);
 
 /** Whether `name` is one of the scan caches this step moves from tmp/. */
-function isOldScanCache(name) {
+function isScanCacheName(name) {
   if (_CACHE_NAMES.includes(name)) return true;
   return (
     name.endsWith(".json") && _CACHE_FAMILIES.some((f) => name.startsWith(f))
@@ -41,7 +41,7 @@ function isOldScanCache(name) {
 }
 
 /**
- * Move the install's old scan caches into place.
+ * Move the scan caches found in the install's `tmp/` into place.
  * @param {object} o
  * @param {string} o.root     The install's folder.
  * @param {boolean} o.dryRun  Report what would move, and move nothing.
@@ -52,7 +52,7 @@ function moveScanCaches({ root, dryRun }) {
   const to = path.join(root, "app-data", "scan-cache");
   let names;
   try {
-    names = fs.readdirSync(from).filter(isOldScanCache).sort();
+    names = fs.readdirSync(from).filter(isScanCacheName).sort();
   } catch (err) {
     if (err.code === "ENOENT") return [];
     throw err;
@@ -64,7 +64,7 @@ function moveScanCaches({ root, dryRun }) {
     const dest = path.join(to, name);
     if (fs.existsSync(dest)) {
       lines.push(
-        `kept app-data/scan-cache/${name}, which this release wrote; tmp/${name} is left as it was`,
+        `kept app-data/scan-cache/${name}, already in place; tmp/${name} is left as it was`,
       );
       continue;
     }
@@ -78,4 +78,4 @@ function moveScanCaches({ root, dryRun }) {
   return lines;
 }
 
-module.exports = { moveScanCaches, isOldScanCache };
+module.exports = { moveScanCaches, isScanCacheName };

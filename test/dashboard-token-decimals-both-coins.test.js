@@ -8,10 +8,9 @@
  *   Save sends both coins, so the form must show both as the server keeps
  *   them: a coin left blank is sent as "no override", and the server
  *   deletes its override and clears its Force box.
- *   The user, 2026-10-17: "token decimals should always be pre-populated
- *   in the dialog for both coins; the app almost surely has that
- *   information already. That solves it once and for all." So each coin
- *   opens with its override saved on the server, Force box included, or
+ *   The dialog fills both coins' decimals, since the app almost surely
+ *   has them already: each coin opens with its override saved on the
+ *   server, Force box included, or
  *   else the decimals the chain gave, and Save sends the form as it
  *   stands. The two pure decisions are driven here; the dialog's own
  *   fill and save only read and write the fields around them.

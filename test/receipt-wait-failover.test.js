@@ -226,11 +226,10 @@ describe("every re-ask is bounded, on both the compound and rebalance paths", ()
      *  speed-up replacement, which means the phase clock has to be the
      *  one that ended phase 1.
      *
-     *  This case previously tolerated a failure, because the re-ask once
-     *  carried a deadline of the phase's own length and could reject
-     *  first — leaving the move abandoned instead of sped up. Nothing
-     *  bounds a re-ask inside a phase now except the phase, so there is
-     *  no second outcome to allow for. */
+     *  Nothing bounds a re-ask inside a phase except the phase, so there
+     *  is no second outcome to allow for: a re-ask with a deadline of the
+     *  phase's own length could reject first, leaving the move abandoned
+     *  instead of sped up. */
     const { receipt } = await sendTx.sendTransaction({
       populate: async () => ({
         to: "0x" + "22".repeat(20),

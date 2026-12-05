@@ -2,9 +2,9 @@
  * @file src/bot/bot-recorder-lifetime.js
  * @module bot-recorder-lifetime
  * @description
- * Lifetime pool scan: classify compounds + accumulate HODL across all
- * NFTs in the rebalance chain.  Extracted from bot-recorder.js for
- * line-count compliance.
+ * Lifetime pool scan: classify compounds, and list the additions of
+ * liquidity another wallet paid for, across all NFTs in the rebalance
+ * chain.  Extracted from bot-recorder.js for line-count compliance.
  *
  * Each figure is computed once and then read from disk.  Three requests
  * override that, all carried on the bot state and all cleared only by
@@ -14,7 +14,7 @@
  *   - `_needsFullRescan` — set after a rebalance, and by Reload.
  *   - `_needsPriceRevalue` — set by Re-scan Prices.  Every dollar figure
  *     is rebuilt at freshly fetched prices: the compound totals, the
- *     lifetime deposit, and the HODL baseline's entry value.  Each one
+ *     additions' prices, and the HODL baseline's entry value.  Each one
  *     is overwritten only once its new value exists, so a failed scan or
  *     a silent price source leaves the saved figure intact.
  *   - `_needsCompoundReclassify` — set by a compound or a rebalance fee
@@ -39,11 +39,11 @@ const {
 const { computeLifetimeHodl } = require("./lifetime-hodl");
 const {
   computeAndCacheHodl,
-  computeDepositUsd,
+  priceAdditions,
   revalueHodlBaseline,
 } = require("./bot-hodl-scan");
+const { ledgerReady } = require("./lp-position-accounting-ledger-figures");
 const { withFreshPricesAllowed } = require("./price-fetcher-gate");
-const { mintBlocksByTokenId } = require("./nft-mint-blocks");
 const { isPlainObject } = require("../lib/plain-object");
 const { scanLogCtx } = require("./logger");
 const { writeErrorLog, getErrorLogPath } = require("../lib/error-log");
@@ -344,10 +344,11 @@ async function _classifyAllCompounds(
 }
 
 /**
- * Resolve which lifetime figures are already saved. The lifetime HODL
- * amounts are in the pool's epoch cache. The compound and deposit totals
- * are the position's records (app-data/position-records.json), read
- * through its slot as `botState._getConfig` gives it.
+ * Resolve which lifetime figures are already saved. The Lifetime
+ * results, the additions another wallet paid for, are in the pool's
+ * epoch cache. The compound totals are the position's records
+ * (app-data/position-records.json), read through its slot as
+ * `botState._getConfig` gives it.
  * Extracted to keep `_scanLifetimePoolData` under the cyclomatic-complexity
  * cap.
  *
@@ -387,8 +388,8 @@ async function _classifyAllCompounds(
  *      long as the position ran.
  *
  *      That is also why this guard has no `|| fullRescan` escape while
- *      the deposit guard below does — the asymmetry is deliberate, not
- *      an oversight.  `_needsFullRescan` is set after every rebalance,
+ *      the additions' check below does — the asymmetry is deliberate,
+ *      not an oversight.  `_needsFullRescan` is set after every rebalance,
  *      but by then `_bumpRebalanceFees` has already credited that
  *      rebalance's fees onto an established total, so re-classifying the
  *      whole chain would only recompute a number that is already right.
@@ -398,12 +399,11 @@ async function _classifyAllCompounds(
  *      what that action replaces is the historical prices the *other*
  *      lifetime figures were valued at.
  *
- *   2. **Lifetime deposit** (`hasDepositData`).  A positive
- *      `totalLifetimeDepositUsd` means an earlier scan already valued
- *      each deposit recorded in the lifetime HODL amounts.  It is
- *      recomputed only by a full rescan, by a recount of deposits that
- *      stop short of the current NFT's mint (`depositsBehind`), and by
- *      Re-scan Prices (`_needsPriceRevalue`).
+ *   2. **The additions' prices** (`additionsPriced`).  Every addition
+ *      another wallet paid for in the saved Lifetime results holds its
+ *      dollar value, so an earlier scan priced each one.  A full rescan
+ *      works them out again and keeps each one's saved price; only
+ *      Re-scan Prices (`_needsPriceRevalue`) fetches them again.
  */
 function _resolveDiskState(botState, epochKey) {
   const cachedHodl = epochKey
@@ -412,8 +412,8 @@ function _resolveDiskState(botState, epochKey) {
   const get = botState._getConfig;
   /*- The coins, and only the coins. A saved dollar figure is true only
    *  at the price that computed it, so it is not what "already known"
-   *  means; a config written before the coins existed has none, and
-   *  re-classifies once from chain to get them.
+   *  means; a slot that holds no coins has none, and re-classifies once
+   *  from chain to get them.
    *
    *  `compoundHistory` does NOT count, though every bot scan writes it
    *  alongside the coins. It records the standalone compounds only, so
@@ -423,10 +423,11 @@ function _resolveDiskState(botState, epochKey) {
    *  every one of them as zero compounded. */
   const savedAmount0 = get ? get("compoundedAmount0") : undefined;
   const savedAmount1 = get ? get("compoundedAmount1") : undefined;
-  const diskDeposit = get ? get("totalLifetimeDepositUsd") : undefined;
   const hasCompoundData = hasCompoundedTotal(savedAmount0, savedAmount1);
-  const hasDepositData = (diskDeposit || 0) > 0;
-  return { cachedHodl, hasCompoundData, hasDepositData };
+  const additionsPriced =
+    Array.isArray(cachedHodl?.deposits) &&
+    cachedHodl.deposits.every((d) => typeof d?.usd === "number" && d.usd > 0);
+  return { cachedHodl, hasCompoundData, additionsPriced };
 }
 
 /**
@@ -435,21 +436,22 @@ function _resolveDiskState(botState, epochKey) {
  * @param {object} botState   Per-position bot state.
  * @param {Function} updateState  State-update channel.
  * @param {object} ctx        Logging context from `scanLogCtx`.
- * @param {object} [served]   The requests this scan set out to answer,
+ * @param {object} served     The requests this scan set out to answer,
  *   from `lifetimeScanPlan`. Only those are cleared: a rebalance or a
  *   Re-scan Prices that lands mid-scan is asking about a chain this scan
  *   never saw, so its request has to outlive the scan and be answered by
- *   the next one. Omitted, nothing is cleared.
+ *   the next one. An empty object clears none.
+ * @param {boolean} ready  Whether the position's LP Position Accounting
+ *   Ledger can give its Lifetime figures (`ledgerReady`).
  */
-function _recordScanSuccess(botState, updateState, ctx, served = {}) {
+function _recordScanSuccess(botState, updateState, ctx, served, ready) {
   /*- Readiness gate (per the lifetimeScanComplete invariant): only
-   *  flip the flag to true when the scan produced a positive total.
-   *  A successful scan that yields totalLifetimeDepositUsd <= 0
-   *  (price-fetch failures masked as success, etc.) is not a useful
+   *  flip the flag to true when the position's ledger can give its
+   *  Lifetime figures, Total Lifetime Deposit among them. A scan whose
+   *  ledger is behind the position's last move, or holds money put in
+   *  or taken out that no service has priced yet, is not a useful
    *  completion — leave the flag false so the Syncing badge stays
    *  engaged and the 30-min auto-rescan keeps retrying. */
-  const total = botState?.totalLifetimeDepositUsd || 0;
-  const ready = total > 0;
   if (botState) {
     /*- Released on success: the buffer exists to carry one scan across
      *  a failure, not to answer the next one. The chain head advances
@@ -485,13 +487,15 @@ function _recordScanSuccess(botState, updateState, ctx, served = {}) {
     updateState(patch);
   }
   log.info(
-    "[bot] %s/%s NFT #%s %s: Lifetime scan complete (ready=%s, total=$%s)",
+    "[bot] %s/%s NFT #%s %s: Lifetime scan complete (ready=%s: %s)",
     ctx.t0Sym,
     ctx.t1Sym,
     ctx.tokenIdStr,
     ctx.tokenEmoji,
     ready,
-    total.toFixed(2),
+    ready
+      ? "the position's LP Position Accounting Ledger gives its Lifetime figures"
+      : "the position's LP Position Accounting Ledger is behind its last move or waits for a price, so the 30-minute rescan tries again",
   );
 }
 
@@ -501,9 +505,10 @@ function _recordScanSuccess(botState, updateState, ctx, served = {}) {
  * One read of the chain's events feeds three figures, each saved on its
  * own:
  *
- *   - lifetime HODL amounts  → `cachedHodl`
+ *   - the Lifetime results, the additions another wallet paid for
+ *                            → `cachedHodl`
  *   - Fees Compounded        → `hasCompoundData`
- *   - Lifetime Deposit       → `hasDepositData`
+ *   - the additions' prices  → `additionsPriced`
  *
  * When all three are saved, the scan has nothing to compute and skips its
  * read (`lifetimeScanPlan`). When any one is missing, the scan reads every
@@ -511,17 +516,21 @@ function _recordScanSuccess(botState, updateState, ctx, served = {}) {
  * figures from scratch.
  *
  * @param {object} state
- * @param {object|null} state.cachedHodl       Cached lifetime-HODL, if any.
+ * @param {object|null} state.cachedHodl       Cached Lifetime results, if any.
  * @param {boolean} state.hasCompoundData      Disk holds a compound total.
- * @param {boolean} state.hasDepositData       Disk holds a deposit total.
+ * @param {boolean} state.additionsPriced      Each saved addition is priced.
  * @returns {boolean}  True when every figure is already saved.
  */
-function lifetimeFiguresSaved({ cachedHodl, hasCompoundData, hasDepositData }) {
+function lifetimeFiguresSaved({
+  cachedHodl,
+  hasCompoundData,
+  additionsPriced,
+}) {
   return (
     cachedHodl !== undefined &&
     cachedHodl !== null &&
     hasCompoundData === true &&
-    hasDepositData === true
+    additionsPriced === true
   );
 }
 
@@ -578,15 +587,14 @@ function _lifetimeResumeBuffer(botState, fullRescan) {
  *
  * @param {object} botState  Live per-position bot state.
  * @param {object|null} epochKey  Epoch-cache key for the pool.
- * @param {object} [position]  Live position: the NFT whose mint the
- *   counted deposits must reach.
- * @param {Array} [rebalanceEvents]  The chain, which records that mint.
+ * @param {object} [position]  Live position: the NFT whose compounds may
+ *   name no fees yet.
  * @returns {{needed: boolean, fullRescan: boolean, revalue: boolean,
- *   depositsBehind: boolean, recountDeposits: boolean,
- *   rebuildCompounds: boolean, cachedHodl: object|null,
- *   hasCompoundData: boolean, hasDepositData: boolean}}
+ *   recountAdditions: boolean, rebuildCompounds: boolean,
+ *   cachedHodl: object|null, hasCompoundData: boolean,
+ *   additionsPriced: boolean}}
  */
-function lifetimeScanPlan(botState, epochKey, position, rebalanceEvents) {
+function lifetimeScanPlan(botState, epochKey, position) {
   const fullRescan = botState?._needsFullRescan === true;
   const revalue = botState?._needsPriceRevalue === true;
   const reclassify = botState?._needsCompoundReclassify === true;
@@ -599,19 +607,9 @@ function lifetimeScanPlan(botState, epochKey, position, rebalanceEvents) {
     position?.tokenId,
   );
   const disk = _resolveDiskState(botState, epochKey);
-  const depositsBehind = _depositsBehind(
-    disk.cachedHodl,
-    position,
-    rebalanceEvents,
-  );
   /*-
    *  A rebalance sets `_needsFullRescan`. The scan then reads the chain
-   *  even when every figure is saved, and recomputes the deposit total.
-   *  The request lives in memory, so a stop before that scan finishes
-   *  drops it; the counted deposits then stop short of the current NFT's
-   *  mint (`depositsBehind`), and the next start recounts them the same
-   *  way. That one is read from what is saved, so a scan that answers it
-   *  clears no request: a rebalance landing meanwhile keeps its own.
+   *  even when every figure is saved, and works the additions out again.
    *
    *  Re-scan Prices sets `_needsPriceRevalue`. Every dollar figure is
    *  then rebuilt at freshly fetched prices and written over the saved
@@ -637,9 +635,9 @@ function lifetimeScanPlan(botState, epochKey, position, rebalanceEvents) {
    *  clears only the requests a scan carried in, so this one survives to
    *  the next pass.
    */
-  const recountDeposits = fullRescan || depositsBehind;
+  const recountAdditions = fullRescan;
   const needed =
-    recountDeposits || revalue || reclassify || !lifetimeFiguresSaved(disk);
+    recountAdditions || revalue || reclassify || !lifetimeFiguresSaved(disk);
   /*- Whether this pass writes the compound list again: no compounded
    *  total is saved, Re-scan Prices or a compound asked for it, or the
    *  open NFT holds a compound whose fees are not named yet. */
@@ -650,29 +648,10 @@ function lifetimeScanPlan(botState, epochKey, position, rebalanceEvents) {
     fullRescan,
     revalue,
     reclassify,
-    depositsBehind,
-    recountDeposits,
+    recountAdditions,
     rebuildCompounds,
     needed: needed || feesUnnamed,
   };
-}
-
-/*-
- *  Whether the pool's counted deposits stop short of the current NFT's
- *  mint. A rebalance mints with the wallet's whole balance, and only the
- *  Lifetime scan counts what that mint took in from outside the
- *  position. The count marks the newest mint its deposits cover
- *  (`lastBlock`), so a mint above that mark was never counted. The
- *  chain's first NFT was minted by no rebalance, so it has no mint here
- *  to cover, and with no count saved at all the scan counts anyway.
- */
-function _depositsBehind(cachedHodl, position, rebalanceEvents) {
-  if (!isPlainObject(cachedHodl)) return false;
-  const tokenId = String(position?.tokenId ?? "");
-  const mint = mintBlocksByTokenId(rebalanceEvents).get(tokenId);
-  if (mint === undefined) return false;
-  const covered = cachedHodl.lastBlock;
-  return !(typeof covered === "number" && covered >= mint);
 }
 
 /**
@@ -701,8 +680,7 @@ function _depositsBehind(cachedHodl, position, rebalanceEvents) {
  * @returns {object}  See `prepareChainRead`.
  */
 function prepareLifetimeRead(position, botState, rebalanceEvents, epochKey) {
-  const planNow = () =>
-    lifetimeScanPlan(botState, epochKey, position, rebalanceEvents);
+  const planNow = () => lifetimeScanPlan(botState, epochKey, position);
   return prepareChainRead({
     position,
     rebalanceEvents,
@@ -791,10 +769,9 @@ function _recordScanFailure(botState, updateState, err, ctx) {
 
 /**
  * Settle the Lifetime results a scan leaves in memory when it did not
- * recount the deposits. Results the bot already holds are kept: a deposit
- * count that ran during this scan saved newer ones than the copy the scan
- * read from the epoch cache when it started. Only when memory holds none
- * does that copy go in.
+ * work them out again. Results the bot already holds are kept; only when
+ * memory holds none does the copy the scan read from the epoch cache when
+ * it started go in.
  *
  * @param {object} botState  Live per-position bot state.
  * @param {object} cachedHodl  The saved results the scan read at its start.
@@ -806,8 +783,8 @@ function _keepHeldResults(botState, cachedHodl) {
 
 /**
  * Unified lifetime pool scan: read the chain's NFT events once, then run
- * compound classification, lifetime HODL accumulation and the deposit
- * total over them.
+ * compound classification and the Lifetime results, the additions
+ * another wallet paid for, each priced, over them.
  *
  * @param {object} position  Live position.
  * @param {object} botState  Live per-position bot state.
@@ -829,8 +806,8 @@ function _keepHeldResults(botState, cachedHodl) {
  *   wallet's LP Position Accounting Ledgers up to the chain's head, the
  *   one read of the wallet's coin moves, and answers whether they are up
  *   to date (src/bot/lp-position-accounting-ledger-build.js). The scan
- *   takes its deposits, the payer of an addition and a compound's swaps
- *   from them, so while they are not up to date it works out no figure:
+ *   takes the payer of an addition and a compound's swaps from them, so
+ *   while they are not up to date it works out no figure:
  *   the Sync badge stays on Syncing, and the next scan tries again.
  *   Figures already saved are kept as they are. Without it, as in a test
  *   of the scan alone, no build runs.
@@ -849,17 +826,20 @@ async function _scanLifetimePoolData(
   buildLedgers,
 ) {
   const ctx = scanLogCtx(position);
-  const plan = lifetimeScanPlan(botState, epochKey, position, rebalanceEvents);
+  const plan = lifetimeScanPlan(botState, epochKey, position);
   const {
     fullRescan,
     revalue,
     reclassify,
-    depositsBehind,
-    recountDeposits,
+    recountAdditions,
     rebuildCompounds,
     cachedHodl,
-    hasDepositData,
+    additionsPriced,
   } = plan;
+  /*- Whether the position's ledger gives its Lifetime figures, asked as
+   *  the scan ends, after its first step built the ledgers. */
+  const ready = () =>
+    ledgerReady({ wallet: walletAddress, position, botState });
   if (chainFound !== true) {
     /*-
      *  The rebalance history was not read, so this pass did not
@@ -896,7 +876,7 @@ async function _scanLifetimePoolData(
       ctx.tokenIdStr,
       ctx.tokenEmoji,
     );
-    _recordScanSuccess(botState, updateState, ctx, plan);
+    _recordScanSuccess(botState, updateState, ctx, plan, ready());
     return;
   }
   if (!ledgersReady) {
@@ -907,13 +887,12 @@ async function _scanLifetimePoolData(
     return;
   }
   log.info(
-    "[bot] %s/%s NFT #%s %s: Starting lifetime scan (fullRescan=%s depositsBehind=%s priceRevalue=%s reclassify=%s)",
+    "[bot] %s/%s NFT #%s %s: Starting lifetime scan (fullRescan=%s priceRevalue=%s reclassify=%s)",
     ctx.t0Sym,
     ctx.t1Sym,
     ctx.tokenIdStr,
     ctx.tokenEmoji,
     fullRescan,
-    depositsBehind,
     revalue,
     reclassify,
   );
@@ -952,7 +931,7 @@ async function _scanLifetimePoolData(
       decimals1: position.decimals1,
       price0: prices.price0,
       price1: prices.price1,
-      /*- Read by `computeDepositUsd`: a re-value reads past the cached
+      /*- Read by `priceAdditions`: a re-value reads past the cached
        *  historical price rather than re-reading the figure it is
        *  replacing. */
       refreshPrices: revalue,
@@ -985,8 +964,8 @@ async function _scanLifetimePoolData(
       ),
       /*-
        *  What the scan takes from the wallet's ledgers, which its first
-       *  step built: the deposits, who paid for an addition, and a
-       *  compound's swaps (`depositsIn`, `walletPaid`, `walletSwaps`).
+       *  step built: who paid for an addition, and a compound's swaps
+       *  (`walletPaid`, `walletSwaps`).
        */
       ...ledgerReadsFor(position, walletAddress),
     };
@@ -1006,22 +985,12 @@ async function _scanLifetimePoolData(
         () => botState._needsCompoundReclassify === true && reclassify !== true,
       );
     /*-
-     *  A rebalance mints with the wallet's whole balance of both pool
-     *  tokens (`src/bot/rebalancer.js`, steps 5 and 7), so anything that
-     *  arrived in the wallet since the previous mint goes into the new
-     *  NFT. That is a deposit, and only this step counts one: it scans
-     *  the wallet's transfers between the two mints. Skip it after a
-     *  rebalance and the swept-in money stays out of the lifetime HODL
-     *  and out of Total Lifetime Deposit until a Reload, so the Lifetime
-     *  panel reads it as a gain rather than as money put in.
-     *
-     *  The cost is one window, not the chain: `computeAndCacheHodl` hands
-     *  the saved windows back to the computation, which scans only mints
-     *  above the last one it already covered. A count that stops short of
-     *  the current NFT's mint is recounted the same way, so a start after
-     *  a stop that cut the rebalance's scan off counts what it missed.
+     *  The additions another wallet paid for, worked out again after a
+     *  rebalance, which reads the chain anyway, and when none are saved.
+     *  The rest of the money put into the position, and taken out of it,
+     *  is in its ledger, which the scan's first step built.
      */
-    if (!cachedHodl || recountDeposits) {
+    if (!cachedHodl || recountAdditions) {
       const hodl = await computeAndCacheHodl(
         computeLifetimeHodl,
         allNftEvents,
@@ -1037,15 +1006,16 @@ async function _scanLifetimePoolData(
       _keepHeldResults(botState, cachedHodl);
     }
     /*-
-     *  A saved deposit total is kept unless a rebalance forced this scan
-     *  (see `_resolveDiskState` JSDoc, item 2), the deposits were just
-     *  recounted for a mint they had not reached, or Re-scan Prices asked
-     *  for the historical prices behind it to be fetched again.
+     *  The additions are priced when one has no price yet, when a
+     *  rebalance had them worked out again (each keeps the price it was
+     *  saved with, `_withSavedPrice` in src/bot/lifetime-hodl.js, so only
+     *  a new one is fetched), and when Re-scan Prices asks for every one
+     *  to be fetched again (see `_resolveDiskState` JSDoc, item 2).
      */
-    if (!hasDepositData || recountDeposits || revalue) {
-      const priceDeposits = () =>
-        computeDepositUsd(botState, updateState, position, opts, epochKey);
-      await _withFreshPrices(revalue, priceDeposits);
+    if (!additionsPriced || recountAdditions || revalue) {
+      const price = () =>
+        priceAdditions(botState, updateState, position, opts, epochKey);
+      await _withFreshPrices(revalue, price);
     }
     if (revalue) {
       const mintBlock = _mintBlockOf(allNftEvents, position.tokenId);
@@ -1059,7 +1029,7 @@ async function _scanLifetimePoolData(
         );
       await withFreshPricesAllowed(priceMint);
     }
-    _recordScanSuccess(botState, updateState, ctx, plan);
+    _recordScanSuccess(botState, updateState, ctx, plan, ready());
   } catch (err) {
     _recordScanFailure(botState, updateState, err, ctx);
   }

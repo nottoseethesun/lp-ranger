@@ -75,7 +75,7 @@ const _starting = new Map();
  *
  * Only a closed position is re-opened this way. A position whose NFT
  * still holds liquidity is managed as any other, its Bot Settings
- * deciding when it rebalances (the user's ruling, 2026-11-25), so a
+ * deciding when it rebalances, so a
  * request that asks for the re-open's rebalance on it gets none
  * (`_reopenSkipped` says so in the answer). The dashboard sends the flag
  * only for a position its list shows closed, which an addition made

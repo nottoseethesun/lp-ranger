@@ -9,8 +9,8 @@
  *   The Current panel's deposit and realized-gains figures were kept
  *   under the NFT number alone, so two positions sharing an NFT number,
  *   or the same pair under another wallet, contract or chain, would have
- *   shared them. The user, 2026-10-17: "all such values need to be
- *   stored under a fully-qualified key". Driven through the real modules
+ *   shared them, so every such value is stored under a fully-qualified
+ *   key. Driven through the real modules
  *   under jsdom, once the dashboard has learned its chain the way startup
  *   does; until then no such key is built at all. (The price override is
  *   kept by the server alone: test/dashboard-price-override-dialog.test.js.)

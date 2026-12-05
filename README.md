@@ -255,7 +255,7 @@ The first command copies `.env`, `app-config`, `app-data` and `tmp`, and prints 
 npm ci
 ```
 
-**Step Eight** &mdash; Start the bot:
+**Step Eight** &mdash; Start the bot. If you are updating from LP Ranger version 0.9.12 or earlier, do the first item of Step Ten before this: LP Ranger does not start until you do.
 
 ```bash
 npm start
@@ -274,17 +274,16 @@ rm -rf lp-ranger-[current-version-number]
 
 **Step Ten** &mdash; Post-update tasks. A few releases need a one-time action once you are running the new version. Compare the version you noted in Step Nine against the list below. If your old version is newer than everything listed here, you are done.
 
-- **Updating from LP Ranger version 0.9.12 or earlier** &mdash; clear the blockchain scan caches, so every position's figures are worked out again from the blockchain: Step Six carries the caches forward, and nothing replaces a cached figure on its own.
+- **Updating from LP Ranger version 0.9.12 or earlier** &mdash; **required, before the first start in Step Eight:** clear the blockchain scan caches. This release works each position's figures out from files of its own, built from the blockchain, and keeps fewer records for each position. LP Ranger refuses to start while a record it does not keep is still in place, and names the record. Step Six carries the caches and the records forward, and nothing replaces them on its own.
 
-  Stop the bot first &mdash; the command refuses to run while a server is up &mdash; then, from your new install directory:
+  From your new install directory:
 
   ```bash
-  npm run gentle-stop
   npm run clear-blockchain-scan-cache
   npm start
   ```
 
-  Your wallet, settings, managed positions and rebalance log are untouched. The first start then reads each position's history again, as a fresh install does, and reads the wallet's coin moves back to when the oldest managed position was opened. On a wallet with a long history, that second read alone takes hours. Until both reads finish, the Sync badges read "Syncing", and LP Ranger makes no rebalance or compound on a position while its scan runs.
+  If you started LP Ranger first and it refused, run the same two commands. This item also covers the items below for 0.9.10 and 0.9.2.1, since the clearing replaces every cache they deal with: an install that old needs neither their Reload Current Position nor a second clearing. Your wallet, settings, managed positions and rebalance log are untouched. The first start then reads each position's history again, as a fresh install does, and reads the wallet's coin moves back to when the oldest managed position was opened. On a wallet with a long history, that second read alone takes hours. Until both reads finish, the Sync badges read "Syncing", and LP Ranger makes no rebalance or compound on a position while its scan runs.
 
 - **Updating from LP Ranger version 0.9.10 or earlier** &mdash; if Step Six's `node ./util/migration` asked you to click **Reload Current Position** on a position, do that once the bot is running. It asks this for a pool whose deposit list it could not take out, because no saved rebalance history names the position.
 
@@ -315,7 +314,7 @@ What Step Six carries forward, and all it carries forward:
 - `.env`
 - `app-config/user-configurable/*` (your wallet, bot config, encrypted API keys, and any operator overrides; the new install ships only a tracked `README.md` there)
 - `app-data/*` (your rebalance log, and the blockchain scan caches in `app-data/scan-cache/`; the new install ships only a tracked `README.md` there)
-- `tmp/*` (where releases before this one kept the scan caches; `node ./util/migration` moves them into `app-data/scan-cache/`)
+- `tmp/*` (`node ./util/migration` moves any scan cache found there into `app-data/scan-cache/`)
 
 What it does NOT touch in the new install: the shipped code (`src/`, `scripts/`, `docs/`, etc.) and the shipped defaults under `app-config/app-defaults-for-user-configurable/`. It also skips `node_modules`, which Step Seven installs fresh from the new release's `package-lock.json`.
 

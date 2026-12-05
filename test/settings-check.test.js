@@ -432,7 +432,7 @@ describe("bot-config.json", () => {
     oneProblem(problems, "status", "running or stopped");
   });
 
-  it("leaves a retired key for the next save to drop, and a cleared one alone", () => {
+  it("leaves an unused key for the next save to drop, and a cleared one alone", () => {
     const problems = problemsOf({
       botConfig: {
         global: { positionManager: PM, factory: PM, triggerType: "x" },
@@ -449,7 +449,7 @@ describe("bot-config.json", () => {
     assert.deepEqual(problems, []);
   });
 
-  it("starts on the single rpc address older releases saved", () => {
+  it("starts on a single rpc address saved as rpcUrl", () => {
     /*-
      *  An install's settings can hold an `rpcUrl` its operator never
      *  typed.
@@ -496,7 +496,7 @@ describe("bot-config.json", () => {
       },
     });
     const p = oneProblem(problems, `${KEY}.lastCompoundAt`);
-    assert.match(p, /lastCompoundAt is a record, which LP Ranger now keeps/);
+    assert.match(p, /lastCompoundAt is a record, which LP Ranger keeps in/);
     assert.match(p, /app-data\/position-records\.json/);
     assert.match(p, /node \.\/util\/migration/);
   });
@@ -508,8 +508,6 @@ describe("bot-config.json", () => {
 });
 
 describe("the records file, app-data/position-records.json", () => {
-  const POOL = "0x" + "ab".repeat(20);
-
   it("starts on the records the bot writes", () => {
     const problems = problemsOf({
       records: {
@@ -517,7 +515,7 @@ describe("the records file, app-data/position-records.json", () => {
           [KEY]: {
             lastCompoundAt: "2026-10-19T00:00:00.000Z",
             compoundedAmount0: 1.5,
-            depositUsedFallback: false,
+            failedMoveGas: [],
           },
         },
       },
@@ -529,11 +527,16 @@ describe("the records file, app-data/position-records.json", () => {
     const problems = problemsOf({
       records: {
         positions: {
-          [KEY]: { residuals: { [POOL]: { token0: "abc", token1: "1" } } },
+          [KEY]: { compoundHistory: "x" },
         },
       },
     });
-    oneProblem(problems, "position-records.json", `${KEY}.residuals`);
+    const found = oneProblem(
+      problems,
+      "position-records.json",
+      `${KEY}.compoundHistory`,
+    );
+    assert.match(found, /compoundHistory must be a list/);
   });
 
   it("refuses a key that is not a record, and a file that is not JSON", () => {

@@ -2,11 +2,7 @@
  * @file test/position-details-lifetime.test.js
  * @description `_resolveEntryValueCached` — how the unmanaged details
  *   path resolves a position's entry value from disk, without a chain
- *   baseline fetch.
- *
- *   The lifetime P&L helpers this file used to cover are gone with the
- *   walk that fed them: an unmanaged position shows no Lifetime panel,
- *   so nothing read them.
+ *   baseline fetch. An unmanaged position shows no Lifetime panel.
  */
 
 "use strict";

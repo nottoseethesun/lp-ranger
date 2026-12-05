@@ -55,9 +55,8 @@ REQUIRED OPTIONS
 
 OPTIONS
   --preserve-pool-history
-        Skip the event-cache, P&L-epochs, liquidity-pair-details,
-        lp-position-cache, and LP Position Accounting Ledger
-        surfaces.  Only the small lookup caches
+        Skip the event-cache, P&L-epochs, lp-position-cache, and LP
+        Position Accounting Ledger surfaces.  Only the small lookup caches
         (pool-creation-blocks, gecko-pool) are cleared.  Use this when
         you want to verify a cold pool-creation-block lookup WITHOUT
         triggering a full event re-scan or losing accumulated P&L
@@ -96,15 +95,7 @@ DEFAULT BEHAVIOUR (no options)
          fee (wallet wildcarded), so accumulated P&L history for this
          pool configuration is dropped.
 
-    5. liquidity-pair-details-cache.json
-         Removes every top-level key whose prefix
-         {chain:5}-{nftFactory:6hex}- AND suffix
-         -{token0:8hex}-{token1:8hex}-{fee} match this pool's scope
-         (wallet wildcarded). Drops the cached "Initial Wallet Residual
-         (Pool)" snapshot so the next scan re-resolves wallet balances
-         + historical prices at the first-mint block.
-
-    6. lp-position-cache-*.json   (one file per wallet that has
+    5. lp-position-cache-*.json   (one file per wallet that has
                                     any positions on this chain +
                                     nft-factory)
          Surgically removes every entry from the cached positions[]
@@ -115,7 +106,7 @@ DEFAULT BEHAVIOUR (no options)
          positions[] becomes empty after filtering, the whole file is
          deleted.
 
-    7. ${LEDGERS_FOLDER}/
+    6. ${LEDGERS_FOLDER}/
        ${LEDGER_FILE_PREFIX}*.json   (one file per position)
          Deletes the LP Position Accounting Ledger of every position
          in this pool. A ledger's file names its position, not its
@@ -130,11 +121,11 @@ DEFAULT BEHAVIOUR (no options)
          (${WAITING_FILE_PREFIX}*.json) is left
          alone, since that rebuild writes it again.
 
-  Match dimensions enforced TOGETHER across surfaces 3-6: blockchain,
-  nft-factory, token0, token1, fee. Surface 7 matches blockchain,
+  Match dimensions enforced TOGETHER across surfaces 3-5: blockchain,
+  nft-factory, token0, token1, fee. Surface 6 matches blockchain,
   nft-factory, token0 and token1. Wallet is the only dimension
-  wildcarded on purpose in surfaces 3-6 — every wallet's entry for
-  the same pool configuration is wiped — and surface 7 wildcards the
+  wildcarded on purpose in surfaces 3-5 — every wallet's entry for
+  the same pool configuration is wiped — and surface 6 wildcards the
   fee too.
 
   Caches that are NOT touched (intentional — not pool-scoped):
@@ -148,7 +139,7 @@ REQUIREMENTS
   each configured endpoint in turn (chains.json rpc.urls, overridable
   with RPC_URL / RPC_URL_FALLBACK / RPC_URL_FALLBACK_2 in .env).  If
   every endpoint is unreachable, default mode aborts with a
-  non-zero exit and surfaces 3-7 are NOT touched.  Use
+  non-zero exit and surfaces 3-6 are NOT touched.  Use
   --preserve-pool-history to clean only the lookup caches without
   needing RPC.
 

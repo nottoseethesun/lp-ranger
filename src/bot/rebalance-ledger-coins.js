@@ -50,7 +50,10 @@
  */
 
 const { coinsFromUnits } = require("../lib/coin-value");
-const { coinsCameIn } = require("../lib/lp-position-accounting-ledger-schema");
+const {
+  coinSide,
+  ledgerHoldings,
+} = require("./lp-position-accounting-ledger-sums");
 
 /** A pair of no coins. */
 const _none = () => [0n, 0n];
@@ -59,37 +62,16 @@ const _none = () => [0n, 0n];
 const _isNone = (pair) => pair[0] === 0n && pair[1] === 0n;
 
 /**
- * Which of the position's two coins an entry is in: 0 or 1.
- *
- * @param {{coin: string}} entry  A ledger entry.
- * @param {{token0: string, token1: string}} o  The position's two coins.
- * @returns {number}
- * @throws {Error} For a coin that is neither, which a position's ledger
- *   never holds.
- */
-function _side(entry, o) {
-  const coin = String(entry.coin).toLowerCase();
-  if (coin === String(o.token0).toLowerCase()) return 0;
-  if (coin === String(o.token1).toLowerCase()) return 1;
-  throw new Error(
-    `the ledger holds an entry in ${entry.coin}, which is neither of the position's two coins`,
-  );
-}
-
-/**
- * What a run of entries leaves the ledger holding of each coin.
+ * What a run of entries leaves the ledger holding of each coin
+ * (`ledgerHoldings`), as the pair the steps below work on.
  *
  * @param {object[]} entries  Ledger entries.
  * @param {object} o  The position's two coins.
  * @returns {bigint[]}
  */
 function _held(entries, o) {
-  const held = _none();
-  for (const e of entries) {
-    const amount = BigInt(e.amount);
-    held[_side(e, o)] += coinsCameIn(e) ? amount : -amount;
-  }
-  return held;
+  const held = ledgerHoldings(entries, o);
+  return [held.raw0, held.raw1];
 }
 
 /**
@@ -246,7 +228,7 @@ function rebalanceCoinsFromLedger(entries, o) {
     sale: null,
   };
   for (const entry of entries.slice(span.from, span.to))
-    _APPLY[entry.kind](s, _side(entry, o), BigInt(entry.amount));
+    _APPLY[entry.kind](s, coinSide(entry, o), BigInt(entry.amount));
   if (s.before === null) {
     s.before = [...s.own];
     s.after = [...s.own];

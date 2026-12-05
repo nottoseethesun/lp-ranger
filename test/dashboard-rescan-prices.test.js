@@ -349,7 +349,7 @@ describe("the dialog waits for the position to finish syncing", () => {
     assert.notEqual(notice, null, "the dialog carries the explanation");
     assert.ok(
       notice.className.includes("9mm-pos-mgr-is-shown"),
-      "and shows it — an unavailable action with no stated reason is the bug",
+      "and shows it: an unavailable action must state its reason",
     );
     assert.match(notice.textContent, /Synced/, "it names the badge to watch");
   });

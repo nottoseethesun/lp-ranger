@@ -261,7 +261,7 @@ export function refreshCurDepositDisplay(fallback, usedFallback) {
         "Manually entered value. To revert to auto-detection, edit and save the field as empty (0).";
     else
       popover.textContent = usedFallback
-        ? "Valued using Current Price (historical price unavailable). Re-start the app to try again to fetch historical prices."
+        ? "Valued using Current Price (historical price unavailable). Click Re-scan Prices in Settings to try again to fetch historical prices."
         : "Valued using Historical Price at the time of deposit.";
   }
 }

@@ -1,9 +1,8 @@
 /**
  * @file test/helpers/lifetime-hodl-fixtures.js
  * @description Shared fixtures for the `src/bot/lifetime-hodl.js` test files:
- * the three NFT event shapes and a chain of two NFTs. Each file used to
- * carry its own copy, which drifted the moment one grew a case the others
- * did not have.
+ * the three NFT event shapes and a chain of two NFTs, in one copy, so they
+ * cannot drift when one file grows a case the others do not have.
  */
 
 "use strict";

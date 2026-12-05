@@ -4,12 +4,10 @@
  * @file src/lib/stop-on-file-problem.js
  * @module stop-on-file-problem
  * @description
- * How LP Ranger stops when it cannot read or write one of its files (the
- * user's rulings, 2026-11-27): "In the event of a file read or write
- * problem, the bot and if server, the server, should send the Telegram
- * alert and SIMPLY EXIT"; before the Telegram keys are read, the log
- * alone; "always, stop the server first, so it doesn't err out on a
- * stopped bot"; a rebalance or compound under way finishes first, and
+ * How LP Ranger stops when it cannot read or write one of its files: it
+ * sends the Telegram alert, or before the Telegram keys are read only
+ * logs, and simply exits. The server stops first, so it does not fail on
+ * a stopped bot; a rebalance or compound under way finishes first, and
  * nothing waits for a scan or for anyone to read a dialog.
  *
  * The first failure told (src/lib/file-problem.js) starts the stop, once:

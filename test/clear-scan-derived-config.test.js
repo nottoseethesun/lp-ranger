@@ -54,7 +54,6 @@ function fullSlot(status) {
     status,
     slippagePctToken0: 0.75,
     autoCompoundEnabled: true,
-    residuals: { amount0: "5" },
     lastCompoundAt: "2026-09-15T17:53:11.894Z",
     compoundHistory: [{ txHash: "0x1" }],
     compoundedAmount0: 1111.16,
@@ -62,9 +61,7 @@ function fullSlot(status) {
     nftCompoundedAmountsByTokenId: { 100: { amount0: 3, amount1: 0 } },
     nftGasWeiByTokenId: { 100: "1" },
     hodlBaseline: { entryValue: 1 },
-    lifetimeHodlAmounts: { amount0: 1 },
-    totalLifetimeDepositUsd: 2406.7,
-    depositUsedFallback: true,
+    lifetimeHodlAmounts: { deposits: [] },
   };
 }
 
@@ -80,9 +77,8 @@ describe("clearScanDerivedConfig", () => {
 
   it("keeps settings, status and live-recorded values", () => {
     /*-
-     *  `residuals` and `lastCompoundAt` are recorded at rebalance and
-     *  compound time; a scan cannot reproduce them, so clearing them
-     *  would lose them rather than rebuild them.
+     *  `lastCompoundAt` is recorded at compound time; a scan cannot
+     *  reproduce it, so clearing it would lose it rather than rebuild it.
      */
     write({ global: {}, positions: { [A]: fullSlot("running") } });
     clearScanDerivedConfig({ dir });
@@ -90,13 +86,69 @@ describe("clearScanDerivedConfig", () => {
     assert.equal(slot.status, "running");
     assert.equal(slot.slippagePctToken0, 0.75);
     assert.equal(slot.autoCompoundEnabled, true);
-    assert.deepEqual(slot.residuals, { amount0: "5" });
     assert.equal(slot.lastCompoundAt, "2026-09-15T17:53:11.894Z");
     /*-
      *  The next scan rebuilds the compound list, keeping each entry's
      *  Auto or Manual and its Activity Log figures, so it stays for that.
      */
     assert.deepEqual(slot.compoundHistory, [{ txHash: "0x1" }]);
+  });
+
+  it("writes the records file again with only the records LP Ranger keeps, so one it does not keep goes too", () => {
+    /*-
+     *  The update asks for this wipe before the first start (README, Step
+     *  Ten), and the start-up check refuses a records file holding a
+     *  record LP Ranger does not keep.
+     */
+    const { positionRecordsPath } = require("../src/lib/util/position-records");
+    write({ global: {}, positions: { [A]: { status: "running" } } });
+    fs.writeFileSync(
+      positionRecordsPath(dir),
+      JSON.stringify({
+        positions: {
+          [A]: {
+            compoundedAmount0: 1111.16,
+            lastCompoundAt: "2026-09-15T17:53:11.894Z",
+            residuals: { "0xPool": { token0: "5", token1: "6" } },
+            totalLifetimeDepositUsd: 2406.7,
+            depositUsedFallback: true,
+          },
+        },
+      }),
+    );
+    clearScanDerivedConfig({ dir });
+    const records = JSON.parse(
+      fs.readFileSync(positionRecordsPath(dir), "utf8"),
+    );
+    assert.deepEqual(records.positions[A], {
+      lastCompoundAt: "2026-09-15T17:53:11.894Z",
+    });
+  });
+
+  it("writes the records file again when its only change is a record LP Ranger does not keep", () => {
+    /*- No scan-derived value to clear, so only the count of records not
+     *  kept makes the save run; without it the start-up check would
+     *  refuse the file after the wipe as before it. */
+    const { positionRecordsPath } = require("../src/lib/util/position-records");
+    const file = positionRecordsPath(dir);
+    write({ global: {}, positions: { [A]: { status: "running" } } });
+    const old = JSON.stringify({
+      positions: {
+        [A]: {
+          lastCompoundAt: "2026-09-15T17:53:11.894Z",
+          residuals: { "0xPool": { token0: "5", token1: "6" } },
+        },
+      },
+    });
+    fs.writeFileSync(file, old);
+    const dry = clearScanDerivedConfig({ dir, dryRun: true });
+    assert.deepEqual(dry, { positions: 0, keys: 0, unkept: 1 });
+    assert.equal(fs.readFileSync(file, "utf8"), old);
+    const r = clearScanDerivedConfig({ dir });
+    assert.deepEqual(r, { positions: 0, keys: 0, unkept: 1 });
+    assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")).positions[A], {
+      lastCompoundAt: "2026-09-15T17:53:11.894Z",
+    });
   });
 
   it("clears stopped positions as well as running ones", () => {
@@ -138,7 +190,7 @@ describe("clearScanDerivedConfig", () => {
     const backup = JSON.parse(
       fs.readFileSync(path.join(dir, "bot-config.backup.json"), "utf8"),
     );
-    assert.equal(backup.positions[A].totalLifetimeDepositUsd, 2406.7);
+    assert.equal(backup.positions[A].compoundedAmount0, 1111.16);
   });
 
   it("does not rewrite a config with nothing to clear", () => {
@@ -162,7 +214,7 @@ describe("clearScanDerivedConfig", () => {
 
   it("does nothing when there is no config at all", () => {
     const r = clearScanDerivedConfig({ dir });
-    assert.deepEqual(r, { positions: 0, keys: 0 });
+    assert.deepEqual(r, { positions: 0, keys: 0, unkept: 0 });
     assert.equal(fs.existsSync(file()), false);
   });
 });

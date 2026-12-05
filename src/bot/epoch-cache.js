@@ -5,9 +5,9 @@
  * Disk-backed JSON cache for reconstructed P&L epochs.  Keyed by pool
  * identity, `blockchain.contract.wallet.token0.token1.fee` (`_cacheKey`),
  * so a position's history survives the new NFT every rebalance mints.
- * Each entry also holds the lifetime HODL amounts and fresh-deposit
- * totals, written by the bot's lifetime scan (src/bot/bot-hodl-scan.js)
- * and by the deposit count (src/bot/deposit-count.js).
+ * Each entry also holds the pool's Lifetime results, the additions of
+ * liquidity another wallet paid for and the pool's address, written by
+ * the bot's lifetime scan (src/bot/bot-hodl-scan.js).
  *
  * The blockchain segment is the active chain, which this module reads
  * itself rather than taking from callers: a process runs one chain, so
@@ -141,12 +141,12 @@ function setCachedEpochs(keyOpts, data) {
     value.closedEpochs = [...missing, ...incomingEpochs];
   }
   /*-
-   *  Merge — do NOT replace. The entry also holds `lifetimeHodlAmounts`
-   *  and `freshDeposits`, written by the lifetime scans. A naked
-   *  `cache[key] = {...value, cachedAt}` silently wipes those siblings
-   *  every time epochs are persisted, which breaks the lifetime-deposit
-   *  UI. Preserve the existing entry and only overwrite the epoch-shaped
-   *  keys.
+   *  Merge — do NOT replace. The entry also holds `lifetimeHodlAmounts`,
+   *  written by the lifetime scans. A naked
+   *  `cache[key] = {...value, cachedAt}` silently wipes that sibling
+   *  every time epochs are persisted, which drops the additions another
+   *  wallet paid for from Total Lifetime Deposit. Preserve the existing
+   *  entry and only overwrite the epoch-shaped keys.
    */
   cache[key] = {
     ...(existing || {}),
@@ -157,9 +157,9 @@ function setCachedEpochs(keyOpts, data) {
 }
 
 /**
- * Read cached lifetime HODL amounts for a pool.
+ * Read a pool's cached Lifetime results.
  * @param {object} keyOpts  Options for _cacheKey.
- * @returns {{ amount0: number, amount1: number }|null}
+ * @returns {{ deposits: object[], poolAddress?: string }|null}
  */
 function getCachedLifetimeHodl(keyOpts) {
   const cache = _readCache() ?? {};
@@ -168,9 +168,9 @@ function getCachedLifetimeHodl(keyOpts) {
 }
 
 /**
- * Save lifetime HODL amounts for a pool.
+ * Save a pool's Lifetime results.
  * @param {object} keyOpts  Options for _cacheKey.
- * @param {{ amount0: number, amount1: number }} hodl
+ * @param {{ deposits: object[], poolAddress?: string }} hodl
  */
 function setCachedLifetimeHodl(keyOpts, hodl) {
   const cache = _readCache();
@@ -181,37 +181,8 @@ function setCachedLifetimeHodl(keyOpts, hodl) {
 }
 
 /**
- * Read cached fresh deposit totals for a pool.
- * @param {object} keyOpts  Options for _cacheKey.
- * @returns {{ raw0: string, raw1: string, lastBlock: number,
- *   deposits: object[] }|null}  raw0/raw1 are BigInt-as-string for
- *   lossless storage. `lastBlock` is the newest mint whose window has
- *   been scanned, so a later scan covers only what came after it.
- *   `deposits` is the per-deposit list the lifetime deposit total is
- *   built from; each entry keeps the dollar figure it was last given.
- */
-function getCachedFreshDeposits(keyOpts) {
-  const cache = _readCache() ?? {};
-  const entry = cache[_cacheKey(keyOpts)];
-  return entry?.freshDeposits || null;
-}
-
-/**
- * Save fresh deposit totals for a pool.
- * @param {object} keyOpts  Options for _cacheKey.
- * @param {{ raw0: string, raw1: string, lastBlock: number }} data
- */
-function setCachedFreshDeposits(keyOpts, data) {
-  const cache = _readCache();
-  if (cache === null) return;
-  const key = _cacheKey(keyOpts);
-  cache[key] = { ...(cache[key] || {}), freshDeposits: data };
-  _writeCache(cache);
-}
-
-/**
  * Delete every field cached under a pool's key (closedEpochs,
- * liveEpoch, lifetimeHodlAmounts, freshDeposits).
+ * liveEpoch, lifetimeHodlAmounts).
  * Used by the "Reload Current Position" endpoint to reset a position's
  * on-chain-derived state so the next scan starts from pool creation
  * with no stale data merged in.  No-op when the key is not present.
@@ -236,8 +207,6 @@ module.exports = {
   setCachedEpochs,
   getCachedLifetimeHodl,
   setCachedLifetimeHodl,
-  getCachedFreshDeposits,
-  setCachedFreshDeposits,
   clearCacheEntry,
   _setCachePath,
 };

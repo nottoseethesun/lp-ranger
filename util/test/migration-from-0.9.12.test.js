@@ -40,18 +40,18 @@ const USER = "app-config/user-configurable";
 const DUST = `${USER}/dust-threshold.json`;
 
 /** The ids a token can carry on itself, outside the group. */
-const NAMED_0912 = ["dexScreenerChain", "moralisChain"];
+const NAMED_ON_THE_TOKEN = ["dexScreenerChain", "moralisChain"];
 
 /** A shipped file, parsed afresh, so a case may change it. */
 const shipped = (file) =>
   JSON.parse(fs.readFileSync(path.join(SHIPPED, file), "utf8"));
 
 /** A whole copy of dust-threshold.json with the ids on each token, and an operator's own threshold. */
-function dustFrom0912() {
+function dustToUpdate() {
   const dust = shipped("dust-threshold.json");
   dust.thresholdUnits = 0.0005;
   for (const t of dust.priceSourceTokens) {
-    for (const key of NAMED_0912) t[key] = t.priceServices[key];
+    for (const key of NAMED_ON_THE_TOKEN) t[key] = t.priceServices[key];
     delete t.priceServices;
   }
   return dust;
@@ -84,13 +84,13 @@ const idsKept = (ids) =>
   Object.fromEntries(
     PRICE_SERVICE_ID_KEYS.map((key) => [
       key,
-      NAMED_0912.includes(key) ? ids[key] : "",
+      NAMED_ON_THE_TOKEN.includes(key) ? ids[key] : "",
     ]),
   );
 
-describe("an install updated from 0.9.12", () => {
+describe("an install the from-0.9.12 step updates", () => {
   it("would not start before the migration, and starts after it", () => {
-    const root = installWith(dustFrom0912());
+    const root = installWith(dustToUpdate());
     const before = problemsAt(root).join("\n");
     for (const said of [
       "dust-threshold.json → priceSourceTokens[0].moralisChain is not a setting",
@@ -104,7 +104,7 @@ describe("an install updated from 0.9.12", () => {
   });
 
   it("keeps each token's own ids, and every other value of the copy", () => {
-    const root = installWith(dustFrom0912());
+    const root = installWith(dustToUpdate());
     runMigration({ root });
     const now = read(root, DUST);
     const ships = shipped("dust-threshold.json");
@@ -122,10 +122,10 @@ describe("an install updated from 0.9.12", () => {
   });
 
   it("says which token it changed, and which services it names no id for", () => {
-    const root = installWith(dustFrom0912());
+    const root = installWith(dustToUpdate());
     const text = report(runMigration({ root }), false);
     const unnamed = PRICE_SERVICE_ID_KEYS.filter(
-      (key) => !NAMED_0912.includes(key),
+      (key) => !NAMED_ON_THE_TOKEN.includes(key),
     );
     for (const { symbol } of shipped("dust-threshold.json").priceSourceTokens)
       assert.ok(
@@ -137,18 +137,18 @@ describe("an install updated from 0.9.12", () => {
       );
   });
 
-  it("keeps a copy of the old dust-threshold.json in tmp/", () => {
-    const root = installWith(dustFrom0912());
+  it("keeps a copy of dust-threshold.json, as it was, in tmp/", () => {
+    const root = installWith(dustToUpdate());
     runMigration({ root });
     const kept = fs
       .readdirSync(path.join(root, "tmp"))
       .filter((f) => f.startsWith("dust-threshold.pre-migration-"));
     assert.equal(kept.length, 1, kept.join(", "));
-    assert.deepEqual(read(root, `tmp/${kept[0]}`), dustFrom0912());
+    assert.deepEqual(read(root, `tmp/${kept[0]}`), dustToUpdate());
   });
 
   it("changes nothing on a dry run, and nothing more when run again", () => {
-    const root = installWith(dustFrom0912());
+    const root = installWith(dustToUpdate());
     const before = fs.readFileSync(path.join(root, DUST), "utf8");
     const dry = report(runMigration({ root, dryRun: true }), true);
     assert.match(dry, /would move PAXG's ids at the price services/);
@@ -164,7 +164,7 @@ describe("an install updated from 0.9.12", () => {
 });
 
 describe("a copy the step has nothing to change in", () => {
-  it("is left as it is when it is already in this release's layout", () => {
+  it("is left as it is when each token's ids are already in its priceServices group", () => {
     const root = installWith(shipped("dust-threshold.json"));
     const before = fs.readFileSync(path.join(root, DUST), "utf8");
     assert.equal(

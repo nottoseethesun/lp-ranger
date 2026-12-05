@@ -57,7 +57,7 @@ describe("epoch-cache", () => {
     assert.strictEqual(got.closedEpochs[0].entryValue, 100);
   });
 
-  it("REGRESSION: round-trips liveEpoch when closedEpochs is a plain array", () => {
+  it("round-trips liveEpoch when closedEpochs is a plain array", () => {
     /*- Earlier impl returned `liveEpoch: null` whenever
      *  `entry.closedEpochs` was a plain array (the standard format),
      *  silently dropping the sibling `entry.liveEpoch` written by
@@ -108,7 +108,7 @@ describe("epoch-cache", () => {
     assert.strictEqual(got.closedEpochs[2].id, 3);
   });
 
-  it("stores and retrieves lifetime HODL amounts", () => {
+  it("stores and retrieves a pool's Lifetime results", () => {
     const {
       setCachedLifetimeHodl,
       getCachedLifetimeHodl,
@@ -121,25 +121,23 @@ describe("epoch-cache", () => {
       fee: 500,
     };
     assert.strictEqual(getCachedLifetimeHodl(key), null);
-    setCachedLifetimeHodl(key, { amount0: 100, amount1: 200 });
-    const got = getCachedLifetimeHodl(key);
-    assert.strictEqual(got.amount0, 100);
-    assert.strictEqual(got.amount1, 200);
+    const results = {
+      deposits: [{ raw0: "1", raw1: "2", block: 10, kind: "external" }],
+      poolAddress: "0xPOOL",
+    };
+    setCachedLifetimeHodl(key, results);
+    assert.deepStrictEqual(getCachedLifetimeHodl(key), results);
   });
 
-  it("REGRESSION: setCachedEpochs preserves pool-scan sibling fields", () => {
+  it("setCachedEpochs preserves the pool's Lifetime results beside it", () => {
     /*-
-     *  The entry shares a cache slot with lifetimeHodlAmounts and
-     *  freshDeposits. A plain `cache[key] = {...value, cachedAt}` would
-     *  wipe both siblings on every epoch persist, which breaks the
-     *  lifetime-deposit UI on the next scan. This test pins the merge
-     *  contract.
+     *  The entry shares a cache slot with lifetimeHodlAmounts. A plain
+     *  `cache[key] = {...value, cachedAt}` would wipe it on every epoch
+     *  persist. This test pins the merge contract.
      */
     const {
       setCachedLifetimeHodl,
       getCachedLifetimeHodl,
-      setCachedFreshDeposits,
-      getCachedFreshDeposits,
     } = require("../src/bot/epoch-cache");
     const key = {
       contract: `0xMERGE${U}`,
@@ -149,28 +147,17 @@ describe("epoch-cache", () => {
       fee: 2500,
     };
     setCachedLifetimeHodl(key, {
-      amount0: 1000,
-      amount1: 2000,
-      deposits: [{ raw0: "1", raw1: "2", block: 10 }],
-    });
-    setCachedFreshDeposits(key, {
-      raw0: "1",
-      raw1: "2",
-      lastBlock: 26_000_000,
+      deposits: [{ raw0: "1", raw1: "2", block: 10, kind: "external" }],
     });
     /*-
      *  Simulate epoch-reconstructor writing closed epochs — must NOT wipe
-     *  the two pool-scan fields set just above.
+     *  the field set just above.
      */
     setCachedEpochs(key, [{ id: 1, entryValue: 500 }]);
-    assert.ok(
-      getCachedLifetimeHodl(key),
+    assert.strictEqual(
+      getCachedLifetimeHodl(key)?.deposits.length,
+      1,
       "lifetimeHodlAmounts must survive setCachedEpochs",
-    );
-    assert.strictEqual(getCachedLifetimeHodl(key).amount0, 1000);
-    assert.ok(
-      getCachedFreshDeposits(key),
-      "freshDeposits must survive setCachedEpochs",
     );
     // And the epoch actually landed.
     assert.strictEqual(getCachedEpochs(key).closedEpochs[0].id, 1);
@@ -193,16 +180,14 @@ describe("epoch-cache", () => {
 
   it("clearCacheEntry deletes every field cached under a pool's key", () => {
     /*-
-     *  Reload Current Position depends on this: closedEpochs, liveEpoch,
-     *  lifetimeHodlAmounts and freshDeposits all must go, so the fresh
-     *  scan recomputes them with nothing stale merged in.
+     *  Reload Current Position depends on this: closedEpochs, liveEpoch
+     *  and lifetimeHodlAmounts all must go, so the fresh scan recomputes
+     *  them with nothing stale merged in.
      */
     const {
       clearCacheEntry,
       setCachedLifetimeHodl,
       getCachedLifetimeHodl,
-      setCachedFreshDeposits,
-      getCachedFreshDeposits,
     } = require("../src/bot/epoch-cache");
     const key = {
       contract: `0xCLR${U}`,
@@ -215,17 +200,14 @@ describe("epoch-cache", () => {
       closedEpochs: [{ id: 1 }],
       liveEpoch: { entryValue: 100 },
     });
-    setCachedLifetimeHodl(key, { amount0: 1, amount1: 2 });
-    setCachedFreshDeposits(key, { raw0: "1", raw1: "2", lastBlock: 42 });
+    setCachedLifetimeHodl(key, { deposits: [] });
     /*- Sanity: everything present before clear. */
     assert.ok(getCachedEpochs(key));
     assert.ok(getCachedLifetimeHodl(key));
-    assert.ok(getCachedFreshDeposits(key));
     clearCacheEntry(key);
     /*- Every field gone after clear. */
     assert.strictEqual(getCachedEpochs(key), null);
     assert.strictEqual(getCachedLifetimeHodl(key), null);
-    assert.strictEqual(getCachedFreshDeposits(key), null);
   });
 
   it("keeps every pool's entries whole when a write is cut short, as on a full disk", () => {
@@ -298,7 +280,6 @@ describe("epoch-cache", () => {
      */
     const {
       setCachedLifetimeHodl,
-      setCachedFreshDeposits,
       clearCacheEntry,
     } = require("../src/bot/epoch-cache");
     const { handleFileProblemsWith } = require("../src/lib/file-problem");
@@ -324,14 +305,7 @@ describe("epoch-cache", () => {
         closedEpochs: [{ entryValue: 5 }],
         liveEpoch: null,
       });
-      setCachedLifetimeHodl(pool, { amount0: 1, amount1: 2 });
-      // The save a rebalance's or a compound's own deposit count makes.
-      setCachedFreshDeposits(pool, {
-        raw0: "1",
-        raw1: "2",
-        lastBlock: 3,
-        deposits: [],
-      });
+      setCachedLifetimeHodl(pool, { deposits: [] });
       clearCacheEntry(pool);
       assert.equal(
         fs.readFileSync(_isolatedPath, "utf8"),

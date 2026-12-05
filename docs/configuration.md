@@ -97,7 +97,7 @@ outranks the JSON layers (see
 | Shipped defaults for bot behaviour — thresholds, intervals, caps, chunk size, pacing | `app-config/app-defaults-for-user-configurable/bot-config-defaults.json` | you, by hand |
 | Each checked setting's range | `app-config/app-defaults-for-user-configurable/setting-bounds.json` | nobody: it cannot be overridden |
 | Managed positions and per-position settings — thresholds, slippage, auto-compound | `app-config/user-configurable/bot-config.json` | the dashboard and the bot; not hand-edited |
-| Each position's records — HODL baseline, compound history, gas, lifetime deposit, residuals | `app-data/position-records.json` | the bot |
+| Each position's records — HODL baseline, compound history, gas, last compound time | `app-data/position-records.json` | the bot |
 | Encrypted wallet | `app-config/user-configurable/wallet.json` | the dashboard import flow |
 | Encrypted third-party API keys (DexTools, CoinGecko, Moralis, Telegram) | `app-config/user-configurable/api-keys.json` | the dashboard's Price Services and Telegram dialogs, and `npm run api-keys` for the three price services' keys |
 
@@ -150,8 +150,8 @@ refuse to start while one is wrong, naming each problem. They check:
 A problem is a value of the wrong kind or outside its range, a setting
 LP Ranger does not read, a setting in a file that does not read it, a
 file that is not valid JSON, or a copy of a file the app never reads
-from `user-configurable/`. A setting LP Ranger
-has retired is not one: the next save drops it from `bot-config.json`.
+from `user-configurable/`. An unused setting LP Ranger names, and does
+not read, is not one: the next save drops it from `bot-config.json`.
 `npm stop` and `npm run gentle-stop` do not check, and read no setting
 but where the server listens and the `shutdown` timings below. So a bad
 setting anywhere else never keeps you from stopping a server that is
@@ -545,7 +545,7 @@ setting:
 | `tokenList.url` | `https://raw.githubusercontent.com/ninemm-pro/app-tokens/main/9mm-tokenlist-extended.json` | Where the dashboard reads token logos: a token list in the [Uniswap format](https://tokenlists.org), each token's logo at its `logoURI`, shown left of the token's name in the Pool line and atop Position Stats. On PulseChain, 9MM's extended list ([ninemm-pro/app-tokens](https://github.com/ninemm-pro/app-tokens)). `""` for a chain with none, where every token shows a transparent placeholder. |
 | `blockTimeSec` | `10` | Average seconds per block, which turns a span of time into a block count: the history scan's lookback (`bot-config-defaults.json` → `historyLookbackYears`), and the compounder's reposition window (`app-runtime.json` → `compound.repositionWindowSec`). |
 | `nativeCurrencySymbol` | `PLS` | The native token's symbol in messages and logs. |
-| `nativeWrappedToken` | `0xA1077a294dDE1B09bB078844df40758a5D0f9a27` | The wrapped native token, WPLS on PulseChain, or `""` where the chain has none. Gas is priced through it, fresh deposits of the native coin are recognised through it, and the Moralis key check asks its price. |
+| `nativeWrappedToken` | `0xA1077a294dDE1B09bB078844df40758a5D0f9a27` | The wrapped native token, WPLS on PulseChain, or `""` where the chain has none. Gas is priced through it, a wrap of the native coin is recognised through it as a deposit of the wrapped coin, and the Moralis key check asks its price. |
 | `cacheTag` | `pulse` | Names the chain in cache file names and cache keys. Lower-case letters and digits, and distinct from every other chain's: two chains with one tag would share their caches. Changing PulseChain's orphans its existing caches and forces a full re-scan. |
 | `priceServices` | `dexToolsChain: pulse`, `dexScreenerChain: pulsechain`, `geckoTerminalNetwork: pulsechain`, `coinGeckoPlatform: pulsechain`, `defiLlamaChain: pulse`, `moralisChain: 0x171` | The chain's id at each price service, or `""` where a service does not cover it, which is then not asked. CoinGecko has two: `geckoTerminalNetwork`, which it shares with GeckoTerminal, for a pool's prices, and `coinGeckoPlatform`, its asset platform id, for a listed coin's own price. |
 
@@ -597,7 +597,6 @@ these as a supported way to lay out an install, which they are not.
 | `PRICE_CACHE_PATH` | `app-data/scan-cache/historical-price-cache.json` | **none** | Historical USD price cache ([`src/bot/price-cache.js`](../src/bot/price-cache.js)). |
 | `BLOCK_TIME_CACHE_PATH` | `app-data/scan-cache/block-time-cache.json` | **none** | Block-number-to-timestamp cache ([`src/bot/block-time-cache.js`](../src/bot/block-time-cache.js)). |
 | `GECKO_POOL_CACHE_PATH` | `app-data/scan-cache/gecko-pool-cache.json` | **none** | Which way round GeckoTerminal quotes each pool ([`src/bot/gecko-pool-cache.js`](../src/bot/gecko-pool-cache.js)). |
-| `LIQUIDITY_PAIR_DETAILS_CACHE_PATH` | `app-data/scan-cache/liquidity-pair-details-cache.json` | **none** | Initial-residual snapshot per pool scope ([`src/bot/liquidity-pair-details.js`](../src/bot/liquidity-pair-details.js)). |
 | `POOL_CREATION_BLOCK_CACHE_PATH` | `app-data/scan-cache/pool-creation-blocks-cache.json` | **none** | Resolved pool deployment blocks ([`src/bot/pool-creation-block.js`](../src/bot/pool-creation-block.js)). |
 | `TOKEN_SYMBOL_CACHE_PATH` | `app-data/scan-cache/token-symbol-cache.json` | **none** | Token names and symbols read from the chain ([`src/lib/token-symbol-cache.js`](../src/lib/token-symbol-cache.js)). |
 | `LP_RANGER_DEFAULTS_DIR` | `app-config/app-defaults-for-user-configurable/` | **none** | The folder the shipped settings files are read from ([`src/lib/load-merged-defaults.js`](../src/lib/load-merged-defaults.js)), so a test can point it at a copy. Read from the environment as that module loads, before `.env` is loaded, so a line in `.env` changes nothing. |
@@ -892,8 +891,8 @@ In `app-runtime.json`.
 | `bot-config-defaults.json` | `rescanPricesRecentWindowDays` | `60` | How many days back Re-scan Prices' "Limit to the last N days" option reaches. 1 to 3650. |
 | `bot-config-defaults.json` | `ilGuardRetry.baseMs` | `14400000` | How long the bot waits before it tries again a rebalance the Impermanent Loss Guard refused, four hours as shipped; the wait doubles with each refusal in a row. 60000 to 2592000000. |
 | `bot-config-defaults.json` | `ilGuardRetry.maxMs` | `604800000` | The longest that wait grows to, a week as shipped. 60000 to 2592000000. |
-| `bot-config-defaults.json` | `residualCleanup.delayMs` | `600000` | How long after a rebalance the bot looks at the coins it left in the wallet, ten minutes as shipped. 1 to 86400000. |
-| `bot-config-defaults.json` | `residualCleanup.thresholdPct` | `5` | When those coins are more than this percent of the position and the coins together, the bot makes one more rebalance to put them back. 0.01 to 100. |
+| `bot-config-defaults.json` | `residualCleanup.delayMs` | `600000` | How long after a rebalance the bot looks at the wallet's coins of the pool, whoever's they are, ten minutes as shipped. 1 to 86400000. |
+| `bot-config-defaults.json` | `residualCleanup.thresholdPct` | `5` | When those coins are more than this percent of the position and the coins together, the bot makes one more rebalance to sweep them into the position. 0.01 to 100. |
 | `bot-config-defaults.json` | `lowGasThresholds.worstCaseGasFactor` | `91` | One worst-case rebalance's gas, as a multiple of `standardSendGas`. A wallet holding less native coin than that costs at the current gas price reads GAS CRITICAL. 1 to 10000. |
 | `bot-config-defaults.json` | `lowGasThresholds.safetyMultiplier` | `3` | How many worst-case rebalances' gas the wallet should hold for each managed position; below that it reads Gas Running Low. 1 to 100. |
 | `bot-config-defaults.json` | `lowGasThresholds.standardSendGas` | `21000` | The gas of a plain transfer of the native coin, the unit the two above count in. 21000 to 1000000. |

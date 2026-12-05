@@ -11,10 +11,9 @@
  *   (`snapshot`, src/bot/pnl-tracker.js). Reload Current Position rebuilds
  *   the closed periods from the chain, which shows none of this gas, and
  *   a cleared scan cache also starts the open period afresh at the
- *   restart. The user approved, 2026-10-19: "When the periods are
- *   rebuilt, each charge goes back into the period it was paid in. Day
- *   to day nothing on screen changes, and after a Reload the figures
- *   come back as they were."
+ *   restart. When the periods are rebuilt, each charge goes back into the
+ *   period it was paid in: day to day nothing on screen changes, and
+ *   after a Reload the figures come back as they were.
  */
 
 const { describe, it } = require("node:test");

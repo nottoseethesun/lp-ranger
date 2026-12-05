@@ -11,8 +11,8 @@
  * with the same password the stored api keys (Telegram's and the price
  * services'). Both decrypts finish before the bot takes the key, so no
  * position starts until Telegram and the price services' keys are set
- * up or their decrypt has failed, which is logged (the user's ruling,
- * 2026-11-25: reliability before responsiveness); the answer waits for
+ * up or their decrypt has failed, which is logged (reliability before
+ * responsiveness); the answer waits for
  * both. It is idempotent: entering the password again changes nothing
  * but those, and they decrypt to what they already were, save that a
  * DexTools key is held again without its plan, which the key file does
@@ -52,7 +52,7 @@
  * (src/lib/wallet-manager.js), and one that begins during either decrypt
  * is found by the check after it: either way the unlock is refused with
  * `walletReplaced` set, which the dashboard takes quietly, never as a
- * wrong password or an error (the user's ruling, 2026-11-27). While the
+ * wrong password or an error. While the
  * server, having refused to start, waits to exit, an unlock is refused
  * too, saying so.
  */
@@ -128,8 +128,8 @@ function createUnlockHandler(deps) {
   /**
    * Answer 409 for a decrypt another wallet made stale: an import replaced
    * the wallet during it (src/lib/wallet-manager.js). `walletReplaced` is
-   * set, and the dashboard takes the answer quietly, showing no error
-   * (the user's ruling, 2026-11-27): nothing is wrong, the import goes on
+   * set, and the dashboard takes the answer quietly, showing no error:
+   * nothing is wrong, the import goes on
    * as normal, and the tab follows the new wallet once it has finished.
    * @param {object} res
    */

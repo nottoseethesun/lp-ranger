@@ -69,7 +69,7 @@ describe("Reload Current Position waits for the sync", () => {
     assert.equal(go().disabled, true, "the action waits");
     assert.ok(
       notice().className.includes(SHOWN),
-      "an unavailable action with no stated reason is the bug being fixed",
+      "an unavailable action must state its reason",
     );
     assert.match(notice().textContent, /Synced/, "it names the badge to watch");
   });
@@ -104,8 +104,8 @@ describe("Reload Current Position needs a managed position", () => {
   /*- Reload drives its work through the running bot loop, and the
    *  server resolves the position from that loop's state
    *  (`_resolveStateAndPosition`). An unmanaged position has none, so
-   *  the route answers 404 — the dialog used to let the operator click
-   *  straight into it. */
+   *  the route answers 404, and the dialog must not let the operator
+   *  click straight into it. */
 
   it("says unmanaged, and disables the action", () => {
     applySyncGate(frag, { managed: false, synced: true });

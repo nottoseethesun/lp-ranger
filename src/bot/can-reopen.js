@@ -100,7 +100,7 @@ async function readTokenBalance({
 
 /*- Read BOTH tokens' balances across the configured RPCs.  Partial
  *  failure (one token reads OK, the other throws) counts as a complete
- *  attempt failure per the user-approved policy — better a clean "try
+ *  attempt failure — better a clean "try
  *  again" than a response mixing verified and unverified balances.
  *
  *  Endpoints come from the app's failover, not from a list this file

@@ -37,9 +37,8 @@ import { reapplyPrivacyBlur } from "./dashboard-events-manage.js";
  *  target `<td>`'s contents to `[before][<span>tok</span>][after]`.
  *  Passing an empty string for `before` or `after` omits the
  *  corresponding text node.
- *  Using DOM building (not innerHTML) per feedback_no_new_html_in_js.
- *  Using a utility CSS class (not a per-usage class or JS ellipsize
- *  function) per user feedback 2026-07-17. */
+ *  Built with DOM calls, not innerHTML, and a utility CSS class, not a
+ *  per-usage class or a JS ellipsize function. */
 function _setTokLabel(frag, key, before, tok, after) {
   const el = frag.querySelector(`[data-tpl="${key}"]`);
   if (!el) return;
@@ -175,9 +174,9 @@ function _buildNowVsHodl(now0, now1, base0, base1, t0sym, t1sym, baseLabel) {
  * @returns {DocumentFragment|null} The section; null when the template is
  *   missing.
  */
-/*- One-line explanatory blurb shown directly below the heading.  Per
- *  the user-approved wording, covers only the Lifetime IL/G case; the
- *  Current Position IL/G section keeps the heading-only layout. */
+/*- One-line explanatory blurb shown directly below the heading.  It
+ *  covers only the Lifetime IL/G case; the Current Position IL/G section
+ *  keeps the heading-only layout. */
 const _LIFETIME_IL_BLURB =
   "Lifetime Impermanent Gain/Loss tells you how much you've gained or " +
   "lost by putting your coins in this Liquidity Position, as compared " +
@@ -204,15 +203,20 @@ function _applyCurrentLabels(frag) {
   if (result) result.textContent = "IL/G ((LP − Compounded) − HODL)";
 }
 
-/** Compute the derived display values for a single IL section.
- *  Pulled out of `_buildSection` to keep its complexity under the 17
- *  cap after the residual + isLifetime params were added. */
+/** Compute the derived display values for a single IL section, apart
+ *  from `_buildSection`, which keeps that function's complexity under
+ *  the 17 cap. The Wallet Residual, and the LP side it is added to, are
+ *  null while the position's LP Position Accounting Ledger is behind,
+ *  shown as dashes. */
 function _ilSectionVals(inputs, lpValue, price0, price1, residualValueUsd) {
   const a0 = inputs?.hodlAmount0,
     a1 = inputs?.hodlAmount1;
   const hasData = a0 > 0 || a1 > 0;
   const hodlValue = hasData ? a0 * price0 + a1 * price1 : 0;
-  const rUsd = Number(residualValueUsd) || 0;
+  const rUsd =
+    typeof residualValueUsd === "number" && Number.isFinite(residualValueUsd)
+      ? residualValueUsd
+      : null;
   /*-
    *  Compounded fees are taken out of the LP side: they are earnings,
    *  not divergence, and Profit counts them separately. See `_computeIL`
@@ -226,7 +230,7 @@ function _ilSectionVals(inputs, lpValue, price0, price1, residualValueUsd) {
     hodlValue,
     rUsd,
     comp,
-    lpPlusResidual: lpValue - comp + rUsd,
+    lpPlusResidual: rUsd === null ? null : lpValue - comp + rUsd,
   };
 }
 

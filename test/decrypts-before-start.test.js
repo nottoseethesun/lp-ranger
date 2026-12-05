@@ -2,9 +2,9 @@
 
 /**
  * @file test/decrypts-before-start.test.js
- * @description Every decrypt finishes before anything starts (the user's
- *   ruling, 2026-11-25: "In finance, reliability is more important than
- *   responsiveness"). The launch's key step (`_tryResolveKey`) and a
+ * @description Every decrypt finishes before anything starts: in
+ *   finance, reliability comes before responsiveness. The launch's key
+ *   step (`_tryResolveKey`) and a
  *   wallet import (`_handleWalletImport`, src/server/server-routes.js)
  *   decrypt the stored api keys with the wallet's password before the bot
  *   takes the key and starts the positions saved as managed. So the

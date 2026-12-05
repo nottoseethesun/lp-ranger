@@ -4,10 +4,10 @@
  * @file test/lp-position-accounting-ledger-reads.test.js
  * @description What the Lifetime scan takes from the wallet's LP Position
  *   Accounting Ledgers in place of reading the chain
- *   (src/bot/lp-position-accounting-ledger-reads.js): the deposits of the
- *   position's two coins between two blocks, who paid for an addition of
- *   liquidity, and the wallet's swaps of the two coins between two blocks.
- *   Each answers only from files built to the block asked about.
+ *   (src/bot/lp-position-accounting-ledger-reads.js): who paid for an
+ *   addition of liquidity, and the wallet's swaps of the two coins between
+ *   two blocks. Each answers only from a ledger built to the block asked
+ *   about.
  *
  *   The files are real, written to a folder of this test's own; the last
  *   case builds them from a faked chain with the real build
@@ -28,10 +28,6 @@ const {
   writeLedger,
   markLedger,
 } = require("../src/bot/lp-position-accounting-ledger-writes");
-const {
-  waitingDeposits,
-  writeWaitingDeposits,
-} = require("../src/bot/lp-position-accounting-waiting-deposits");
 const {
   ledgerReadsFor,
 } = require("../src/bot/lp-position-accounting-ledger-reads");
@@ -104,51 +100,8 @@ describe("what the Lifetime scan takes from the wallet's ledgers", () => {
     assert.deepEqual(told, [], "no file problem told");
   });
 
-  describe("the deposits between two blocks", () => {
-    beforeEach(() => {
-      writeWaitingDeposits(
-        config.CHAIN_NAME,
-        WALLET,
-        waitingDeposits(
-          500,
-          [],
-          [
-            { coin: T0, amount: "5", txHash: hash("a"), block: 100 },
-            { coin: OTHER, amount: "9", txHash: hash("b"), block: 150 },
-            { coin: T1, amount: "7", txHash: hash("c"), block: 200 },
-            { coin: T0, amount: "2", txHash: hash("c"), block: 200 },
-            { coin: T0, amount: "4", txHash: hash("d"), block: 290 },
-          ],
-        ),
-        dir,
-      );
-    });
-
-    it("are those of the pool's two coins after the first block, through the second, one for each transaction", () => {
-      assert.deepEqual(reads.depositsIn(100, 250), [
-        { txHash: hash("c"), block: 200, raw0: 2n, raw1: 7n },
-      ]);
-      assert.deepEqual(
-        reads.depositsIn(0, 500).map((d) => d.block),
-        [100, 200, 290],
-      );
-    });
-
-    it("stop the scan when the ledgers are built short of the second block", () => {
-      assert.throws(
-        () => reads.depositsIn(100, 501),
-        /built to block 500, short of block 501/,
-      );
-    });
-
-    it("stop the scan while the wallet's ledgers are not built yet", () => {
-      const elsewhere = ledgerReadsFor(
-        POSITION,
-        WALLET,
-        makeTestTempFolder("ledger-reads-none"),
-      );
-      assert.throws(() => elsewhere.depositsIn(0, 10), /not built yet/);
-    });
+  it("give no reader of the deposits between two blocks: the ledger counts each deposit a position used", () => {
+    assert.deepEqual(Object.keys(reads).sort(), ["walletPaid", "walletSwaps"]);
   });
 
   describe("who paid for an addition of liquidity", () => {
@@ -259,7 +212,7 @@ describe("from the chain, through the build, to the Lifetime scan", () => {
     fixtures.forgetRecords();
   });
 
-  it("gives position A the owner's deposit its mint took in, its mint as paid by the wallet, and its two swaps", async () => {
+  it("gives position A its mint as paid by the wallet, the owner's deposit as no addition, and its two swaps", async () => {
     const { OWNER, WALLET: W, WPLS, HEX, ROUTER, POOL_A } = fixtures;
     const dir = makeTestTempFolder("ledger-reads-built");
     const chain = fixtures.chainToTheStops();
@@ -284,10 +237,6 @@ describe("from the chain, through the build, to the Lifetime scan", () => {
       W,
       dir,
     );
-    // A's mint at 201 took in what arrived after its first mint at 60.
-    assert.deepEqual(reads.depositsIn(60, 201), [
-      { txHash: deposit, block: 150, raw0: 60n, raw1: 0n },
-    ]);
     assert.equal(reads.walletPaid(mint, 201), true);
     assert.equal(reads.walletPaid(deposit, 150), false);
     assert.deepEqual(

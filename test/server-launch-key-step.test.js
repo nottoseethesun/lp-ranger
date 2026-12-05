@@ -267,8 +267,8 @@ describe("_tryResolveKey", () => {
 
   it("stands aside, the server going on, when another wallet's import overtook the decrypt", async () => {
     /*-
-     *  A new wallet makes an older one stale (the user's rule,
-     *  2026-11-27): the decrypt must not fail as a wrong password, nor
+     *  A new wallet makes an older one stale: the decrypt must not fail
+     *  as a wrong password, nor
      *  the launch's error end the server.
      */
     const k = keyStep({

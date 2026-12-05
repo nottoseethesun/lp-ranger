@@ -4,8 +4,8 @@
  * @file test/manage-saves-managed-first.test.js
  * @description Manage saves the position as managed first thing, before
  *   it asks for the signer, starts the bot loop, or anything reads or
- *   sends (`_start`, src/bot/position-lifecycle.js): the user's rule,
- *   2026-12-04. A re-open's first check can rebalance the position, and
+ *   sends (`_start`, src/bot/position-lifecycle.js). A re-open's first
+ *   check can rebalance the position, and
  *   every other part of LP Ranger, the wallet's LP Position Accounting
  *   Ledgers among them, must find it managed from its first move.
  *

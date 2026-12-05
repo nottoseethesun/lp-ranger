@@ -6,14 +6,13 @@
  * @description
  * A wallet's file of deposits that wait, which only the bot keeps: the
  * deposits no position has used yet, and so in no LP Position Accounting
- * Ledger, and every deposit the wallet received, as it came in
- * (`received`).
+ * Ledger, and the wallet's balance of each coin of its positions at the
+ * block the file is built to (`balances`), which tells a poll whether
+ * anything has moved those coins since (`savedBalances`).
  *
  * The file sits beside the wallet's ledgers, one for each wallet on each
  * chain, and the build of the wallet's ledgers reads and writes it with
- * them (src/bot/lp-position-accounting-ledger-build.js). The Lifetime scan
- * and the deposit count take the deposits as they came in from it
- * (`receivedDeposits`), and read none from the chain.
+ * them (src/bot/lp-position-accounting-ledger-build.js).
  * The bot alone names it (`waitingFileName`); the name's parts, the
  * folder and the check of every file in it at start-up are the shared
  * modules' (src/lib/lp-position-accounting-ledger-names.js,
@@ -84,21 +83,22 @@ function waitingPath(blockchain, wallet, dir = ledgersDir()) {
 }
 
 /**
- * A wallet's deposits that wait, and its deposits as they came in, as its
- * file holds them.
+ * A wallet's deposits that wait, and its balances, as its file holds
+ * them.
  *
  * @param {number} lastBlock  The last block they are built to.
  * @param {object[]} [deposits]  Each deposit that waits, oldest first.
- * @param {object[]} [received]  Each deposit as it came in, oldest first.
- * @returns {{schemaVersion: number, lastBlock: number, deposits: object[],
- *   received: object[]}}
+ * @param {Object<string, string>} [balances]  The wallet's balance of each
+ *   coin at `lastBlock`, by the coin's address, in digits.
+ * @returns {{schemaVersion: number, lastBlock: number,
+ *   balances: Object<string, string>, deposits: object[]}}
  */
-function waitingDeposits(lastBlock, deposits = [], received = []) {
+function waitingDeposits(lastBlock, deposits = [], balances = {}) {
   return {
     schemaVersion: LEDGER_SCHEMA_VERSION,
     lastBlock,
+    balances,
     deposits,
-    received,
   };
 }
 
@@ -161,44 +161,25 @@ function writeWaitingDeposits(blockchain, wallet, waiting, dir = ledgersDir()) {
 }
 
 /**
- * The deposits a wallet received of a pool's two coins after a block, one
- * entry for each transaction, in block order, and the last block its file
- * is built to: what the Lifetime scan counts between two mints and the
- * deposit count counts since its last count, read from the wallet's file
- * and from nothing on the chain (src/bot/lifetime-hodl.js,
- * src/bot/deposit-count.js). Each entry gives what came in of each of the
- * two coins, in its smallest unit.
+ * The wallet's balances its file saved, and the block they are at: what a
+ * poll compares with the balances it reads, to tell whether anything has
+ * moved the coins since the ledgers' last block.
  *
  * @param {string} blockchain  The chain's name.
  * @param {string} wallet  The wallet's address, in any case.
- * @param {{token0: string, token1: string, after: number,
- *   through?: number}} o  The pool's two coins, and the blocks read: those
- *   after `after`, to `through` when it is given, never past the file's
- *   last block.
  * @param {string} [dir]  The ledgers' folder; the install's unless a test
  *   names another.
- * @returns {{builtTo: number, deposits: Array<{txHash: string,
- *   block: number, raw0: bigint, raw1: bigint}>}|null}  Null while the
- *   wallet has no such file.
+ * @returns {{lastBlock: number, balances: Map<string, bigint>}|null}  The
+ *   balances by the coin's address, lower-cased; null while the wallet has
+ *   no such file.
  */
-function receivedDeposits(blockchain, wallet, o, dir = ledgersDir()) {
+function savedBalances(blockchain, wallet, dir = ledgersDir()) {
   const file = readWaitingDeposits(blockchain, getAddress(wallet), dir);
   if (file === null) return null;
-  const last = Math.min(o.through ?? file.lastBlock, file.lastBlock);
-  const side = new Map([
-    [o.token0.toLowerCase(), "raw0"],
-    [o.token1.toLowerCase(), "raw1"],
-  ]);
-  const byTx = new Map();
-  for (const d of file.received) {
-    const which = side.get(d.coin.toLowerCase());
-    if (which === undefined || d.block <= o.after || d.block > last) continue;
-    const key = d.txHash.toLowerCase();
-    if (!byTx.has(key))
-      byTx.set(key, { txHash: d.txHash, block: d.block, raw0: 0n, raw1: 0n });
-    byTx.get(key)[which] += BigInt(d.amount);
-  }
-  return { builtTo: file.lastBlock, deposits: [...byTx.values()] };
+  const balances = new Map();
+  for (const [coin, amount] of Object.entries(file.balances))
+    balances.set(coin.toLowerCase(), BigInt(amount));
+  return { lastBlock: file.lastBlock, balances };
 }
 
 module.exports = {
@@ -208,5 +189,5 @@ module.exports = {
   waitingWallets,
   readWaitingDeposits,
   writeWaitingDeposits,
-  receivedDeposits,
+  savedBalances,
 };

@@ -45,7 +45,7 @@ describe("check-report-parse: parseEslint", () => {
     assert.equal(r.files, 0);
   });
 
-  it("handles legacy plain-array shape (no metadata)", () => {
+  it("handles the plain-array shape (no metadata)", () => {
     const json = [
       { errorCount: 5, warningCount: 0 },
       { errorCount: 0, warningCount: 2 },

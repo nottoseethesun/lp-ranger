@@ -58,6 +58,7 @@ const {
   ROUTER,
   WPLS,
   HEX,
+  PLSX,
   keyOf,
   positionA,
   positionB,
@@ -154,11 +155,12 @@ describe("a wallet's ledgers, built as the first step of a scan pass's Lifetime 
     );
     assert.deepEqual(holds(a), {});
     assert.deepEqual(holds(b), { PLSX: 300n });
+    // The wallet's balances at the last block: B's PLSX, and nothing else.
     assert.deepEqual(readWaitingDeposits(config.CHAIN_NAME, WALLET, dir), {
       schemaVersion: LEDGER_SCHEMA_VERSION,
       lastBlock: 201,
+      balances: { [WPLS]: "0", [HEX]: "0", [PLSX]: "300" },
       deposits: [],
-      received: [],
     });
     // What the build wrote is what startup accepts.
     assert.deepEqual(ledgerProblems(dir), []);
@@ -249,14 +251,6 @@ describe("a wallet's ledgers, built as the first step of a scan pass's Lifetime 
       assert.equal(rebuilt.rebuildRequested, undefined, key);
       assert.deepEqual(rebuilt.entries, whole[i].entries, key);
     }
-    // The deposits as they came in are written anew, the same.
-    assert.deepEqual(
-      readWaitingDeposits(config.CHAIN_NAME, WALLET, dir).received.map((d) => [
-        d.block,
-        d.amount,
-      ]),
-      [[150, "1"]],
-    );
   });
 
   it("does nothing when no block has passed since the last build", async () => {
@@ -335,11 +329,8 @@ describe("a wallet's ledgers, built as the first step of a scan pass's Lifetime 
       depositBlock: 150,
     });
     const file = readWaitingDeposits(config.CHAIN_NAME, WALLET, dir);
+    // Used, it waits no longer.
     assert.deepEqual(file.deposits, []);
-    // Used, it waits no longer, and the wallet's file still holds it whole.
-    assert.deepEqual(file.received, [
-      { coin: WPLS, amount: "60", txHash: deposit, block: 150 },
-    ]);
     // The deposit's 60 first, then all 300 of B's: none counted twice.
     assert.deepEqual(brief(readLedger(keyOf("201"), dir).entries.at(-1)), [
       "toAnotherPosition",
@@ -516,7 +507,6 @@ describe("a wallet's ledgers, built as the first step of a scan pass's Lifetime 
     assert.deepEqual(file.deposits, [
       { coin: WPLS, amount: "700", txHash: wrap, block: 150 },
     ]);
-    assert.deepEqual(file.received, file.deposits);
     // The wallet sent the wrap itself, and no sender was read for it.
     assert.equal(chain.requests.getTransaction, 0);
   });

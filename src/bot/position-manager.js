@@ -95,8 +95,7 @@ function createPositionManager(opts) {
        *  When no endpoint answers, the signer is made all the same: it
        *  and its nonce counter need no endpoint until the first read or
        *  send, which the failover carries to one that answers. So no
-       *  position is left to sign through a counter of its own (the
-       *  user's ruling, 2026-11-25).
+       *  position is left to sign through a counter of its own.
        */
       sendTx.init({ urls: config.RPC_URLS }, ethersLib);
       try {

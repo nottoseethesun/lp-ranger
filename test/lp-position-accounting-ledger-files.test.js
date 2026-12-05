@@ -252,16 +252,15 @@ describe("what a ledger holds", () => {
   });
 
   it("refuses another layout, a ledger that is no group, and a missing part", () => {
-    // Layout 1, before the ledger kept its position's pool.
     assert.deepEqual(
-      ledgerContentProblems("L", { ...emptyLedger(5, POOL), schemaVersion: 1 }),
+      ledgerContentProblems("L", { ...emptyLedger(5, POOL), schemaVersion: 2 }),
       [
-        "L → schemaVersion must be 2, the number of the ledger's layout; it is 1",
+        "L → schemaVersion must be 3, the number of the ledger's layout; it is 2",
       ],
     );
     assert.match(ledgerContentProblems("L", [])[0], /^L must be a ledger: /);
     assert.deepEqual(
-      ledgerContentProblems("L", { schemaVersion: 2, entries: [] }),
+      ledgerContentProblems("L", { schemaVersion: 3, entries: [] }),
       ["L → lastBlock is missing", "L → pool is missing"],
     );
   });

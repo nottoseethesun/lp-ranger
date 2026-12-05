@@ -94,10 +94,9 @@ beforeEach(() => {
         [KEY]: {
           status: "running",
           slippagePctToken0: 0.75,
-          residuals: { amount0: "5" },
+          lastCompoundAt: "2026-09-15T17:53:11.894Z",
           compoundedAmount0: 1111.16,
           hodlBaseline: { entryValue: 1 },
-          totalLifetimeDepositUsd: 2406.7,
         },
       },
     }),
@@ -181,7 +180,11 @@ describe("deleting all of LP Ranger's caches and logs", () => {
     for (const k of CHAIN_DERIVED_POSITION_KEYS)
       assert.equal(k in slot, false, `${k} gone`);
     assert.equal(slot.slippagePctToken0, 0.75, "a setting kept");
-    assert.deepEqual(slot.residuals, { amount0: "5" }, "a live record kept");
+    assert.equal(
+      slot.lastCompoundAt,
+      "2026-09-15T17:53:11.894Z",
+      "a live record kept",
+    );
     assert.match(said.at(-1), /Deleted all of LP Ranger's caches and logs/);
   });
 
@@ -362,7 +365,7 @@ describe("deleting all of LP Ranger's caches and logs", () => {
 });
 
 /*-
- *  Two commands run the step (the user's ruling, 2026-11-28):
+ *  Two commands run the step:
  *  `npm run delete-all-caches-and-logs` alone, which starts nothing after,
  *  the way when you run the headless bot; and
  *  `npm run build-and-start -- --delete-all-caches-and-logs`, which tells

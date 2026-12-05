@@ -9,9 +9,6 @@
  *   - `savedWalletCoinsPutIn`: the wallet's coins the NFT's compounds
  *     took in beyond their fees, from the saved compound list, which the
  *     Current IL/G measures against with the NFT's minted coins.
- *   - `savedFeesLeftUsd`: the fees the NFT's compounds collected and
- *     left in the wallet, from the same list, which the Current panel
- *     counts among the NFT's fees.
  *   - `savedDepositAdded`: what Initial Deposit for This LP adds to the
  *     NFT's minted coins for the wallet's coins its compounds took in,
  *     from the same list (src/bot/current-lp-deposit.js).
@@ -35,7 +32,6 @@ const {
   compoundedCoins,
   feeRecords,
   walletCoinsPutIn,
-  feesLeftInWallet,
 } = require("./compounded-coins");
 const { compoundPricesFor } = require("./compound-activity-figures");
 const { addedSinceMint } = require("./current-lp-deposit");
@@ -184,32 +180,6 @@ function savedWalletCoinsPutIn(diskConfig, posKey, tokenId, ps) {
 }
 
 /**
- * The fees the NFT's compounds collected and could not put back, waiting
- * in the wallet, from the compound list the bot saved while it managed
- * the position, at the caller's prices: the figure the bot shows for the
- * same NFT (src/bot/bot-pnl-current-nft.js). None for a position the bot
- * never managed.
- *
- * @param {object} diskConfig  Loaded bot config.
- * @param {string} posKey      Composite key for the position.
- * @param {string|number} tokenId  The NFT.
- * @param {{decimals0: number, decimals1: number}} ps  The pool's decimals.
- * @param {number} price0  Token0's USD price.
- * @param {number} price1  Token1's USD price.
- * @returns {number}
- */
-function savedFeesLeftUsd(diskConfig, posKey, tokenId, ps, price0, price1) {
-  const pos = getPositionConfig(diskConfig, posKey);
-  const left = feesLeftInWallet(
-    pos?.compoundHistory,
-    tokenId,
-    ps.decimals0,
-    ps.decimals1,
-  );
-  return coinsToUsd(left, price0, price1);
-}
-
-/**
  * What Initial Deposit for This LP adds to the NFT's minted coins: the
  * wallet's coins its compounds took in beyond their fees, from the
  * compound list the bot saved while it managed the position, each at its
@@ -261,6 +231,5 @@ module.exports = {
   _detectCurrentNftValues,
   savedNftCompoundedUsd,
   savedWalletCoinsPutIn,
-  savedFeesLeftUsd,
   savedDepositAdded,
 };

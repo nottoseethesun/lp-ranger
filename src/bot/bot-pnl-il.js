@@ -21,32 +21,30 @@
  *   coins it is measured against, since the position's value now holds
  *   them (`walletCoinsPutIn`, src/bot/compounded-coins.js).
  *
- *   The lifetime figure credits the wallet's coins to the position's
- *   side, and counts as put in the deposits the owner made since: the
- *   coins the deposit count found (src/bot/deposit-count.js) are added to the
- *   coins it measures against.
+ *   The lifetime figure credits the position's own coins in the wallet,
+ *   its Wallet Residual, to its side, and measures against the coins put
+ *   into it less those taken out: both from one read of its LP Position
+ *   Accounting Ledger (src/bot/lp-position-accounting-ledger-figures.js),
+ *   so the two sides balance. While the ledger is not current, there is
+ *   no lifetime figure.
  *
- *   Split out of `bot-pnl-updater.js` at the 500-line cap.  The whole IL
- *   block moved together because the two figures share their baseline
- *   resolution and their fee-removal rule; separating them would leave
- *   two halves that only make sense read side by side.
+ *   The two figures live together, apart from `bot-pnl-updater.js`,
+ *   because they share their baseline resolution and their fee-removal
+ *   rule; each half makes sense only beside the other.
  */
 
 "use strict";
 
 const { computeHodlIL } = require("./il-calculator");
 const { nftCoinsToUsd } = require("../lib/coin-value");
-const { pollDeposits, plusDeposits } = require("./counted-deposits");
+const { plusDeposits } = require("./counted-deposits");
 const { walletCoinsPutIn } = require("./compounded-coins");
 
 /** Compute HODL IL for a given pair of token amounts.
- *  `residualValueUsd` (current pool-scoped wallet residual) is credited
- *  to the LP-side of the comparison — see computeHodlIL's JSDoc for
- *  why, and the original verbatim issue from the user: "Wallet
- *  Residual is not included in overall profit-loss - an oversight
- *  from our earlier work that is not visible with the bigger tokens
- *  since those swaps are always easy to do." The lifetime figure passes
- *  it; the current figure passes none (`ilFigures`). */
+ *  `residualValueUsd`, the position's own coins in the wallet, is credited
+ *  to the LP side of the comparison, so coins a rebalance left there are
+ *  not read as a loss (see computeHodlIL's JSDoc). The lifetime figure
+ *  passes it; the current figure passes none (`ilFigures`). */
 function _ilFor(realValue, a0, a1, price0, price1, residualValueUsd) {
   return a0 > 0 || a1 > 0
     ? computeHodlIL({
@@ -60,51 +58,18 @@ function _ilFor(realValue, a0, a1, price0, price1, residualValueUsd) {
     : undefined;
 }
 
-/** First non-zero value from a list of candidates. */
-function _first(vals) {
-  for (const v of vals) if (v > 0) return v;
-  return 0;
-}
-
 /**
- * Resolve lifetime HODL amounts from best available source, with the
- * deposits polls have counted since the last move's count. A move's
- * count is already in the scan result (src/bot/deposit-count.js).
+ * The coins the lifetime figure measures against: those put into the
+ * position less those taken out, from its ledger. Null while the ledger is
+ * not current, so no lifetime figure is shown from a guess.
  *
- * @param {object} deps  Bot deps; `_botState` holds the results.
- * @param {object} snap  P&L snapshot, for its first closed period.
- * @param {{decimals0: number, decimals1: number}} [decimals]  The pool's
- *   token decimals; without them the polls' deposits are not added.
- * @param {{amount0: number, amount1: number}} [shared]  The coins to add
- *   once each deposit of a coin another running position holds counts
- *   where its coins went (`depositAttribution`,
- *   src/bot/deposit-attribution-inputs.js); negative where the position
- *   lists more than its part.
- * @returns {{a0: number, a1: number}}
+ * @param {{current: boolean, held?: {amount0: number, amount1: number}}|
+ *   undefined} ledger  The poll's figures from the position's ledger
+ *   (`ledgerPollFigures`, src/bot/lp-position-accounting-ledger-figures.js).
+ * @returns {{amount0: number, amount1: number}|null}
  */
-function _lifetimeAmounts(deps, snap, decimals, shared) {
-  const ltHodl = deps._botState?.lifetimeHodlAmounts;
-  const bl = deps._botState?.hodlBaseline;
-  const first = Array.isArray(snap.closedEpochs) ? snap.closedEpochs[0] : null;
-  // Scan result is authoritative; fall back to first epoch or baseline.
-  const held = {
-    amount0: _first([ltHodl?.amount0, first?.hodlAmount0, bl?.hodlAmount0]),
-    amount1: _first([ltHodl?.amount1, first?.hodlAmount1, bl?.hodlAmount1]),
-  };
-  const polled = decimals
-    ? pollDeposits(
-        ltHodl,
-        deps._botState?._depositOverlay,
-        decimals.decimals0,
-        decimals.decimals1,
-      )
-    : { amount0: 0, amount1: 0 };
-  const sum = plusDeposits(held, polled);
-  const add = (v, d) => (typeof v === "number" ? v + (d ?? 0) : v);
-  return {
-    a0: add(sum.amount0, shared?.amount0),
-    a1: add(sum.amount1, shared?.amount1),
-  };
+function _lifetimeAmounts(ledger) {
+  return ledger?.current === true ? ledger.held : null;
 }
 
 /**
@@ -142,21 +107,18 @@ function _coinsPutInSinceMint(deps, tokenId, decimals) {
  * argument, which is what lets two tiers with different state shapes
  * share it rather than keep a copy each.
  *
- * The current figure counts no coin in the wallet. The user, 2026-10-23,
- * on the Impermanent Loss Guard, which measures with it: its purpose "is
- * to compare the existing position in its state when it was first
- * minted, directly against a hypothetical rebalanced one. If you add in
- * residual coins, it's not an even comparison." So a = the position's
- * value now, b = holding the coins the NFT was minted with, plus the
- * wallet's coins its compounds took in since, at current prices.
+ * The current figure counts no coin in the wallet. The Impermanent Loss
+ * Guard measures with it, and its purpose is to compare the position as
+ * it was first minted directly against a hypothetical rebalanced one;
+ * residual coins added in would make the comparison uneven. So a = the
+ * position's value now, b = holding the coins the NFT was minted with,
+ * plus the wallet's coins its compounds took in since, at current prices.
  *
- * The lifetime figure credits the current pool-scoped wallet residual to
- * the LP-side. Simple "a vs b" comparison per the user's mandate: a = (LP
- * value + wallet residual), b = HODL value at current prices. The
- * initial-mint residual is NOT subtracted even though the LP may have
- * absorbed some of it — the user chose the simple credit over full
- * LP-accounting symmetry, so the dashboard matches "the coins the LP
- * still has, valued today, vs the coins you put in, valued today."
+ * The lifetime figure credits the position's Wallet Residual, its own
+ * coins in the wallet, to the LP side, a simple "a vs b" comparison:
+ * a = (LP value + Wallet Residual), b = the coins put in less those taken
+ * out, at current prices: "the coins the position has, valued today, vs
+ * the coins you put in, valued today."
  *
  * Fees are not impermanent loss. Compounding calls `increaseLiquidity`,
  * so compounded fees are part of the liquidity `lpValue` measures while
@@ -180,8 +142,9 @@ function _coinsPutInSinceMint(deps, tokenId, decimals) {
  *
  * @param {object} args
  * @param {number} args.lpValue   LP position value now (USD), fees included.
- * @param {number} args.residualValueUsd  Pool-scoped wallet residual, for
- *   the lifetime figure only.
+ * @param {number|null} [args.residualValueUsd]  The position's Wallet
+ *   Residual, for the lifetime figure only; null while it is not known,
+ *   which `ilInputs` keeps so the IL/G popover shows no figure for it.
  * @param {number} args.price0    Token0 USD price.
  * @param {number} args.price1    Token1 USD price.
  * @param {{amount0: number, amount1: number}} args.curHodl  Deposited
@@ -217,7 +180,7 @@ function ilFigures({
     lifetimeIL: _ilFor(lpValue - ltComp, ltA0, ltA1, price0, price1, rUsd),
     ilInputs: {
       lpValue,
-      residualValueUsd: rUsd,
+      residualValueUsd: residualValueUsd ?? null,
       price0,
       price1,
       cur: {
@@ -241,11 +204,10 @@ function ilFigures({
  * @param {number} price1     Token1 USD price.
  * @param {string|number} tokenId  Current NFT, for its compounded total.
  * @param {{decimals0: number, decimals1: number}} [decimals]  The pool's
- *   token decimals, for the coins the deposit count found and those the
- *   current NFT's compounds took from the wallet.
- * @param {{amount0: number, amount1: number}} [shared]  The change to the
- *   lifetime holding once each deposit of a coin another running position
- *   holds counts where its coins went (`_lifetimeAmounts`).
+ *   token decimals, for the coins the current NFT's compounds took from
+ *   the wallet.
+ * @param {object} [ledger]  The poll's figures from the position's ledger
+ *   (`_lifetimeAmounts`).
  */
 function _computeIL(
   snap,
@@ -255,10 +217,10 @@ function _computeIL(
   price1,
   tokenId,
   decimals,
-  shared,
+  ledger,
 ) {
   const bl = deps._botState?.hodlBaseline;
-  const { a0, a1 } = _lifetimeAmounts(deps, snap, decimals, shared);
+  const lifetime = _lifetimeAmounts(ledger);
   const putIn = _coinsPutInSinceMint(deps, tokenId, decimals);
   const figures = ilFigures({
     lpValue: realValue,
@@ -269,7 +231,7 @@ function _computeIL(
       { amount0: bl?.hodlAmount0, amount1: bl?.hodlAmount1 },
       putIn,
     ),
-    ltHodl: { amount0: a0, amount1: a1 },
+    ltHodl: lifetime,
     /*- Valued a few lines earlier in `overridePnlWithRealValues`, from
      *  the same saved coins. */
     curCompoundedUsd: nftCoinsToUsd(

@@ -20,7 +20,6 @@
  *     - initialDepositUsd, collectedFeesUsd, totalCompoundedUsd
  *     - hodlBaseline.{entryValue, hodlAmount0/1, token0/1UsdPrice,
  *       mintDate, mintTimestamp, mintGasWei}
- *     - residuals.{amount0, amount1}
  *     - pnlSnapshot.{totalIL, lifetimeIL, lifetimeDepositUsd,
  *       firstEpochDateUtc, closedEpochs[]} when present
  *     - compoundHistory length
@@ -29,11 +28,8 @@
  *     - cachedAt timestamp
  *     - liveEpoch.{startDate, netIL, totalFees, gasUsd}
  *     - closedEpochs count
- *     - lifetimeHodlAmounts.{amount0, amount1, lastBlock, deposits[]}
- *       (this is the running on-chain deposit total — drift between
- *       this and per-position hodlBaseline is the canonical cause of
- *       phantom IL/G)
- *     - freshDeposits count
+ *     - lifetimeHodlAmounts.deposits[]: the additions of liquidity
+ *       another wallet paid for, each with its block and its price
  *
  * Behaviour:
  *   - Pure file reads.  No RPC, no mutations.  Safe while the bot is live.
@@ -158,7 +154,6 @@ function fmtUsd(v) {
 /** Print one position's diagnostic block. */
 function printPosition(key, pos) {
   const hb = pos.hodlBaseline || {};
-  const res = pos.residuals || {};
   const snap = pos.pnlSnapshot || {};
   console.log("─".repeat(80));
   console.log(`Position: ${key}`);
@@ -177,9 +172,6 @@ function printPosition(key, pos) {
   console.log(`    mintDate:             ${hb.mintDate || "—"}`);
   console.log(`    mintTimestamp:        ${hb.mintTimestamp ?? "—"}`);
   console.log(`    mintGasWei:           ${hb.mintGasWei || "—"}`);
-  console.log("  residuals (raw token units):");
-  console.log(`    amount0:              ${res.amount0 ?? "—"}`);
-  console.log(`    amount1:              ${res.amount1 ?? "—"}`);
   console.log("  pnlSnapshot:");
   console.log(`    totalIL:              ${fmtUsd(snap.totalIL)}`);
   console.log(`    lifetimeIL:           ${fmtUsd(snap.lifetimeIL)}`);
@@ -232,24 +224,18 @@ function printEpochEntry(key, entry) {
   console.log(`  closedEpochs:           ${entryClosed}`);
   if (entry.lifetimeHodlAmounts) {
     const lh = entry.lifetimeHodlAmounts;
-    console.log("  lifetimeHodlAmounts (pool-level on-chain truth):");
-    console.log(`    amount0:              ${fmtNum(lh.amount0, 6)}`);
-    console.log(`    amount1:              ${fmtNum(lh.amount1, 6)}`);
-    console.log(`    lastBlock:            ${lh.lastBlock ?? "—"}`);
+    console.log(
+      "  lifetimeHodlAmounts (the additions another wallet paid for):",
+    );
     const depCount = Array.isArray(lh.deposits) ? lh.deposits.length : 0;
     console.log(`    deposits:             ${depCount}`);
     if (Array.isArray(lh.deposits)) {
       for (const dep of lh.deposits) {
         console.log(
-          `      block ${dep.block ?? "?"}: raw0=${dep.raw0} raw1=${dep.raw1}`,
+          `      block ${dep.block ?? "?"}: raw0=${dep.raw0} raw1=${dep.raw1} usd=${fmtUsd(dep.usd)}`,
         );
       }
     }
-  }
-  if (Array.isArray(entry.freshDeposits) && entry.freshDeposits.length > 0) {
-    console.log(
-      `  freshDeposits:          ${entry.freshDeposits.length} entries`,
-    );
   }
   console.log("");
 }
@@ -299,9 +285,7 @@ function main(argv = process.argv.slice(2)) {
 
   /*- Epoch cache lives separately from bot-config.json (in the scan-cache folder) and is
       keyed by pool identity, not tokenId.  Several positions in the same
-      pool share one entry.  We surface it here because lifetimeHodlAmounts
-      is the on-chain ground truth for IL math — drift between this and
-      hodlBaseline above is the typical cause of phantom IL/G. */
+      pool share one entry, its epochs and its Lifetime results. */
   const epochAll = loadEpochCache();
   const epochFiltered = filterEpochByFragment(epochAll, fragment);
   const epochKeys = Object.keys(epochFiltered).sort();

@@ -770,8 +770,8 @@ two hardcoded arrays —
 `SETTING_POSITION_KEYS` (slippage, threshold, timeout, auto-compound
 settings, etc.) defined in `src/lib/bot-config-keys.js` — and copies only
 those recognized names from the request body. Every other field is
-silently dropped, the bot's own records among them: the HODL baseline,
-residuals and compound history are written by the bot alone, to
+silently dropped, the bot's own records among them: the HODL baseline
+and the compound history are written by the bot alone, to
 `app-data/position-records.json`. Each setting is then held to its
 range by `src/lib/config-bounds.js` before anything is saved. A test fails
 any key the route accepts without a check.

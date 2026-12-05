@@ -348,10 +348,13 @@ task.
 - `npm run clear-blockchain-scan-cache` — Empty `app-data/scan-cache/`,
   and delete the figures each position's records keep from a scan, in
   `app-data/position-records.json`: the compounded coins, the per-NFT gas
-  and compound figures, the HODL baseline and the lifetime deposit. Their
-  previous values stay in `app-data/position-records.backup.json` until
-  the next start. The records a scan cannot reproduce, such as the
-  residuals, are left alone, and so is the compound history. The folder
+  and compound figures, and the HODL baseline. A record the file holds
+  that LP Ranger does not keep goes too, which the start-up check
+  refuses; the update asks for this command before an older install's
+  first start (README, Step Ten). The previous values stay in
+  `app-data/position-records.backup.json` until the next start. The
+  records a scan cannot reproduce, such as when a position last
+  compounded, are left alone, and so is the compound history. The folder
   holds derived scan results only — event
   scans, LP position enumeration, P&L epochs and the lifetime HODL
   amounts kept beside them, block timestamps, pool creation
@@ -402,7 +405,7 @@ task.
   too. Same script, `--dev`.
 - `npm run delete-all-caches-and-logs` — Delete all of LP Ranger's
   caches and logs, and start nothing after: the way to clear them when
-  you run the headless bot (the user's ruling, 2026-11-28). It deletes
+  you run the headless bot. It deletes
   every blockchain scan cache, the figures LP Ranger worked out from the
   blockchain for each position, the rebalance log wherever it is, and
   the diagnostic log and the error log inside the install folder; the

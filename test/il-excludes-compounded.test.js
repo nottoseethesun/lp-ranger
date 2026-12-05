@@ -50,11 +50,12 @@ function run({ lpValue, compounded = 0, perNft = 0, p0 = 1, p1 = 2 }) {
         hodlAmount0: CUR_HODL.amount0,
         hodlAmount1: CUR_HODL.amount1,
       },
-      lifetimeHodlAmounts: LT_HODL,
       nftCompoundedAmountsByTokenId: { 7: { amount0: perNft, amount1: 0 } },
     },
   };
-  _computeIL(snap, deps, lpValue, p0, p1, "7");
+  // The lifetime deposit is what the position's ledger says was put in.
+  const ledger = { current: true, held: LT_HODL };
+  _computeIL(snap, deps, lpValue, p0, p1, "7", undefined, ledger);
   return snap;
 }
 
@@ -91,8 +92,8 @@ describe("IL/G excludes compounded fees", () => {
     /*- Coins the LP handed back and will fold in on the next rebalance.
      *  Without the credit, the lifetime IL/G overstates the loss by
      *  exactly them. The current figure compares only the coins the NFT
-     *  was minted with, so it counts no coin in the wallet (the user's
-     *  ruling on the Impermanent Loss Guard, 2026-10-23). */
+     *  was minted with, so it counts no coin in the wallet, as the
+     *  Impermanent Loss Guard's even comparison needs. */
     const snap = run({ lpValue: 150 });
     assert.equal(snap.ilInputs.residualValueUsd, RESIDUAL);
     assert.equal(snap.lifetimeIL, 150 + RESIDUAL - 240);

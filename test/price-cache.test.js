@@ -149,11 +149,11 @@ describe("price-cache", () => {
     );
   });
 
-  it("migrates legacy date@block keys to bare @block keys", () => {
+  it("turns date@block keys into bare @block keys", () => {
     // Seed cache with two date@block entries for the same block on different dates.
     // Earlier cachedAt should win on collision (it's the original historical fetch).
     fs.mkdirSync(path.dirname(_CACHE_PATH), { recursive: true });
-    const legacy = {
+    const dated = {
       "pulsechain-0xabc-2026-04-09T00:00@26028850": {
         priceUsd: 0.001776,
         cachedAt: "2026-04-09T20:19:58.962Z",
@@ -168,7 +168,7 @@ describe("price-cache", () => {
         cachedAt: "2026-03-15T00:00:00.000Z",
       },
     };
-    fs.writeFileSync(_CACHE_PATH, JSON.stringify(legacy));
+    fs.writeFileSync(_CACHE_PATH, JSON.stringify(dated));
     _resetForTest();
 
     // Trigger lazy load + migration by reading.

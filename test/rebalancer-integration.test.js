@@ -314,7 +314,7 @@ describe("enrichResultUsd — token decimal handling", () => {
     assert.strictEqual(result.token1UsdPrice, 99);
   });
 
-  it("would produce wrong values with hardcoded 18 for HEX (regression guard)", async () => {
+  it("would produce wrong values with hardcoded 18 for HEX", async () => {
     // This test documents WHY we need real decimals:
     // HEX has 8 decimals. 500000000n = 5 HEX.
     // With hardcoded 18: _toFloat(500000000n, 18) = 5e-10 (wrong!)

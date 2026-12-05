@@ -113,9 +113,6 @@ const depositAt = (block) => ({
   depositBlock: block,
 });
 
-/** One dollar a unit, at every block. */
-const usdOf = (coin, amount) => Number(amount);
-
 /**
  * What a ledger holds of each coin, from its entries: `{WPLS: 500n}`,
  * naming only the coins it holds some of.
@@ -201,7 +198,7 @@ function _asRulesTakeIt(o) {
  * in.
  */
 function run(o) {
-  const result = ledgerEntriesFor({ usdOf, ..._asRulesTakeIt(o) });
+  const result = ledgerEntriesFor(_asRulesTakeIt(o));
   for (const p of o.positions) {
     const entries = [...(o.entries?.[p.key] ?? []), ...result.entries[p.key]];
     const lastBlock = entries.reduce((max, e) => Math.max(max, e.block), 0);

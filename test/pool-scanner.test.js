@@ -136,7 +136,7 @@ describe("module exports", () => {
   });
 });
 
-describe("appendToPoolCache — recent-scan invalidation (auto-follow fix)", () => {
+describe("appendToPoolCache — recent-scan invalidation, for auto-follow", () => {
   /*- appendToPoolCache writes to disk and must also drop the matching
    *  60-second `_recentScans` in-memory entry.  Left in place, a scan
    *  queued behind a long-held lock that acquires the lock AFTER a

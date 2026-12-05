@@ -226,7 +226,7 @@ describe("send-transaction: getManagedReadProvider", () => {
     assert.strictEqual(managed.provider, managed);
   });
 
-  it("retries a real ethers Contract's queryFilter (the regression)", async () => {
+  it("retries a real ethers Contract's queryFilter", async () => {
     let priCalls = 0;
     const lib = makeLib({
       [PRI]: {

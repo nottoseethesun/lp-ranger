@@ -173,12 +173,12 @@ export function getUpdateRouteForWallet() {
  * endpoint list if it is still loading (`rpcUrlReady`,
  * dashboard-rpc-endpoints.js).
  *
- * Async on purpose.  There is no hardcoded URL here any more — the
- * shipped list in chains.json is the only place that value exists — so
- * the answer has to come from the server, and early in page load it has
- * not arrived yet.  A synchronous version returned "" during that window,
- * and the one caller built an ethers provider from it, whose every call
- * then threw.
+ * Async on purpose.  There is no hardcoded URL here — the shipped list in
+ * chains.json is the only place that value exists — so the answer has to
+ * come from the server, and early in page load it has not arrived yet.
+ * Answered at once, it would be "" during that window, and the one
+ * caller would build an ethers provider from it, whose every call would
+ * then throw.
  *
  * Returns "" only if the endpoint request itself failed. Callers must
  * treat that as "unknown", never as an answer.
@@ -526,8 +526,8 @@ export function copyText(id) {
  * another wallet that takes priority.
  *
  * The page's address takes priority, however the browser came to it:
- * typed, from a bookmark or a link, or by Back or Forward (the user's
- * ruling, 2026-11-25). The server's wallet is not loaded, and the wallet
+ * typed, from a bookmark or a link, or by Back or Forward. The server's
+ * wallet is not loaded, and the wallet
  * dialog asks for the address's, after whose import the server holds it
  * and other tabs follow (dashboard-wallet-change.js). Only a page the
  * browser reloaded on its own, after unloading the tab to save memory

@@ -6,12 +6,14 @@
  * Lifetime).  Only the Lifetime one is also saved to the server
  * (`initialDepositUsd` in bot-config.json).  The figures use the value
  * the user entered.  The Total Lifetime Deposit line is the exception:
- * it shows the scan total whenever there is one (`_setDepositDisplay`).
+ * it shows the bot's total whenever there is one
+ * (`setLifetimeDepositDisplay`, dashboard-data-kpi-lifetime.js).
  *
  * Lifetime Deposit Resolution (_resolveLifetimeDeposit):
  *  ● The value the user entered for the pool.
- *  ● Scan total (totalLifetimeDeposit) — Lifetime panel only, never
- *    Current.  HODL scan sums fresh deposits at historical prices.
+ *  ● The bot's total (totalLifetimeDeposit) — Lifetime panel only, never
+ *    Current: the money put into the position less the money taken out,
+ *    each at its own block, from its LP Position Accounting Ledger.
  *  ● Otherwise null.  There is no fallback to the first closed epoch's
  *    entry value (closedEpochs[0].entryValue) or the current NFT's
  *    baseline (hodlBaseline.entryValue): each counts a single deposit.
@@ -21,6 +23,10 @@ import { g, fmtDateTime, fmtDuration } from "./dashboard-helpers.js";
 import { posStore } from "./dashboard-positions-store.js";
 import { updateNetBreakdown as _updateNetBreakdown } from "./dashboard-data-kpi-breakdown.js";
 import { currentUnclaimedFees as _currentUnclaimedFees } from "./dashboard-data-kpi-fees.js";
+import {
+  lifetimeNetPnl,
+  setLifetimeDepositDisplay as _setDepositDisplay,
+} from "./dashboard-data-kpi-lifetime.js";
 import {
   loadRealizedGains,
   loadCurRealized,
@@ -71,10 +77,13 @@ export function getCurBreakdown() {
 export function _isDisplayZero(val) {
   return Math.abs(val).toFixed(2) === "0.00";
 }
+/** Whether a figure is missing: not known, so shown as a dash. */
+const _missing = (val) => val === null || val === undefined;
+
 export function _setPctSpan(id, val, deposit) {
   const el = g(id);
   if (!el) return;
-  if (!deposit || deposit <= 0) {
+  if (_missing(val) || !deposit || deposit <= 0) {
     el.textContent = "";
     return;
   }
@@ -89,8 +98,9 @@ export function _setAprSpan(id, val, deposit, firstDate) {
   const sec = firstDate
     ? (Date.now() - new Date(firstDate + "T00:00:00Z").getTime()) / 1000
     : 0;
-  if (!deposit || deposit <= 0 || sec <= 0) {
+  if (_missing(val) || !deposit || deposit <= 0 || sec <= 0) {
     el.textContent = "\u2014";
+    el.style.color = "";
     return;
   }
   const apr = (val / deposit / (sec / (365.25 * 86400))) * 100;
@@ -155,7 +165,11 @@ export function _updatePnlHeader(d, total, realized, curDeposit) {
     _setLeadingText(pnl, _fmtUsd(total));
     pnl.className =
       "kpi-value 9mm-pos-mgr-kpi-pct-row " +
-      (_isDisplayZero(total) ? "neu" : total > 0 ? "pos" : "neg");
+      (total === null || _isDisplayZero(total)
+        ? "neu"
+        : total > 0
+          ? "pos"
+          : "neg");
     _setPctSpan("kpiPnlPctVal", total, curDeposit);
     const posStart = d.hodlBaseline?.mintDate || null;
     _setAprSpan("kpiPnlApr", total, curDeposit, posStart);
@@ -233,8 +247,9 @@ export function _applySnapshotKpis(d, deposit, curRealized) {
   setKpiValue("pnlCompounded", curCompounded > 0 ? curCompounded : null);
   /*- The fees this NFT's compounds collected and could not put back,
    *  waiting in the wallet: in neither row above, nor in the IL/G, so
-   *  Profit adds them here, and Net P&L below. */
-  const curLeft = d.pnlSnapshot.currentFeesLeftUsd || 0;
+   *  Profit adds them here, and Net P&L below. None while the position's
+   *  ledger is behind, and then no Profit or Net P&L either. */
+  const curLeft = d.pnlSnapshot.currentFeesLeftUsd ?? null;
   setKpiValue("pnlFeesLeft", curLeft > 0 ? curLeft : null);
   /*-
    *  Prefer the per-NFT chain-scanned `currentGasUsd` (mint + standalone
@@ -263,7 +278,7 @@ export function _applySnapshotKpis(d, deposit, curRealized) {
     /*- No subtraction: `curFees` is unclaimed only, and the compounded
      *  part is already inside `currentValue`, which `curPc` measures. The
      *  fees left in the wallet are outside it (`_resolveKpiTotals`). */
-    total: curPc + curFees + curRealized + curLeft,
+    total: curLeft === null ? null : curPc + curFees + curRealized + curLeft,
     currentValue: cv,
     deposit,
   });
@@ -276,7 +291,7 @@ export function _applySnapshotKpis(d, deposit, curRealized) {
    */
   _setProfitKpi(
     "curProfit",
-    curFees + curCompounded + curLeft,
+    curLeft === null ? null : curFees + curCompounded + curLeft,
     curGas,
     d.pnlSnapshot.totalIL,
   );
@@ -289,20 +304,19 @@ export function _botDetectedDeposit(d) {
       : d.pnlSnapshot?.initialDeposit || 0;
 }
 /**
- * Resolve lifetime deposit: user override → scan total → null.
+ * Resolve lifetime deposit: user override → the bot's figure → null.
  *
- * Returns null when the bot has not yet produced a valid scan total
- * (totalLifetimeDeposit missing or zero) AND no user override is set.
- * The Total Lifetime Deposit line then shows a dash, and Price Change
- * counts 0, instead of falling back to closedEpochs[0].entryValue or
- * hodlBaseline.entryValue — both of which only capture a single deposit
- * (the first one), so they systematically under-report Total Lifetime
- * Deposit for positions with multiple fresh deposits and silently inflate
- * Lifetime P&L.
+ * Returns null when the bot sends no Total Lifetime Deposit above zero
+ * (the position's LP Position Accounting Ledger is behind, or an amount
+ * in it has no price yet) AND no user override is set. The Total
+ * Lifetime Deposit line then shows a dash, and so do Price Change and
+ * Net P&L, rather than falling back to closedEpochs[0].entryValue or
+ * hodlBaseline.entryValue, which capture only the first NFT's mint and
+ * would under-report the money put in and inflate Lifetime P&L.
  *
- * The bot's 30-min auto-rescan in bot-loop.js handles recovery: when
- * this returns null, the bot retries the scan until it succeeds and
- * snap.totalLifetimeDeposit becomes a positive number.
+ * A poll that finds the ledger behind asks for a scan pass, which builds
+ * it (src/bot/bot-pnl-updater.js), so the figure comes back without a
+ * reload.
  */
 export function _resolveLifetimeDeposit(d) {
   const user = loadInitialDeposit();
@@ -330,8 +344,9 @@ function _detectedCurDeposit(d) {
 }
 export function _priceChangePnl(d, deposit) {
   if (!d.pnlSnapshot || deposit <= 0) return 0;
-  // currentValue is LP-only; residuals are tracked separately and roll into
-  // lifetime deposit on the next rebalance, so they don't belong here.
+  // currentValue is LP-only; the position's coins in the wallet are its
+  // Wallet Residual, which Lifetime Net P&L adds apart, so they don't
+  // belong here.
   const cv = d.pnlSnapshot.currentValue || 0;
   return cv - deposit;
 }
@@ -346,51 +361,43 @@ export function _resolveKpiTotals(d) {
     d.pnlSnapshot?.currentFeesUsd ?? d.pnlSnapshot?.liveEpoch?.fees ?? 0;
   const curDep = _resolveCurDeposit(d);
   const ltDep = _resolveLifetimeDeposit(d);
+  /*- No Lifetime Price Change while Total Lifetime Deposit is not known:
+   *  the position's ledger is behind, or one of its figures has no price
+   *  yet, and the operator typed none. */
   const curPc = _priceChangePnl(d, curDep),
-    ltPc = _priceChangePnl(d, ltDep);
+    ltPc = ltDep === null ? null : _priceChangePnl(d, ltDep);
   const curCompounded = d.pnlSnapshot?.currentCompoundedUsd || 0;
   const ltGas = d.pnlSnapshot?.totalGas || 0;
-  /*- Wallet residual (pool tokens sitting in the wallet from prior
-   *  rebalances) is LP-adjacent value the user still holds.  Without it,
-   *  between-rebalance Lifetime totals overstate loss: Price Change drops
-   *  when an NFT is drained but the resulting wallet balance isn't
-   *  offsetting it until the next mint folds it back into entry value.
-   *  Adding it here closes that visual gap without double-counting —
-   *  Price Change is LP-only by design (see _priceChangePnl). */
-  const ltResidual = d.pnlSnapshot?.residualValueUsd || 0;
-  /*- Initial Wallet Residual (Pool): the wallet's token0/token1 balances at
-   *  the END of `firstMintBlock` — what was left over after the very first
-   *  IncreaseLiquidity TX consumed its inputs — valued at FROZEN first-mint
-   *  prices. Subtracted from Lifetime Net P&L so the unavoidable leftover
-   *  from the initial mint does not inflate profit. Frozen valuation
-   *  preserves credit for any subsequent appreciation of those tokens. */
-  const ltInitialResidual = d.pnlSnapshot?.initialResidualUsd || 0;
+  /*- The Wallet Residual: the position's own coins in the wallet, from
+   *  its LP Position Accounting Ledger, value it still holds outside the
+   *  LP, so Lifetime Net P&L adds it; Price Change is LP-only by design
+   *  (see _priceChangePnl). None while the ledger is behind, and then no
+   *  Lifetime Net P&L either. */
+  const ltResidual = d.pnlSnapshot?.residualValueUsd ?? null;
   /*- The fees this NFT's compounds left in the wallet: earned, and not
    *  inside `currentValue` until a later compound sweeps them in, when
    *  the deposit counts them among the coins it took (`curDep`), so they
-   *  count once either way. */
-  const curLeft = d.pnlSnapshot?.currentFeesLeftUsd || 0;
+   *  count once either way. None while the position's ledger is behind,
+   *  and then no Net P&L either. */
+  const curLeft = d.pnlSnapshot?.currentFeesLeftUsd ?? null;
   return {
     /*- Unclaimed fees only. Compounded ones are already inside
      *  `currentValue`, which `curPc` measures, so adding them here would
      *  count them twice — see `_currentUnclaimedFees`. */
     curTotal:
-      curPc + _currentUnclaimedFees(d, curCompounded) + curRealized + curLeft,
-    /*-
-     *  Lifetime, the same way: every fee the chain has collected,
-     *  compounded or re-minted at a rebalance, is already inside
-     *  `currentValue` or the wallet residual below, and Total Lifetime
-     *  Deposit counts fresh deposits only, so `ltPc` and the residual
-     *  carry them. Adding Fees Compounded as well would count them twice.
-     *  The fees still unclaimed are in neither, so they are added.
-     */
-    ltTotal:
-      ltPc +
-      ltCurrentFees +
-      ltRealized -
-      ltGas +
-      ltResidual -
-      ltInitialResidual,
+      curLeft === null
+        ? null
+        : curPc +
+          _currentUnclaimedFees(d, curCompounded) +
+          curRealized +
+          curLeft,
+    ltTotal: lifetimeNetPnl({
+      priceChange: ltPc,
+      currentFees: ltCurrentFees,
+      realized: ltRealized,
+      gas: ltGas,
+      residual: ltResidual,
+    }),
     curDep,
     ltDep,
     curRealized,
@@ -398,29 +405,7 @@ export function _resolveKpiTotals(d) {
     ltRealized,
     ltPriceChange: ltPc,
     ltResidual,
-    ltInitialResidual,
   };
-}
-export function _setDepositDisplay(dep, totalLifetimeDep, usedFallback) {
-  const v = totalLifetimeDep > 0 ? totalLifetimeDep : dep;
-  const dd = g("lifetimeDepositDisplay");
-  if (dd) dd.textContent = v > 0 ? _fmtUsd(v) : "\u2014";
-  const dl = g("initialDepositLabel");
-  if (dl) dl.textContent = "Edit Total Lifetime Deposit for This Pool";
-  const popover = g("ltDepositPriceInfoText");
-  if (popover && v > 0) {
-    // User-entered shows only when scan total didn't override (display logic
-    // prefers totalLifetimeDep when > 0). Saving the field as empty (0) reverts
-    // to auto-detection on the next refresh.
-    const userVal = loadInitialDeposit();
-    if (userVal > 0 && !(totalLifetimeDep > 0))
-      popover.textContent =
-        "Manually entered value. To revert to auto-detection, edit and save the field as empty (0).";
-    else if (totalLifetimeDep > 0)
-      popover.textContent = usedFallback
-        ? "Valued using Current Price (historical price unavailable). Re-start the app to try again to fetch historical prices."
-        : "Valued using Historical Price at the time of each deposit.";
-  }
 }
 export function _updateLifetimeKpis(d) {
   /*- Gate lifetime rendering on BOTH scan flags.  The existing Syncing
@@ -428,7 +413,8 @@ export function _updateLifetimeKpis(d) {
    *  is the single source of truth for "data not ready"; bailing out
    *  here keeps half-rendered values from landing on screen.  Server
    *  sets `lifetimeScanComplete = true` only when the bot's lifetime
-   *  scan succeeds AND produces a positive `totalLifetimeDepositUsd`. */
+   *  scan succeeds AND the position's LP Position Accounting Ledger can
+   *  give its Lifetime figures. */
   if (
     !posStore.getActive() ||
     !d.pnlSnapshot ||
@@ -444,7 +430,6 @@ export function _updateLifetimeKpis(d) {
     t.ltPriceChange,
     t.ltRealized,
     t.ltResidual,
-    t.ltInitialResidual,
   );
   _setDepositDisplay(
     t.ltDep,
@@ -470,13 +455,15 @@ function _renderPnlGas(curGas) {
 
 /*- Unmanaged: phase 1 (_applyCurrentKpis) populates value/fees/price
  *  but doesn't touch Fees Compounded, Fees Left Over or Gas — those come
- *  from phase 2 and would otherwise render as dash; Fees Left Over from
- *  the compound list the bot saved while it managed the position.
+ *  from phase 2 and would otherwise render as dash. Fees Left Over shows
+ *  a dash all the same: without the LP Position Accounting Ledger only a
+ *  managed position has, which of those fees later left the position is
+ *  not known (`_currentPnl`, src/bot/position-details-quick.js).
  *  Both currentCompoundedUsd and currentGasUsd are computed by the
  *  unmanaged scan from chain (mint TX + standalone compound TXs at
  *  current native price), independent of any prior Manage cycle.
  *
- *  Profit shows no figure, the user's ruling (2026-10-23): it needs LP
+ *  Profit shows no figure: it needs LP
  *  Ranger's record of each compound, which fees it put back and which it
  *  left in the wallet, and that record is kept only while LP Ranger
  *  manages the position. Dashed on every answer, so a figure from before
@@ -511,7 +498,6 @@ export function _updateKpis(d) {
       t.ltPriceChange,
       t.ltRealized,
       t.ltResidual,
-      t.ltInitialResidual,
     );
     _setDepositDisplay(
       t.ltDep,
@@ -535,7 +521,7 @@ function _dashProfitKpi(el) {
 export function _setProfitKpi(id, fees, gas, ilg) {
   const el = g(id);
   if (!el) return;
-  if (ilg === null || ilg === undefined) {
+  if (ilg === null || ilg === undefined || fees === null) {
     _dashProfitKpi(el);
     return;
   }
@@ -546,9 +532,9 @@ export function _setProfitKpi(id, fees, gas, ilg) {
     (_isDisplayZero(p) ? "neu" : p > 0 ? "pos" : "neg");
 }
 export function _updateIL(d, ltDeposit) {
-  const il = d.pnlSnapshot
-    ? (d.pnlSnapshot.lifetimeIL ?? d.pnlSnapshot.totalIL ?? null)
-    : null;
+  /*- The Lifetime IL/G alone: none while the position's ledger is behind,
+   *  never the Current one in its place. */
+  const il = d.pnlSnapshot ? (d.pnlSnapshot.lifetimeIL ?? null) : null;
   const ilEl = g("netIL");
   if (!ilEl || !d.pnlSnapshot) return il;
   if (il === null) {
@@ -559,9 +545,9 @@ export function _updateIL(d, ltDeposit) {
     ilEl.className =
       "kpi-value 9mm-pos-mgr-kpi-pct-row " +
       (_isDisplayZero(il) ? "neu" : il > 0 ? "pos" : "neg");
-    _setPctSpan("netILPct", il, ltDeposit);
-    _setAprSpan("netILApr", il, ltDeposit, ltStartDate(d));
   }
+  _setPctSpan("netILPct", il, ltDeposit);
+  _setAprSpan("netILApr", il, ltDeposit, ltStartDate(d));
   return il;
 }
 /**
@@ -573,23 +559,25 @@ export function _updateIL(d, ltDeposit) {
  * A $0.00 there would read as "this position compounded nothing", which
  * is a different fact and one the app does not yet know.
  *
+ * The Wallet Residual, Price Change and the total arrive null while the
+ * position's ledger is behind, or Total Lifetime Deposit is not known,
+ * and are drawn as dashes, here and in the info dialog.
+ *
  * @param {object} d           Status payload.
- * @param {number} total       Lifetime net P&L.
- * @param {number} ltDeposit   Total lifetime deposit.
+ * @param {number|null} total  Lifetime net P&L.
+ * @param {number|null} ltDeposit  Total lifetime deposit.
  * @param {object} parts       The remaining lifetime figures.
  */
 function _renderLtBreakdown(d, total, ltDeposit, parts) {
   const ltCompounded = d.pnlSnapshot?.totalCompoundedUsd ?? null;
   const ltGas2 = d.pnlSnapshot?.totalGas || 0;
-  const resid = parts.ltResidual || 0;
-  const initResid = parts.ltInitialResidual || 0;
+  const resid = parts.ltResidual;
   _updateNetBreakdown(
     parts.ltPriceChange,
     parts.ltRealized,
     ltGas2,
     resid,
     ltCompounded,
-    initResid,
   );
   _setLtCurrentValue(d);
   // currentValue is LP-only; residuals are tracked separately.
@@ -603,7 +591,6 @@ function _renderLtBreakdown(d, total, ltDeposit, parts) {
     gas: ltGas2,
     priceChange: parts.ltPriceChange,
     residual: resid,
-    initialResidual: initResid,
     realized: parts.ltRealized,
     total,
     currentValue: cv,
@@ -619,14 +606,17 @@ export function _updateNetReturn(
   ltPriceChange,
   ltRealized,
   ltResidual,
-  ltInitialResidual,
 ) {
   const net = g("kpiNet");
   if (d.pnlSnapshot) {
     _setLeadingText(net, _fmtUsd(total));
     net.className =
       "kpi-value 9mm-pos-mgr-kpi-pct-row " +
-      (_isDisplayZero(total) ? "neu" : total > 0 ? "pos" : "neg");
+      (_missing(total) || _isDisplayZero(total)
+        ? "neu"
+        : total > 0
+          ? "pos"
+          : "neg");
     _setPctSpan("kpiNetPct", total, ltDeposit);
     _setAprSpan("kpiNetApr", total, ltDeposit, ltStartDate(d));
     const _ll = g("ltPnlLabel"),
@@ -645,7 +635,6 @@ export function _updateNetReturn(
       ltPriceChange,
       ltRealized,
       ltResidual,
-      ltInitialResidual,
     });
   }
   const il = _updateIL(d, ltDeposit);

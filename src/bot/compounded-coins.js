@@ -35,8 +35,8 @@
  *
  * Every figure that counts an NFT's compounds reads them through
  * `compoundedUnits` or `compoundedCoins`: the record's fees when it has
- * them, else the whole deposit, as for a compound made before the readings
- * were kept or not by this install. The lifetime total of Fees Compounded
+ * them, else the whole deposit, as for a compound whose record holds no
+ * such readings, such as one not made by this install. The lifetime total of Fees Compounded
  * takes every fee a compound collected instead, as a rebuild of the
  * compound list counts them (src/bot/bot-cycle-compound.js). The Lifetime
  * scan counts no addition the wallet paid for as
@@ -55,9 +55,10 @@
  * A deposit takes only what fits the range, so some of the fees can stay
  * in the wallet. They are the fee coins the compound's own transactions
  * left it with, less what the deposit put back; its record keeps them
- * (`amount0FeesLeft`, `amount1FeesLeft`), and the Current panel counts
- * them among this NFT's fees (`feesLeftInWallet`). Only a compound that
- * read its fee coins from its own transactions names them.
+ * (`amount0FeesLeft`, `amount1FeesLeft`). The Current panel's Fees Left
+ * Over counts them, less what of them left the position since
+ * (`feesLeftOver`). Only a compound that read its fee coins from its own
+ * transactions names them.
  *
  * Pure: no files, no chain, no logging.
  */
@@ -153,8 +154,7 @@ function _feesLeft(feeCoins, putBack) {
  * (`amount0Compounded`, `amount1Compounded`) and in whole coins
  * (`feesCompounded`); and the fees it left in the wallet
  * (`amount0FeesLeft`, `amount1FeesLeft`), when its fee coins are known.
- * None when a reading is missing, so the whole deposit counts, as it did
- * before the readings were kept.
+ * None when a reading is missing, so the whole deposit counts.
  *
  * @param {{raw0: bigint, raw1: bigint}} walletBefore  The wallet's two
  *   coins before the collect.
@@ -401,30 +401,64 @@ function walletCoinsPutIn(history, tokenId, d0, d1) {
   return { amount0, amount1 };
 }
 
+/** A compound record's block, or 0 when it names none. */
+function _blockOf(c) {
+  return Number.isSafeInteger(c.blockNumber) && c.blockNumber > 0
+    ? c.blockNumber
+    : 0;
+}
+
 /**
- * The fees the compounds of one NFT collected and could not put back, in
- * whole coins: what waits in the wallet, earned by this NFT, until a
- * rebalance mints it into the next one. A compound whose record names no
- * fees left adds none.
+ * Fees Left Over for one NFT, coin by coin in each coin's smallest unit:
+ * the fees its compounds collected and could not put back
+ * (`amount0FeesLeft`, `amount1FeesLeft`), less what of those coins later
+ * left the position, to another position or out of the wallet by hand,
+ * never below zero. What waits in the wallet, earned by this NFT, until a
+ * rebalance mints it into the next one.
+ *
+ * Coins that left are taken from the fees first, since the wallet cannot
+ * tell one of the position's coins from another. A later compound of the
+ * NFT that took them into it leaves them counted: its record counts them
+ * among the wallet's coins it took in (src/bot/current-lp-deposit.js), so
+ * they count once either way. A compound whose record names no fees left
+ * adds none; one that names no block is taken as before every move.
  *
  * @param {object[]|undefined} history  The position's compound list.
  * @param {string|number} tokenId  The NFT.
- * @param {number} d0  Token0's decimals.
- * @param {number} d1  Token1's decimals.
- * @returns {{amount0: number, amount1: number}}
+ * @param {Array<{block: number, side: (0|1), raw: bigint}>|null} outflows
+ *   The coins that left the position, from its LP Position Accounting
+ *   Ledger (`takenOutEntries`, src/bot/lp-position-accounting-ledger-sums.js),
+ *   or null when no current ledger says.
+ * @returns {{raw0: bigint, raw1: bigint}|null}  Null when the NFT's
+ *   compounds left fees and `outflows` is null: what of them left since is
+ *   not known.
  */
-function feesLeftInWallet(history, tokenId, d0, d1) {
-  let amount0 = 0;
-  let amount1 = 0;
+function feesLeftOver(history, tokenId, outflows) {
+  const steps = [];
   for (const c of Array.isArray(history) ? history : []) {
     if (!isPlainObject(c) || String(c.tokenId) !== String(tokenId)) continue;
     const left0 = _units(c.amount0FeesLeft);
     const left1 = _units(c.amount1FeesLeft);
     if (left0 === null || left1 === null) continue;
-    amount0 += Number(left0) / 10 ** d0;
-    amount1 += Number(left1) / 10 ** d1;
+    if (left0 === 0n && left1 === 0n) continue;
+    steps.push({ block: _blockOf(c), left: [left0, left1] });
   }
-  return { amount0, amount1 };
+  if (steps.length === 0) return { raw0: 0n, raw1: 0n };
+  if (outflows === null) return null;
+  for (const o of outflows)
+    steps.push({ block: o.block, side: o.side, raw: o.raw });
+  /*- In block order; in one block the compound first, so a move after it
+   *  in that block counts against its fees. */
+  const order = (s) => (s.left === undefined ? 1 : 0);
+  steps.sort((a, b) => a.block - b.block || order(a) - order(b));
+  const held = [0n, 0n];
+  for (const s of steps) {
+    if (s.left !== undefined) {
+      held[0] += s.left[0];
+      held[1] += s.left[1];
+    } else held[s.side] = held[s.side] > s.raw ? held[s.side] - s.raw : 0n;
+  }
+  return { raw0: held[0], raw1: held[1] };
 }
 
 module.exports = {
@@ -438,5 +472,5 @@ module.exports = {
   compoundedCoins,
   walletCoinsOf,
   walletCoinsPutIn,
-  feesLeftInWallet,
+  feesLeftOver,
 };

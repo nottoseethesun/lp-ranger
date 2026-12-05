@@ -43,7 +43,7 @@ const {
 const { isStopping } = require("./app-phase");
 
 /*- The words a Reload Current Position or Re-scan Prices is refused with
- *  while a coin move is under way on the position, the user's (2026-10-23). */
+ *  while a coin move is under way on the position. */
 const _COIN_MOVE_UNDER_WAY =
   "A coin move (rebalance or compound) for this position has already started. Try again once it's complete.";
 
@@ -56,10 +56,9 @@ function _resetBotState(state) {
   state._needsFullRescan = true;
   /*- Reload rebuilds every stored figure, and every one of them is an
    *  amount times a price — so asking for fresh prices is what this action
-   *  already meant; it simply never said so. Raised explicitly because one
-   *  figure reads it rather than the flag above: the first deposit's
-   *  leftover, which is written once and returned ever after, and so is
-   *  the only stored value a scan would otherwise leave untouched.
+   *  means. Raised explicitly because the HODL baseline's price reads it
+   *  rather than the flag above, and is otherwise kept as saved
+   *  (`revalueHodlBaseline`, src/bot/bot-hodl-scan.js).
    *
    *  Deliberately not folded into `_needsFullRescan`. A rebalance raises
    *  that one too, and it must — a new NFT means the saved figures no
@@ -76,8 +75,6 @@ function _resetBotState(state) {
   state._needsEpochRebuild = true;
   state.lifetimeScanComplete = false;
   state.rebalanceScanComplete = false;
-  state.totalLifetimeDepositUsd = 0;
-  state.depositUsedFallback = false;
   /*-
    *  `compoundHistory` stays: the rebuild replaces it whole, keeping the
    *  Auto or Manual and the Activity Log figures the bot recorded in it
@@ -94,14 +91,6 @@ function _resetBotState(state) {
   state.nftGasWeiByTokenId = {};
   state.hodlBaseline = null;
   state.lifetimeHodlAmounts = null;
-  /*-
-   *  The deposit count's own state goes with the results it adds to
-   *  (src/bot/deposit-count.js): a poll's interim count, and the wallet's
-   *  coins as the last poll saw them, so the first poll after the
-   *  rebuild counts the deposits since the current NFT's mint again.
-   */
-  state._depositOverlay = null;
-  state._depositWalletSeen = null;
 }
 
 /*- Wipe on-chain-derived keys in the SHARED in-memory `diskConfig`

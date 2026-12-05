@@ -60,6 +60,10 @@ const REFUSING = [
     "test/bot-recorder-scan-rebalance-figures.test.js",
     /would write the operator's LP Position Accounting Ledgers/,
   ],
+  [
+    "test/bot-pnl-ledger-figures.test.js",
+    /would write the operator's LP Position Accounting Ledgers/,
+  ],
   ["test/server.test.js", /would write the operator's settings/],
   ["test/server-spa-fallback.test.js", /would write the operator's settings/],
   [

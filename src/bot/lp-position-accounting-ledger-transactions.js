@@ -24,10 +24,10 @@
  *   pool: a mint, or a compound's deposit.
  * - **A deposit** is one coin that comes in from anywhere else, in a
  *   transaction that takes nothing out and that someone other than the
- *   wallet sent (`_mayBeDeposit`): the one deposit rule, which the
- *   Lifetime scan and the deposit count take their deposits by, from the
- *   wallet's file of them. A wrap of the chain's native coin is a
- *   deposit too, of the wrapped coin, though the wallet sends it.
+ *   wallet sent (`_mayBeDeposit`): the one deposit rule. What it finds
+ *   waits in the wallet's file of deposits that wait until a position's
+ *   move uses it. A wrap of the chain's native coin is a deposit too, of
+ *   the wrapped coin, though the wallet sends it.
  * - **Anything else** that comes in arrived by hand, and anything else
  *   that goes out left by hand; an unwrap is coins that left.
  *
@@ -246,8 +246,9 @@ function _kindsOf(tx, moves, ctx) {
  * What the transactions are told with: the managed positions by their
  * pools, the NFT each holds as the transactions go, the position manager,
  * and what the caller read of the senders and of the NFTs minted. A
- * deposit carries no dollar value: the deposit count prices each one as
- * it records it (src/bot/deposit-count.js).
+ * deposit carries no dollar value: the entry of the position that uses it
+ * is priced at its own block after the build
+ * (src/bot/lp-position-accounting-ledger-prices.js).
  *
  * @param {object} o  `ledgerTransactions`' options.
  * @returns {object}
@@ -271,7 +272,7 @@ function _context(o) {
         );
       return _lower(sender) !== wallet;
     },
-    depositOf: (c) => ({ kind: "deposit", ...c, usd: null }),
+    depositOf: (c) => ({ kind: "deposit", ...c }),
   };
 }
 

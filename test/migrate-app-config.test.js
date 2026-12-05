@@ -43,14 +43,14 @@ describe("migrateAppConfig", () => {
     rmrf(tmp);
   });
 
-  it("fresh install: no legacy files anywhere → no-op", () => {
+  it("fresh install: no such file at the root → no-op", () => {
     const result = migrateAppConfig(tmp);
     assert.equal(result.moved, 0);
     assert.equal(result.skipped, 0);
     assert.equal(result.dropped, 0);
   });
 
-  it("upgrade: moves every legacy root file into its new home", () => {
+  it("moves every such root file into its home", () => {
     // Seed root files with unique content so we can verify identity.
     const contents = {};
     for (const m of _MIGRATIONS) {
@@ -81,7 +81,7 @@ describe("migrateAppConfig", () => {
     }
   });
 
-  it("upgrade: drops every legacy file in the _DROP list", () => {
+  it("deletes every root file in the _DROP list", () => {
     for (const f of _DROP) {
       fs.writeFileSync(path.join(tmp, f), `content of ${f}`);
     }
@@ -195,7 +195,7 @@ describe("migrateAppConfig", () => {
     );
   });
 
-  it("_MIGRATIONS covers the four expected legacy names", () => {
+  it("_MIGRATIONS covers the four root files", () => {
     const sources = _MIGRATIONS.map((m) => m.src).sort();
     assert.deepEqual(sources, [
       ".bot-config.json",
@@ -218,7 +218,7 @@ describe("migrateAppConfig", () => {
     }
   });
 
-  it("_DROP lists the two legacy files with no destination", () => {
+  it("_DROP lists the two root files with no destination", () => {
     assert.deepEqual(_DROP.sort(), [
       ".bot-config.backup.json",
       ".bot-config.v1.json",

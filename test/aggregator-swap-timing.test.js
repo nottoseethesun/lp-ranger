@@ -7,9 +7,9 @@
  *
  *   A swap whose submission is slow to come back, or that an endpoint
  *   answers "already known" on a resubmission, has been waiting since it
- *   was first sent. The user, 2026-10-17: if an endpoint answers "we
- *   already have it" to any transaction after the waiting period has
- *   passed, the bot should go on to the higher-gas step at once. For the
+ *   was first sent. If an endpoint answers "we already have it" to any
+ *   transaction after the waiting period has passed, the bot goes on to
+ *   the higher-gas step at once. For the
  *   aggregator that step is the cancel and a fresh quote, which its own
  *   deadline starts, so the deadline counts what the submission already
  *   used. Driven through the aggregator test harness, with the swap's

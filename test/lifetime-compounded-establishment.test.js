@@ -268,11 +268,10 @@ describe("the lifetime compounded total is established by the chain scan", () =>
   it("the request forces a scan even when every figure is saved", () => {
     /*- Without it, a position whose figures all look settled schedules
      *  no scan at all, and the unrecorded coins wait for a rebalance. */
-    _cachedHodl = { amount0: 1, amount1: 2 };
+    _cachedHodl = { deposits: [] };
     const saved = {
       compoundedAmount0: 10,
       compoundedAmount1: 20,
-      totalLifetimeDepositUsd: 500,
     };
     const settled = { _getConfig: (k) => saved[k] };
     assert.equal(
@@ -421,12 +420,12 @@ describe("the lifetime compounded total is established by the chain scan", () =>
     /*- The whole point. A scan that did not carry the request in read a
      *  chain without those coins, so clearing it would settle a total
      *  that omits them for good. */
-    const botState = { totalLifetimeDepositUsd: 500 };
+    const botState = {};
     const patches = [];
     const update = (p) => patches.push(p);
 
     botState._needsCompoundReclassify = true;
-    _recordScanSuccess(botState, update, { t0Sym: "A", t1Sym: "B" }, {});
+    _recordScanSuccess(botState, update, { t0Sym: "A", t1Sym: "B" }, {}, true);
     assert.equal(
       botState._needsCompoundReclassify,
       true,
@@ -438,6 +437,7 @@ describe("the lifetime compounded total is established by the chain scan", () =>
       update,
       { t0Sym: "A", t1Sym: "B" },
       { reclassify: true },
+      true,
     );
     assert.equal(
       botState._needsCompoundReclassify,

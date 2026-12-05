@@ -43,7 +43,7 @@ describe("bot-loop: throttleState in updateBotState", () => {
   it(
     "emits a fresh throttleState on EVERY poll — including a quiet " +
       "in-range poll with no rebalance and no throttle rejection " +
-      "(regression: stale startup snapshot made the Doubling Trigger " +
+      "(a stale startup snapshot would make the Doubling Trigger " +
       "Window label read 4× the global default after a page refresh)",
     async () => {
       const { stateUpdates } = await _poll(0, {

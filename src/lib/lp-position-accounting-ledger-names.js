@@ -10,7 +10,7 @@
  * Each managed position has one ledger: the list of every transfer of a
  * group of coins into or out of that position's coins in the wallet
  * (src/lib/lp-position-accounting-ledger-schema.js). Each is a JSON file
- * of its own, named for its position (the user's design, 2026-12-03):
+ * of its own, named for its position:
  *
  * ```text
  * lp-position-accounting-ledger_<chain>-<wallet>-<contract>-<tokenId>.json

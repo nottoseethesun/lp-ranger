@@ -15,11 +15,11 @@
  * The two values the app writes for itself have schemas of their own: a
  * position's status, and the Telegram alerts chosen (`ALERT_CHOICES`,
  * which the Telegram route holds a save to). Each group names every key
- * it takes and refuses any other. A key LP Ranger has retired
- * (src/lib/bot-config-keys.js) is left for the next save to drop, and a
- * record, which releases before the records file kept here, is refused
- * with the command that moves it. A value of `null` is a setting
- * cleared, and the default stands.
+ * it takes and refuses any other. A key nothing reads (the unused keys,
+ * src/lib/bot-config-keys.js) is left for the next save to drop, and a
+ * record found here, where no record belongs, is refused with the
+ * command that moves it. A value of `null` is a setting cleared, and
+ * the default stands.
  *
  * The records file holds each record to the shape the bot writes
  * (src/lib/config-record-checks.js).
@@ -33,8 +33,8 @@ const {
   GLOBAL_KEYS,
   SETTING_POSITION_KEYS,
   RECORD_POSITION_KEYS,
-  RETIRED_GLOBAL_KEYS,
-  RETIRED_POSITION_KEYS,
+  UNUSED_GLOBAL_KEYS,
+  UNUSED_POSITION_KEYS,
 } = require("./bot-config-keys");
 const { parseCompositeKey } = require("./composite-key");
 const { AJV, KINDS } = require("./value-kinds");
@@ -56,14 +56,13 @@ const _STATUS = Object.freeze({
 });
 
 /*-
- *  A record in bot-config.json, where releases before the records file
- *  kept every record. Its schema refuses any value, and says where the
- *  record belongs.
+ *  A record in bot-config.json, where no record belongs. Its schema
+ *  refuses any value, and says where the record belongs.
  */
 const _MISPLACED = Object.freeze({
   not: {},
   description:
-    `is a record, which LP Ranger now keeps in ${_RECORDS_FILE}; ` +
+    `is a record, which LP Ranger keeps in ${_RECORDS_FILE}; ` +
     "`node ./util/migration` moves it there",
 });
 
@@ -91,14 +90,14 @@ function _pick(schemas, keys) {
 
 /**
  * A group of settings: the settings it takes, any records misplaced in
- * it, and the keys it has retired, and no other key.
+ * it, and its unused keys, and no other key.
  *
  * @param {Object<string, object>} settings  Each setting's schema.
  * @param {string[]} misplaced  Records that belong in the records file.
- * @param {string[]} retired  Keys left for the next save to drop.
+ * @param {string[]} unused  Keys left for the next save to drop.
  * @returns {object}
  */
-function _group(settings, misplaced, retired) {
+function _group(settings, misplaced, unused) {
   return {
     type: "object",
     description: "a group of settings",
@@ -107,7 +106,7 @@ function _group(settings, misplaced, retired) {
         Object.entries(settings).map(([k, s]) => [k, _orCleared(s)]),
       ),
       ...Object.fromEntries(misplaced.map((k) => [k, _MISPLACED])),
-      ...Object.fromEntries(retired.map((k) => [k, true])),
+      ...Object.fromEntries(unused.map((k) => [k, true])),
     },
     additionalProperties: false,
   };
@@ -128,7 +127,7 @@ function _schema(ctx) {
       global: _group(
         { ..._pick(settings, GLOBAL_KEYS), telegramEvents: ALERT_CHOICES },
         [],
-        RETIRED_GLOBAL_KEYS,
+        UNUSED_GLOBAL_KEYS,
       ),
       positions: {
         type: "object",
@@ -137,7 +136,7 @@ function _schema(ctx) {
         additionalProperties: _group(
           { ..._pick(settings, SETTING_POSITION_KEYS), status: _STATUS },
           RECORD_POSITION_KEYS,
-          RETIRED_POSITION_KEYS,
+          UNUSED_POSITION_KEYS,
         ),
       },
     },
@@ -178,7 +177,11 @@ function _recordProblems(where, slot) {
   const problems = [];
   for (const [key, value] of Object.entries(slot)) {
     if (!RECORD_POSITION_KEYS.includes(key))
-      problems.push(`${where}.${key} is not a record LP Ranger keeps`);
+      problems.push(
+        `${where}.${key} is not a record LP Ranger keeps; ` +
+          "`npm run clear-blockchain-scan-cache` writes the records file " +
+          "again without it",
+      );
     else if (value !== null) {
       const problem = RECORD_CHECKS[key](value, key);
       if (problem !== null) problems.push(`${where}.${key}: ${problem}`);

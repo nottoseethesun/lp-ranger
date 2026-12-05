@@ -103,7 +103,7 @@ describe("one scan pass, one chain read", () => {
     assert.equal(run.reads.length, 0, "no NFT events read");
     assert.equal(state.classifyCalled, false);
     assert.equal(state.hodlComputed, false);
-    assert.equal(state.depositCalled, false);
+    assert.equal(state.pricedCalled, false);
     assert.notEqual(botState.lifetimeScanComplete, true);
     assert.equal(botState._needsCompoundReclassify, true, "the request stands");
   });
@@ -116,7 +116,6 @@ describe("one scan pass, one chain read", () => {
      */
     state.cachedHodl = { ...COUNTED };
     const botState = makeBotState(SAVED);
-    botState.totalLifetimeDepositUsd = SAVED.totalLifetimeDepositUsd;
     const scan = load({ epochReads: false });
     await pass(scan, position(), botState);
     assert.equal(run.reads.length + run.ownEpochReads, 0);
@@ -128,17 +127,16 @@ describe("one scan pass, one chain read", () => {
     /*-
      *  The pass every rebalance queues: figures saved, a full rescan
      *  flagged, the epochs already closed live. The flag forces the read
-     *  and the deposit recompute, and it is cleared once they succeed.
+     *  and the additions' pricing, and it is cleared once they succeed.
      */
     state.cachedHodl = { ...COUNTED };
     const botState = makeBotState(SAVED);
-    botState.totalLifetimeDepositUsd = SAVED.totalLifetimeDepositUsd;
     botState._needsFullRescan = true;
     const scan = load({ epochReads: false });
     await pass(scan, position(), botState);
     assert.equal(run.reads.length + run.ownEpochReads, 1);
     assert.equal(run.reads[0].fromBlock, 4_000);
-    assert.equal(state.depositCalled, true);
+    assert.equal(state.pricedCalled, true);
     assert.equal(botState._needsFullRescan, false);
     assert.equal(botState.lifetimeScanComplete, true);
   });
@@ -165,48 +163,6 @@ describe("one scan pass, one chain read", () => {
   });
 });
 
-describe("the first deposit's leftover is re-priced only when asked", () => {
-  /*- Two different requests reach this scan, and only one of them means
-   *  "the stored prices are wrong".
-   *
-   *  A rebalance asks the scan to recompute the saved figures, and it has
-   *  to: a new NFT means those figures no longer describe the chain. An
-   *  operator pressing Reload Position or Re-scan Prices asks for
-   *  something more — the figures re-valued at freshly fetched prices.
-   *
-   *  The leftover from a position's first deposit is valued at that day's
-   *  prices, and both the amounts and the day are fixed history, so that
-   *  price can never change. It is cached with no expiry for exactly that
-   *  reason. Re-reading it bypasses that cache, which is right when an
-   *  operator says the figure is wrong and pure waste after a rebalance —
-   *  a quota-limited lookup for a number that could not have moved. */
-
-  it("does not re-price after a rebalance, which only asks for a recompute", async () => {
-    const scan = load({});
-    const botState = coldState();
-    botState._needsFullRescan = true;
-    await pass(scan, position(), botState);
-    assert.ok(run.residualArgs, "the leftover must still be looked up");
-    assert.notStrictEqual(
-      run.residualArgs.refresh,
-      true,
-      "a recompute must not bypass the price cache",
-    );
-  });
-
-  it("re-prices when fresh prices were asked for", async () => {
-    const scan = load({});
-    const botState = coldState();
-    botState._needsPriceRevalue = true;
-    await pass(scan, position(), botState);
-    assert.strictEqual(
-      run.residualArgs.refresh,
-      true,
-      "a repair must read past the price cache",
-    );
-  });
-});
-
 describe("when the pass does not go to plan", () => {
   it("computes no lifetime figures on a cold start whose event scan failed", async () => {
     /*-
@@ -224,7 +180,7 @@ describe("when the pass does not go to plan", () => {
     }
     assert.equal(run.reads.length, 0, "the empty chain was read");
     assert.equal(state.classifyCalled, false);
-    assert.equal(state.depositCalled, false);
+    assert.equal(state.pricedCalled, false);
     assert.equal(botState.lifetimeScanComplete, false, "so the rescan retries");
     assert.ok(
       cap.lines.some((l) =>
@@ -236,15 +192,14 @@ describe("when the pass does not go to plan", () => {
 
   it("stays on Syncing when the event scan fails, even with every figure saved", async () => {
     /*-
-     *  The user, 2026-10-19: "If the history didn't complete, then the
-     *  badge has to stay on 'Syncing...'". A restart during an rpc outage
-     *  used to report the position ready from its saved figures alone,
-     *  so the 30-minute rescan never ran and its Rebalance Events table
-     *  stayed empty. The saved figures are left as they are.
+     *  A history that did not complete keeps the badge on Syncing.
+     *  Reported ready from its saved figures alone, a position restarted
+     *  during an rpc outage would never get the 30-minute rescan, and
+     *  its Rebalance Events table would stay empty. The saved figures are
+     *  left as they are.
      */
     state.cachedHodl = { ...COUNTED };
     const botState = makeBotState(SAVED);
-    botState.totalLifetimeDepositUsd = SAVED.totalLifetimeDepositUsd;
     const scan = load({ scanFails: true });
     const cap = captureWarnings();
     try {
@@ -254,10 +209,7 @@ describe("when the pass does not go to plan", () => {
     }
     assert.equal(run.reads.length, 0);
     assert.equal(botState.lifetimeScanComplete, false, "so the rescan retries");
-    assert.equal(
-      botState.totalLifetimeDepositUsd,
-      SAVED.totalLifetimeDepositUsd,
-    );
+    assert.equal(state.hodlComputed, false, "the saved results are kept");
     assert.ok(
       cap.lines.some((l) => l.includes("Sync badge stays on Syncing")),
       cap.lines.join("\n"),
@@ -267,7 +219,6 @@ describe("when the pass does not go to plan", () => {
   it("reports ready when the event scan succeeds with every figure saved", async () => {
     state.cachedHodl = { ...COUNTED };
     const botState = makeBotState(SAVED);
-    botState.totalLifetimeDepositUsd = SAVED.totalLifetimeDepositUsd;
     await pass(load({}), position(), botState);
     assert.equal(run.reads.length, 0, "nothing to read: every figure saved");
     assert.equal(botState.lifetimeScanComplete, true);

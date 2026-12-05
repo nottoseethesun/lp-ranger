@@ -13,12 +13,9 @@
  * src/lib/bot-config-checks.js), so a value a save would refuse stops
  * startup and one a save would take passes.
  *
- * **Why the server.** The dashboard used to decide this, and each
- * control decided it differently: four settings quietly rewrote what
- * was typed to the nearest allowed figure and saved that, three
- * refused with no message at all, and the rest each raised a modal of
- * their own wording. None of it bound a request that did not come from
- * the form. The rule an operator's value must satisfy is now here, on
+ * **Why the server.** A rule kept in the dashboard would bind only a
+ * request that came from the form, and each control could decide it
+ * its own way. The rule an operator's value must satisfy is here, on
  * the one path every save takes, and the browser sends what was typed
  * without an opinion.
  *

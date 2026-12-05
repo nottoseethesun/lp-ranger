@@ -12,7 +12,8 @@
  * failed, so the dashboard sees `rebalancePaused` and raises its alert
  * before the state is deleted, and before it clears a one-shot signal
  * (`oorRecoveredMin`, `rangeRounded`, `residualWarning`), so the
- * dashboard shows it once (src/bot/bot-loop.js). The bot's status report
+ * dashboard shows it once (src/bot/bot-loop.js, and
+ * src/bot/residual-warning.js for the last). The bot's status report
  * carries the figure (src/bot/status-report.js), so the dashboard's
  * Manage button waits out the same retire. A server that refuses to
  * start waits as long before it exits, so open tabs show why

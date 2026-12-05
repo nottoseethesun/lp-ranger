@@ -77,7 +77,7 @@ function _activePoolKey() {
 }
 
 /** Is `k` a tokenId-keyed entry, in the array shape, for the active position? */
-function _isLegacyKey(k, prefix, newKey) {
+function _isTokenIdKey(k, prefix, newKey) {
   if (k === newKey) return false;
   if (!k.toLowerCase().startsWith(prefix)) return false;
   /*-
@@ -95,7 +95,7 @@ function _isLegacyKey(k, prefix, newKey) {
  * wallet+contract into the pool-keyed object.
  * Events are keyed by newTokenId so duplicates collapse.
  */
-function _migrateLegacyCache(cache) {
+function _foldTokenIdEntries(cache) {
   const a = posStore.getActive();
   if (!a?.walletAddress || !a?.contractAddress) return false;
   const newKey = _activePoolKey();
@@ -110,7 +110,7 @@ function _migrateLegacyCache(cache) {
   const dest = _coerceDest(cache[newKey]);
   let migrated = false;
   for (const k of Object.keys(cache)) {
-    if (!_isLegacyKey(k, prefix, newKey)) continue;
+    if (!_isTokenIdKey(k, prefix, newKey)) continue;
     const v = cache[k];
     if (!Array.isArray(v)) continue;
     _mergeEvents(dest, v);
@@ -127,7 +127,7 @@ export function cacheRebalanceEvents(events) {
   try {
     const r = localStorage.getItem(_REB_CACHE_KEY);
     const c = r ? JSON.parse(r) : {};
-    _migrateLegacyCache(c);
+    _foldTokenIdEntries(c);
     const dest = _coerceDest(c[pk]);
     for (const ev of events) {
       const id = _evtId(ev);
@@ -147,7 +147,7 @@ export function loadCachedRebalanceEvents() {
     const r = localStorage.getItem(_REB_CACHE_KEY);
     if (!r) return null;
     const c = JSON.parse(r);
-    if (_migrateLegacyCache(c)) {
+    if (_foldTokenIdEntries(c)) {
       localStorage.setItem(_REB_CACHE_KEY, JSON.stringify(c));
     }
     const entry = c[pk];

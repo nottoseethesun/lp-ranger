@@ -46,10 +46,11 @@ const {
 const { _scanLifetimePoolData } = require("./bot-recorder-lifetime");
 const { scanLogCtx } = require("./logger");
 const { prepareSharedRead, epochEventsFrom } = require("./shared-chain-read");
-const { ensureInitialResidualData } = require("./liquidity-pair-details");
 const { activityFieldsOf } = require("./rebalance-activity-figures");
 const { finishPassRebalanceFigures } = require("./bot-rebalance-figures");
+const { publishDueResidualWarning } = require("./residual-warning");
 const { buildWalletLedgers } = require("./lp-position-accounting-ledger-build");
+const { ledgerPriceAt } = require("./lp-position-accounting-ledger-prices");
 const { compositeKey } = require("../lib/bot-config-v2");
 const { readLog } = require("./rebalance-log");
 
@@ -187,60 +188,12 @@ async function _closePnlEpoch(deps, result) {
 }
 
 /**
- * Resolve initial-residual snapshot for the wallet/pool scope and attach to
- * the state patch. The snapshot captures the wallet's token balances at the
- * end of the block containing the very first IncreaseLiquidity TX — i.e.
- * what was left over after the initial LP creation consumed its inputs.
- * Best-effort: failures are warned and swallowed so the scan completes
- * regardless.
- */
-async function _attachInitialResidual(stPatch, ctx) {
-  const { address, position, found, poolState, provider, ethersLib, refresh } =
-    ctx;
-  log.info(
-    "[bot] Attaching initial residual (firstMintBlock=%s firstMintTimestamp=%s poolAddress=%s)",
-    found.firstMintBlockNumber,
-    found.firstMintTimestamp,
-    poolState.poolAddress,
-  );
-  try {
-    const initialResidualData = await ensureInitialResidualData({
-      chain: config.CHAIN_NAME,
-      factory: config.POSITION_MANAGER,
-      wallet: address,
-      token0: position.token0,
-      token1: position.token1,
-      fee: position.fee,
-      firstMintBlock: found.firstMintBlockNumber,
-      firstMintTimestamp: found.firstMintTimestamp,
-      poolAddress: poolState.poolAddress,
-      provider,
-      ethersLib,
-      /*- Set when the operator asked for a repair — Reload Position or
-       *  Re-scan Prices. Without it this figure is the one stored value a
-       *  re-scan would leave untouched, because it is written once and
-       *  returned ever after. */
-      refresh,
-    });
-    if (initialResidualData) stPatch.initialResidualData = initialResidualData;
-  } catch (err) {
-    log.warn("[bot] Initial residual lookup failed: %s", err.message ?? err);
-  }
-}
-
-/**
  * Resolve pool address and scan on-chain rebalance history. The scan pass
  * (`_scanAndReconstruct`) awaits it.
  *
  * @returns {Promise<boolean>}  False when the scan failed. `events` then
  *   still holds what it held before the pass, which on a cold start is
  *   nothing.
- */
-/**
- * @param {boolean} [refreshInitialResidual]  True when the operator has
- *   asked for a repair — Reload Position or Re-scan Prices. The
- *   first-deposit leftover is written once and returned ever after, so
- *   without this it is the one stored figure a re-scan leaves alone.
  */
 async function _scanHistory(
   provider,
@@ -251,7 +204,6 @@ async function _scanHistory(
   updateState,
   throttle,
   computeFromHistoricalPrices,
-  refreshInitialResidual,
 ) {
   try {
     updateState({
@@ -349,15 +301,6 @@ async function _scanHistory(
     }
     if (poolFirstMintDate) stPatch.poolFirstMintDate = poolFirstMintDate;
     if (throttle) stPatch.throttleState = throttle.getState();
-    await _attachInitialResidual(stPatch, {
-      address,
-      position,
-      found,
-      poolState,
-      provider,
-      ethersLib,
-      refresh: refreshInitialResidual,
-    });
     updateState(stPatch);
     return true;
   } catch (err) {
@@ -425,6 +368,7 @@ function _ledgersStep(provider, ethersLib, address, position, botState) {
       wallet: address,
       provider,
       ethersLib,
+      priceAt: ledgerPriceAt(provider),
     });
     return r.built === true || r.upToDate === true;
   };
@@ -479,20 +423,6 @@ async function _scanAndReconstruct(
         readChainEvents,
       }).catch((e) => log.warn("[pnl] Epoch reconstruction error:", e.message));
     },
-    /*- Only a request for fresh prices, never a request to recompute.
-     *
-     *  The two are not the same, and keying this to the wrong one cost
-     *  real quota. A rebalance asks for a recompute — it must, because a
-     *  new NFT means the saved figures no longer describe the chain — so
-     *  keying off that fired this re-read after every rebalance. What it
-     *  re-reads cannot change: the leftover and the day it was left on
-     *  are fixed history, which is why its price is cached with no expiry.
-     *  Bypassing that cache to ask again for a number that could not have
-     *  moved spends a quota-limited lookup for nothing.
-     *
-     *  Reload Position raises this flag as well as the recompute one, so
-     *  both repair actions still reach the figure. */
-    botState?._needsPriceRevalue === true,
   );
   await _scanLifetimePoolData(
     position,
@@ -515,25 +445,12 @@ async function _scanAndReconstruct(
     updateState,
     readLog,
   });
+  publishDueResidualWarning({ botState, updateState, address, position });
   log.info("[bot] Scan + epoch reconstruction complete");
   updateState({
     rebalanceScanComplete: true,
     rebalanceScanProgress: 100,
   });
-}
-
-/** Record residual delta and persist. */
-function _recordResidual(deps, result) {
-  if (!deps._residualTracker || !result.poolAddress) return;
-  deps._residualTracker.addDelta(
-    result.poolAddress,
-    result.amount0Collected - result.amount0Minted,
-    result.amount1Collected - result.amount1Minted,
-  );
-  if (deps.updateBotState)
-    deps.updateBotState({
-      residuals: deps._residualTracker.serialize(),
-    });
 }
 
 function _activePosSummary(p) {
@@ -664,7 +581,6 @@ module.exports = {
   _closePnlEpoch,
   _scanHistory,
   _scanAndReconstruct,
-  _recordResidual,
   _activePosSummary,
   _notifyRebalance,
   _applyRebalanceResult,

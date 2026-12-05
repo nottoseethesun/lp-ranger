@@ -32,7 +32,6 @@ test("requestPriceRevalue — asks for the re-value, deletes nothing", () => {
     compoundedAmount0: 240.1,
     compoundedAmount1: 12,
     nftCompoundedAmountsByTokenId: { 1: { amount0: 2, amount1: 1 } },
-    totalLifetimeDepositUsd: 2500,
     lifetimeScanComplete: true,
     hodlBaseline: { hodlAmount0: 1 },
   };
@@ -47,7 +46,6 @@ test("requestPriceRevalue — asks for the re-value, deletes nothing", () => {
   assert.deepEqual(st.nftCompoundedAmountsByTokenId, {
     1: { amount0: 2, amount1: 1 },
   });
-  assert.equal(st.totalLifetimeDepositUsd, 2500);
   assert.deepEqual(st.hodlBaseline, { hodlAmount0: 1 });
   /*-
    *  _needsFullRescan would also re-derive the token amounts from the

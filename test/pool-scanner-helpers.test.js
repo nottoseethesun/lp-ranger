@@ -22,8 +22,7 @@ const config = require("../src/lib/config");
  *  the writer used.
  *
  *  Without this the tests below could only observe that a call did not
- *  throw — which a function that did nothing at all would also satisfy,
- *  and which is what these assertions used to amount to.
+ *  throw — which a function that did nothing at all would also satisfy.
  */
 async function readPoolCache(position, wallet) {
   const store = createCacheStore({

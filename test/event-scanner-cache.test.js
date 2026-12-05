@@ -7,9 +7,9 @@
  *   `scanRebalanceHistory`, src/bot/event-scanner.js): a scan reads on from
  *   the block after the cache's last one, hands the cached records back
  *   when no block is new, and marks only a rebalance new to the cache as
- *   waiting for its Activity Log figures. A cache of an older layout, or
- *   one holding a rebalance record with no block, is read again from the
- *   start.
+ *   waiting for its Activity Log figures. A cache without
+ *   `mintSchemaVersion: 2`, or one holding a rebalance record with no
+ *   block, is read again from the start.
  */
 
 const { describe, it } = require("node:test");
@@ -102,7 +102,7 @@ describe("a pool's cached rebalance history", () => {
     assert.strictEqual("figuresDue" in byTx.get("0x111"), false);
   });
 
-  it("is read again from the start when it is of an older layout, without mintSchemaVersion", async () => {
+  it("is read again from the start when it has no mintSchemaVersion 2", async () => {
     /*- `loadCache` must drop entries without `mintSchemaVersion: 2`,
      *  whose first-mint fields can make a year-old NFT read as days old,
      *  so the fresh scan runs `resolveFirstMintWithForeign` on the full

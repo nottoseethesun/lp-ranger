@@ -19,7 +19,6 @@ const { executeCompound: runCompound } = require("./compounder");
 const { compoundFiguresAtCreation } = require("./compound-activity-figures");
 const { coinsToUsd, isCoinPair } = require("../lib/coin-value");
 const { spentGasOf, recordSpentGas } = require("./spent-gas");
-const { countDeposits } = require("./deposit-count");
 const { isAscanRunningOnThisPosition } = require("./scan-state");
 const {
   withFreshPricesAllowed,
@@ -298,19 +297,12 @@ function _historyEntry(deps, result, gasCostUsd) {
     entry.amount1FeesLeft = result.amount1FeesLeft;
   }
   /*-
-   *  The deposit's block, and the wallet's two coins before the collect:
-   *  the deposits to the wallet this compound took are worked out from
-   *  them (src/bot/deposit-attribution.js).
+   *  The deposit's block: the position's last move, which its LP Position
+   *  Accounting Ledger is built past before its figures show
+   *  (src/bot/lp-position-accounting-ledger-figures.js).
    */
   if (Number.isInteger(result.depositBlock))
     entry.blockNumber = result.depositBlock;
-  if (
-    result.amount0WalletBefore !== undefined &&
-    result.amount1WalletBefore !== undefined
-  ) {
-    entry.amount0WalletBefore = result.amount0WalletBefore;
-    entry.amount1WalletBefore = result.amount1WalletBefore;
-  }
   return entry;
 }
 
@@ -374,12 +366,11 @@ async function recordCompound(deps, result) {
  * fit the current tick ratio and, when the swap ran, other coins from
  * the wallet: those it held before the collect, and a deposit that
  * reached it while the compound ran. The fees left over stay in the
- * wallet, where the Wallet Residual (Pool) counts them from the wallet's
- * balance (`walletResiduals`, src/bot/bot-pnl-updater.js); the residual
- * tracker (src/bot/residual-tracker.js) records only what rebalances
- * leave. The lifetime compounded total counts them with the fees put
- * back, as every fee collected, and never the wallet's coins the deposit
- * took in.
+ * wallet, where the position's LP Position Accounting Ledger holds them,
+ * so its Wallet Residual (Pool) counts them
+ * (src/bot/lp-position-accounting-ledger-figures.js). The lifetime
+ * compounded total counts them with the fees put back, as every fee
+ * collected, and never the wallet's coins the deposit took in.
  *
  * "lifetime" is this pool's cumulative compounded coins across every
  * NFT in the rebalance chain, reported in coins because coins are what
@@ -558,12 +549,6 @@ async function _executeCompoundInner(deps, poolState, ethersLib, trigger) {
     }
     botSt.forceCompound = false;
     emit({ compoundInProgress: true });
-    /*-
-     *  The first step: the deposits the owner made since the last count,
-     *  recorded as money put in before the compound moves the wallet's
-     *  coins (src/bot/deposit-count.js).
-     */
-    await countDeposits(deps, "move");
 
     const compoundOpts = await _buildCompoundOpts(deps, poolState, trigger);
     const result = await runCompound(signer, ethersLib, compoundOpts);

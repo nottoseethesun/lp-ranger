@@ -248,7 +248,7 @@ test("closed stopped idle: Manage ENABLED with re-open tooltip", () => {
   assert.equal(s.lifetimeVisible, false);
 });
 
-test("closed RUNNING idle (stale-disk-state bug repro): Manage ENABLED", () => {
+test("closed RUNNING idle, the state on disk stale: Manage ENABLED", () => {
   const s = computeManageUI(
     ins({ isClosed: true, posState: { status: "running" } }),
   );
@@ -289,7 +289,7 @@ test("closed + rebalanceFailedMidway: disabled with recovery tooltip", () => {
   assert.match(s.buttonTitle, /Re-open recovering/);
 });
 
-test("closed + rebalancePaused: disabled with auto-retiring tooltip (intentional change)", () => {
+test("closed + rebalancePaused: disabled with auto-retiring tooltip", () => {
   const s = computeManageUI(
     ins({
       isClosed: true,

@@ -49,8 +49,6 @@ function positionFixture() {
     totalCompoundedUsd: 240.1,
     compoundHistory: [{ usdValue: 240.1 }],
     lastCompoundAt: 1_700_000_000,
-    totalLifetimeDepositUsd: 1000,
-    depositUsedFallback: true,
     /*- Not price-derived: must survive. */
     hodlBaseline: { hodlAmount0: 5, hodlAmount1: 6 },
     slippagePct: 0.75,
@@ -152,8 +150,6 @@ test("_applyMutations — strips exactly the price-derived fields", async () => 
     "totalCompoundedUsd",
     "compoundHistory",
     "lastCompoundAt",
-    "totalLifetimeDepositUsd",
-    "depositUsedFallback",
   ]) {
     assert.equal(gone in after, false, `${gone} must be cleared`);
   }

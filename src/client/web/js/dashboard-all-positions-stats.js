@@ -133,10 +133,17 @@ export function daysAliveFor(posState, now) {
 export function applyPerDay(nums, showPerDay, days) {
   if (!showPerDay) return nums;
   if (days === null || days === undefined || days <= 0) return nums;
+  return _eachKnown(nums, (v) => v / days);
+}
+
+/*- Each figure of a numerics bundle through `fn`; a figure that is not
+ *  known stays not known, never 0. */
+function _eachKnown(nums, fn) {
+  const of = (v) => (v === null ? null : fn(v));
   return {
-    ltNetPnl: nums.ltNetPnl / days,
-    ltProfit: nums.ltProfit / days,
-    ltIL: nums.ltIL / days,
+    ltNetPnl: of(nums.ltNetPnl),
+    ltProfit: of(nums.ltProfit),
+    ltIL: of(nums.ltIL),
   };
 }
 
@@ -152,36 +159,36 @@ export function applyWeighted(nums, days, maxDays) {
   if (days === null || days === undefined || days <= 0) return nums;
   if (maxDays === null || maxDays === undefined || maxDays <= 0) return nums;
   const w = days / maxDays;
-  return {
-    ltNetPnl: nums.ltNetPnl * w,
-    ltProfit: nums.ltProfit * w,
-    ltIL: nums.ltIL * w,
-  };
+  return _eachKnown(nums, (v) => v * w);
 }
 
 /*- Compute the three sortable numerics (ltNetPnl, ltProfit, ltIL)
  *  from a pnlSnapshot + realized-gains override + lifetime deposit.
  *  Mirror of the formulas the Lifetime panel uses in
  *  dashboard-data-kpi._resolveKpiTotals — applied per row here
- *  instead of only to the active position.  All `?? 0` defaults use
- *  nullish coalescing so a legitimate 0 (e.g. no fees yet) stays 0
- *  instead of coercing through `||`. */
+ *  instead of only to the active position.  A legitimate 0 (e.g. no
+ *  fees yet) stays 0. The figures the position's LP Position Accounting
+ *  Ledger gives (the Wallet Residual, the Lifetime IL/G, and Total
+ *  Lifetime Deposit, unless the operator typed one) are null while the
+ *  ledger is behind, and so is each figure built on them, never the
+ *  Current IL/G in place of the Lifetime one. */
 export function _computeNumerics(snap, ltRealized, ltDep) {
   const currentValue = _num(snap.currentValue, 0);
-  const ltPc = ltDep > 0 ? currentValue - ltDep : 0;
+  const ltPc = ltDep > 0 ? currentValue - ltDep : null;
   const compounded = _num(snap.totalCompoundedUsd, 0);
   const ltCurrentFees = _num(snap.currentFeesUsd, 0);
   const ltGas = _num(snap.totalGas, 0);
-  const ltResidual = _num(snap.residualValueUsd, 0);
-  const ltInitialResidual = _num(snap.initialResidualUsd, 0);
-  const il = _num(snap.lifetimeIL ?? snap.totalIL, 0);
+  const ltResidual = _num(snap.residualValueUsd, null);
+  const il = _num(snap.lifetimeIL, null);
   /*-
    *  Fees Compounded is already inside `currentValue`, so only the
    *  unclaimed fees are added (see `_resolveKpiTotals`).
    */
   const ltNetPnl =
-    ltPc + ltCurrentFees + ltRealized - ltGas + ltResidual - ltInitialResidual;
-  const ltProfit = ltCurrentFees + compounded - ltGas + il;
+    ltPc === null || ltResidual === null
+      ? null
+      : ltPc + ltCurrentFees + ltRealized - ltGas + ltResidual;
+  const ltProfit = il === null ? null : ltCurrentFees + compounded - ltGas + il;
   return { ltNetPnl, ltProfit, ltIL: il };
 }
 
@@ -439,35 +446,49 @@ function _renderCurrentValue(rows) {
   el.appendChild(amount);
 }
 
+/**
+ * The totals of a column, each the sum of the rows' figures; not known
+ * while any row's figure is not known, since a sum of the others would
+ * show less than the whole as the whole.
+ *
+ * Exported and pure so the arithmetic is testable without a DOM.
+ *
+ * @param {object[]} rows  Rows from `_computeRows`.
+ * @param {number} maxDays  The oldest position's days-alive.
+ * @param {string} mode  The display mode.
+ * @returns {{ltNetPnl: number|null, ltProfit: number|null,
+ *   ltIL: number|null}}
+ */
+export function columnTotals(rows, maxDays, mode) {
+  const perDay =
+    mode === "per-day" && typeof maxDays === "number" && maxDays > 0;
+  const sum = (col) => {
+    let total = 0;
+    for (const r of rows) {
+      const v = perDay ? r._rawNums[col] : r[col];
+      if (v === null) return null;
+      total += v;
+    }
+    return perDay ? total / maxDays : total;
+  };
+  return {
+    ltNetPnl: sum("ltNetPnl"),
+    ltProfit: sum("ltProfit"),
+    ltIL: sum("ltIL"),
+  };
+}
+
 function _renderTotals(rows, maxDays) {
   const tbody = g("allPositionsStatsTotalsBody");
   if (tbody === null) return;
-  let sumNetPnl = 0;
-  let sumProfit = 0;
-  let sumIL = 0;
-  if (_showMode === "per-day" && typeof maxDays === "number" && maxDays > 0) {
-    for (const r of rows) {
-      sumNetPnl += r._rawNums.ltNetPnl;
-      sumProfit += r._rawNums.ltProfit;
-      sumIL += r._rawNums.ltIL;
-    }
-    sumNetPnl /= maxDays;
-    sumProfit /= maxDays;
-    sumIL /= maxDays;
-  } else {
-    for (const r of rows) {
-      sumNetPnl += r.ltNetPnl;
-      sumProfit += r.ltProfit;
-      sumIL += r.ltIL;
-    }
-  }
+  const totals = columnTotals(rows, maxDays, _showMode);
   tbody.replaceChildren();
   const tr = document.createElement("tr");
   const labelTd = document.createElement("td");
   tr.appendChild(labelTd);
-  tr.appendChild(_renderNumCell(sumNetPnl));
-  tr.appendChild(_renderNumCell(sumProfit));
-  tr.appendChild(_renderNumCell(sumIL));
+  tr.appendChild(_renderNumCell(totals.ltNetPnl));
+  tr.appendChild(_renderNumCell(totals.ltProfit));
+  tr.appendChild(_renderNumCell(totals.ltIL));
   const gotoTd = document.createElement("td");
   tr.appendChild(gotoTd);
   tbody.appendChild(tr);

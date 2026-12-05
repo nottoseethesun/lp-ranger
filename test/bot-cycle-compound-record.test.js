@@ -342,10 +342,10 @@ describe("recordCompound", () => {
     assert.strictEqual("amount0FeesLeft" in none, false);
   });
 
-  it("keeps the deposit's block and the wallet's coins before the collect on the compound's record", async () => {
-    /*- A deposit to the wallet still waiting there is taken by the
-     *  compound in proportion to its share of that balance
-     *  (src/bot/deposit-attribution.js). */
+  it("keeps the deposit's block on the compound's record, and no reading of the wallet", async () => {
+    /*- The block is the position's last move, which its LP Position
+     *  Accounting Ledger is built past before its figures show
+     *  (src/bot/lp-position-accounting-ledger-figures.js). */
     const read = {
       ...swept,
       depositBlock: 1234,
@@ -354,11 +354,10 @@ describe("recordCompound", () => {
     };
     const entry = (await recordAgainstTotal(read)).compoundHistory[0];
     assert.strictEqual(entry.blockNumber, 1234);
-    assert.strictEqual(entry.amount0WalletBefore, "500");
-    assert.strictEqual(entry.amount1WalletBefore, "0");
+    assert.strictEqual("amount0WalletBefore" in entry, false);
+    assert.strictEqual("amount1WalletBefore" in entry, false);
     const none = (await recordAgainstTotal(swept)).compoundHistory[0];
     assert.strictEqual("blockNumber" in none, false);
-    assert.strictEqual("amount0WalletBefore" in none, false);
   });
 
   it("adds and records the whole deposit for a result without the readings", async () => {
@@ -410,7 +409,7 @@ describe("the compound's Telegram message", () => {
     assert.strictEqual(message, "Compounded $220.00 in fees");
   });
 
-  it("counts the whole deposit as fees without the readings, as before", () => {
+  it("counts the whole deposit as fees without the readings", () => {
     assert.strictEqual(_compoundMessage(base), "Compounded $220.00 in fees");
   });
 });

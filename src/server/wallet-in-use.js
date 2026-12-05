@@ -17,8 +17,8 @@
  * instead.
  *
  * A Clear (`DELETE /api/wallet`, src/server/wallet-clear.js) is refused
- * while the wallet is in use, so no decrypt finds its wallet gone partway
- * (the user's design, 2026-11-26). Built by the entry point
+ * while the wallet is in use, so no decrypt finds its wallet gone partway.
+ * Built by the entry point
  * (src/server.js) and handed to each path; it does nothing as it loads.
  */
 

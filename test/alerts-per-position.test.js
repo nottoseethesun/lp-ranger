@@ -5,9 +5,8 @@
  * @description Tests the per-position dispatch decisions extracted
  *   from `showPerPositionAlerts` in `src/client/web/js/dashboard-alerts.js` and
  *   `showPostRebalanceWarnings` in
- *   `src/client/web/js/dashboard-post-rebalance-modal.js`.  The prior file
- *   mirrored the full dispatch + dedup + label derivation.  Extracts
- *   let the tests drive the real modules directly under jsdom.
+ *   `src/client/web/js/dashboard-post-rebalance-modal.js`, driving the
+ *   real modules directly under jsdom.
  *
  *   Exports under test:
  *     - `_computeCoreAlertDispatch(allStates, dedup)` — dashboard-alerts
@@ -57,7 +56,7 @@ const KEY_C = "pulsechain-0xwalletaaaa-0xcontract-159049";
 
 // ── Core dispatch: per-position labeling correctness ────────────────────
 
-describe("_computeCoreAlertDispatch — per-position dispatch (viewed-tab bug)", () => {
+describe("_computeCoreAlertDispatch — per-position dispatch, keyed by the event's position", () => {
   it(
     "paused position surfaces alert keyed by the paused position, " +
       "not the viewed tab",
@@ -447,7 +446,7 @@ describe("showPerPositionAlerts — Impermanent Loss Guard modal", () => {
 });
 
 describe("showPerPositionAlerts — a rebalance the price outran", () => {
-  /*- The user's ruling, 2026-10-23: a yellow warning advising the owner
+  /*- A yellow warning advising the owner
    *  to weigh the impermanent loss and, if acceptable, click Rebalance
    *  Now; the same words the Telegram alert sends. The real template, as
    *  for the Guard's dialog above. */

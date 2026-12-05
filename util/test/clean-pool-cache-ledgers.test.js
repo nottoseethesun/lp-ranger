@@ -180,7 +180,6 @@ function install() {
       poolCreationPath: path.join(dir, "pcb.json"),
       geckoPath: path.join(dir, "gecko.json"),
       epochPath: path.join(dir, "epochs.json"),
-      detailsPath: path.join(dir, "pair.json"),
       resolveTokens: async () => ({
         token0: TOKEN0,
         token1: TOKEN1,
@@ -206,7 +205,7 @@ test("main — a full clean deletes the pool's ledgers and counts them", async (
   const res = await captureConsole(() => cpc.main(ARGV, f.opts));
 
   const out = res.out.join("\n");
-  assert.match(out, /across 7 surface\(s\)/);
+  assert.match(out, /across 6 surface\(s\)/);
   assert.match(out, /Removed 1 entry\(ies\)\/file\(s\)/);
   assert.equal(fs.existsSync(f.file), false);
 });

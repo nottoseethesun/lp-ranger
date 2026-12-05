@@ -36,7 +36,10 @@ const {
 } = require("../settings-copies");
 
 /** The ids a reference token can carry on itself, outside the group. */
-const _OLD_ID_KEYS = Object.freeze(["dexScreenerChain", "moralisChain"]);
+const _ID_KEYS_ON_THE_TOKEN = Object.freeze([
+  "dexScreenerChain",
+  "moralisChain",
+]);
 
 /** What a line of the report calls a token: its symbol, when it has one. */
 function _nameOf(token) {
@@ -51,7 +54,7 @@ function _nameOf(token) {
  */
 function _groupIds(token) {
   const ids = Object.fromEntries(PRICE_SERVICE_ID_KEYS.map((key) => [key, ""]));
-  for (const key of _OLD_ID_KEYS) {
+  for (const key of _ID_KEYS_ON_THE_TOKEN) {
     if (typeof token[key] === "string") ids[key] = token[key];
     delete token[key];
   }

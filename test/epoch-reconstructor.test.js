@@ -273,7 +273,7 @@ describe("reconstructEpochs — when it decides to run", () => {
     assert.strictEqual(n, 0);
   });
 
-  it("does NOT skip a partial history — the regression", async () => {
+  it("does NOT skip a partial history", async () => {
     /*- Eight epochs against a 132-rebalance chain.  It must not return
      *  0 at once: it must get past the guard; with no
      *  position metadata it can build no cache key and no epochs, so it

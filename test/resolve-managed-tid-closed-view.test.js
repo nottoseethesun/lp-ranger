@@ -65,7 +65,7 @@ describe("_computeRebalanceFollow: rebalance-follow by event", () => {
 
   it(
     "does NOT migrate when viewing an unrelated closed NFT in the same pool " +
-      "(the bug: no rebalance event links #158981 → #159013)",
+      "(no rebalance event links #158981 → #159013)",
     () => {
       const states = {
         [LIVE.key]: {

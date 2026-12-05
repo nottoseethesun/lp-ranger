@@ -11,7 +11,7 @@
  * one uses the wallet's whole balance of its pool's two coins. So each
  * position keeps a ledger of its own coins in the wallet
  * (src/lib/lp-position-accounting-ledger-schema.js), and these rules say
- * whose coins each transaction moved (the user's design, 2026-12-03):
+ * whose coins each transaction moved:
  *
  * 1. Coins that come out of a position, when its liquidity is removed or
  *    its fees are collected, go into its ledger.
@@ -146,23 +146,6 @@ function _entry(state, kind, tx, coin, amount, also = {}) {
 }
 
 /**
- * The dollar value of coins moved between positions, as an entry holds
- * it: left out while the caller knows no price for that block.
- *
- * @param {object} state  From `_begin`.
- * @param {string} coin  The coin.
- * @param {bigint} amount  How much of it.
- * @param {number} block  The block they moved in.
- * @returns {{usd: number}|{}}
- */
-function _usdOf(state, coin, amount, block) {
-  const usd = state.usdOf(state.canon.get(_lower(coin)) ?? coin, amount, block);
-  return typeof usd === "number" && Number.isFinite(usd) && usd >= 0
-    ? { usd }
-    : {};
-}
-
-/**
  * Add coins to those in no ledger that are no deposit.
  *
  * @param {object} state  From `_begin`.
@@ -197,8 +180,7 @@ function _takeLoose(state, coin, need) {
  *
  * @param {object} state  From `_begin`.
  * @param {{coin: string, amount: (bigint|string), txHash: string,
- *   block: number, usd: (number|null)}} d  The deposit, or what is left
- *   of one.
+ *   block: number}} d  The deposit, or what is left of one.
  */
 function _addDeposit(state, d) {
   const left = BigInt(d.amount);
@@ -210,32 +192,14 @@ function _addDeposit(state, d) {
     txHash: d.txHash,
     block: d.block,
     left,
-    usdLeft: typeof d.usd === "number" ? d.usd : null,
   });
 }
 
 /**
- * Take coins from one waiting deposit, with their part of its dollar
- * value: all that is left of it when the coins are, so no rounding stays
- * behind.
- *
- * @param {object} d  The deposit, from `_addDeposit`.
- * @param {bigint} taken  How much of it, `d.left` at most.
- * @returns {{usd: number}|{}}  Empty while the deposit has no price.
- */
-function _takeFromDeposit(d, taken) {
-  const all = taken === d.left;
-  const share = all ? 1 : Number(taken) / Number(d.left);
-  d.left -= taken;
-  if (d.usdLeft === null) return {};
-  const usd = all ? d.usdLeft : d.usdLeft * share;
-  d.usdLeft -= usd;
-  return { usd };
-}
-
-/**
  * Cover part of a need from the deposits that wait, the oldest first,
- * each as money put in for the position that uses it.
+ * each as money put in for the position that uses it. Its dollar value is
+ * put on the entry after the rules, at the entry's own block
+ * (src/bot/lp-position-accounting-ledger-prices.js).
  *
  * @param {object} state  From `_begin`.
  * @param {object} pos  The position.
@@ -250,14 +214,13 @@ function _coverFromDeposits(state, pos, coin, need, tx) {
   while (rest > 0n && waiting.length > 0) {
     const d = waiting[0];
     const taken = _least(d.left, rest);
-    const usd = _takeFromDeposit(d, taken);
+    d.left -= taken;
     _put(
       state,
       pos.key,
       _entry(state, "fromDeposit", tx, coin, taken, {
         depositTxHash: d.txHash,
         depositBlock: d.block,
-        ...usd,
       }),
     );
     rest -= taken;
@@ -321,13 +284,11 @@ function _coverFromOthers(state, pos, coin, need, tx) {
   for (const other of _holders(state, coin, pos.key)) {
     if (rest <= 0n) break;
     const taken = _least(_heldBy(state, other.key, coin), rest);
-    const usd = _usdOf(state, coin, taken, tx.block);
     _put(
       state,
       other.key,
       _entry(state, "toAnotherPosition", tx, coin, taken, {
         position: _keyNow(state, pos),
-        ...usd,
       }),
     );
     _put(
@@ -335,7 +296,6 @@ function _coverFromOthers(state, pos, coin, need, tx) {
       pos.key,
       _entry(state, "fromAnotherPosition", tx, coin, taken, {
         position: _keyNow(state, other),
-        ...usd,
       }),
     );
     rest -= taken;
@@ -380,7 +340,7 @@ function _dropFromDeposits(state, coin, need) {
   let rest = need;
   while (rest > 0n && waiting.length > 0) {
     const taken = _least(waiting[0].left, rest);
-    _takeFromDeposit(waiting[0], taken);
+    waiting[0].left -= taken;
     rest -= taken;
     if (waiting[0].left === 0n) waiting.shift();
   }
@@ -616,7 +576,6 @@ function _begin(o) {
     added: new Map(),
     deposits: new Map(),
     loose: new Map(),
-    usdOf: typeof o.usdOf === "function" ? o.usdOf : () => null,
   };
   for (const p of state.positions) {
     state.added.set(p.key, []);
@@ -649,7 +608,6 @@ function _waiting(state) {
         amount: d.left,
         txHash: d.txHash,
         block: d.block,
-        usd: d.usdLeft,
       });
   const loose = [];
   for (const [coin, amount] of state.loose)
@@ -674,9 +632,8 @@ function _waiting(state) {
  *   far, by the position's key.
  * @param {{deposits?: object[], loose?: object[]}} [o.waiting]  The coins
  *   in no ledger before the first transaction: each deposit that waits
- *   (`coin`, `amount`, `txHash`, `block`, and `usd`, its dollar value at
- *   its own block's prices, or null), oldest first; and the other coins
- *   (`coin`, `amount`).
+ *   (`coin`, `amount`, `txHash`, `block`), oldest first; and the other
+ *   coins (`coin`, `amount`).
  * @param {object[]} o.transactions  The wallet's transactions, in the
  *   order the blockchain made them. Each holds its `block`, its `txHash`
  *   and its `kind`:
@@ -686,13 +643,9 @@ function _waiting(state) {
  *   - `intoPosition`: a mint or a compound's deposit, with the
  *     `position`, the `tokenId` and `coins`;
  *   - `swap`: with `sold` and `bought` (`coin`, `amount` each);
- *   - `deposit`: coins from outside, with `coin`, `amount` and `usd`;
+ *   - `deposit`: coins from outside, with `coin` and `amount`;
  *   - `arrived` and `left`: coins that came or went by a transaction
  *     that is none of those, with `coin` and `amount`.
- * @param {(coin: string, amount: bigint, block: number) =>
- *   (number|null)} [o.usdOf]  The dollar value of coins at a block's
- *   prices, for coins moved between positions; null where no price is
- *   known.
  * @returns {{entries: Record<string, object[]>, waiting: {deposits:
  *   object[], loose: object[]}}}  The entries to add to each ledger, by
  *   the position's key, in order; and the coins in no ledger after.

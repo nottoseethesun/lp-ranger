@@ -249,6 +249,19 @@ export function _updateComposition(d) {
   _updateResiduals(d);
 }
 
+/**
+ * The tip of a Residual value: its dollars, or a dash and why while the
+ * position's LP Position Accounting Ledger is behind.
+ * @param {number|null|undefined} usd
+ * @returns {string}
+ */
+function _residualTip(usd) {
+  return typeof usd === "number" && isFinite(usd)
+    ? `Coins left liquid on the wallet; ~ $usd ${usd.toFixed(2)}.`
+    : "Coins left liquid on the wallet: \u2014. The position's LP Position" +
+        " Accounting Ledger is behind; its next scan brings it up to date.";
+}
+
 /** Update the per-token Residual values (coins left liquid on the wallet). */
 function _updateResiduals(d) {
   const snap = d.pnlSnapshot;
@@ -260,12 +273,8 @@ function _updateResiduals(d) {
   if (r1) r1.textContent = fmt(snap?.residualAmount1);
   const tip0 = g("sResidual0Tip"),
     tip1 = g("sResidual1Tip");
-  const usdFmt = (v) =>
-    typeof v === "number" && isFinite(v) ? v.toFixed(2) : "0.00";
-  if (tip0)
-    tip0.textContent = `Coins left liquid on the wallet; ~ $usd ${usdFmt(snap?.residualUsd0)}.`;
-  if (tip1)
-    tip1.textContent = `Coins left liquid on the wallet; ~ $usd ${usdFmt(snap?.residualUsd1)}.`;
+  if (tip0) tip0.textContent = _residualTip(snap?.residualUsd0);
+  if (tip1) tip1.textContent = _residualTip(snap?.residualUsd1);
 }
 
 /** Update tick labels and pool share percentages. */

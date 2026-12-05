@@ -39,15 +39,13 @@ const WALLET = "0x1111111111111111111111111111111111111111";
 const SAVED = {
   compoundedAmount0: 12.5,
   compoundedAmount1: 40,
-  totalLifetimeDepositUsd: 1704.15,
 };
 
 /*-
- *  The epoch cache's lifetime figures as a completed scan leaves them:
- *  the deposits counted up to the current NFT's mint, #300 at block
- *  6,000, the newest mint in `scannedChain`.
+ *  The epoch cache's Lifetime results as a completed scan leaves them:
+ *  the pool's address, and no addition another wallet paid for.
  */
-const COUNTED = Object.freeze({ poolAddress: "0xPOOL", lastBlock: 6_000 });
+const COUNTED = Object.freeze({ poolAddress: "0xPOOL", deposits: [] });
 
 /**
  * The chain with its rebalance to #300 waiting for its Activity Log
@@ -150,12 +148,6 @@ function load(mode) {
         return 0;
       },
     },
-    "./liquidity-pair-details": {
-      ensureInitialResidualData: async (args) => {
-        run.residualArgs = args;
-        return null;
-      },
-    },
     "./bot-recorder-scan-helpers": {
       collectTokenIds,
       fetchAllNftEvents: async (ids, fromBlock, _mintBlocks, opts) => {
@@ -235,10 +227,8 @@ function coldState() {
 
 /** A restart's state: every Lifetime figure saved, nothing to compute. */
 function savedState() {
-  state.cachedHodl = { ...COUNTED };
-  const botState = makeBotState(SAVED);
-  botState.totalLifetimeDepositUsd = SAVED.totalLifetimeDepositUsd;
-  return botState;
+  state.cachedHodl = { ...COUNTED, deposits: [] };
+  return makeBotState(SAVED);
 }
 
 module.exports = {

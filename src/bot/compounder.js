@@ -142,10 +142,10 @@ async function _depositApproved(signer, ethersLib, opts, approvalGasWei) {
   const pm = new Contract(opts.positionManagerAddress, PM_ABI, signer);
   const dl = _deadline();
   const cx = _ctx(opts);
-  /*- increaseLiquidity is the gas-heavy callback path that triggered
-      the original out-of-gas failure (TX 0x8F65…) — routing through
-      send-transaction.js applies the chain-config gasLimitMultiplier
-      and the default 300k floor. */
+  /*- increaseLiquidity is the gas-heavy callback path, where a node's
+      gas estimate can fall short and the transaction run out of gas —
+      routing through send-transaction.js applies the chain-config
+      gasLimitMultiplier and the default 300k floor. */
   const { receipt } = await sendTx.sendTransaction({
     populate: () =>
       pm.increaseLiquidity.populateTransaction({
@@ -206,8 +206,8 @@ async function _readBalance(signer, ethersLib, tokenAddr, owner) {
  *
  * Any pre-existing wallet residual for this pool gets incidentally
  * swept back into the position by this path; that's fine — it's better
- * than leaving it stranded, and `residual-tracker` already caps its
- * reported residual to actual `balanceOf`, so accounting self-corrects.
+ * than leaving it stranded, and the LP Position Accounting Ledgers
+ * record whose coins the deposit took, so accounting stays right.
  * None of those coins is a fee, so the wallet just before the deposit is
  * returned too (`beforeDeposit`): the post-swap reading, or, with no
  * swap, the reading after the collect.
@@ -354,20 +354,6 @@ function _feeCoinsAfterSwap(collected, swap) {
 }
 
 /**
- * The wallet's two coins before a compound's collect, as its record keeps
- * them: digits of each coin's smallest unit, or nothing when not read.
- *
- * @param {{raw0: bigint, raw1: bigint}|undefined} walletBefore
- * @returns {{amount0WalletBefore?: string, amount1WalletBefore?: string}}
- */
-function _walletBeforeFields(walletBefore) {
-  const r0 = walletBefore?.raw0;
-  const r1 = walletBefore?.raw1;
-  if (typeof r0 !== "bigint" || typeof r1 !== "bigint") return {};
-  return { amount0WalletBefore: String(r0), amount1WalletBefore: String(r1) };
-}
-
-/**
  * What a completed compound reports: the transactions it sent, the coins
  * it put back into the position and their dollar value at this moment,
  * the fees among those coins, and the gas of every transaction it sent.
@@ -397,8 +383,9 @@ function _compoundedResult(opts, collected, swap, deposited, beforeDeposit) {
    *  The fee coins the collect brought in, and their USD value — typically
    *  larger than usdValue because increaseLiquidity requires tokens in the
    *  current tick's exact ratio, so one side usually has leftover that
-   *  stays in the wallet, where the Wallet Residual (Pool) counts it from
-   *  the wallet's balance (`walletResiduals`, src/bot/bot-pnl-updater.js).
+   *  stays in the wallet, where the position's LP Position Accounting
+   *  Ledger holds it, so its Wallet Residual (Pool) counts it
+   *  (src/bot/lp-position-accounting-ledger-figures.js).
    *  Surfaced so the compound log can show users both numbers, and kept
    *  on the compound's record for its Activity Log figure
    *  (src/bot/compound-activity-figures.js).
@@ -442,13 +429,11 @@ function _compoundedResult(opts, collected, swap, deposited, beforeDeposit) {
     depositedAmount1,
     ...compounded,
     /*-
-     *  Where in the chain the deposit landed, and the wallet's two coins
-     *  before the collect: a deposit to the wallet still waiting there
-     *  is taken by this compound in proportion to its share of that
-     *  balance (src/bot/deposit-attribution.js).
+     *  Where in the chain the deposit landed: the position's last move,
+     *  which its LP Position Accounting Ledger is built past before its
+     *  figures show (src/bot/lp-position-accounting-ledger-figures.js).
      */
     depositBlock: deposited.blockNumber,
-    ..._walletBeforeFields(collected.walletBefore),
     liquidity: String(deposited.liquidity),
     usdValue,
     collectedUsd,

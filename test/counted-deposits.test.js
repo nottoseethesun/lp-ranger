@@ -1,14 +1,11 @@
 /**
  * @file test/counted-deposits.test.js
- * @description What the deposit count's records add to the figures
- *   (src/bot/counted-deposits.js).
- *
- *   A move's count saves each deposit into the pool's Lifetime results,
- *   naming its transaction; a poll's count holds what it finds in memory
- *   until the next move's. The Lifetime figures, which hold the moves'
- *   counts already, add only what polls found since. And a Lifetime scan
- *   that ran while a count was saved keeps that count rather than writing
- *   over it.
+ * @description The helpers for the money put into a position that the
+ *   figures read outside its LP Position Accounting Ledger
+ *   (src/bot/counted-deposits.js): the Lifetime scan's additions another
+ *   wallet paid for, found by their entries and in the compound list; the
+ *   coins a figure measures against, with coins put in since added; and an
+ *   NFT's mint block.
  */
 
 "use strict";
@@ -18,96 +15,38 @@ const assert = require("node:assert/strict");
 const {
   isAdditionEntry,
   paidForByAnotherWallet,
-  isCountedEntry,
-  pollDeposits,
   plusDeposits,
   nftMintBlock,
-  withLaterCounts,
 } = require("../src/bot/counted-deposits");
 
-/** A deposit the count recorded: whole coins at two decimals. */
-const counted = (tx, block, raw0, raw1, extra = {}) => ({
-  raw0: String(raw0),
-  raw1: String(raw1),
+/** An addition another wallet paid for, as the Lifetime scan enters it. */
+const addition = (txHash, block = 260) => ({
+  raw0: "700",
+  raw1: "700",
   block,
-  kind: "fresh",
-  txHash: tx,
-  ...extra,
+  kind: "external",
+  txHash,
 });
 
-const LIFETIME = {
-  lastBlock: 200,
-  deposits: [
-    // The Lifetime scan's own, at a mint: not one the count recorded.
-    { raw0: "9900", raw1: "9900", block: 200, kind: "fresh" },
-    counted("0xa", 150, 100, 0),
-    counted("0xb", 250, 200, 300),
-  ],
-};
-const OVERLAY = {
-  through: 400,
-  entries: [counted("0xc", 300, 0, 500, { usd: 12.5 })],
-};
-
-describe("the deposit count's records", () => {
-  it("are the entries that name their transaction", () => {
-    assert.equal(isCountedEntry(LIFETIME.deposits[1]), true);
-    assert.equal(isCountedEntry(LIFETIME.deposits[0]), false);
-    assert.equal(isCountedEntry(null), false);
+describe("an addition another wallet paid for", () => {
+  it("is an entry of the kind the Lifetime scan enters for one", () => {
+    assert.equal(isAdditionEntry(addition("0xadd")), true);
+    assert.equal(
+      isAdditionEntry({ raw0: "1", raw1: "0", block: 9, kind: "fresh" }),
+      false,
+    );
+    assert.equal(isAdditionEntry(null), false);
   });
 
-  it("are not the additions another wallet paid for, though those name their transaction too", () => {
-    /*- Such an addition went straight into a position NFT, never through
-     *  the wallet, so no figure that sets aside the wallet's deposits may
-     *  take it for one. */
-    const addition = {
-      raw0: "700",
-      raw1: "700",
-      block: 260,
-      kind: "external",
-      txHash: "0xadd",
-    };
-    assert.equal(isAdditionEntry(addition), true);
-    assert.equal(isCountedEntry(addition), false);
-    assert.equal(isAdditionEntry(LIFETIME.deposits[1]), false);
-  });
-
-  it("give the Lifetime figures only what polls found after the newest mint covered", () => {
-    const overlay = {
-      through: 400,
-      entries: [counted("0xold", 190, 700, 0, { usd: 99 }), ...OVERLAY.entries],
-    };
-    assert.deepEqual(pollDeposits(LIFETIME, overlay, 2, 2), {
-      amount0: 0,
-      amount1: 5,
-      usd: 12.5,
-    });
-    assert.deepEqual(pollDeposits(LIFETIME, null, 2, 2), {
-      amount0: 0,
-      amount1: 0,
-      usd: 0,
-    });
-  });
-});
-
-describe("an addition another wallet paid for, in the compound list", () => {
   it("is the compound-list entry whose transaction one of the deposit list's additions names", () => {
     /*- The compound list holds every addition to the NFT after its mint
      *  outside a rebalance, the other wallet's among them. */
     const byAnother = paidForByAnotherWallet([
-      ...LIFETIME.deposits,
-      {
-        raw0: "700",
-        raw1: "700",
-        block: 260,
-        kind: "external",
-        txHash: "0xAdd",
-      },
-      { raw0: "1", raw1: "1", block: 270, kind: "external", txHash: "" },
+      addition("0xAdd"),
+      { ...addition(""), block: 270 },
     ]);
     // The same transaction, whatever case each side writes it in.
     assert.equal(byAnother({ txHash: "0xaDD", amount0Deposited: "700" }), true);
-    // A deposit to the wallet names its transaction too, but is no addition.
     assert.equal(byAnother({ txHash: "0xa" }), false);
     assert.equal(byAnother({ txHash: "" }), false);
     assert.equal(byAnother({}), false);
@@ -117,21 +56,18 @@ describe("an addition another wallet paid for, in the compound list", () => {
 });
 
 describe("the coins a figure measures against", () => {
-  it("take the deposits made since", () => {
+  it("take the coins put in since", () => {
     assert.deepEqual(
       plusDeposits({ amount0: 10, amount1: 0 }, { amount0: 1, amount1: 2 }),
       { amount0: 11, amount1: 2 },
     );
   });
 
-  it("stay unknown while none are resolved, not the deposits alone", () => {
+  it("stay unknown while none are resolved, not the coins put in since alone", () => {
     assert.deepEqual(
       plusDeposits(
         { amount0: undefined, amount1: undefined },
-        {
-          amount0: 1,
-          amount1: 2,
-        },
+        { amount0: 1, amount1: 2 },
       ),
       { amount0: undefined, amount1: undefined },
     );
@@ -167,40 +103,5 @@ describe("an NFT's mint block", () => {
   it("is unknown when the events do not say", () => {
     assert.equal(nftMintBlock("8", chain), null);
     assert.equal(nftMintBlock("1", undefined), null);
-  });
-});
-
-describe("a Lifetime scan's results, written over the saved ones", () => {
-  const scanned = {
-    amount0: 1,
-    amount1: 1,
-    raw0: "100",
-    raw1: "100",
-    lastBlock: 200,
-    deposits: [counted("0xa", 150, 100, 0)],
-    countedThrough: 160,
-  };
-
-  it("keep a count saved while the scan ran, once", () => {
-    const latest = {
-      deposits: [counted("0xA", 150, 100, 0), counted("0xd", 300, 50, 25)],
-      countedThrough: 320,
-    };
-    const kept = withLaterCounts(scanned, latest, 2, 2);
-    assert.deepEqual(
-      kept.deposits.map((d) => d.txHash),
-      ["0xa", "0xd"],
-    );
-    assert.equal(kept.raw0, "150");
-    assert.equal(kept.raw1, "125");
-    assert.equal(kept.amount0, 1.5);
-    assert.equal(kept.amount1, 1.25);
-    assert.equal(kept.countedThrough, 320);
-  });
-
-  it("are the scan's own when nothing landed meanwhile", () => {
-    const latest = { deposits: [counted("0xa", 150, 100, 0)] };
-    assert.equal(withLaterCounts(scanned, latest, 2, 2), scanned);
-    assert.equal(withLaterCounts(scanned, null, 2, 2), scanned);
   });
 });

@@ -91,7 +91,6 @@ describe("the rebalance-succeeded alert", () => {
       [LOG]: { appendLog: () => {} },
       [RECORDER]: {
         _closePnlEpoch: async () => {},
-        _recordResidual: () => {},
         _applyRebalanceResult: () => {},
       },
       [PNL]: { fetchTokenPrices: async () => ({ price0: 1, price1: 1 }) },
@@ -141,7 +140,6 @@ describe("the Activity Log figures of a successful rebalance", () => {
       [LOG]: { appendLog: (result) => logged.push(structuredClone(result)) },
       [RECORDER]: {
         _closePnlEpoch: async () => {},
-        _recordResidual: () => {},
         _applyRebalanceResult: (_deps, result) => applied.push(result),
       },
       [PNL]: { fetchTokenPrices: async () => ({ price0: 1, price1: 1 }) },
