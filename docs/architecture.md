@@ -202,7 +202,8 @@ The bot persists its state to three locations:
    Separate from `app-config/` because it's per-install data, not config.
 3. **`app-data/scan-cache/` directory** — JSON file caches for expensive
    blockchain queries (event scan results, P&L epoch history, historical
-   prices, block times, LP position lists, pool orientation). Deleting
+   prices, block times, LP position lists, pool orientation, the wallet's
+   coin moves). Deleting
    these forces a rebuild from the blockchain on next startup, which takes
    about an hour per position, so they live with the install's data
    rather than in the disposable `tmp/`. A folder inside it,

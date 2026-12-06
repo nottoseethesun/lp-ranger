@@ -1765,6 +1765,7 @@ lapses ([When a File Changes](#when-a-file-changes)), and `value` holds:
 | `poolAddress`                                                         | The pool's address, as the scan was given it, else as the cache held it. The LP Position Accounting Ledgers' build reads it here for a position with no ledger yet.                                                                            |
 | `chainFirstTokenId`, `chainFirstMintBlock`, `chainFirstMintTimestamp` | The first NFT minted to the wallet in the pool, and its mint. No record names it as a replacement, so its mint is kept here. Per-Day P&L's first row opens at it.                                                                              |
 | `firstMintTokenId`, `firstMintBlockNumber`, `firstMintTimestamp`      | The oldest NFT the wallet has held in the pool, minted to it or sent to it, and its mint. Lifetime Days counts from it, and no NFT's history scan starts before it.                                                                            |
+| `firstArrivalBlock`                                                   | The block that NFT came to the wallet: its mint's block for one minted to it, the block it arrived for one sent to it. A position's LP Position Accounting Ledger starts there when it is the position's first NFT.                            |
 | `mintSchemaVersion`                                                   | `2`. An entry without it is ignored, and the next scan reads the pool's history again.                                                                                                                                                         |
 
 Each record in `events` holds `index`, its place in time order from 1;
@@ -2504,7 +2505,10 @@ Ledger](#lifetime-figures-from-the-ledger)).
   deposits that wait, or when the files' last blocks differ. The
   wallet's ledgers are then built again from the earliest first mint
   among its managed positions, each written over its old file and
-  unmarked. So it is at the first build, when a position is first
+  unmarked. For a position whose first NFT was minted in another wallet
+  and sent in, its first mint here is the block the NFT arrived
+  (`firstArrivalBlock`, kept with the pool's history): the wallet moved
+  none of its coins before it held the NFT. So it is at the first build, when a position is first
   managed, after Reload Current Position, when a position managed again
   finds its ledger marked, and after a write that was cut short between
   two files. It reads from the chain only the blocks the wallet's kept
@@ -2593,8 +2597,8 @@ blocks before its start, as when a position older than every other is
 first managed, reads only those. A long read is kept as it goes, 50
 stretches at a time, so a read that fails, on a timeout or an
 endpoint's expired certificate, loses only the run it was on, and the
-next build goes on from there; how a read retries is unchanged. The
-senders the build looks up are kept with the moves, since a sender never
+next build goes on from there; each stretch is retried as every chunked
+read is. The senders the build looks up are kept with the moves, since a sender never
 changes. A file of another key is not used; one that cannot be read is
 told as every file failure is. `npm run clear-blockchain-scan-cache`
 removes it with the other scan caches, and the scan cache transfer tool
@@ -4290,7 +4294,8 @@ One home for each kind of data:
   recorded about each position (`src/lib/util/position-records.js`).
 - **`app-data/scan-cache/`** — what was read from the blockchain or a
   price service; rebuilt if deleted, at about an hour per position, plus
-  hours for the ledgers on a long history (`src/lib/scan-cache-dir.js`).
+  minutes for the wallet's coin moves, which the ledgers read once
+  (`src/lib/scan-cache-dir.js`).
   Each position's LP Position Accounting Ledger is in a folder of its
   own inside it
   ([LP Position Accounting Ledgers](#lp-position-accounting-ledgers)).
@@ -6166,10 +6171,11 @@ permanently disable the escape hatch.
 4. Clear the pool's event cache file (`clearPoolCache(position, wallet)`),
    and mark the position's LP Position Accounting Ledger to be built
    again (`markLedger`). The scan this reload starts reads the pool's
-   history again, then builds every ledger of the wallet again from the
-   blockchain and writes this one unmarked: hours on a long history,
-   while every other position whose pass waits for that build makes no
-   rebalance or compound
+   history again, then builds every ledger of the wallet again over the
+   wallet's kept moves, reading from the chain only the blocks they do
+   not hold, and writes this one unmarked: seconds, during which every
+   other position whose pass waits for that build makes no rebalance or
+   compound
    ([How the Ledgers Are Built](#how-the-ledgers-are-built)).
 5. Reset the same fields on the live bot state and set
    `_needsFullRescan = true`, `_needsEpochRebuild = true`,

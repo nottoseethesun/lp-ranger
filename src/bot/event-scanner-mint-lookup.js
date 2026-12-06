@@ -50,16 +50,26 @@ const ZERO = "0x0000000000000000000000000000000000000000";
  * whichever timestamp wins, since it is the floor no NFT's history read
  * starts below (`chainScanFloor`, src/bot/nft-mint-blocks.js).
  *
+ * The block that NFT came to this wallet travels with it too
+ * (`firstArrivalBlock`): its mint's block for one minted here, the block
+ * it arrived for one sent in. A position's LP Position Accounting Ledger
+ * starts there (`_fromHistory`,
+ * src/bot/lp-position-accounting-ledger-positions.js), since the wallet
+ * moved none of its coins before it held the NFT; the mint stays the
+ * first mint everywhere else.
+ *
  * @param {object} provider  ethers provider.
  * @param {object} ethersLib ethers namespace (v6 shape).
  * @param {string} positionManagerAddress  NonfungiblePositionManager address.
- * @param {object} cachedEvents  Prior cache; may carry `firstMintTimestamp`.
+ * @param {object} cachedEvents  Prior cache; may carry the same fields.
  * @param {object[]} transfers  Filtered transfers for this scan window.
  * @param {object} poolCtx  `{ factoryAddress, poolAddress }` for the true-
  *   mint lookup's `fromBlock` bound.  Both may be null: the lookup then
  *   starts at block 0. The arrival timestamp stands in only when the
  *   lookup finds no mint or fails.
- * @returns {Promise<{firstMintTimestamp: number|null, firstMintBlockNumber: number|null}>}
+ * @returns {Promise<{firstMintTimestamp: number|null,
+ *   firstMintBlockNumber: number|null, firstMintTokenId: string|null,
+ *   firstArrivalBlock: number|null}>}
  */
 async function resolveFirstMintWithForeign(
   provider,
@@ -72,6 +82,7 @@ async function resolveFirstMintWithForeign(
   const cachedFirstTs = cachedEvents.firstMintTimestamp || null;
   const cachedFirstBlock = cachedEvents.firstMintBlockNumber || null;
   const cachedFirstToken = cachedEvents.firstMintTokenId || null;
+  const cachedFirstArrival = cachedEvents.firstArrivalBlock || null;
 
   const incoming = transfers
     .filter((t) => t.direction === "in")
@@ -82,6 +93,7 @@ async function resolveFirstMintWithForeign(
       firstMintTimestamp: cachedFirstTs,
       firstMintBlockNumber: cachedFirstBlock,
       firstMintTokenId: cachedFirstToken,
+      firstArrivalBlock: cachedFirstArrival,
     };
   }
 
@@ -128,6 +140,7 @@ async function resolveFirstMintWithForeign(
        *  names a different token.  Consumers must compare ids before
        *  using the block as that token's mint. */
       firstMintTokenId: String(oldest.tokenId),
+      firstArrivalBlock: oldest.blockNumber,
     };
   }
   if (cachedFirstTs) {
@@ -135,12 +148,14 @@ async function resolveFirstMintWithForeign(
       firstMintTimestamp: cachedFirstTs,
       firstMintBlockNumber: cachedFirstBlock,
       firstMintTokenId: cachedFirstToken,
+      firstArrivalBlock: cachedFirstArrival,
     };
   }
   return {
     firstMintTimestamp: null,
     firstMintBlockNumber: null,
     firstMintTokenId: null,
+    firstArrivalBlock: null,
   };
 }
 

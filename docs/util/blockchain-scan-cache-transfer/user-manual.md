@@ -63,9 +63,10 @@ The tool carries what `npm run clear-blockchain-scan-cache` removes, and
 what a scan builds from it:
 
 - every file in `app-data/scan-cache/`: each pool's rebalance history,
-  the wallet's positions, the Per-Day P&L periods, the coins' past
-  prices, block times, pool creation blocks, NFT mint dates and token
-  symbols, and the LP Position Accounting Ledgers;
+  the wallet's positions, the wallet's coin moves, the Per-Day P&L
+  periods, the coins' past prices, block times, pool creation blocks,
+  NFT mint dates and token symbols, and the LP Position Accounting
+  Ledgers;
 - each position's records worked out from the blockchain, in
   `app-data/position-records.json`: its HODL baseline, its compounded
   coins and the gas of each NFT;

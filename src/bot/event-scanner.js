@@ -419,7 +419,9 @@ async function _filterByPool(
  * @param {string} walletAddress  @param {string} positionManagerAddress
  * @param {RebalanceEvent[]} cachedEvents  Previously cached events.
  * @param {object} poolFilter  { poolToken0, poolToken1, poolFee } or all nulls.
- * @returns {Promise<{merged: RebalanceEvent[], firstMintTimestamp: number|null}>}
+ * @returns {Promise<{merged: RebalanceEvent[]}>}  With the first-mint
+ *   fields of `resolveFirstMintWithForeign` (`firstArrivalBlock` among
+ *   them) and of `resolveChainFirstMint`, which are also hung on `merged`.
  */
 async function _processRawEvents(
   provider,
@@ -490,18 +492,23 @@ async function _processRawEvents(
     e.figuresDue = true;
   });
   const merged = mergeAndIndex(cachedEvents, paired);
-  const { firstMintTimestamp, firstMintBlockNumber, firstMintTokenId } =
-    await resolveFirstMintWithForeign(
-      provider,
-      ethersLib,
-      positionManagerAddress,
-      cachedEvents,
-      transfers,
-      { factoryAddress, poolAddress },
-    );
+  const {
+    firstMintTimestamp,
+    firstMintBlockNumber,
+    firstMintTokenId,
+    firstArrivalBlock,
+  } = await resolveFirstMintWithForeign(
+    provider,
+    ethersLib,
+    positionManagerAddress,
+    cachedEvents,
+    transfers,
+    { factoryAddress, poolAddress },
+  );
   if (firstMintTimestamp) merged.firstMintTimestamp = firstMintTimestamp;
   if (firstMintBlockNumber) merged.firstMintBlockNumber = firstMintBlockNumber;
   if (firstMintTokenId) merged.firstMintTokenId = firstMintTokenId;
+  if (firstArrivalBlock) merged.firstArrivalBlock = firstArrivalBlock;
 
   /*- The first link of the inferred chain, which per-day P&L needs and
    *  which the fields above do not always name — see
@@ -517,6 +524,7 @@ async function _processRawEvents(
     firstMintTimestamp,
     firstMintBlockNumber,
     firstMintTokenId,
+    firstArrivalBlock,
     ...chainFirst,
   };
 }
@@ -619,6 +627,7 @@ async function _persistCachedOnly(
     firstMintTimestamp: cachedEvents.firstMintTimestamp || null,
     firstMintBlockNumber: cachedEvents.firstMintBlockNumber || null,
     firstMintTokenId: cachedEvents.firstMintTokenId || null,
+    firstArrivalBlock: cachedEvents.firstArrivalBlock || null,
     chainFirstTokenId: cachedEvents.chainFirstTokenId || null,
     chainFirstMintBlock: cachedEvents.chainFirstMintBlock || null,
     chainFirstMintTimestamp: cachedEvents.chainFirstMintTimestamp || null,
@@ -735,6 +744,7 @@ async function scanRebalanceHistory(provider, ethersLib, opts) {
     firstMintTimestamp,
     firstMintBlockNumber,
     firstMintTokenId,
+    firstArrivalBlock,
     chainFirstTokenId,
     chainFirstMintBlock,
     chainFirstMintTimestamp,
@@ -760,6 +770,7 @@ async function scanRebalanceHistory(provider, ethersLib, opts) {
       firstMintTimestamp,
       firstMintBlockNumber,
       firstMintTokenId,
+      firstArrivalBlock,
       chainFirstTokenId,
       chainFirstMintBlock,
       chainFirstMintTimestamp,

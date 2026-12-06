@@ -149,6 +149,33 @@ describe("a managed position with no ledger yet", () => {
     assert.equal(p.startsAt, 70);
   });
 
+  it("starts where its NFT arrived when the NFT was minted in another wallet and sent in, and at the mint when its history records no arrival", () => {
+    /** NFT 103, minted at block 70 in another wallet, never rebalanced. */
+    const startOf = (arrival) => {
+      const history = {
+        events: [],
+        lastBlock: 1000,
+        poolAddress: POOL,
+        firstMintTokenId: "103",
+        firstMintBlockNumber: 70,
+        ...arrival,
+      };
+      const read = readers({
+        poolHistory: () => history,
+        walletHistories: () => [
+          { token0: WPLS, token1: HEX, fee: 10000, history },
+        ],
+      });
+      const [p] = describeThem({ read }).positions;
+      assert.equal(p.nft, "103");
+      return p.startsAt;
+    };
+    assert.equal(startOf({ firstArrivalBlock: 400 }), 400, "sent in");
+    assert.equal(startOf({ firstArrivalBlock: 70 }), 70, "minted here");
+    assert.equal(startOf({ firstArrivalBlock: null }), 70, "none recorded");
+    assert.equal(startOf({}), 70, "none recorded");
+  });
+
   it("is described from the scan pass when it is the position whose pass it is, its coins in EIP-55 form", () => {
     const own = {
       key: keyOf(103),

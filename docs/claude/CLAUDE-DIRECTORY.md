@@ -237,7 +237,7 @@ drift: read one as scale, and re-derive it before citing it.
 │   ├── scan-refusal.js           # The words the server refuses a Rebalance Now, a Compound Now or a re-open retry with while a scan runs on the position; dependency-free
 │   ├── event-scanner.js          # On-chain rebalance history via Transfer events (lookback: historyLookbackYears)
 │   ├── event-scanner-cache.js    # The load of a pool's cached rebalance history, its pool's address with it, and where the next scan starts; a cache lacking `mintSchemaVersion` 2, or holding a rebalance with no block, is read again from the start
-│   ├── event-scanner-mint-lookup.js # The pool's first mint for the event scanner: an NFT minted elsewhere and sent to the wallet included, the first link of the chain, the mint a cached scan holds last
+│   ├── event-scanner-mint-lookup.js # The pool's first mint for the event scanner: an NFT minted elsewhere and sent to the wallet included, with the block it came to the wallet (`firstArrivalBlock`), the first link of the chain, the mint a cached scan holds last
 │   ├── history-lookback.js       # Where a history scan begins: historyLookbackYears at the chain's blockTimeSec, one answer for every scan
 │   ├── pool-scanner.js           # Consolidated entry point for pool rebalance history scan with per-pool locking; reads a pool's cached history, and every one of a wallet's with its pair, without changing them (`cachedPoolHistory`, `walletPoolHistories`)
 │   ├── price-fetcher.js          # USD pricing, with its caches: a token's price now, the dust unit's, a pool's two coins at a past moment; asks no price service itself
@@ -317,6 +317,7 @@ drift: read one as scale, and re-derive it before citing it.
     ├── rebalancer-integration.test.js # Stateful simulation: balance tracking across remove→swap→mint
     ├── event-scanner.test.js
     ├── event-scanner-cache.test.js  # A pool's cached history: read on from its last block, read again from the start when it lacks `mintSchemaVersion` 2 or holds a rebalance with no block
+    ├── event-scanner-first-arrival.test.js # The block a pool's oldest NFT came to the wallet: its mint for one minted here, its arrival for one sent in, kept with the history through a scan with nothing new
     ├── price-fetcher.test.js
     ├── throttle.test.js
     ├── pnl-tracker.test.js

@@ -34,7 +34,8 @@
  * - **the NFT it holds where the build starts**: the last its ledger
  *   names; for a build from the first mint, the first of its pool's
  *   history (`chainFirstTokenId`, the first link of its NFTs), whose mint
- *   is where that build starts.
+ *   is where that build starts, or, for one minted in another wallet and
+ *   sent in, the block it arrived.
  *
  * A position none of that is recorded for cannot be described, and the
  * build waits for it: a ledger built without one of the wallet's positions
@@ -70,9 +71,33 @@ function _lastNftOf(ledger) {
 }
 
 /**
+ * The block a build from the first mint starts at for a position, from
+ * its pool's history, or null when the history names none: the mint of
+ * its first NFT. For a first NFT minted in another wallet and sent in, it
+ * is the block the NFT arrived (`firstArrivalBlock`,
+ * src/bot/event-scanner-mint-lookup.js): the wallet moved none of its
+ * coins before it held it, and a build that started at the mint would
+ * read the wallet's moves of every block between for nothing. A history
+ * that records no arrival gives the mint.
+ *
+ * @param {object|null} history  The pool's cached history, or null.
+ * @param {string} firstNft  The position's first NFT.
+ * @returns {number|null}
+ */
+function _firstMintOf(history, firstNft) {
+  const block =
+    history?.chainFirstMintBlock ??
+    (String(history?.firstMintTokenId) === firstNft
+      ? (history.firstArrivalBlock ?? history.firstMintBlockNumber)
+      : null);
+  return Number.isInteger(block) && block > 0 ? block : null;
+}
+
+/**
  * What a pool's history records of a position whose NFT now is `tokenId`:
- * its NFTs' mints by transaction, its first NFT and that NFT's mint block,
- * and the last block the pool's scan read.
+ * its NFTs' mints by transaction, its first NFT, the block a build from
+ * the first mint starts at for it (`_firstMintOf`), and the last block the
+ * pool's scan read.
  *
  * @param {object|null} history  The pool's cached history, or null.
  * @param {string} tokenId  The position's NFT now.
@@ -88,15 +113,10 @@ function _fromHistory(history, tokenId) {
   const firstNft = String(
     history?.chainFirstTokenId ?? _buildChainOrder(tokenId, events)[0],
   );
-  const firstMint =
-    history?.chainFirstMintBlock ??
-    (String(history?.firstMintTokenId) === firstNft
-      ? history.firstMintBlockNumber
-      : null);
   return {
     mints,
     firstNft,
-    firstMint: Number.isInteger(firstMint) && firstMint > 0 ? firstMint : null,
+    firstMint: _firstMintOf(history, firstNft),
     scannedTo: Number.isInteger(history?.lastBlock) ? history.lastBlock : 0,
   };
 }

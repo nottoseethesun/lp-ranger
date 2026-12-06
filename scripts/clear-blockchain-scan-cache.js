@@ -9,7 +9,8 @@
  * - **The scan-cache folder**, `app-data/scan-cache/`
  *   (src/lib/scan-cache-dir.js) — event scans, LP position enumeration, P&L
  *   epochs and the lifetime HODL amounts kept beside them, block
- *   timestamps, pool creation blocks, token symbols, fetched prices; and
+ *   timestamps, pool creation blocks, token symbols, fetched prices, the
+ *   wallet's coin moves; and
  *   each position's LP Position Accounting Ledger, in the folder
  *   `lp-position-accounting-ledgers/` inside it.
  * - **Scan-derived records for each position** in

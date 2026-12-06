@@ -24,7 +24,8 @@
  * `segmentStretches` stretches of blocks (50 unless a test names another),
  * so a read that fails, on a timeout or an endpoint's expired certificate,
  * loses only the run it was on, and the next build goes on from there.
- * How a read retries is unchanged (src/bot/get-logs-chunked.js).
+ * Each stretch is retried as every chunked read is
+ * (src/bot/get-logs-chunked.js).
  *
  * One file for each chain and wallet, shared by every position of the
  * wallet, in the scan cache's folder (src/lib/scan-cache-dir.js), its name

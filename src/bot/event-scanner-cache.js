@@ -85,6 +85,11 @@ async function loadCache(cache, cacheKey, fromBlock) {
      *  than mis-attributing. */
     if (cached.firstMintTokenId)
       evts.firstMintTokenId = cached.firstMintTokenId;
+    /*- Where that NFT came to the wallet, kept so a scan with nothing new
+     *  writes it back. Absent on a history that records none: a position's
+     *  LP Position Accounting Ledger then starts at the mint. */
+    if (cached.firstArrivalBlock)
+      evts.firstArrivalBlock = cached.firstArrivalBlock;
     if (cached.chainFirstTokenId) {
       evts.chainFirstTokenId = cached.chainFirstTokenId;
       evts.chainFirstMintBlock = cached.chainFirstMintBlock;
