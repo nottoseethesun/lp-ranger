@@ -69,7 +69,7 @@
     "ajv": "^8.20.0",
     "async-mutex": "^0.5.0",
     "commander": "^15.0.0",
-    "crypto-price-fetchers": "github:nottoseethesun/crypto-price-fetchers#main",
+    "crypto-price-fetchers": "github:nottoseethesun/crypto-price-fetchers#2.0.1",
     "csrf": "^3.1.0",
     "dotenv": "^16.0.0",
     "ethers": "^6.17.0",
