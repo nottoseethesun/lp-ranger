@@ -158,11 +158,15 @@ async function writeRecords(chain, positions, o = {}) {
   }
 }
 
-/** Remove every record a test wrote to the scan-cache folder. */
+/**
+ * Remove every record a test wrote to the scan-cache folder: the pools'
+ * histories, and the wallet's moves the builds kept, so the next test's
+ * chain is read afresh.
+ */
 function forgetRecords() {
   const dir = scanCacheDir();
   for (const name of fs.readdirSync(dir))
-    if (name.startsWith("event-cache-"))
+    if (name.startsWith("event-cache-") || name.startsWith("wallet-moves-"))
       fs.rmSync(path.join(dir, name), { force: true });
 }
 

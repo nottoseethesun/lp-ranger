@@ -207,9 +207,10 @@ describe("a wallet's ledgers, built as the first step of a scan pass's Lifetime 
       ["intoPosition", 201, "HEX", 642],
     ]);
     assert.equal(readLedger(keyOf("201"), dir).lastBlock, 201);
-    // Three coins, in and out, and the wraps and unwraps: one window
-    // each. The mint's NFT is named by its record, with no read of it.
-    assert.equal(chain.requests.getLogs - readsBefore, 8);
+    // Every coin's transfers in, every coin's out, and the wraps and
+    // unwraps: three queries for the one window, whatever the number of
+    // coins. The mint's NFT is named by its record, with no read of it.
+    assert.equal(chain.requests.getLogs - readsBefore, 3);
     assert.ok(
       logged.some((l) => l.includes("are built to block 201, from block 106")),
     );

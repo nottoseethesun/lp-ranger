@@ -14,10 +14,11 @@
  * before it works out the other figures. A pass follows a rebalance that
  * succeeds, and a poll asks for one while the position's ledger is behind
  * its last move or the wallet's balances (`ledgerFigures`,
- * src/bot/bot-pnl-updater.js). The build reads every move of the
+ * src/bot/bot-pnl-updater.js). The build takes every move of the
  * positions' coins into and out of the wallet since the ledgers' last
- * block (src/bot/wallet-transfers.js),
- * tells what each transaction was
+ * block from the wallet's moves kept in the scan cache, which reads from
+ * the chain only the blocks it does not hold yet
+ * (src/bot/wallet-moves-cache.js), tells what each transaction was
  * (src/bot/lp-position-accounting-ledger-transactions.js), and adds the
  * entries the rules give (src/bot/lp-position-accounting-ledger-rules.js).
  *
@@ -45,7 +46,10 @@
  * on, where its coins go on leaving it as other positions use them, and
  * the build marks it, since it can enter that position's own moves only
  * as coins moved by hand; a build from the first mint drops it, since
- * nothing says any more which transactions were its own.
+ * nothing says any more which transactions were its own. A build from the
+ * first mint reads from the chain only the blocks the wallet's kept moves
+ * do not hold, none once they hold the first mint, so it costs the rules'
+ * run over the kept moves, not a read of the chain.
  *
  * **The coins in no ledger.** The deposits that wait are kept in the
  * wallet's file. The other coins in no ledger are not kept: they are
@@ -61,7 +65,10 @@
  * priced after the build, under the same lock
  * (src/bot/lp-position-accounting-ledger-prices.js); and every such entry
  * of the ledger `o.repriceKey` names is priced again, past the price
- * cache, which Re-scan Prices and Reload Current Position ask for.
+ * cache, which Re-scan Prices and Reload Current Position ask for. A build
+ * from the first mint writes every entry again; one that comes out the
+ * same as an entry the ledger held keeps that entry's price
+ * (`carryPrices`), so only what is new goes to the price services.
  *
  * **The one wait.** A managed position nothing records yet cannot be
  * described, and no ledger is built while there is one: a ledger built
@@ -110,7 +117,8 @@ const {
   readWaitingDeposits,
   writeWaitingDeposits,
 } = require("./lp-position-accounting-waiting-deposits");
-const { walletMovesInWindow, nftsMintedIn } = require("./wallet-transfers");
+const { nftsMintedIn } = require("./wallet-transfers");
+const { openWalletMoves } = require("./wallet-moves-cache");
 const {
   ledgerTransactions,
   sendersNeeded,
@@ -123,6 +131,7 @@ const {
 const { cachedPoolHistory, walletPoolHistories } = require("./pool-scanner");
 const {
   priceLedgerEntries,
+  carryPrices,
 } = require("./lp-position-accounting-ledger-prices");
 
 /** What a coin's contract is asked for the wallet's balance. */
@@ -316,27 +325,6 @@ function _looseAtStart(coins, balances, txs, ledgers, deposits) {
 }
 
 /**
- * Who sent each of some transactions.
- *
- * @param {object} provider  ethers provider with `getTransaction`.
- * @param {string[]} hashes  The transactions.
- * @returns {Promise<Map<string, string>>}
- * @throws {Error} When a transaction's sender does not come back.
- */
-async function _sendersOf(provider, hashes) {
-  const senders = new Map();
-  for (const hash of hashes) {
-    const tx = await provider.getTransaction(hash);
-    if (typeof tx?.from !== "string")
-      throw new Error(
-        `no sender came back for transaction ${hash}, so whether it brought the wallet a deposit is not known`,
-      );
-    senders.set(hash, tx.from);
-  }
-  return senders;
-}
-
-/**
  * A deposit that waits, as the wallet's file holds it.
  *
  * @param {object} d  From the rules' answer.
@@ -406,12 +394,15 @@ function _writeIfUnchanged(b) {
   if (!_unchanged(b.files, _readFiles(b.named, b.dir))) return false;
   for (const p of b.participants) {
     const before = b.full ? [] : b.files.ledgers.get(p.key).entries;
+    const entries = [...before, ...b.result.entries[p.key]];
     writeLedger(
       p.key,
       {
         ...emptyLedger(b.toBlock, p.ledgerPool),
         ...(p.managed === false ? { rebuildRequested: true } : {}),
-        entries: [...before, ...b.result.entries[p.key]],
+        entries: b.full
+          ? carryPrices(b.files.ledgers.get(p.key)?.entries ?? [], entries)
+          : entries,
       },
       b.dir,
     );
@@ -438,7 +429,8 @@ function _writeIfUnchanged(b) {
  *
  * @param {object} o  `buildWalletLedgers`' options.
  * @param {object} w  The build so far: `files`, `full`, `participants`,
- *   `coins`, `txs` and `toBlock`.
+ *   `coins`, `txs`, `toBlock` and `moves` (the wallet's kept moves, which
+ *   also know who sent each transaction).
  * @returns {Promise<{result: object, balances: Map<string, bigint>}>}
  *   The rules' answer, and the wallet's balance of each coin at the block
  *   the build reads to.
@@ -450,7 +442,7 @@ async function _entriesOf(o, w) {
     positionManager: config.POSITION_MANAGER,
     wallet: o.wallet,
   };
-  const senders = await _sendersOf(o.provider, sendersNeeded(told));
+  const senders = await w.moves.sendersOf(sendersNeeded(told));
   const minted = await nftsMintedIn({
     provider: o.provider,
     ethersLib: o.ethersLib,
@@ -510,17 +502,18 @@ async function _build(o) {
 
   const participants = _participants(positions, files, full);
   const coins = _coinsOf(participants);
-  const txs = await walletMovesInWindow({
+  const moves = await openWalletMoves({
     provider: o.provider,
     ethersLib: o.ethersLib,
-    coins,
+    chain: named.blockchain,
     wallet: o.wallet,
     fromBlock,
     toBlock,
     wrappedNativeAddress: config.CHAIN.nativeWrappedToken,
     label: "ledgers",
   });
-  const w = { files, full, participants, coins, txs, toBlock };
+  const txs = moves.movesOf(coins);
+  const w = { files, full, participants, coins, txs, toBlock, moves };
   const { result, balances } = await _entriesOf(o, w);
   const wrote = _writeIfUnchanged({
     ...w,

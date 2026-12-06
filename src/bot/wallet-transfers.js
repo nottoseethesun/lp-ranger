@@ -4,22 +4,30 @@
  * @file src/bot/wallet-transfers.js
  * @module wallet-transfers
  * @description
- * Every move of a set of coins into and out of a wallet within a range of
- * blocks, grouped by transaction, in the order the blockchain made them:
- * what the LP Position Accounting Ledgers are built from
- * (src/bot/lp-position-accounting-ledger-build.js), in the Lifetime
- * scan's one read of the wallet's coin moves.
+ * Every move into and out of a wallet within a range of blocks, of every
+ * coin and every NFT, managed or not (`readWalletLogs`), and the moves of
+ * a set of coins grouped by transaction, in the order the blockchain made
+ * them (`movesOf`): what the LP Position Accounting Ledgers are built
+ * from (src/bot/lp-position-accounting-ledger-build.js), through the
+ * wallet's moves kept in the scan cache (src/bot/wallet-moves-cache.js).
  *
- * A move is a coin's `Transfer` event to or from the wallet
- * (`scanTransfers`), with the address the coins came from or went to. The
- * chain's native coin is held wrapped, and its wrapped form records a
- * wrap and an unwrap with events of their own (`scanWraps`): a wrap
- * brings wrapped coins in, an unwrap takes them out, and neither has
- * another address. A wrapped coin that also emits a `Transfer` for them,
- * from or to the zero address, as some do and Ethereum's WETH9 and
- * PulseChain's WPLS do not, would count each twice; so in a transaction
- * with a wrap or an unwrap, the wrapped coin's transfers from or to the
- * zero address are left out.
+ * A move is a `Transfer` event to or from the wallet, with the address
+ * the coins came from or went to. One query for each direction asks for
+ * the wallet alone, with no contract address, so it answers every coin
+ * and every NFT at once: three requests for a stretch of blocks, whatever
+ * the number of coins. An ERC-20 coin's `Transfer` has three topics and
+ * its amount in its data; an NFT's (ERC-721) has its id as a fourth topic.
+ * A log of neither shape, or with data that is no amount, as a token sent
+ * unasked can emit, is left out rather than fail the read.
+ *
+ * The chain's native coin is held wrapped, and its wrapped form records a
+ * wrap and an unwrap with events of their own, read in one query: a wrap
+ * (`Deposit`) brings wrapped coins in, an unwrap (`Withdrawal`) takes them
+ * out, and neither has another address. A wrapped coin that also emits a
+ * `Transfer` for them, from or to the zero address, as some do and
+ * Ethereum's WETH9 and PulseChain's WPLS do not, would count each twice;
+ * so in a transaction with a wrap or an unwrap, the wrapped coin's
+ * transfers from or to the zero address are left out.
  *
  * Every read is chunked to the endpoints' block-range cap
  * (src/bot/get-logs-chunked.js), and a failed read fails the whole
@@ -36,6 +44,11 @@ const { scanChunked } = require("./get-logs-chunked");
 /** The zero address, as a move names an address. */
 const _ZERO = "0x0000000000000000000000000000000000000000";
 
+/** The events read, by their signatures. */
+const _TRANSFER = "Transfer(address,address,uint256)";
+const _WRAP = "Deposit(address,uint256)";
+const _UNWRAP = "Withdrawal(address,uint256)";
+
 /**
  * A log's place in its block: its transaction's index and its own. An
  * endpoint that names neither leaves both at 0, the order they came in.
@@ -48,168 +61,6 @@ function _placeOf(l) {
 }
 
 /**
- * The wallet's transfers of one coin within a block range, in both
- * directions, each with its transaction and block, and its place in the
- * block: the transaction's index and the log's. A transfer in names the
- * address the coins came from (`from`), a transfer out the one they went
- * to (`to`), each as its 32-byte topic.
- *
- * @param {object} provider  ethers provider with `getLogs`.
- * @param {object} ethersLib  ethers, for `id` and `zeroPadValue`.
- * @param {string} tokenAddr  The coin's contract.
- * @param {string} wallet  The wallet.
- * @param {number} fromBlock  First block read.
- * @param {number} toBlock  Last block read.
- * @param {string} label  Names the reader in the scan's progress lines.
- * @returns {Promise<Array<{txHash: string, block: number, amount: bigint,
- *   dir: "in"|"out", from?: string, to?: string, txIndex: number,
- *   logIndex: number}>>}
- */
-async function scanTransfers(
-  provider,
-  ethersLib,
-  tokenAddr,
-  wallet,
-  fromBlock,
-  toBlock,
-  label,
-) {
-  if (fromBlock > toBlock) return [];
-  const padded = ethersLib.zeroPadValue(wallet, 32);
-  const topic0 = ethersLib.id("Transfer(address,address,uint256)");
-  /*-
-   *  Both directions of every coin run at once, and more than one
-   *  position scans at a time, so each progress line names its coin.
-   */
-  const [inLogs, outLogs] = await Promise.all([
-    scanChunked({
-      provider,
-      fromBlock,
-      toBlock,
-      label: `${label} transfers-in for Token i.d. ${tokenAddr}`,
-      query: (from, to) =>
-        provider.getLogs({
-          address: tokenAddr,
-          fromBlock: from,
-          toBlock: to,
-          topics: [topic0, null, padded],
-        }),
-    }),
-    scanChunked({
-      provider,
-      fromBlock,
-      toBlock,
-      label: `${label} transfers-out for Token i.d. ${tokenAddr}`,
-      query: (from, to) =>
-        provider.getLogs({
-          address: tokenAddr,
-          fromBlock: from,
-          toBlock: to,
-          topics: [topic0, padded, null],
-        }),
-    }),
-  ]);
-  const out = [];
-  for (const l of inLogs)
-    out.push({
-      txHash: l.transactionHash,
-      block: l.blockNumber,
-      amount: BigInt(l.data),
-      dir: "in",
-      from: l.topics[1],
-      ..._placeOf(l),
-    });
-  for (const l of outLogs)
-    out.push({
-      txHash: l.transactionHash,
-      block: l.blockNumber,
-      amount: BigInt(l.data),
-      dir: "out",
-      to: l.topics[2],
-      ..._placeOf(l),
-    });
-  return out;
-}
-
-/*-
- *  Wraps of the chain's native coin.
- *
- *  An LP holds the wrapped form of the native coin (WPLS on PulseChain,
- *  as WETH is on Ethereum), never the native coin itself. So when the
- *  owner wraps native coins in the wallet, the wrapped coins that result
- *  are a deposit, and only one address per chain needs this treatment:
- *  `nativeWrappedToken` in chains.json.
- *
- *  The wrap is read from the wrapped coin's `Deposit(dst, wad)` event,
- *  not from a `Transfer`: PulseChain's WPLS, like Ethereum's WETH9,
- *  emits only the `Deposit` event when it wraps, and no `Transfer`. And
- *  a wrap bundled into a swap or a rebalance multicall would look, as a
- *  transfer, like coins coming back from the position. The event gives
- *  the exact amount wrapped, so a wrap that paid its gas from the
- *  wrapped side needs no tolerance either.
- */
-
-/**
- * The wallet's wraps of the native coin within a block range, by
- * transaction: what each wrapped, summed when one transaction wraps more
- * than once, its block and its place in it. Asked for the `Withdrawal`
- * event instead, it answers the wallet's unwraps the same way.
- *
- * @param {object} provider  ethers provider with `getLogs`.
- * @param {object} ethersLib  ethers, for `id` and `zeroPadValue`.
- * @param {string} wrappedAddr  The wrapped native coin's contract.
- * @param {string} wallet  The wallet.
- * @param {number} fromBlock  First block read.
- * @param {number} toBlock  Last block read.
- * @param {string} label  Names the reader in the scan's progress lines.
- * @param {"Deposit"|"Withdrawal"} [event]  The wrapped coin's event: a
- *   wrap's, or an unwrap's.
- * @returns {Promise<Map<string, {wad: bigint, block: number,
- *   txIndex: number, logIndex: number}>>}
- */
-async function scanWraps(
-  provider,
-  ethersLib,
-  wrappedAddr,
-  wallet,
-  fromBlock,
-  toBlock,
-  label,
-  event = "Deposit",
-) {
-  if (fromBlock > toBlock) return new Map();
-  const padded = ethersLib.zeroPadValue(wallet, 32);
-  const topic0 = ethersLib.id(`${event}(address,uint256)`);
-  const what = event === "Deposit" ? "wrap-deposits" : "unwraps";
-  const logs = await scanChunked({
-    provider,
-    fromBlock,
-    toBlock,
-    label: `${label} ${what} for Token i.d. ${wrappedAddr}`,
-    query: (from, to) =>
-      provider.getLogs({
-        address: wrappedAddr,
-        fromBlock: from,
-        toBlock: to,
-        topics: [topic0, padded],
-      }),
-  });
-  const m = new Map();
-  for (const l of logs) {
-    const held = m.get(l.transactionHash);
-    const wad = BigInt(l.data) + (held ? held.wad : 0n);
-    m.set(l.transactionHash, {
-      wad,
-      block: l.blockNumber,
-      ...(held
-        ? { txIndex: held.txIndex, logIndex: held.logIndex }
-        : _placeOf(l)),
-    });
-  }
-  return m;
-}
-
-/**
  * An address as a move names it, from the 32-byte topic of a `Transfer`.
  *
  * @param {string} topic  The topic.
@@ -217,6 +68,135 @@ async function scanWraps(
  */
 function _address(topic) {
   return `0x${topic.slice(-40)}`.toLowerCase();
+}
+
+/**
+ * The amount a log's data holds, or null when it holds none.
+ *
+ * @param {*} data  The log's data.
+ * @returns {bigint|null}
+ */
+function _amountOf(data) {
+  return typeof data === "string" && /^0x[0-9a-fA-F]+$/.test(data)
+    ? BigInt(data)
+    : null;
+}
+
+/**
+ * Sort moves by their place in the chain: block, transaction, log.
+ *
+ * @param {object[]} list  Moves, each with `block`, `txIndex`, `logIndex`.
+ * @returns {object[]}  The same list, sorted.
+ */
+function sortByPlace(list) {
+  return list.sort(
+    (a, b) =>
+      a.block - b.block || a.txIndex - b.txIndex || a.logIndex - b.logIndex,
+  );
+}
+
+/**
+ * Sort one direction's `Transfer` logs into coins' moves and NFTs' moves.
+ *
+ * @param {object[]} logs  The logs.
+ * @param {"in"|"out"} dir  Into the wallet, or out of it.
+ * @param {{transfers: object[], nfts: object[]}} out  Where they go.
+ */
+function _addTransferLogs(logs, dir, out) {
+  for (const l of logs) {
+    const base = {
+      txHash: l.transactionHash,
+      block: l.blockNumber,
+      ..._placeOf(l),
+      dir,
+      other: _address(dir === "in" ? l.topics[1] : l.topics[2]),
+    };
+    if (l.topics.length === 4) {
+      out.nfts.push({
+        ...base,
+        contract: l.address.toLowerCase(),
+        tokenId: String(BigInt(l.topics[3])),
+      });
+      continue;
+    }
+    const amount = l.topics.length === 3 ? _amountOf(l.data) : null;
+    if (amount !== null)
+      out.transfers.push({ ...base, coin: l.address.toLowerCase(), amount });
+  }
+}
+
+/**
+ * Every move into and out of the wallet within a block range: each coin's
+ * transfers and each NFT's, of any contract, and the wrapped native
+ * coin's wraps and unwraps.
+ *
+ * @param {object} o
+ * @param {object} o.provider  ethers provider with `getLogs`.
+ * @param {object} o.ethersLib  ethers, for `id` and `zeroPadValue`.
+ * @param {string} o.wallet  The wallet.
+ * @param {number} o.fromBlock  First block read.
+ * @param {number} o.toBlock  Last block read.
+ * @param {string} [o.wrappedNativeAddress]  The wrapped native coin, read
+ *   for its wraps and unwraps; none given, none read.
+ * @param {string} [o.label]  Names the reader in the scan's progress
+ *   lines.
+ * @param {number} [o.chunkSize]  Blocks per query; the endpoints' cap
+ *   unless a test names another.
+ * @returns {Promise<{transfers: object[], nfts: object[], wraps: object[]}>}
+ *   Each with its transaction, block and place in the block, and its
+ *   direction. A coin's transfer names its coin (`coin`), the address the
+ *   coins came from or went to (`other`) and its amount; an NFT's names its
+ *   contract, the other address and its id; a wrap or unwrap its amount.
+ *   Addresses lower-cased, each list in chain order.
+ */
+async function readWalletLogs(o) {
+  const out = { transfers: [], nfts: [], wraps: [] };
+  if (o.fromBlock > o.toBlock) return out;
+  const padded = o.ethersLib.zeroPadValue(o.wallet, 32);
+  const transfer = o.ethersLib.id(_TRANSFER);
+  const wrap = o.ethersLib.id(_WRAP);
+  const label = o.label || "ledgers";
+  const scan = (what, filter) =>
+    scanChunked({
+      provider: o.provider,
+      fromBlock: o.fromBlock,
+      toBlock: o.toBlock,
+      chunkSize: o.chunkSize,
+      label: `${label} ${what}`,
+      query: (from, to) =>
+        o.provider.getLogs({ ...filter, fromBlock: from, toBlock: to }),
+    });
+  const wrapped =
+    typeof o.wrappedNativeAddress === "string" && o.wrappedNativeAddress !== ""
+      ? o.wrappedNativeAddress
+      : null;
+  const [inLogs, outLogs, wrapLogs] = await Promise.all([
+    scan("transfers-in", { topics: [transfer, null, padded] }),
+    scan("transfers-out", { topics: [transfer, padded, null] }),
+    wrapped === null
+      ? []
+      : scan("wraps and unwraps", {
+          address: wrapped,
+          topics: [[wrap, o.ethersLib.id(_UNWRAP)], padded],
+        }),
+  ]);
+  _addTransferLogs(inLogs, "in", out);
+  _addTransferLogs(outLogs, "out", out);
+  for (const l of wrapLogs) {
+    const amount = _amountOf(l.data);
+    if (amount === null) continue;
+    out.wraps.push({
+      txHash: l.transactionHash,
+      block: l.blockNumber,
+      ..._placeOf(l),
+      dir: l.topics[0].toLowerCase() === wrap.toLowerCase() ? "in" : "out",
+      amount,
+    });
+  }
+  sortByPlace(out.transfers);
+  sortByPlace(out.nfts);
+  sortByPlace(out.wraps);
+  return out;
 }
 
 /**
@@ -240,22 +220,27 @@ function _txOf(byTx, m) {
 }
 
 /**
- * Add one coin's transfers to their transactions.
+ * The wraps or unwraps of each transaction, summed when one transaction
+ * makes more than one, each at the place of its first.
  *
- * @param {Map<string, object>} byTx  The transactions so far, by hash.
- * @param {string} coin  The coin.
- * @param {object[]} transfers  From `scanTransfers`.
+ * @param {object[]} wraps  Wraps or unwraps, in chain order.
+ * @returns {Map<string, {wad: bigint, block: number, txIndex: number,
+ *   logIndex: number}>}  By the transaction's hash.
  */
-function _addTransfers(byTx, coin, transfers) {
-  for (const t of transfers)
-    _txOf(byTx, t).moves.push({
-      coin,
-      dir: t.dir,
-      amount: t.amount,
-      other: _address(t.dir === "in" ? t.from : t.to),
-      wrap: false,
-      logIndex: t.logIndex,
-    });
+function _sumByTx(wraps) {
+  const m = new Map();
+  for (const w of wraps) {
+    const held = m.get(w.txHash);
+    if (held !== undefined) held.wad += w.amount;
+    else
+      m.set(w.txHash, {
+        wad: w.amount,
+        block: w.block,
+        txIndex: w.txIndex,
+        logIndex: w.logIndex,
+      });
+  }
+  return m;
 }
 
 /**
@@ -265,7 +250,7 @@ function _addTransfers(byTx, coin, transfers) {
  *
  * @param {Map<string, object>} byTx  The transactions so far, by hash.
  * @param {string} coin  The wrapped native coin.
- * @param {Map<string, object>} wraps  From `scanWraps`.
+ * @param {Map<string, object>} wraps  From `_sumByTx`.
  * @param {"in"|"out"} dir  In for wraps, out for unwraps.
  */
 function _addWraps(byTx, coin, wraps, dir) {
@@ -287,67 +272,63 @@ function _addWraps(byTx, coin, wraps, dir) {
 
 /**
  * The wallet's moves of a set of coins within a block range, one entry
- * for each transaction, in chain order.
+ * for each transaction, in chain order, from the moves `readWalletLogs`
+ * gives (or the scan cache keeps).
  *
- * @param {object} o
- * @param {object} o.provider  ethers provider with `getLogs`.
- * @param {object} o.ethersLib  ethers, for `id` and `zeroPadValue`.
- * @param {string[]} o.coins  The coins' contracts, each once.
- * @param {string} o.wallet  The wallet.
- * @param {number} o.fromBlock  First block read.
- * @param {number} o.toBlock  Last block read.
- * @param {string} [o.wrappedNativeAddress]  The wrapped native coin, read
- *   for its wraps and unwraps when it is one of the coins.
- * @param {string} [o.label]  Names the reader in the scan's progress
- *   lines.
- * @returns {Promise<Array<{txHash: string, block: number, txIndex: number,
+ * @param {{transfers: object[], wraps: object[]}} read  The wallet's moves.
+ * @param {string[]} coins  The coins' contracts, each once.
+ * @param {string} [wrappedNativeAddress]  The wrapped native coin, whose
+ *   wraps and unwraps count when it is one of the coins.
+ * @param {number} fromBlock  First block.
+ * @param {number} toBlock  Last block.
+ * @returns {Array<{txHash: string, block: number, txIndex: number,
  *   moves: Array<{coin: string, dir: "in"|"out", amount: bigint,
- *   other: (string|null), wrap: boolean, logIndex: number}>}>>}  Each
- *   move names its coin as `o.coins` gave it, and the address the coins
+ *   other: (string|null), wrap: boolean, logIndex: number}>}>}  Each
+ *   move names its coin as `coins` gave it, and the address the coins
  *   came from or went to, lower-cased; null for a wrap or an unwrap.
  */
-async function walletMovesInWindow(o) {
-  const label = o.label || "ledgers";
-  const read = (coin) =>
-    scanTransfers(
-      o.provider,
-      o.ethersLib,
-      coin,
-      o.wallet,
-      o.fromBlock,
-      o.toBlock,
-      label,
-    );
-  const transfers = await Promise.all(o.coins.map(read));
+function movesOf(read, coins, wrappedNativeAddress, fromBlock, toBlock) {
+  const named = new Map(coins.map((c) => [c.toLowerCase(), c]));
+  const within = (m) => m.block >= fromBlock && m.block <= toBlock;
   const byTx = new Map();
-  o.coins.forEach((coin, i) => _addTransfers(byTx, coin, transfers[i]));
-  const wrapped = o.coins.find(
-    (coin) =>
-      typeof o.wrappedNativeAddress === "string" &&
-      coin.toLowerCase() === o.wrappedNativeAddress.toLowerCase(),
-  );
+  for (const t of read.transfers) {
+    const coin = named.get(t.coin);
+    if (coin === undefined || !within(t)) continue;
+    _txOf(byTx, t).moves.push({
+      coin,
+      dir: t.dir,
+      amount: t.amount,
+      other: t.other,
+      wrap: false,
+      logIndex: t.logIndex,
+    });
+  }
+  const wrapped =
+    typeof wrappedNativeAddress === "string"
+      ? named.get(wrappedNativeAddress.toLowerCase())
+      : undefined;
   if (wrapped !== undefined) {
-    const readWraps = (event) =>
-      scanWraps(
-        o.provider,
-        o.ethersLib,
-        wrapped,
-        o.wallet,
-        o.fromBlock,
-        o.toBlock,
-        label,
-        event,
-      );
-    const [wraps, unwraps] = await Promise.all([
-      readWraps("Deposit"),
-      readWraps("Withdrawal"),
-    ]);
-    _addWraps(byTx, wrapped, wraps, "in");
-    _addWraps(byTx, wrapped, unwraps, "out");
+    const of = (dir) =>
+      _sumByTx(read.wraps.filter((w) => w.dir === dir && within(w)));
+    _addWraps(byTx, wrapped, of("in"), "in");
+    _addWraps(byTx, wrapped, of("out"), "out");
   }
   const txs = [...byTx.values()];
   for (const tx of txs) tx.moves.sort((a, b) => a.logIndex - b.logIndex);
   return txs.sort((a, b) => a.block - b.block || a.txIndex - b.txIndex);
+}
+
+/**
+ * The wallet's moves of a set of coins within a block range, read from
+ * the chain: `readWalletLogs`, then `movesOf`.
+ *
+ * @param {object} o  As `readWalletLogs` takes it, with `coins`, the
+ *   coins' contracts, each once.
+ * @returns {Promise<object[]>}  As `movesOf` gives them.
+ */
+async function walletMovesInWindow(o) {
+  const read = await readWalletLogs(o);
+  return movesOf(read, o.coins, o.wrappedNativeAddress, o.fromBlock, o.toBlock);
 }
 
 /**
@@ -373,7 +354,7 @@ async function walletMovesInWindow(o) {
  */
 async function nftsMintedIn(o) {
   const topics = [
-    o.ethersLib.id("Transfer(address,address,uint256)"),
+    o.ethersLib.id(_TRANSFER),
     o.ethersLib.zeroPadValue(_ZERO, 32),
     o.ethersLib.zeroPadValue(o.wallet, 32),
   ];
@@ -405,4 +386,10 @@ async function nftsMintedIn(o) {
   return out;
 }
 
-module.exports = { walletMovesInWindow, nftsMintedIn };
+module.exports = {
+  readWalletLogs,
+  movesOf,
+  sortByPlace,
+  walletMovesInWindow,
+  nftsMintedIn,
+};

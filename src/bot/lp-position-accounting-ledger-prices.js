@@ -220,4 +220,51 @@ async function priceLedgerEntries(o) {
   return tally;
 }
 
-module.exports = { priceLedgerEntries, ledgerPriceAt };
+/**
+ * What makes two entries the same move: its kind, transaction, coin and
+ * amount, and the deposit or position it names.
+ *
+ * @param {object} e  An entry.
+ * @returns {string}
+ */
+function _moveKey(e) {
+  return [
+    e.kind,
+    String(e.txHash).toLowerCase(),
+    String(e.coin).toLowerCase(),
+    e.amount,
+    e.depositTxHash ?? "",
+    e.position ?? "",
+  ].join("|");
+}
+
+/**
+ * A ledger's entries as a build from the first mint writes them, each
+ * with the price the ledger's old entry of the same move had (`_moveKey`),
+ * so a rebuild over the wallet's kept moves sends only what is new to the
+ * price services, and no figure loses its dollars meanwhile. An old entry
+ * lends its price once.
+ *
+ * @param {object[]} before  The ledger's entries as it held them.
+ * @param {object[]} after  Its entries as the build gives them.
+ * @returns {object[]}  `after`, each entry with no price taking the price
+ *   of the same move in `before`, if that had one.
+ */
+function carryPrices(before, after) {
+  const priced = new Map();
+  for (const e of before) {
+    if (typeof e.usd !== "number") continue;
+    const key = _moveKey(e);
+    if (!priced.has(key)) priced.set(key, []);
+    priced.get(key).push(e.usd);
+  }
+  return after.map((e) => {
+    if (!_unpriced(e)) return e;
+    const held = priced.get(_moveKey(e));
+    return held !== undefined && held.length > 0
+      ? { ...e, usd: held.shift() }
+      : e;
+  });
+}
+
+module.exports = { priceLedgerEntries, ledgerPriceAt, carryPrices };

@@ -2487,13 +2487,14 @@ Ledger](#lifetime-figures-from-the-ledger)).
   block has passed, it does nothing.
 - **What it reads.** Every transfer of the positions' coins into and
   out of the wallet in those blocks, and every wrap and unwrap of the
-  chain's wrapped native coin, grouped by transaction
-  (`walletMovesInWindow`, `src/bot/wallet-transfers.js`); the sender of
-  each transaction that may be a deposit; the NFTs minted in a block no
-  record covers yet; and the wallet's balance of each coin at the block
-  it builds to. The balance, less what the transactions read brought in,
-  less the ledgers and the deposits that wait, is the coins in no ledger
-  where the build starts.
+  chain's wrapped native coin, grouped by transaction (`movesOf`,
+  `src/bot/wallet-transfers.js`), from the wallet's moves kept in the
+  scan cache (**The wallet's kept moves**, below); the sender of each
+  transaction that may be a deposit, kept there too; the NFTs minted in
+  a block no record covers yet; and the wallet's balance of each coin at
+  the block it builds to. The balance, less what the transactions read
+  brought in, less the ledgers and the deposits that wait, is the coins
+  in no ledger where the build starts.
 - **It builds from the first mint when the files are not whole.** That
   is when a managed position has no ledger, or a ledger marked to be
   built again (`rebuildRequested`), when the wallet has no file of
@@ -2503,7 +2504,12 @@ Ledger](#lifetime-figures-from-the-ledger)).
   unmarked. So it is at the first build, when a position is first
   managed, after Reload Current Position, when a position managed again
   finds its ledger marked, and after a write that was cut short between
-  two files.
+  two files. It reads from the chain only the blocks the wallet's kept
+  moves do not hold, none once they hold the first mint, and re-runs the
+  rules over the rest; each entry that comes out the same as one the
+  ledger held keeps that entry's price (`carryPrices`,
+  `src/bot/lp-position-accounting-ledger-prices.js`), so only what is
+  new goes to the price services.
 - **The one wait.** A managed position nothing records yet cannot be
   described, and no ledger of the wallet is built while there is one: a
   ledger built without it would count its coins as nobody's. That is a
@@ -2547,8 +2553,10 @@ Two other steps change a ledger's file:
   again (`markLedger`, from `_performReset`, `src/bot/reload-position.js`):
   a request, so nothing is cleared before its replacement exists. The
   scan it starts then builds every ledger of the wallet again from the
-  blockchain, and writes this one unmarked. A Rebalance entry's figures
-  are never finished from a marked ledger.
+  first mint, over the wallet's kept moves, naming each entry's NFT from
+  the pool's history it has just read again, and writes this one
+  unmarked. A Rebalance entry's figures are never finished from a marked
+  ledger.
 
 Nothing in the build may stop a scan pass. A read of the chain that
 fails drops the build with a warning, and the ledgers stand as they
@@ -2557,18 +2565,48 @@ cannot be read stops the build too, and is left as it is: it is told as
 a file failure, and LP Ranger never replaces a damaged ledger by
 itself.
 
-A build that reads on costs two log reads for each coin, one for the
-transfers in and one for the transfers out, two more when the wrapped
-native coin is one of them, and one balance read for each coin, over
-the blocks since the last build. A build from the first mint reads the
-same over the wallet's whole history since that mint, chunked as every
-log read is, which takes hours on a long history at the shipped request
-pace. Each transaction that may be a deposit costs one more read, for
-its sender, and each block whose mints no record covers yet one more,
-for its mints.
+**The wallet's kept moves** (`openWalletMoves`,
+`src/bot/wallet-moves-cache.js`). What the blockchain recorded never
+changes, so the wallet's moves are read once and kept in the scan cache,
+in one file for each chain and wallet (`wallet-moves-cache-<cache
+tag>-<wallet>.json`, its key from the chain and the wallet), shared by
+every position of the wallet. The read asks for the wallet alone, of no
+contract (`readWalletLogs`, `src/bot/wallet-transfers.js`): one query
+for every transfer into it, one for every transfer out, and one for the
+wrapped native coin's wraps and unwraps, so three log reads for each
+stretch of blocks (`getLogsChunkSize`), whatever the number of coins. It
+keeps every coin's moves and every NFT's, managed or not: a position
+managed later finds its coins' moves already kept. An ERC-20 coin's
+transfer has three topics and its amount in its data, an NFT's its id as
+a fourth topic; a log of neither shape, or whose data is no amount, as a
+token sent unasked can emit, is left out rather than fail the read.
 
-So a position whose pass runs a build from the first mint, or waits for
-one, makes no rebalance or compound for that long.
+The file records the one unbroken run of blocks it covers. A build that
+asks for blocks past its end reads only those, and one that asks for
+blocks before its start, as when a position older than every other is
+first managed, reads only those. A long read is kept as it goes, 50
+stretches at a time, so a read that fails, on a timeout or an
+endpoint's expired certificate, loses only the run it was on, and the
+next build goes on from there; how a read retries is unchanged. The
+senders the build looks up are kept with the moves, since a sender never
+changes. A file of another key is not used; one that cannot be read is
+told as every file failure is. `npm run clear-blockchain-scan-cache`
+removes it with the other scan caches, and the scan cache transfer tool
+carries it.
+
+So a build that reads on costs three log reads over the blocks since the
+last build, one balance read for each coin, one read for the sender of
+each transaction that may be a deposit and is not kept yet, and one for
+each block whose mints no record covers yet. A build from the first mint
+costs the same once the kept moves hold the first mint: the rules re-run
+over them, in seconds. Only the first read of the wallet's history, at
+the very first build or after the scan cache is cleared, reads every
+block from the earliest first mint, chunked as every log read is: three
+log reads for each stretch, at the shipped request pace (one request
+every `globalRPCRequestRateIntervalMS`, 222 ms).
+
+A position whose pass runs a build, or waits for one, makes no
+rebalance or compound for that long.
 
 The log says what each build did:
 
@@ -2577,7 +2615,11 @@ The log says what each build did:
 [ledgers] pulsechain wallet 0x1111…111: the LP Position Accounting Ledgers wait for NFT #157149 ⭐🌵🐎: its history has not been read yet; its first scan pass reads it
 [ledgers] pulsechain wallet 0x1111…111: a ledger changed while the LP Position Accounting Ledgers were being built, so nothing was written; the next scan pass builds them
 [ledgers] pulsechain wallet 0x1111…111: the LP Position Accounting Ledgers were not built, and stand as they were until the next scan: <the cause>
+[ledgers] pulsechain wallet 0x1111…111: its moves are kept from block 26028850 to block 26478849
 ```
+
+The last is written after each run of a read longer than one run, so a
+first read of the wallet's history shows how far it has got.
 
 ### How a Ledger Is Read and Written
 

@@ -34,10 +34,30 @@ const pad = (address) => zeroPadValue(address, 32).toLowerCase();
 /** An amount as a log's data holds it. */
 const word = (amount) => "0x" + BigInt(amount).toString(16).padStart(64, "0");
 
-/** Whether a log's topics pass a filter's: a null slot passes any. */
+/**
+ * Whether a log's topics pass a filter's, as a node matches them: a null
+ * slot passes any, and a slot that lists topics passes any of them.
+ */
 function _topicsMatch(topics, filter) {
   if (!filter) return true;
-  return filter.every((f, i) => f === null || topics[i] === f.toLowerCase());
+  return filter.every((f, i) =>
+    f === null
+      ? true
+      : (Array.isArray(f) ? f : [f]).some(
+          (one) => topics[i] === one.toLowerCase(),
+        ),
+  );
+}
+
+/**
+ * Whether a log's contract passes a filter's address, as a node matches
+ * it: none named passes any, and a list passes any it names.
+ */
+function _addressMatch(address, wanted) {
+  if (wanted === undefined || wanted === null) return true;
+  return (Array.isArray(wanted) ? wanted : [wanted]).some(
+    (one) => one.toLowerCase() === address.toLowerCase(),
+  );
 }
 
 /**
@@ -171,7 +191,7 @@ function fakeChain(wallet) {
         }
         return logs.filter(
           (l) =>
-            l.address === filter.address &&
+            _addressMatch(l.address, filter.address) &&
             l.blockNumber >= filter.fromBlock &&
             l.blockNumber <= filter.toBlock &&
             _topicsMatch(l.topics, filter.topics),

@@ -4,7 +4,8 @@
  * @file test/wallet-transfers.test.js
  * @description Every move of a set of coins into and out of a wallet in a
  *   range of blocks, grouped by transaction, in chain order
- *   (`walletMovesInWindow`, src/bot/wallet-transfers.js).
+ *   (`walletMovesInWindow`, src/bot/wallet-transfers.js), and the read
+ *   behind it of every coin and NFT the wallet moved (`readWalletLogs`).
  *
  *   The LP Position Accounting Ledgers are built from these moves: which
  *   position's coins a transaction moved is told from the coins, their
@@ -12,7 +13,11 @@
  *   has to name all three, each transaction has to hold all of its moves
  *   and no other's, and the transactions have to come in the order the
  *   blockchain made them. A wrap and an unwrap of the native coin move
- *   the wrapped coin with events of their own, and count once.
+ *   the wrapped coin with events of their own, and count once. The read
+ *   asks for the wallet alone, of no contract, so it answers every coin
+ *   and every NFT in three queries; it keeps an NFT's moves apart, and
+ *   leaves out a log that holds no amount, as a token sent unasked can
+ *   emit, rather than fail.
  *
  *   The chain is a faked one (test/helpers/ledger-chain.js), read through
  *   the real chunked reader.
@@ -20,8 +25,12 @@
 
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
+const { id, zeroPadValue } = require("ethers");
 
-const { walletMovesInWindow } = require("../src/bot/wallet-transfers");
+const {
+  walletMovesInWindow,
+  readWalletLogs,
+} = require("../src/bot/wallet-transfers");
 const { fakeChain, ZERO } = require("./helpers/ledger-chain");
 
 const WALLET = "0x1111111111111111111111111111111111111111";
@@ -219,7 +228,7 @@ describe("a wrap and an unwrap of the native coin", () => {
     );
   });
 
-  it("are not read when the wrapped native coin is none of the coins", async () => {
+  it("count for none of the coins when the wrapped native coin is none of them", async () => {
     const chain = fakeChain(WALLET);
     chain.tx(110, WALLET, [[WPLS, "wrap", 700]]);
     chain.tx(120, OWNER, [[HEX, "in", 5, OWNER]]);
@@ -230,15 +239,84 @@ describe("a wrap and an unwrap of the native coin", () => {
       txs.map((t) => t.moves.map(brief)),
       [[[HEX, "in", 5n, OWNER]]],
     );
-    // Two reads for the one coin's transfers, in and out, and none for wraps.
+  });
+
+  it("are read in one query with the unwraps, beside one query for every coin's transfers in and one for every coin's out", async () => {
+    const chain = fakeChain(WALLET);
+    await read(chain);
+    // Every coin's transfers in, every coin's out, and the wraps with the
+    // unwraps: three queries for the window, whatever the number of coins.
+    assert.equal(chain.requests.getLogs, 3);
+    const one = fakeChain(WALLET);
+    await read(one, { coins: [HEX] });
+    assert.equal(one.requests.getLogs, 3, "one coin costs the same three");
+  });
+});
+
+describe("the read of every coin and NFT the wallet moved", () => {
+  const PM = "0x6666666666666666666666666666666666666666";
+
+  it("keeps every coin's moves, asked for or not, and an NFT's apart with its contract and its id", async () => {
+    const chain = fakeChain(WALLET);
+    chain.tx(110, OWNER, [[OTHER_COIN, "in", 9, OWNER]]);
+    chain.tx(120, OWNER, [[HEX, "in", 5, OWNER]]);
+    chain.mintNft("0x" + "7a".repeat(32), 130, 4242, PM);
+
+    const read = await readWalletLogs({
+      provider: chain.provider,
+      ethersLib: chain.ethersLib,
+      wallet: WALLET,
+      fromBlock: 100,
+      toBlock: 300,
+    });
+
+    assert.deepEqual(
+      read.transfers.map((t) => [t.coin, t.dir, t.amount, t.other]),
+      [
+        [OTHER_COIN.toLowerCase(), "in", 9n, OWNER.toLowerCase()],
+        [HEX.toLowerCase(), "in", 5n, OWNER.toLowerCase()],
+      ],
+    );
+    assert.deepEqual(
+      read.nfts.map((n) => [n.contract, n.dir, n.other, n.tokenId, n.block]),
+      [[PM.toLowerCase(), "in", ZERO, "4242", 130]],
+    );
+    // Two queries for every contract's transfers; none given a wrapped coin.
     assert.equal(chain.requests.getLogs, 2);
   });
 
-  it("are read once each, beside each coin's transfers in and out", async () => {
-    const chain = fakeChain(WALLET);
-    await read(chain);
-    // Two coins, in and out, then the wraps and the unwraps.
-    assert.equal(chain.requests.getLogs, 6);
+  it("leaves out a transfer whose data holds no amount, and reads on", async () => {
+    const transfer = id("Transfer(address,address,uint256)");
+    const log = (data, block) => ({
+      address: OTHER_COIN,
+      topics: [transfer, zeroPadValue(OWNER, 32), zeroPadValue(WALLET, 32)],
+      data,
+      blockNumber: block,
+      transactionHash: "0x" + String(block).padStart(64, "0"),
+      transactionIndex: 0,
+      index: 0,
+    });
+    const provider = {
+      getBlockNumber: async () => 300,
+      async getLogs(filter) {
+        return filter.topics[2] === null
+          ? []
+          : [log("0x", 110), log("0x07", 120)];
+      },
+    };
+
+    const read = await readWalletLogs({
+      provider,
+      ethersLib: { id, zeroPadValue },
+      wallet: WALLET,
+      fromBlock: 100,
+      toBlock: 300,
+    });
+
+    assert.deepEqual(
+      read.transfers.map((t) => [t.block, t.amount]),
+      [[120, 7n]],
+    );
   });
 });
 
