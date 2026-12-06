@@ -9,17 +9,21 @@
  * GeckoTerminal, CoinGecko's api for the pools of decentralized
  * exchanges, keeps a pool's price as candles of a minute, an hour and a
  * day: each holds the pool's trades of that span, and its close is the
- * price of the last of them. `candleCloseAt` asks for one candle of one
- * size as of a moment, and gives its close when the candle is of the
- * moment's own UTC day. With the operator's CoinGecko key the same
- * request goes to CoinGecko's own api, which answers alike
- * (./coingecko-request.js).
+ * price of the last of them. `readCandleAt` asks for one candle of one
+ * size as of a moment: the newest that starts at or before it.
+ * `closeOfMomentsDay` takes its close when the candle is of the moment's
+ * own UTC day, and `candleCloseAt` does both. `lastKnownClose` takes the
+ * close of a candle of an earlier day too: the price the pool's last
+ * trade before the moment left, the last-known price. With the
+ * operator's CoinGecko key the same request goes to CoinGecko's own api,
+ * which answers alike (./coingecko-request.js).
  *
  * Which sizes are asked, and in what order among the other price
  * services, is decided by the list of past-price sources
  * (./price-sources-historical.js): the minute's candle is the pool's
- * price at the moment, and the hour's and the day's are estimates taken
- * only when no service has that.
+ * price at the moment, the hour's and the day's are estimates taken only
+ * when no service has that, and the last-known price is taken last,
+ * when no service has a price of the moment's day.
  *
  * Every request keeps to its pace, GeckoTerminal's public one or the
  * key's (./gecko-rate-limit.js), and goes through the backoff for an
@@ -88,8 +92,14 @@ function _isOfMomentsDay(candleStart, moment) {
 }
 
 /**
+ * A candle as read: the Unix second it starts at, null when the service
+ * gives none, and its USD close, 0 when there is none.
+ * @typedef {{start: (number|null), close: number}} Candle
+ */
+
+/**
  * Read one candle of one size for a past moment: the newest that starts
- * at or before the moment, and only when it is of the moment's UTC day.
+ * at or before the moment, of whatever day.
  *
  * GeckoTerminal lists a candle under the Unix second it starts at, and
  * answers `before_timestamp` with the newest candles that start at or
@@ -98,32 +108,22 @@ function _isOfMomentsDay(candleStart, moment) {
  * pool traded. For the minute's size that is the pool's last trade at or
  * before the moment, so its close is the pool's price at the moment. The
  * hour's candle and the day's also hold the trades that came after the
- * moment in that hour or day, so their closes are estimates of it.
- *
- * The candle returned can be of an earlier day, for a pool that had not
- * traded yet on the moment's day, and its dollar figures are that earlier
- * day's; it is not used, and 0 is returned as for no candle. The day is
- * read from the candle's own start, so the price does not rest on how
- * the service counts its bound.
+ * moment in that hour or day, so their closes are estimates of it. For a
+ * pool that had not traded yet on the moment's day, the candle is of an
+ * earlier day, and its dollar figures are that day's.
  *
  * A request GeckoTerminal still refuses after the retries, answers with
- * an error status, or that fails on the way also returns 0, so the
- * caller goes on to the next source as it does for no candle.
+ * an error status, or that fails on the way reads as no candle, so the
+ * caller goes on to the next source as it does for none.
  *
  * @param {string} poolAddress  V3 pool contract address.
  * @param {number} timestamp    Unix seconds for the target moment.
  * @param {'base'|'quote'} token Which pool token to price.
  * @param {string} network      GeckoTerminal network identifier.
  * @param {'day'|'hour'|'minute'} timeframe  Candle granularity.
- * @returns {Promise<number>}  USD close price (0 if unavailable).
+ * @returns {Promise<Candle>}
  */
-async function candleCloseAt(
-  poolAddress,
-  timestamp,
-  token,
-  network,
-  timeframe,
-) {
+async function readCandleAt(poolAddress, timestamp, token, network, timeframe) {
   const moment = Math.floor(timestamp);
   const path =
     `/networks/${network}` +
@@ -161,17 +161,97 @@ async function candleCloseAt(
       replyForLog(res.reply),
     );
   }
-  if (res.close > 0 && !_isOfMomentsDay(res.start, moment)) {
+  return { start: res.start, close: res.close };
+}
+
+/**
+ * A candle's close when the candle is of the moment's own UTC day, the
+ * day read from the candle's own start, so the price does not rest on
+ * how the service counts its bound; 0 for a candle of an earlier day,
+ * or one that does not say when it starts, as for no candle.
+ *
+ * @param {Candle} candle  As `readCandleAt` read it.
+ * @param {number} timestamp  Unix seconds of the moment.
+ * @param {'day'|'hour'|'minute'} timeframe  The candle's size, for the
+ *   log line.
+ * @param {string} poolAddress  For the log line.
+ * @returns {number}
+ */
+function closeOfMomentsDay(candle, timestamp, timeframe, poolAddress) {
+  const moment = Math.floor(timestamp);
+  if (candle.close > 0 && !_isOfMomentsDay(candle.start, moment)) {
     log.info(
       "[price-fetcher] GeckoTerminal OHLCV %s pool=%s ts=%d: the newest candle (start=%s) is not of that UTC day — not used",
       timeframe,
       poolAddress,
       moment,
-      res.start ?? "none given",
+      candle.start ?? "none given",
     );
     return 0;
   }
-  return res.close;
+  return candle.close;
 }
 
-module.exports = { candleCloseAt, _isOfMomentsDay };
+/**
+ * The pool's last-known price at a moment: the close of the newest
+ * candle that starts at or before it, of whatever day. A pool's price
+ * moves only with a trade, so its last trade before the moment set the
+ * price it still held then. Its dollar figure is the one of that trade's
+ * day. 0 when the pool never traded before the moment, and for a candle
+ * that does not say when it starts, which cannot be placed before it.
+ *
+ * @param {Candle} candle  As `readCandleAt` read it.
+ * @param {number} timestamp  Unix seconds of the moment.
+ * @param {string} poolAddress  For the log line.
+ * @returns {number}
+ */
+function lastKnownClose(candle, timestamp, poolAddress) {
+  const moment = Math.floor(timestamp);
+  const placed =
+    candle.start !== null && Number.isFinite(moment) && candle.start <= moment;
+  if (!(candle.close > 0) || !placed) return 0;
+  log.info(
+    "[price-fetcher] GeckoTerminal OHLCV pool=%s ts=%d: the pool's last-known price, the close of %s, is taken",
+    poolAddress,
+    moment,
+    new Date(candle.start * 1000).toISOString().slice(0, 10),
+  );
+  return candle.close;
+}
+
+/**
+ * Read one candle of one size for a past moment, and take its close
+ * when it is of the moment's UTC day (`readCandleAt`,
+ * `closeOfMomentsDay`).
+ *
+ * @param {string} poolAddress  V3 pool contract address.
+ * @param {number} timestamp    Unix seconds for the target moment.
+ * @param {'base'|'quote'} token Which pool token to price.
+ * @param {string} network      GeckoTerminal network identifier.
+ * @param {'day'|'hour'|'minute'} timeframe  Candle granularity.
+ * @returns {Promise<number>}  USD close price (0 if unavailable).
+ */
+async function candleCloseAt(
+  poolAddress,
+  timestamp,
+  token,
+  network,
+  timeframe,
+) {
+  const candle = await readCandleAt(
+    poolAddress,
+    timestamp,
+    token,
+    network,
+    timeframe,
+  );
+  return closeOfMomentsDay(candle, timestamp, timeframe, poolAddress);
+}
+
+module.exports = {
+  candleCloseAt,
+  readCandleAt,
+  closeOfMomentsDay,
+  lastKnownClose,
+  _isOfMomentsDay,
+};

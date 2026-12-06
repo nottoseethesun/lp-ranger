@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: feedback
   originSessionId: 35edc9ed-ea8c-4ae2-b7a2-7bb7baface35
-  modified: 2026-12-02T18:47:03.940Z
+  modified: 2026-12-05T23:29:49.949Z
 ---
 
 LP Ranger knows the time of a transaction, so what it wants from a price
@@ -28,3 +28,24 @@ for its exact price at the block.
 moment first, and by the operator's ranking within each closeness. Do not
 describe a service by its candles when the question is what price it
 gives for a moment. Related: [[feedback_price_service_order]].
+
+## Past the day's close: the last-known price
+
+When no service has a price of the moment's day, take the last-known
+good price before the moment: the close of the pool's newest day candle
+before it (the fourth step, `lastKnown`, src/bot/price-sources-historical.js).
+Only a pool that never traded before the moment gives no price, and for
+a first deposit the operator has Edit Initial Deposit.
+
+**Why:** the user, 2026-12-05: "For accounting purposes, where there is
+no price, LP Ranger should take the last-known good price, working
+backwards from the current day. If there is no price ever before, then
+the manual Edit Initial Deposit feature is there for that case." Then:
+"We do need a price though in order for the rebalance entries in the
+Activity Log to make sense." Found on a pool with no trade on the day a
+position closed: its past period went unpriced at every retry.
+
+**How to apply:** never drop a figure for want of a candle of the
+moment's own day; the last-known price stands. Within one lookup the day
+candle is asked for once, and the day's-close step and this one read
+that answer ("fetch once", [[feedback_no_duplication]]).

@@ -103,13 +103,13 @@ Durable knowledge **not derivable from the code**: the rules for HOW to work (`f
 - [never hard-code a chain](feedback_never_hard_code_a_chain.md) — Chain facts live in chains.json, no fallbacks
 - [module self-announcement](feedback_module_self_announcement.md) — A module announces itself from its own start, never its load
 - [price service order](feedback_price_service_order.md) — Every price lookup follows the operator's two rankings; no lookup has an order of its own
-- [price at the minute first](feedback_price_at_the_minute_first.md) — A past price is the price at the minute; candles and estimates only when no service has it
+- [price at the minute first](feedback_price_at_the_minute_first.md) — A past price is the price at the minute; candles and estimates only when no service has it; past the day's close, the last-known price, never none
 - [re-use crypto-price-fetchers](feedback_reuse_crypto_price_fetchers.md) — Key handling and price clients: look in the user's shared repository first
 - [multiline comment style](feedback_multiline_comment_style.md) — `/*-` alone, text, `*/` alone; never stacked `//`
 - [JSDoc style](feedback_jsdoc_style.md) — One flowing argument: what, how, how it integrates
 - [never compact code](feedback_never_compact_code.md) — Extract a file; don't compress to fit max-lines
 - [no delay patches](feedback_no_delay_patches.md) — Never setTimeout where flow control belongs
-- [leave scan scheduling alone](feedback_leave_scan_scheduling_alone.md) — A pass cancels the next check; never optimize that
+- [leave scan scheduling alone](feedback_leave_scan_scheduling_alone.md) — A pass cancels the next check; never optimize that, nor the retries on an rpc certificate error
 - [no duplication](feedback_no_duplication.md) — Fetch once, pass it down; share the pure part
 - [no computation in params](feedback_no_computation_in_params.md) — Hoist any await/lookup out of an argument
 - [no extra state](feedback_no_extra_state.md) — No new tracker/Map/flag when existing state can serve

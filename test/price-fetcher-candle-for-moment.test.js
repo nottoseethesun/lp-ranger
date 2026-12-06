@@ -9,8 +9,11 @@
  *   day's, and it takes the first that starts on the moment's UTC day.
  *   So the price is that of the last trade before the moment that day;
  *   where the pool had not yet traded that day, the close of the
- *   moment's hour; and last, the day's close. A candle of another day is
- *   never used, and a pool with no trade that day gives no price.
+ *   moment's hour; then the day's close. Where the pool did not trade on
+ *   the moment's day at all, the price is the last-known one: the close
+ *   of the last day it traded before the moment, read from the same day
+ *   candle, with no request more. A pool that never traded before the
+ *   moment gives no price.
  *
  *   A candle size GeckoTerminal answers with an error, or cannot be asked
  *   for, is passed over like one that holds no candle of that day, and
@@ -40,7 +43,7 @@ const { _setSinkForTests } = require("../src/lib/log");
 
 const config = require("../src/lib/config");
 const { fetchHistoricalPriceGecko } = require("../src/bot/price-fetcher");
-const { candleCloseAt } = require("../src/bot/gecko-candles");
+const { candleCloseAt, lastKnownClose } = require("../src/bot/gecko-candles");
 const { getHistoricalPrice } = require("../src/bot/price-cache");
 const {
   _resetForTest: _resetGeckoRateLimit,
@@ -118,7 +121,7 @@ afterEach(() => {
   services = undefined;
 });
 
-describe("a past moment's GeckoTerminal price is from its own UTC day", () => {
+describe("a past moment's GeckoTerminal price is from its own UTC day, else the last known", () => {
   it("takes the minute candle the moment falls in, with one request", async () => {
     serveCandles({
       minute: [
@@ -191,14 +194,34 @@ describe("a past moment's GeckoTerminal price is from its own UTC day", () => {
     );
   });
 
-  it("gives no price when the pool did not trade on the moment's day", async () => {
+  it("takes the last-known price, the close of the last day the pool traded, when it did not trade on the moment's day", async () => {
+    /*-
+     *  A Rebalance entry's figures in the Activity Log need a price, and
+     *  the pool's price moved only with a trade, so its last trade before
+     *  the moment set the price it held then. The day candle the day's
+     *  close was read from is that candle: no request more.
+     */
     serveCandles({
-      minute: [candle("2026-09-01T23:58:00Z", 9)],
-      hour: [candle("2026-09-01T23:00:00Z", 9)],
+      minute: [candle("2026-08-30T23:58:00Z", 9)],
+      hour: [candle("2026-08-30T23:00:00Z", 9)],
       day: [
-        candle("2026-09-01T00:00:00Z", 9),
+        candle("2026-08-29T00:00:00Z", 7),
+        candle("2026-08-30T00:00:00Z", 9),
         candle("2026-09-03T00:00:00Z", 3),
       ],
+    });
+    assert.strictEqual(await priceAt(MOMENT), 9);
+    assert.deepStrictEqual(
+      baseRequests(),
+      asked(MOMENT, "minute", "hour", "day"),
+    );
+  });
+
+  it("gives no price when the pool never traded before the moment", async () => {
+    serveCandles({
+      minute: [candle("2026-09-02T09:00:00Z", 3)],
+      hour: [candle("2026-09-02T09:00:00Z", 3)],
+      day: [candle("2026-09-03T00:00:00Z", 3)],
     });
     assert.strictEqual(await priceAt(MOMENT), 0);
     assert.deepStrictEqual(
@@ -280,6 +303,30 @@ describe("a candle that cannot be placed on the moment's day is not used", () =>
     answerWith([MOMENT, 1, 1, 1, 7, 1]);
     assert.strictEqual(
       await candleCloseAt(pool, NaN, "base", NETWORK, "minute"),
+      0,
+    );
+  });
+
+  it("takes as the last-known price only a candle placed at or before the moment", () => {
+    const daysBefore = MOMENT - 3 * 86400;
+    assert.strictEqual(
+      lastKnownClose({ start: daysBefore, close: 7 }, MOMENT, pool),
+      7,
+    );
+    assert.strictEqual(
+      lastKnownClose({ start: null, close: 7 }, MOMENT, pool),
+      0,
+    );
+    assert.strictEqual(
+      lastKnownClose({ start: MOMENT + 60, close: 7 }, MOMENT, pool),
+      0,
+    );
+    assert.strictEqual(
+      lastKnownClose({ start: daysBefore, close: 7 }, NaN, pool),
+      0,
+    );
+    assert.strictEqual(
+      lastKnownClose({ start: daysBefore, close: 0 }, MOMENT, pool),
       0,
     );
   });

@@ -926,7 +926,7 @@ paid in, is priced through `fetchHistoricalTokenPriceUsd()`.
 
 LP Ranger knows the moment of the transaction, so it wants the price at
 that minute, and takes a coarser one only when no service has it. A
-lookup goes in three steps. Within a step it asks the services in the
+lookup goes in four steps. Within a step it asks the services in the
 operator's order, and stops at the first price above zero:
 
 1. **The price at the minute.** CoinGecko gives the close of the pool's
@@ -941,6 +941,17 @@ operator's order, and stops at the first price above zero:
    record, when it is within six hours of the moment.
 3. **The day's closing price**, only when no service has an estimate:
    the close of the pool's day candle.
+4. **The last-known price**, only when no service has a price of the
+   moment's day: the close of the pool's newest day candle before the
+   moment, of the last day it traded. A pool's price moves only with a
+   trade, so its last trade before the moment set the price it still
+   held then, valued in dollars as of that day. A figure needs a price,
+   as a Rebalance entry's in the Activity Log does, and this is the last
+   one known. The day candle is asked for once per lookup, and the third
+   step and this one read the same answer (`dayCandle`,
+   [`src/bot/price-sources-historical.js`](../src/bot/price-sources-historical.js)).
+   A pool that never traded before the moment gives no price; a
+   position's first deposit then has Edit Initial Deposit.
 
 A pool's candles are the same from GeckoTerminal, asked with no key, and
 from CoinGecko's own api, asked with one.
@@ -1000,17 +1011,20 @@ match the Uniswap v3 `token0`/`token1` ordering:
   under the Unix second it starts at. Asked for one candle with
   `before_timestamp` set to a moment, it answers with the newest candle
   that starts at or before that second. Each size is asked as of the
-  block's own time (`candleCloseAt`, `src/bot/gecko-candles.js`), the
+  block's own time (`readCandleAt`, `src/bot/gecko-candles.js`), the
   minute's candle at the first step, the hour's at the second and the
-  day's at the third, and a candle is used only when it starts on the
-  block's UTC day:
+  day's at the third, and at those steps a candle is used only when it
+  starts on the block's UTC day (`closeOfMomentsDay`):
   - The minute's candle is the pool's last trade before the block, so a
     pool that had traded that day answers in one request.
   - Where the pool had not yet traded that day, as at a mint made before
     its first swap, the minute's candle is an earlier day's and is not
     used. The hour's candle, and then the day's, also hold the trades
-    that came after the block. The day's close is the last resort.
-  - A pool with no trade on that UTC day gives no price.
+    that came after the block, so their closes are estimates.
+  - A pool with no trade on that UTC day is priced at the fourth step
+    from the day candle the third step read, an earlier day's: the
+    last-known price (`lastKnownClose`). A pool with no trade before the
+    block gives no price.
   - A size GeckoTerminal still refuses after the retries, answers with
     an error status, or that fails on the way is passed over like one
     that holds no candle, and the lookup goes on. A coarser price of the

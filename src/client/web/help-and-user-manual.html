@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>LP Ranger User Manual</title>
   <link rel="icon" type="image/png" href="images/favicon.png">
-  <link rel="stylesheet" href="/css/style.css?v=1796505542266">
-  <link rel="stylesheet" href="/css/9mm-pos-mgr.css?v=1796505542266">
-  <link rel="stylesheet" href="/css/fonts.css?v=1796505542266">
-  <link rel="stylesheet" href="/css/help.css?v=1796505542266">
-  <script src="/dist/manual-figures.js?v=1796505542266" defer></script>
+  <link rel="stylesheet" href="/css/style.css?v=1796518185180">
+  <link rel="stylesheet" href="/css/9mm-pos-mgr.css?v=1796518185180">
+  <link rel="stylesheet" href="/css/fonts.css?v=1796518185180">
+  <link rel="stylesheet" href="/css/help.css?v=1796518185180">
+  <script src="/dist/manual-figures.js?v=1796518185180" defer></script>
 </head>
 <body>
   <h1>LP Ranger User Manual</h1>
@@ -427,9 +427,10 @@
       <tr><td><strong>A past price, step one: the price at the minute.</strong> The price at the minute of the transaction being valued.</td><td>Not asked.</td><td>Not asked.</td><td>Asked <span data-figure="pastPricePlaceCoingecko">first</span>: the pool&rsquo;s last trade at or before that minute.</td><td>Asked <span data-figure="pastPricePlaceDefillama">second</span>: a price it recorded within <span data-figure="defiLlamaAtTheMinute">1 minute</span> of the moment.</td><td>Asked <span data-figure="pastPricePlaceMoralis">third</span>, with a key only: its price at the transaction&rsquo;s block.</td></tr>
       <tr><td><strong>A past price, step two: an estimate near the moment.</strong> Taken only when no service has the price at the minute.</td><td>Not asked.</td><td>Not asked.</td><td>Asked <span data-figure="pastPricePlaceCoingecko">first</span>: the pool&rsquo;s price for that hour. Then, with a key only, the hourly price CoinGecko keeps of a token it lists, when one is within <span data-figure="coinGeckoListedWithin">30 minutes</span> of the moment.</td><td>Asked <span data-figure="pastPricePlaceDefillama">second</span>: a price it recorded within <span data-figure="defiLlamaEstimateWithin">6 hours</span> of the moment.</td><td>Gives none.</td></tr>
       <tr><td><strong>A past price, step three: the day&rsquo;s closing price.</strong> Taken only when no service has an estimate.</td><td>Not asked.</td><td>Not asked.</td><td>The pool&rsquo;s closing price of that day.</td><td>Gives none.</td><td>Gives none.</td></tr>
+      <tr><td><strong>A past price, step four: the last-known price.</strong> Taken only when no service has a price of that day.</td><td>Not asked.</td><td>Not asked.</td><td>The pool&rsquo;s closing price of the last day it traded before the moment.</td><td>Gives none.</td><td>Gives none.</td></tr>
     </tbody>
   </table>
-  <p>A past price values four things at the time they happened: each deposit, the current NFT at its mint, each closed period of the Per-Day P&amp;L table, and the Historical figure of an Activity Log entry rebuilt from the blockchain. A past lookup goes through its three steps in turn, and within each step it asks the services in the order shown. So a service ranked lower can still answer first: Moralis&rsquo;s price at the block is taken ahead of CoinGecko&rsquo;s price for the hour, whatever their places.</p>
+  <p>A past price values four things at the time they happened: each deposit, the current NFT at its mint, each closed period of the Per-Day P&amp;L table, and the Historical figure of an Activity Log entry rebuilt from the blockchain. A past lookup goes through its four steps in turn, and within each step it asks the services in the order shown. So a service ranked lower can still answer first: Moralis&rsquo;s price at the block is taken ahead of CoinGecko&rsquo;s price for the hour, whatever their places. The fourth step is for a pool that did not trade on the day of the moment: its price moves only with a trade, so the price its last trade left is the one it still held, and every figure gets a price. A pool that never traded before the moment gives none; for a position&rsquo;s first deposit, Edit Initial Deposit takes its value by hand.</p>
   <ul>
     <li><strong>A key.</strong> DexTools and Moralis answer only with an api key, so each is passed over until its key is saved and its <strong>Use &hellip; Key</strong> switch is on. DexScreener and DefiLlama take no key.</li>
     <li><strong>CoinGecko with and without a key.</strong> With no key, CoinGecko is asked through GeckoTerminal, its free service, which allows few requests a minute and reaches back 180 days. With a key saved and switched on, the same requests go to CoinGecko itself, at the faster pace of the key&rsquo;s plan, and CoinGecko also gives the hourly price it keeps of a token it lists.</li>
