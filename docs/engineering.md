@@ -6204,6 +6204,16 @@ permanently disable the escape hatch.
    poll that clears the move ends. The returned promise is dropped so
    the HTTP response does not wait on a scan that runs for minutes to
    hours.
+
+   Step 5 also clears the HODL baseline and asks for fresh prices
+   (`_needsPriceRevalue`). The scan's pass, finding no baseline, reads it
+   from the chain as a position's start does (`initHodlBaseline`), before
+   its Lifetime scan prices it afresh (`_readsBaseline`,
+   `src/bot/bot-recorder.js`); once the pass succeeds the request is
+   cleared, so no later pass reads it. Without it the Current panel's
+   APR, its dates and the position's age would show dashes, its IL/G
+   would be blank, and the Impermanent Loss Guard would have nothing to
+   measure against until the next start.
 7. Respond `200 { ok: true, message: "Reload started", liveKey }`.
 
 **Not called by any bot code path.** Reserved for the user's escape

@@ -15,7 +15,10 @@
  *   written to it, and a stand-in for the build of the wallet's LP
  *   Position Accounting Ledgers, the lifetime scan's first step, which
  *   records each build and answers that the ledgers are up to date (its
- *   own tests are test/lp-position-accounting-ledger-build*.test.js).
+ *   own tests are test/lp-position-accounting-ledger-build*.test.js), and
+ *   a stand-in for the read of the HODL baseline from the chain, which
+ *   records each read and puts a baseline on the bot state as the real
+ *   one does (src/bot/hodl-baseline.js).
  *
  *   What the stand-ins saw is kept on `run`, one object that every
  *   `load` empties and fills again, so a test file reads it by name.
@@ -82,6 +85,16 @@ function scannedChain() {
 /** What the stand-ins saw in the pass the last `load` made ready. */
 const run = {};
 
+/** The HODL baseline the stand-in for its read from the chain gives. */
+const READ_BASELINE = Object.freeze({
+  entryValue: 1177.33,
+  hodlAmount0: 538689.3912,
+  hodlAmount1: 1170888.7286,
+  mintDate: "2026-11-22",
+  mintTimestamp: 1795390315,
+  mintGasWei: "0",
+});
+
 /**
  * Load `_scanAndReconstruct` with the pass's surroundings stubbed.
  *
@@ -105,6 +118,7 @@ function load(mode) {
     epochError: null,
     cacheWrites: [],
     ledgerBuilds: [],
+    baselineReads: [],
   });
   let failures = mode.failReads || 0;
   const stubs = {
@@ -114,8 +128,28 @@ function load(mode) {
         return mode.ledgers ?? { upToDate: true };
       },
     },
+    "./hodl-baseline": {
+      initHodlBaseline: async (provider, ethersLib, pos, botState, update) => {
+        run.baselineReads.push({
+          provider,
+          ethersLib,
+          tokenId: pos.tokenId,
+          botState,
+          revaluedBefore: state.baselineRevalued,
+        });
+        botState.hodlBaseline = { ...READ_BASELINE };
+        update({ hodlBaseline: botState.hodlBaseline });
+      },
+    },
     "./rebalancer-pools": {
-      getPoolState: async () => ({ poolAddress: "0xPOOL" }),
+      /*- With the coins' decimals, as the real pool state gives them and
+       *  `position()` holds them: a full rescan that classifies compounds,
+       *  as after Reload Current Position, checks them first. */
+      getPoolState: async () => ({
+        poolAddress: "0xPOOL",
+        decimals0: 18,
+        decimals1: 18,
+      }),
     },
     "./pool-scanner": {
       scanPoolHistory: async (_p, _e, opts) => {
@@ -236,6 +270,7 @@ module.exports = {
   WALLET,
   SAVED,
   COUNTED,
+  READ_BASELINE,
   waitingChain,
   scannedChain,
   run,

@@ -89,6 +89,8 @@ function _resetBotState(state) {
   state.compoundedAmount1 = null;
   state.nftCompoundedAmountsByTokenId = {};
   state.nftGasWeiByTokenId = {};
+  /*- Read again from the chain by the scan this reload starts, asked for
+   *  fresh prices above (`_readsBaseline`, src/bot/bot-recorder.js). */
   state.hodlBaseline = null;
   state.lifetimeHodlAmounts = null;
 }

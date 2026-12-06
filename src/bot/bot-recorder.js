@@ -29,6 +29,7 @@ const { clearLpPositionCache } = require("./lp-position-cache");
 const { buildUpdatePatch } = require("./bot-recorder-patch");
 const { coinDecimals } = require("./coin-decimals");
 const { updateHodlBaseline } = require("./bot-recorder-baseline");
+const { initHodlBaseline } = require("./hodl-baseline");
 const { duration } = require("../lib/help-figures");
 const {
   hasCompoundedTotal,
@@ -383,6 +384,27 @@ function _ledgersStep(provider, ethersLib, address, position, botState) {
   };
 }
 
+/**
+ * Whether a scan pass reads the position's HODL baseline from the chain:
+ * when the pass is asked for every figure at a fresh price and finds no
+ * baseline, as after Reload Current Position, which clears it
+ * (src/bot/reload-position.js). A position's start is the only other read
+ * of it (`initHodlBaseline`, src/bot/bot-loop.js), so without this one the
+ * Current panel's APR, its dates and the position's age show dashes, its
+ * IL/G is blank, and the Impermanent Loss Guard has nothing to measure
+ * against until the next start. Once the pass succeeds the request is
+ * cleared, so the baseline is read once, not on every pass.
+ *
+ * @param {object} botState  The position's bot state.
+ * @returns {boolean}
+ */
+function _readsBaseline(botState) {
+  if (botState === null || botState === undefined) return false;
+  const none =
+    botState.hodlBaseline === null || botState.hodlBaseline === undefined;
+  return botState._needsPriceRevalue === true && none;
+}
+
 /** Scan history and reconstruct P&L epochs under the pool lock. */
 async function _scanAndReconstruct(
   provider,
@@ -433,6 +455,16 @@ async function _scanAndReconstruct(
       }).catch((e) => log.warn("[pnl] Epoch reconstruction error:", e.message));
     },
   );
+  /*- Read before the Lifetime scan, whose last step prices it afresh, as
+   *  the Reload asks for every figure (`revalueHodlBaseline`). */
+  if (_readsBaseline(botState))
+    await initHodlBaseline(
+      provider,
+      ethersLib,
+      position,
+      botState,
+      updateState,
+    );
   await _scanLifetimePoolData(
     position,
     botState,
