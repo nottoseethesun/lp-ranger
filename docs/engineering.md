@@ -654,6 +654,21 @@ per new pool rather than per switch. Each pool is paid for once, which is
 why switching feels slow at first and quick later. Managed positions keep
 polling throughout, and the result survives a restart.
 
+The page reads an unmanaged position in two requests: its quick details
+(`POST /api/position/details`), then its pool's rebalance events and its
+figures (`POST /api/position/lifetime`), at whose end the bot marks the
+position synced. A position LP Ranger stopped managing keeps its saved
+slot, and the status answer gives a stopped slot with no bot state a
+terminal sync state (`buildStatusPositions`), so its badge does not stay
+on Syncing for good. While the page reads one, the bot marks its bot
+state not synced instead (`_markRead`, `src/bot/position-views.js`), from
+the first request's start until the read ends: when the second request
+ends or fails, or when the first finds the position closed
+(`detailsShowClosed`, `src/lib/details-show-closed.js`, the page's own
+test for asking no second request). So the badge reads Syncing while the
+page reads a stopped position, and its Manage button, which waits for
+Synced, becomes clickable when the read ends.
+
 ## USD Pricing
 
 Every USD figure is a token amount times a token price. LP Ranger asks

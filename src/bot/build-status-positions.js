@@ -135,7 +135,11 @@ function buildStatusPositions(diskConfig, posDefaults, positionMgr, cfg, deps) {
      *  until its real bot state lands in loop 1.  `status` is included
      *  for diagnostic clarity in the payload — `computeManageUI`
      *  treats undefined and "stopped" identically (both => not
-     *  running), so it does not change UI logic. */
+     *  running), so it does not change UI logic.  While the page reads
+     *  a stopped position's details, the views give it a bot state
+     *  marked not synced (`_markRead`, src/bot/position-views.js), so
+     *  loop 1 builds it and this terminal state stays out of the way
+     *  until the read ends. */
     if (posConfig.status === "stopped") {
       s.status = "stopped";
       s.rebalanceScanComplete = true;

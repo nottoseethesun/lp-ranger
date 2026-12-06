@@ -220,6 +220,29 @@ describe("buildStatusPositions — sync state for stopped (disk-only) positions"
     assert.strictEqual(out[k].status, "stopped");
     assert.strictEqual(out[k].rebalanceTimeoutMin, 180);
   });
+
+  it("a stopped position the page is reading keeps its live state's flag, so the badge reads Syncing until the read ends", () => {
+    /*- While the page reads a stopped position's details, the bot marks
+     *  its bot state not synced (src/bot/position-views.js). Loop 1
+     *  publishes that state, and loop 2's terminal state does not paint
+     *  over it. */
+    resetBotStates();
+    const k = key("161501");
+    getAllPositionBotStates().set(k, { rebalanceScanComplete: false });
+    const diskConfig = {
+      global: {},
+      positions: { [k]: { status: "stopped" } },
+    };
+    const out = buildStatusPositions(
+      diskConfig,
+      POS_DEFAULTS,
+      FAKE_POSITION_MGR,
+      FAKE_CFG,
+    );
+    resetBotStates();
+    assert.strictEqual(out[k].rebalanceScanComplete, false);
+    assert.strictEqual(out[k].status, "stopped");
+  });
 });
 
 describe("buildStatusPositions — the offset the next rebalance uses", () => {

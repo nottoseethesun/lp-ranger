@@ -142,6 +142,7 @@ drift: read one as scale, and re-derive it before citing it.
 │   ├── test-temp-folders.js      # Temp folders a test process makes (its stand-in config and scan-cache folders included): removed when it exits; npm run check removes any a stopped run left
 │   ├── composite-key.js          # Parse a position's composite key; dependency-free, shared with the util/ tools
 │   ├── plain-object.js           # Whether a value is a plain object; dependency-free, shared with the dashboard
+│   ├── details-show-closed.js    # Whether an unmanaged position's quick details show it closed (both amounts and the value zero); dependency-free, shared by the page, which then asks for no second phase, and the bot, which ends its read of a stopped position there
 │   ├── http-error-reply.js       # What a service sent back with an http error, for its log line: read from a response (JSON, else text), one line cut to 500 characters, any key the request carried taken out; an ethers error's endpoint reply too; dependency-free, shared with the dashboard, the scripts and the util/ tools
 │   ├── migrate-app-config.js     # Moves runtime files found at the project root into app-config/ and app-data/
 │   ├── config.js                 # SINGLE SOURCE OF TRUTH for all config — reads .env
@@ -362,6 +363,8 @@ drift: read one as scale, and re-derive it before citing it.
     ├── dashboard-figures-not-known.test.js # A figure the server sends as null shows a dash and no percent or APR, on the panels, the P&L dialogs, the Residual Above Threshold dialog, the IL/G popover and the residual tips; the Total Lifetime Deposit line shows the deposit Net P&L uses
     ├── dashboard-activity-filter.test.js # The Activity Log's "Current Pair Only" box: its place left of the circle-i; ticked, only the pair on screen's Rebalance and Compound entries show, new ones too; kept across a reload; the cap trims other pairs' entries first; the history pass files an entry whose status names no pool key under the pool on screen
     ├── dashboard-activity-filter-switch.test.js # With the box ticked, the status answer after a switch to a position in another pool shows that pool's entries and hides the first's, through the page's own switch and poll
+    ├── position-views-read-sync.test.js # The Sync badge of a stopped position the page reads: Syncing from the details' first request until the second ends or fails, or the first finds it closed; a running position's flag and a position with no saved slot untouched
+    ├── details-show-closed.test.js # An unmanaged position's quick details show it closed when both amounts and the value are zero
     ├── http-error-reply.test.js  # An http error's reply for its log line: JSON or text, folded onto one line, cut short, any key taken out; an ethers error with the endpoint's reply
     ├── lifetime-figures-saved.test.js # When a restart finds the Lifetime figures saved and reads nothing, and when it reports the position ready: once its ledger can give them
     ├── lp-position-accounting-ledger-prices.test.js # Each entry of money put in or taken out priced at its own block by its ledger's pool, no other kind; priced later once a price is known; nothing written to a ledger that changed meanwhile; another wallet's and a marked ledger left
