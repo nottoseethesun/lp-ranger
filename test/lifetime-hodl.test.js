@@ -4,10 +4,11 @@
  * @file test/lifetime-hodl.test.js
  * @description The Lifetime scan's results (src/bot/lifetime-hodl.js): the
  *   additions of liquidity to the chain's NFTs that another wallet paid
- *   for, each at its own block and naming its transaction. A mint, a
- *   rebalance's included, is never one: the position's LP Position
- *   Accounting Ledger counts the coins it took. And the IL/G helpers the
- *   Lifetime figures use.
+ *   for, each at its own block and naming its transaction. A mint the
+ *   wallet made, a rebalance's included, is never one: the position's
+ *   LP Position Accounting Ledger counts the coins it took. A mint another
+ *   wallet made, as for an NFT minted there and sent here, is one. And the
+ *   IL/G helpers the Lifetime figures use.
  */
 
 const { describe, it } = require("node:test");
@@ -28,20 +29,20 @@ const {
 } = require("./helpers/lifetime-hodl-fixtures");
 
 /**
- * What the tally asks to judge an addition to an NFT after its mint: the
- * position's ledger, which says whether the wallet paid for the addition
- * at block 5000 (transaction `0x1388`).
+ * What the tally asks to judge an NFT's additions: the position's
+ * ledger, which says whether the wallet paid for the addition at block
+ * 5000 (transaction `0x1388`), and that it paid for each mint.
  *
- * @param {boolean} [walletPaid]  Whether the wallet paid for it.
+ * @param {boolean} [walletPaid]  Whether the wallet paid for the addition.
  */
 function readsAdditionAt5000(walletPaid = false) {
   return {
-    walletPaid: (txHash) => {
-      assert.equal(txHash, "0x1388");
-      return walletPaid;
-    },
+    walletPaid: (txHash) => (txHash === "0x1388" ? walletPaid : true),
   };
 }
+
+/** A ledger that says the wallet paid for every addition, each mint too. */
+const WALLET_PAID_ALL = Object.freeze({ walletPaid: () => true });
 
 /** The addition at block 5000, as the tally enters it. */
 const ADDITION = Object.freeze({
@@ -89,7 +90,7 @@ describe("lifetime-hodl", () => {
   describe("computeLifetimeHodl", () => {
     const position = { tokenId: "100" };
 
-    it("enters no mint: the position's ledger counts the coins it took", async () => {
+    it("enters no mint the wallet made: the position's ledger counts the coins it took", async () => {
       const events = new Map();
       events.set("100", {
         ilEvents: [ilEvent(1000_00000000, 2000_00000000, 10)],
@@ -99,8 +100,40 @@ describe("lifetime-hodl", () => {
       const r = await computeLifetimeHodl(events, {
         rebalanceEvents: [],
         position,
+        ...WALLET_PAID_ALL,
       });
       assert.deepStrictEqual(r, { deposits: [] });
+    });
+
+    it("enters a mint another wallet made, as for an NFT minted there and sent here, at its block, saying it is the mint", async () => {
+      /*-
+       *  None of its coins passed this wallet, so no ledger of its counts
+       *  them: this entry is all the money put into the position. It says
+       *  it is the mint, so Initial Deposit for This LP, which starts
+       *  from the minted coins, does not add it again.
+       */
+      const events = new Map();
+      events.set("100", {
+        ilEvents: [ilEvent(1000_00000000, 2000_00000000, 10)],
+        collectEvents: [],
+        dlEvents: [],
+      });
+      const r = await computeLifetimeHodl(events, {
+        rebalanceEvents: [],
+        position,
+        walletPaid: () => false,
+      });
+      assert.deepStrictEqual(r.deposits, [
+        {
+          raw0: "100000000000",
+          raw1: "200000000000",
+          block: 10,
+          kind: "external",
+          txHash: "0xa",
+          tokenId: "100",
+          mint: true,
+        },
+      ]);
     });
 
     it("enters no rebalance's mint, whatever the wallet received before it", async () => {
@@ -113,6 +146,7 @@ describe("lifetime-hodl", () => {
       const r = await computeLifetimeHodl(events, {
         rebalanceEvents,
         position,
+        ...WALLET_PAID_ALL,
       });
       assert.deepStrictEqual(r, { deposits: [] });
     });

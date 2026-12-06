@@ -167,6 +167,23 @@ describe("addedByOthers", () => {
     assert.deepEqual(addedByOthers(deposits, 7), { usd: 50, fallback: true });
   });
 
+  it("adds nothing for the NFT's own mint another wallet made: its coins are the minted coins this is added to", () => {
+    /*-
+     *  An NFT minted in another wallet and sent here: the Lifetime scan
+     *  enters its mint as money put in, for Total Lifetime Deposit, and
+     *  marks it. Counted here too, Initial Deposit for This LP would hold
+     *  the minted coins twice.
+     */
+    const deposits = [
+      external({ txHash: "0xe0", usd: 900, mint: true }),
+      external(),
+    ];
+    assert.deepEqual(addedByOthers(deposits, "7"), {
+      usd: 40,
+      fallback: false,
+    });
+  });
+
   it("adds nothing for an entry not priced yet, as Total Lifetime Deposit adds nothing for it", () => {
     assert.deepEqual(addedByOthers([external({ usd: undefined })], "7"), {
       usd: 0,

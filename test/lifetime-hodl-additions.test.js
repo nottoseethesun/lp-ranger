@@ -3,7 +3,7 @@
 /**
  * @file test/lifetime-hodl-additions.test.js
  * @description How the Lifetime scan's tally judges an addition of
- *   liquidity to an NFT after its mint (`computeLifetimeHodl`,
+ *   liquidity to an NFT, its mint included (`computeLifetimeHodl`,
  *   src/bot/lifetime-hodl.js): by who paid for it, which the position's
  *   LP Position Accounting Ledger says (`walletPaid`,
  *   src/bot/lp-position-accounting-ledger-reads.js, whose own tests read
@@ -16,7 +16,9 @@
  *
  *   An addition another wallet paid for brought coins no ledger counts,
  *   since they never passed the wallet, so all of it is money put in, as
- *   an entry of its own at its own block.
+ *   an entry of its own at its own block. So is the mint of an NFT
+ *   another wallet minted and sent here; a mint the wallet made is the
+ *   ledger's.
  */
 
 const { describe, it } = require("node:test");
@@ -84,9 +86,12 @@ function sweptNft(extra = []) {
  */
 async function tally(events, o = {}) {
   const asked = [];
+  /*- The NFT's mint at block 10 (transaction `0xa`) is the wallet's,
+   *  unless a case names another payer for it. */
+  const payers = { "0xa": WALLET, ...o.payers };
   const walletPaid = (txHash, block) => {
     asked.push(txHash);
-    const payer = o.payers?.[txHash];
+    const payer = payers[txHash];
     if (payer === undefined)
       throw new Error(
         `the position's LP Position Accounting Ledger is built to block 400, short of block ${block}`,
@@ -118,7 +123,11 @@ describe("the Lifetime tally — an addition the wallet paid for", () => {
       compoundHistory: [{ txHash: "0x1F4", trigger: "auto" }],
     });
     assert.deepStrictEqual(result.deposits, []);
-    assert.deepStrictEqual(asked, []);
+    assert.deepStrictEqual(
+      asked,
+      ["0xa"],
+      "only the NFT's mint is asked about",
+    );
   });
 
   it("judges a compound the list holds without LP Ranger's mark by the position's ledger", async () => {
@@ -129,7 +138,7 @@ describe("the Lifetime tally — an addition the wallet paid for", () => {
       payers: { "0x1f4": WALLET },
     });
     assert.deepStrictEqual(result.deposits, []);
-    assert.deepStrictEqual(asked, ["0x1f4"]);
+    assert.deepStrictEqual(asked, ["0xa", "0x1f4"]);
   });
 
   it("leaves an addition soon after a drain to the rebalance, unasked", async () => {
@@ -144,7 +153,11 @@ describe("the Lifetime tally — an addition the wallet paid for", () => {
     });
     const { result, asked } = await tally(events);
     assert.deepStrictEqual(result.deposits, []);
-    assert.deepStrictEqual(asked, []);
+    assert.deepStrictEqual(
+      asked,
+      ["0xa"],
+      "only the NFT's mint is asked about",
+    );
   });
 });
 
@@ -154,6 +167,47 @@ describe("the Lifetime tally — an addition another wallet paid for", () => {
       payers: { "0x1f4": OTHER },
     });
     assert.deepStrictEqual(result.deposits, [ADDITION_ENTRY]);
+  });
+
+  it("enters the mint of an NFT another wallet minted and sent here, all of it, at its own block, saying it is the mint", async () => {
+    /*-
+     *  None of the mint's coins passed this wallet, so no ledger of its
+     *  counts them: without this entry the position has no money put in,
+     *  and its Lifetime figures could never be worked out.
+     */
+    const { result, asked } = await tally(sweptNft(), {
+      payers: { "0xa": OTHER, "0x1f4": WALLET },
+    });
+    assert.deepStrictEqual(result.deposits, [
+      {
+        raw0: "100000000000",
+        raw1: "200000000000",
+        block: 10,
+        kind: "external",
+        txHash: "0xa",
+        tokenId: "100",
+        mint: true,
+      },
+    ]);
+    assert.deepStrictEqual(asked, ["0xa", "0x1f4"]);
+  });
+
+  it("enters both the mint another wallet made and its later addition, the later one not marked as the mint", async () => {
+    const { result } = await tally(sweptNft(), {
+      payers: { "0xa": OTHER, "0x1f4": OTHER },
+    });
+    assert.deepStrictEqual(result.deposits, [
+      {
+        raw0: "100000000000",
+        raw1: "200000000000",
+        block: 10,
+        kind: "external",
+        txHash: "0xa",
+        tokenId: "100",
+        mint: true,
+      },
+      ADDITION_ENTRY,
+    ]);
   });
 
   it("enters it even when it fits within the NFT's fees", async () => {

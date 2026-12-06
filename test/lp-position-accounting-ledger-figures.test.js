@@ -184,6 +184,42 @@ describe("a current ledger's figures", () => {
     assert.equal(fallback.usedFallback, true);
   });
 
+  it("give an NFT minted in another wallet and sent here its mint as the money put in, from a ledger with no entry", () => {
+    /*-
+     *  None of the mint's coins passed this wallet, so the position's
+     *  ledger holds nothing; the Lifetime scan enters the mint as money
+     *  another wallet put in, marked as the mint (src/bot/lifetime-hodl.js),
+     *  which counts here like any other such addition.
+     */
+    writeFiles({ entries: [] });
+    const f = poll({
+      botState: {
+        lifetimeHodlAmounts: {
+          deposits: [
+            {
+              raw0: "600",
+              raw1: "400",
+              block: 10,
+              kind: "external",
+              txHash: DEPOSIT_TX,
+              tokenId: TOKEN_ID,
+              mint: true,
+              usd: 100,
+            },
+          ],
+        },
+      },
+    });
+    assert.deepEqual(f, {
+      current: true,
+      residual: { amount0: 0, amount1: 0, usd0: 0, usd1: 0, usd: 0 },
+      held: { amount0: 600, amount1: 400 },
+      depositUsd: 100,
+      usedFallback: false,
+      feesLeftUsd: 0,
+    });
+  });
+
   it("give no Total Lifetime Deposit while an entry has no price yet, and the coins all the same", () => {
     const unpriced = ENTRIES.map((e) =>
       e.kind === "goneFromWallet" ? entry("goneFromWallet", WPLS, 5) : { ...e },

@@ -9,9 +9,11 @@
  * (`lifetimeHodlAmounts.deposits` in the epoch cache): the additions of
  * liquidity to the position's NFTs that another wallet paid for, which
  * never passed the wallet, so no ledger records them
- * (src/bot/lifetime-hodl.js). The Lifetime figures add them to what the
- * ledger says was put in (src/bot/lp-position-accounting-ledger-figures.js),
- * and Initial Deposit for This LP adds the current NFT's
+ * (src/bot/lifetime-hodl.js), the mint of an NFT another wallet minted
+ * and sent here among them (`mint: true`). The Lifetime figures add them
+ * to what the ledger says was put in
+ * (src/bot/lp-position-accounting-ledger-figures.js), and Initial Deposit
+ * for This LP adds the current NFT's after its mint
  * (src/bot/current-lp-deposit.js). The Current IL/G and the Impermanent
  * Loss Guard add the wallet's coins a compound took into the NFT to the
  * coins it was minted with (`plusDeposits`, src/bot/bot-pnl-il.js).

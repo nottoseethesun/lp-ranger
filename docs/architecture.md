@@ -368,14 +368,16 @@ Three figures feed the Lifetime panel's P&L:
   **Additions another wallet paid for** (`lifetimeHodlAmounts`, worked
   out by `src/bot/lifetime-hodl.js` and kept in the pool's epoch cache,
   `app-data/scan-cache/pnl-epochs-cache.json`). An IncreaseLiquidity
-  after an NFT's mint never passes the wallet when another wallet paid
-  for it, so no ledger holds it. The position's ledger shows who paid:
-  the wallet paid when the ledger holds its coins going into the pool
-  in that transaction. Each addition another wallet paid for is a
-  deposit entry of its own, at its own block and naming its
-  transaction (`kind: "external"`), priced at that block, and the
-  holding side and Total Lifetime Deposit both add it. The scan works
-  them out again after a rebalance and at Reload Current Position.
+  never passes the wallet when another wallet paid for it, so no
+  ledger holds it: a later addition to an NFT, or the mint of an NFT
+  minted in another wallet and sent here. The position's ledger shows
+  who paid: the wallet paid when the ledger holds its coins going into
+  the pool in that transaction. Each addition another wallet paid for
+  is a deposit entry of its own, at its own block and naming its
+  transaction (`kind: "external"`, and `mint: true` for a mint),
+  priced at that block, and the holding side and Total Lifetime
+  Deposit both add it. The scan works them out again after a
+  rebalance and at Reload Current Position, and when none are saved.
 
 - **Lifetime compounded amount** (`compoundedAmount0` / `compoundedAmount1`,
   saved with the position's records in `app-data/position-records.json`) —

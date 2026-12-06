@@ -2079,10 +2079,17 @@ fees are not named (`namesNoFeesOn`, `rebuildCompounds` in
 `lifetimeScanPlan`).
 
 **Additions the Lifetime scan counts.** An addition of liquidity to a
-position NFT after its mint is money put in only when another wallet
-paid for it (`_additionsPutIn`, `src/bot/lifetime-hodl.js`). One the
-wallet paid for took coins the position's ledger already holds, as
-money put in or as its own leftovers and fees. The scan keeps each
+position NFT, its mint included, is money put in only when another
+wallet paid for it (`_additionsPutIn`, `src/bot/lifetime-hodl.js`).
+One the wallet paid for took coins the position's ledger already
+holds, as money put in or as its own leftovers and fees; so did a mint
+the wallet made, a rebalance's included. A mint another wallet made,
+as for an NFT minted in another wallet and sent here, brought coins
+that never passed this wallet, so no ledger holds them: without its
+entry such a position would have no money put in at all. Its entry
+says it is the mint (`mint: true`), so the Current panel's deposit,
+which starts from the coins the NFT was minted with, does not add it
+again (**The Current panel's deposit**, below). The scan keeps each
 addition another wallet paid for in the pool's deposit list
 (`lifetimeHodlAmounts.deposits` in the epoch cache), the only entries
 it holds. The position's LP Position Accounting Ledger decides: the
@@ -2163,7 +2170,8 @@ such addition in the pool's deposit list naming its NFT (`kind:
 "external"`, `tokenId`, `_additionsPutIn`), and the Current panel adds
 the current NFT's entries at the prices Total Lifetime Deposit gave them
 (`addedByOthers`); an entry not priced yet adds nothing, as it adds
-nothing there. The compound list holds the same addition, and the
+nothing there. Nor does the NFT's own mint when another wallet made it
+(`mint: true`): its coins are the minted coins the deposit starts from. The compound list holds the same addition, and the
 deposit leaves that entry out (`paidForByAnotherWallet`,
 `src/bot/counted-deposits.js`), so the addition counts once. Such coins
 never pass through the bot's wallet, so no ledger holds them, and the
