@@ -333,7 +333,8 @@ function _cover(state, pos, coin, amount, tx) {
  *
  * @param {object} state  From `_begin`.
  * @param {string} coin  The coin.
- * @param {bigint} need  How much left beyond the other coins.
+ * @param {bigint} need  How much left beyond the coins in no ledger.
+ * @returns {bigint}  What the deposits did not cover.
  */
 function _dropFromDeposits(state, coin, need) {
   const waiting = state.deposits.get(_lower(coin)) ?? [];
@@ -344,13 +345,17 @@ function _dropFromDeposits(state, coin, need) {
     rest -= taken;
     if (waiting[0].left === 0n) waiting.shift();
   }
+  return rest;
 }
 
 /**
  * Coins that left the wallet by a transaction that is no part of a
  * rebalance or compound: out of the coins in no ledger first, then out of
- * the ledgers, the largest holder's first, and last out of a deposit that
- * waits.
+ * the deposits that wait, the oldest first, and last out of the ledgers,
+ * the largest holder's first. Coins sent in and then swapped or sent on
+ * by hand, as to make a position the bot does not manage, are the
+ * deposit's, not a position's; a position's coins count as taken out
+ * (`goneFromWallet`) only when those cannot cover what left.
  *
  * @param {object} state  From `_begin`.
  * @param {string} coin  The coin.
@@ -358,14 +363,14 @@ function _dropFromDeposits(state, coin, need) {
  * @param {object} tx  The transaction.
  */
 function _left(state, coin, amount, tx) {
-  let rest = amount - _takeLoose(state, coin, amount);
+  const afterLoose = amount - _takeLoose(state, coin, amount);
+  let rest = _dropFromDeposits(state, coin, afterLoose);
   for (const holder of _holders(state, coin, null)) {
     if (rest <= 0n) break;
     const taken = _least(_heldBy(state, holder.key, coin), rest);
     _put(state, holder.key, _entry(state, "goneFromWallet", tx, coin, taken));
     rest -= taken;
   }
-  _dropFromDeposits(state, coin, rest);
 }
 
 /**

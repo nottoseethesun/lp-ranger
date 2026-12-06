@@ -2421,8 +2421,11 @@ Four cases follow from those rules:
   other's.
 - **Coins that arrive by hand** are in no ledger until rule 2 uses
   them. **Coins that leave by hand** come out of the coins in no ledger
-  first, then out of the ledgers, the largest holder's first
-  (`goneFromWallet`), and last out of a deposit that waits.
+  first, then out of the deposits that wait, the oldest first, and last
+  out of the ledgers, the largest holder's first (`goneFromWallet`;
+  `_left`). So coins sent in and then swapped or sent on by hand, as to
+  make a position LP Ranger does not manage, are the deposit's, and a
+  managed position sharing the coin keeps its own.
 - **A position that is no longer managed** keeps its ledger. It makes
   no move, so no swap is its own, and its coins go on leaving it as
   other positions use them.

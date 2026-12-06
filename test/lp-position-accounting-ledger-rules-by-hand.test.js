@@ -287,7 +287,7 @@ describe("coins in no ledger", () => {
     assert.deepEqual(waiting.loose, [{ coin: WPLS, amount: 30n }]);
   });
 
-  it("leave first when coins leave by hand, then the largest holder's, then the next, then a deposit", () => {
+  it("leave first when coins leave by hand, then a deposit, then the largest holder's, then the next", () => {
     const o = {
       positions: [A, B],
       entries: {
@@ -311,24 +311,45 @@ describe("coins in no ledger", () => {
     assert.deepEqual(few.waiting.loose, [{ coin: WPLS, amount: 5n }]);
     assert.equal(few.waiting.deposits[0].amount, 100n);
 
-    // 20 in no ledger, then 80 of B's, the largest holder, then 10 of A's.
+    // 20 in no ledger, then 90 of the deposit: still no ledger changes.
     const more = leaves(110n);
-    assert.deepEqual(more.entries[B.key].map(brief), [
-      ["goneFromWallet", 100, WPLS, 80, {}],
-    ]);
-    assert.deepEqual(more.entries[A.key].map(brief), [
-      ["goneFromWallet", 100, WPLS, 10, {}],
-    ]);
-    assert.equal(more.waiting.deposits[0].amount, 100n);
-
-    // Everything else, then 25 of the deposit.
-    const most = leaves(175n);
-    assert.deepEqual(holds([...o.entries[A.key], ...most.entries[A.key]]), {});
-    assert.deepEqual(holds([...o.entries[B.key], ...most.entries[B.key]]), {});
-    assert.deepEqual(most.waiting, {
-      deposits: [{ coin: WPLS, amount: 75n, txHash: hashAt(40), block: 40 }],
+    assert.deepEqual(more.entries, { [A.key]: [], [B.key]: [] });
+    assert.deepEqual(more.waiting, {
+      deposits: [{ coin: WPLS, amount: 10n, txHash: hashAt(40), block: 40 }],
       loose: [],
     });
+
+    // All of those, then 80 of B's, the largest holder, then 5 of A's.
+    const most = leaves(205n);
+    assert.deepEqual(most.entries[B.key].map(brief), [
+      ["goneFromWallet", 100, WPLS, 80, {}],
+    ]);
+    assert.deepEqual(most.entries[A.key].map(brief), [
+      ["goneFromWallet", 100, WPLS, 5, {}],
+    ]);
+    assert.deepEqual(most.waiting, { deposits: [], loose: [] });
+  });
+
+  it("leave a deposit's coins, not a position's, when coins just sent in are swapped and sent on by hand, as to make a position the bot does not manage", () => {
+    /*-
+     *  50 of WPLS arrive; 30 of them are swapped for 29 of HEX, by hand,
+     *  which no managed position holds both of; then the 20 left and the
+     *  29 go into a pool no managed position holds. All of it was the
+     *  deposit's: B, which shares WPLS, keeps its 80.
+     */
+    const { entries, waiting } = run({
+      positions: [B],
+      entries: { [B.key]: [heldBefore("201", 80)] },
+      waiting: { deposits: [], loose: [] },
+      transactions: [
+        at(100, { kind: "deposit", coin: WPLS, amount: 50n }),
+        swap(110, [WPLS, 30], [HEX, 29]),
+        at(120, { kind: "left", coin: WPLS, amount: 20n }),
+        at(121, { kind: "left", coin: HEX, amount: 29n }),
+      ],
+    });
+    assert.deepEqual(entries[B.key], [], "B's coins untouched");
+    assert.deepEqual(waiting, { deposits: [], loose: [] });
   });
 });
 
