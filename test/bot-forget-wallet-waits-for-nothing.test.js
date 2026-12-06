@@ -4,8 +4,8 @@
  * @file test/bot-forget-wallet-waits-for-nothing.test.js
  * @description The bot's `forgetWallet` (src/bot/bot-interface.js), which
  *   a Clear and a wallet import call, halts every position and forgets
- *   the key at once, waiting for nothing (the user's design, 2026-11-27:
- *   refuse, never wait). Both are refused while a rebalance or compound
+ *   the key at once, waiting for nothing (refuse, never wait). Both are
+ *   refused while a rebalance or compound
  *   is under way or a position is starting, so a check still running is
  *   only reading, and the halted loop starts no move.
  *

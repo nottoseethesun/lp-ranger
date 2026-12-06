@@ -27,9 +27,11 @@ const { historyFloorBlock } = require("./history-lookback");
 const { scanChunked, _DEFAULT_CHUNK_SIZE } = require("./get-logs-chunked");
 const { PM_ABI } = require("./pm-abi");
 const { getPoolCreationBlockCached } = require("./pool-creation-block");
+const { loadCache } = require("./event-scanner-cache");
 const {
   resolveFirstMintWithForeign,
   resolveChainFirstMint,
+  lastMintHeld,
 } = require("./event-scanner-mint-lookup");
 
 // Most seconds between a paired Transfer-out and Transfer-in.
@@ -103,10 +105,15 @@ async function fetchTimestamps(provider, blockNumbers) {
  *   2. Consecutive mints: When the rebalancer does not burn the old NFT
  *      (just removes liquidity), consecutive Transfer-in events from 0x0
  *      represent rebalances — each new mint replaces the previous position.
+ *      The first mint here replaces the last one an earlier scan read,
+ *      when the caller names it: a scan that continues from a cache does
+ *      not read that mint again.
  * @param {object[]} transfers - Sorted transfer descriptors.
+ * @param {string|null} [heldBefore] - The NFT minted last among those the
+ *   cache already holds (`lastMintHeld`), or null for none.
  * @returns {RebalanceEvent[]}
  */
-function pairTransfers(transfers) {
+function pairTransfers(transfers, heldBefore = null) {
   const results = [];
   const used = new Set();
   const ZERO = "0x0000000000000000000000000000000000000000";
@@ -141,16 +148,19 @@ function pairTransfers(transfers) {
     (t, i) => !used.has(i) && t.direction === "in" && t.from === ZERO,
   );
 
-  for (let i = 1; i < mints.length; i++) {
-    results.push({
-      index: 0,
-      timestamp: mints[i].timestamp,
-      dateStr: new Date(mints[i].timestamp * 1000).toISOString(),
-      oldTokenId: mints[i - 1].tokenId,
-      newTokenId: mints[i].tokenId,
-      txHash: mints[i].txHash,
-      blockNumber: mints[i].blockNumber,
-    });
+  let replaced = heldBefore;
+  for (const mint of mints) {
+    if (replaced !== null)
+      results.push({
+        index: 0,
+        timestamp: mint.timestamp,
+        dateStr: new Date(mint.timestamp * 1000).toISOString(),
+        oldTokenId: replaced,
+        newTokenId: mint.tokenId,
+        txHash: mint.txHash,
+        blockNumber: mint.blockNumber,
+      });
+    replaced = mint.tokenId;
   }
 
   results.sort((a, b) => a.timestamp - b.timestamp);
@@ -293,61 +303,6 @@ async function resolveFromBlock(
 }
 
 /**
- * Load cached scan results and determine where to resume scanning.
- * @param {object|null} cache
- * @param {string}      cacheKey
- * @param {number}      fromBlock
- * @returns {Promise<{cachedEvents: RebalanceEvent[], scanFrom: number}>}
- */
-async function loadCache(cache, cacheKey, fromBlock) {
-  if (!cache) return { cachedEvents: [], scanFrom: fromBlock };
-  const cached = await cache.get(cacheKey);
-  if (cached && cached.events && cached.lastBlock) {
-    /*- Schema migration: caches written before mintSchemaVersion 2
-     *  (introduced with the "oldest-NFT true-mint" enhancement on the
-     *  `enhanced-lifetime-days-detection` branch) can carry a
-     *  `firstMintTimestamp` that reflects only the earliest DIRECT mint
-     *  and misses any foreign-minted NFT that arrived by Transfer from
-     *  another wallet.  A pool whose oldest resident NFT was minted
-     *  elsewhere would end up with `poolFirstMintDate` set to the
-     *  latest rebalance's arrival, and Lifetime Days would collapse
-     *  (e.g. showing "1.23 days" for a year-old position — reported by
-     *  user 2026-07-18).  Rather than trust the stale first-mint
-     *  fields on an old-schema cache, drop the whole entry and force a
-     *  full re-scan from `fromBlock`.  New caches are re-stamped with
-     *  `mintSchemaVersion: 2` on write so subsequent runs remain
-     *  incremental. */
-    if (cached.mintSchemaVersion !== 2) {
-      log.info(
-        "[event-scanner] mintSchemaVersion migration: dropping old-schema cache (%s events, firstMintTs=%s) — forcing full re-scan from block %d",
-        cached.events?.length ?? 0,
-        cached.firstMintTimestamp ?? "null",
-        fromBlock,
-      );
-      return { cachedEvents: [], scanFrom: fromBlock };
-    }
-    const evts = cached.events;
-    if (cached.firstMintTimestamp)
-      evts.firstMintTimestamp = cached.firstMintTimestamp;
-    if (cached.firstMintBlockNumber)
-      evts.firstMintBlockNumber = cached.firstMintBlockNumber;
-    /*- Absent on caches written before this field existed.  Consumers
-     *  treat a missing id as "cannot attribute the first mint" and fall
-     *  back to reading it from chain, so an old cache degrades rather
-     *  than mis-attributing. */
-    if (cached.firstMintTokenId)
-      evts.firstMintTokenId = cached.firstMintTokenId;
-    if (cached.chainFirstTokenId) {
-      evts.chainFirstTokenId = cached.chainFirstTokenId;
-      evts.chainFirstMintBlock = cached.chainFirstMintBlock;
-      evts.chainFirstMintTimestamp = cached.chainFirstMintTimestamp;
-    }
-    return { cachedEvents: evts, scanFrom: cached.lastBlock + 1 };
-  }
-  return { cachedEvents: [], scanFrom: fromBlock };
-}
-
-/**
  * Scan all chunks in a block range.
  * @param {object} contract
  * @param {string} walletAddress
@@ -464,7 +419,9 @@ async function _filterByPool(
  * @param {string} walletAddress  @param {string} positionManagerAddress
  * @param {RebalanceEvent[]} cachedEvents  Previously cached events.
  * @param {object} poolFilter  { poolToken0, poolToken1, poolFee } or all nulls.
- * @returns {Promise<{merged: RebalanceEvent[], firstMintTimestamp: number|null}>}
+ * @returns {Promise<{merged: RebalanceEvent[]}>}  With the first-mint
+ *   fields of `resolveFirstMintWithForeign` (`firstArrivalBlock` among
+ *   them) and of `resolveChainFirstMint`, which are also hung on `merged`.
  */
 async function _processRawEvents(
   provider,
@@ -501,10 +458,15 @@ async function _processRawEvents(
     (t) => t.direction === "in" && t.from === ZERO,
   );
   const newOuts = transfers.filter((t) => t.direction === "out");
-  const paired = pairTransfers(transfers);
-  /*- Diagnostic: surface when a new mint landed but produced no pair
-   *  (e.g. a single drain+mint rebalance whose prior mint lives only
-   *  in cachedEvents, so Pass 2's mints[i-1] context is missing). */
+  /*-
+   *  The mint before this window's first is not among its transfers when
+   *  the scan continues from a cache, so the cache names it. Without it a
+   *  rebalance this install did not make itself was never listed.
+   */
+  const heldBefore = lastMintHeld(cachedEvents, transfers);
+  const paired = pairTransfers(transfers, heldBefore);
+  /*- Diagnostic: surface when a new mint landed but produced no pair,
+   *  as the chain's first mint does: no NFT came before it. */
   log.info(
     "[event-scanner] new transfers in window: mints=%d outs=%d → paired=%d",
     newMints.length,
@@ -520,8 +482,9 @@ async function _processRawEvents(
   }
   /*-
    *  A rebalance read fresh from the chain still needs its Activity Log
-   *  figures, which the scan pass works out once it has the deposits
-   *  (src/bot/rebalance-activity-figures.js). The merge below keeps the
+   *  figures, which the scan pass works out once the position's LP
+   *  Position Accounting Ledger is built to its mint
+   *  (src/bot/bot-rebalance-figures.js). The merge below keeps the
    *  cached record of a rebalance the cache already holds, so only one
    *  new to it keeps this mark.
    */
@@ -529,18 +492,23 @@ async function _processRawEvents(
     e.figuresDue = true;
   });
   const merged = mergeAndIndex(cachedEvents, paired);
-  const { firstMintTimestamp, firstMintBlockNumber, firstMintTokenId } =
-    await resolveFirstMintWithForeign(
-      provider,
-      ethersLib,
-      positionManagerAddress,
-      cachedEvents,
-      transfers,
-      { factoryAddress, poolAddress },
-    );
+  const {
+    firstMintTimestamp,
+    firstMintBlockNumber,
+    firstMintTokenId,
+    firstArrivalBlock,
+  } = await resolveFirstMintWithForeign(
+    provider,
+    ethersLib,
+    positionManagerAddress,
+    cachedEvents,
+    transfers,
+    { factoryAddress, poolAddress },
+  );
   if (firstMintTimestamp) merged.firstMintTimestamp = firstMintTimestamp;
   if (firstMintBlockNumber) merged.firstMintBlockNumber = firstMintBlockNumber;
   if (firstMintTokenId) merged.firstMintTokenId = firstMintTokenId;
+  if (firstArrivalBlock) merged.firstArrivalBlock = firstArrivalBlock;
 
   /*- The first link of the inferred chain, which per-day P&L needs and
    *  which the fields above do not always name — see
@@ -556,6 +524,7 @@ async function _processRawEvents(
     firstMintTimestamp,
     firstMintBlockNumber,
     firstMintTokenId,
+    firstArrivalBlock,
     ...chainFirst,
   };
 }
@@ -628,15 +597,37 @@ function _resolveLastBlock(rawEvents, scanFrom, currentBlock) {
   return Math.max(scanFrom - 1, gap - 1);
 }
 
+/**
+ * The pool's address to keep with its history: the one the scan was
+ * given, else the one the cache already holds. The LP Position Accounting
+ * Ledgers' build reads it there for a position whose pass it is not
+ * (`_poolOf`, src/bot/lp-position-accounting-ledger-positions.js).
+ *
+ * @param {string|null} poolAddress  The address the scan was given.
+ * @param {Array & {poolAddress?: string}} cachedEvents  The cached history.
+ * @returns {string|null}
+ */
+function _poolAddressToKeep(poolAddress, cachedEvents) {
+  return poolAddress || cachedEvents.poolAddress || null;
+}
+
 /** Re-persist cached events with updated lastBlock when the new scan returns 0 events. */
-async function _persistCachedOnly(cache, cacheKey, cachedEvents, currentBlock) {
+async function _persistCachedOnly(
+  cache,
+  cacheKey,
+  cachedEvents,
+  currentBlock,
+  poolAddress,
+) {
   if (!cache) return;
   await cache.set(cacheKey, {
     events: cachedEvents,
     lastBlock: currentBlock,
+    poolAddress: _poolAddressToKeep(poolAddress, cachedEvents),
     firstMintTimestamp: cachedEvents.firstMintTimestamp || null,
     firstMintBlockNumber: cachedEvents.firstMintBlockNumber || null,
     firstMintTokenId: cachedEvents.firstMintTokenId || null,
+    firstArrivalBlock: cachedEvents.firstArrivalBlock || null,
     chainFirstTokenId: cachedEvents.chainFirstTokenId || null,
     chainFirstMintBlock: cachedEvents.chainFirstMintBlock || null,
     chainFirstMintTimestamp: cachedEvents.chainFirstMintTimestamp || null,
@@ -662,7 +653,9 @@ async function _persistCachedOnly(cache, cacheKey, cachedEvents, currentBlock) {
  *   configured `getLogsChunkSize` when omitted.
  * @param {object} [opts.cache]      CacheStore instance for disk persistence.
  * @param {string} [opts.factoryAddress]  V3 Factory address (for pool-age optimisation).
- * @param {string} [opts.poolAddress]     Pool address (for pool-age optimisation).
+ * @param {string} [opts.poolAddress]     Pool address: for pool-age
+ *   optimisation, and kept with the cached history, where the LP Position
+ *   Accounting Ledgers' build reads it.
  * @param {string} [opts.poolToken0]  Pool token0 address for pool-aware filtering.
  * @param {string} [opts.poolToken1]  Pool token1 address for pool-aware filtering.
  * @param {number} [opts.poolFee]     Pool fee tier for pool-aware filtering.
@@ -728,7 +721,8 @@ async function scanRebalanceHistory(provider, ethersLib, opts) {
      *  cache may still carry firstMintTimestamp/firstMintBlockNumber from
      *  an earlier scan that found the original mint but no pairs. Returning
      *  `cachedEvents` (an empty array with those props attached by
-     *  loadCache) preserves the initial-residual lookup path. */
+     *  loadCache) keeps the first mint, which Lifetime Days counts from and
+     *  no NFT's history read starts below. */
     return cachedEvents;
   }
   if (rawEvents.length === 0) {
@@ -740,6 +734,7 @@ async function scanRebalanceHistory(provider, ethersLib, opts) {
       cacheKey,
       cachedEvents,
       _resolveLastBlock(rawEvents, scanFrom, currentBlock),
+      poolAddress,
     );
     return cachedEvents;
   }
@@ -749,6 +744,7 @@ async function scanRebalanceHistory(provider, ethersLib, opts) {
     firstMintTimestamp,
     firstMintBlockNumber,
     firstMintTokenId,
+    firstArrivalBlock,
     chainFirstTokenId,
     chainFirstMintBlock,
     chainFirstMintTimestamp,
@@ -770,9 +766,11 @@ async function scanRebalanceHistory(provider, ethersLib, opts) {
        *  resumes there and fills it, instead of leaving the operator to
        *  discover missing events and run Reload Position by hand. */
       lastBlock: _resolveLastBlock(rawEvents, scanFrom, currentBlock),
+      poolAddress: _poolAddressToKeep(poolAddress, cachedEvents),
       firstMintTimestamp,
       firstMintBlockNumber,
       firstMintTokenId,
+      firstArrivalBlock,
       chainFirstTokenId,
       chainFirstMintBlock,
       chainFirstMintTimestamp,

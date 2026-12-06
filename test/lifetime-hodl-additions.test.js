@@ -3,22 +3,22 @@
 /**
  * @file test/lifetime-hodl-additions.test.js
  * @description How the Lifetime scan's tally judges an addition of
- *   liquidity to an NFT after its mint (`computeLifetimeHodl`,
- *   src/bot/lifetime-hodl.js): by who paid for it, from its receipt.
+ *   liquidity to an NFT, its mint included (`computeLifetimeHodl`,
+ *   src/bot/lifetime-hodl.js): by who paid for it, which the position's
+ *   LP Position Accounting Ledger says (`walletPaid`,
+ *   src/bot/lp-position-accounting-ledger-reads.js, whose own tests read
+ *   a real ledger).
  *
- *   An addition the wallet paid for took coins already counted: a deposit
- *   counted when it reached the wallet, or the position's own coins, a
- *   rebalance's leftovers or fees. Counting it again counted those coins
- *   twice. The rule this replaces judged an addition by the NFT's fees,
- *   so a compound whose swap took in the wallet's coins, beyond the fees,
- *   was counted as money put in; LP Ranger's mark on its own compounds
- *   did not save them, since Reload Current Position on Production
- *   empties the compound list and the rebuilt entries carry no mark.
+ *   An addition the wallet paid for took coins the ledger counts already:
+ *   a deposit a position used, or the position's own coins, a
+ *   rebalance's leftovers or fees. Entering it here would count those
+ *   coins twice.
  *
- *   An addition another wallet paid for brought coins nothing had
- *   counted, so all of it is money put in, as an entry of its own at its
- *   own block: filed under the NFT's mint, it was dropped whenever the
- *   saved list already held an entry there.
+ *   An addition another wallet paid for brought coins no ledger counts,
+ *   since they never passed the wallet, so all of it is money put in, as
+ *   an entry of its own at its own block. So is the mint of an NFT
+ *   another wallet minted and sent here; a mint the wallet made is the
+ *   ledger's.
  */
 
 const { describe, it } = require("node:test");
@@ -28,32 +28,13 @@ const {
   ilEvent,
   colEvent,
   dlEvent,
-  mockProvider,
-  mockEthers,
-  additionReceipt,
 } = require("./helpers/lifetime-hodl-fixtures");
 
-const T0 = "0xToken0";
-const T1 = "0xToken1";
 const WALLET = "0xWallet";
 const OTHER = "0xOtherWallet";
 
-/** A position of two 8-decimal coins. */
-const POSITION = {
-  tokenId: "100",
-  decimals0: 8,
-  decimals1: 8,
-  token0: T0,
-  token1: T1,
-};
-
-/** The mint's deposit entry, as the tally records it. */
-const MINT_ENTRY = {
-  raw0: "100000000000",
-  raw1: "200000000000",
-  block: 10,
-  kind: "fresh",
-};
+/** The position: the NFT it holds. */
+const POSITION = { tokenId: "100" };
 
 /**
  * The addition's entry, as the tally records one another wallet paid for,
@@ -91,84 +72,76 @@ function sweptNft(extra = []) {
   return events;
 }
 
-/** The receipt of an addition `payer` paid for, both coins. */
-function paidBy(payer) {
-  return additionReceipt([
-    { token: T0, from: payer },
-    { token: T1, from: payer },
-  ]);
-}
-
 /**
- * The tally over `events`, reading through a provider that serves
- * `receipts`.
+ * The tally over `events`, asking who paid for each addition of a
+ * stand-in for the position's ledger, which knows the payers named and
+ * stops the scan for any other, as a ledger short of the block does.
  *
  * @param {Map<string, object>} events
  * @param {object} [o]
- * @param {object} [o.receipts]  Receipts by transaction.
+ * @param {object} [o.payers]  Who paid, by transaction.
  * @param {object[]} [o.compoundHistory]  The position's compound list.
- * @param {object} [o.cachedFreshDeposits]  The saved results.
- * @returns {Promise<{result: object, provider: object}>}
+ * @param {object} [o.cachedHodl]  The saved results.
+ * @returns {Promise<{result: object, asked: string[]}>}
  */
 async function tally(events, o = {}) {
-  const provider = mockProvider({ receipts: o.receipts });
+  const asked = [];
+  /*- The NFT's mint at block 10 (transaction `0xa`) is the wallet's,
+   *  unless a case names another payer for it. */
+  const payers = { "0xa": WALLET, ...o.payers };
+  const walletPaid = (txHash, block) => {
+    asked.push(txHash);
+    const payer = payers[txHash];
+    if (payer === undefined)
+      throw new Error(
+        `the position's LP Position Accounting Ledger is built to block 400, short of block ${block}`,
+      );
+    return payer === WALLET;
+  };
   const result = await computeLifetimeHodl(events, {
     rebalanceEvents: [],
     position: POSITION,
-    provider,
-    ethersLib: mockEthers(),
-    walletAddress: WALLET,
+    walletPaid,
     compoundHistory: o.compoundHistory,
-    cachedFreshDeposits: o.cachedFreshDeposits,
+    cachedHodl: o.cachedHodl,
   });
-  return { result, provider };
+  return { result, asked };
 }
 
 describe("the Lifetime tally — an addition the wallet paid for", () => {
-  it("counts it as no money put in, however far it passes the NFT's fees", async () => {
+  it("enters it as no money put in, however far it passes the NFT's fees", async () => {
     const { result } = await tally(sweptNft(), {
-      receipts: { "0x1f4": paidBy(WALLET) },
+      payers: { "0x1f4": WALLET },
     });
-    assert.strictEqual(result.amount0, 1000);
-    assert.strictEqual(result.amount1, 2000);
-    assert.deepStrictEqual(result.deposits, [MINT_ENTRY]);
+    assert.deepStrictEqual(result.deposits, []);
   });
 
-  it("counts it as no money put in when the wallet paid either coin", async () => {
-    const { result } = await tally(sweptNft(), {
-      receipts: {
-        "0x1f4": additionReceipt([
-          { token: T0, from: WALLET },
-          { token: T1, from: OTHER },
-        ]),
-      },
-    });
-    assert.strictEqual(result.amount0, 1000);
-  });
-
-  it("reads no receipt for a compound LP Ranger recorded as it made it", async () => {
-    /*- LP Ranger compounds from the wallet, so the answer is known; no
-     *  receipt is served, so a read would stop the scan. */
-    const { result, provider } = await tally(sweptNft(), {
+  it("asks the ledger nothing for a compound LP Ranger recorded as it made it", async () => {
+    /*- LP Ranger compounds from the wallet, so the answer is known; the
+     *  stand-in knows no payer, so a question would stop the scan. */
+    const { result, asked } = await tally(sweptNft(), {
       compoundHistory: [{ txHash: "0x1F4", trigger: "auto" }],
     });
-    assert.strictEqual(result.amount0, 1000);
-    assert.deepStrictEqual(provider.receiptsAsked, []);
+    assert.deepStrictEqual(result.deposits, []);
+    assert.deepStrictEqual(
+      asked,
+      ["0xa"],
+      "only the NFT's mint is asked about",
+    );
   });
 
-  it("judges a compound the list holds without LP Ranger's mark by its receipt", async () => {
-    /*- The case the user raised: a compound list rebuilt after Reload
-     *  Current Position on Production holds no mark, so only the chain
-     *  can say the wallet paid. */
-    const { result, provider } = await tally(sweptNft(), {
+  it("judges a compound the list holds without LP Ranger's mark by the position's ledger", async () => {
+    /*- A compound list rebuilt after Reload Current Position holds no
+     *  mark, so only what the chain recorded can say the wallet paid. */
+    const { result, asked } = await tally(sweptNft(), {
       compoundHistory: [{ txHash: "0x1f4", trigger: "historical" }],
-      receipts: { "0x1f4": paidBy(WALLET) },
+      payers: { "0x1f4": WALLET },
     });
-    assert.strictEqual(result.amount0, 1000);
-    assert.deepStrictEqual(provider.receiptsAsked, ["0x1f4"]);
+    assert.deepStrictEqual(result.deposits, []);
+    assert.deepStrictEqual(asked, ["0xa", "0x1f4"]);
   });
 
-  it("leaves an addition soon after a drain to the rebalance, unread", async () => {
+  it("leaves an addition soon after a drain to the rebalance, unasked", async () => {
     const events = new Map();
     events.set("100", {
       ilEvents: [
@@ -178,106 +151,117 @@ describe("the Lifetime tally — an addition the wallet paid for", () => {
       collectEvents: [colEvent(1000_00000000, 2000_00000000, 1000)],
       dlEvents: [dlEvent(1000, 1000, 1000_00000000, 2000_00000000)],
     });
-    const { result, provider } = await tally(events);
-    assert.strictEqual(result.amount0, 1000);
-    assert.deepStrictEqual(provider.receiptsAsked, []);
+    const { result, asked } = await tally(events);
+    assert.deepStrictEqual(result.deposits, []);
+    assert.deepStrictEqual(
+      asked,
+      ["0xa"],
+      "only the NFT's mint is asked about",
+    );
   });
 });
 
 describe("the Lifetime tally — an addition another wallet paid for", () => {
-  it("counts all of it as money put in, as an entry of its own at its own block", async () => {
+  it("enters all of it as money put in, as an entry of its own at its own block", async () => {
     const { result } = await tally(sweptNft(), {
-      receipts: { "0x1f4": paidBy(OTHER) },
+      payers: { "0x1f4": OTHER },
     });
-    assert.strictEqual(result.amount0, 1110);
-    assert.strictEqual(result.amount1, 2110);
-    assert.deepStrictEqual(result.deposits, [MINT_ENTRY, ADDITION_ENTRY]);
+    assert.deepStrictEqual(result.deposits, [ADDITION_ENTRY]);
   });
 
-  it("counts it even when it fits within the NFT's fees", async () => {
+  it("enters the mint of an NFT another wallet minted and sent here, all of it, at its own block, saying it is the mint", async () => {
+    /*-
+     *  None of the mint's coins passed this wallet, so no ledger of its
+     *  counts them: without this entry the position has no money put in,
+     *  and its Lifetime figures could never be worked out.
+     */
+    const { result, asked } = await tally(sweptNft(), {
+      payers: { "0xa": OTHER, "0x1f4": WALLET },
+    });
+    assert.deepStrictEqual(result.deposits, [
+      {
+        raw0: "100000000000",
+        raw1: "200000000000",
+        block: 10,
+        kind: "external",
+        txHash: "0xa",
+        tokenId: "100",
+        mint: true,
+      },
+    ]);
+    assert.deepStrictEqual(asked, ["0xa", "0x1f4"]);
+  });
+
+  it("enters both the mint another wallet made and its later addition, the later one not marked as the mint", async () => {
+    const { result } = await tally(sweptNft(), {
+      payers: { "0xa": OTHER, "0x1f4": OTHER },
+    });
+    assert.deepStrictEqual(result.deposits, [
+      {
+        raw0: "100000000000",
+        raw1: "200000000000",
+        block: 10,
+        kind: "external",
+        txHash: "0xa",
+        tokenId: "100",
+        mint: true,
+      },
+      ADDITION_ENTRY,
+    ]);
+  });
+
+  it("enters it even when it fits within the NFT's fees", async () => {
     const events = sweptNft();
     events.get("100").ilEvents[1] = ilEvent(5_00000000, 5_00000000, 500);
     const { result } = await tally(events, {
-      receipts: { "0x1f4": paidBy(OTHER) },
+      payers: { "0x1f4": OTHER },
     });
-    assert.strictEqual(result.amount0, 1005);
-    assert.strictEqual(result.amount1, 2005);
-  });
-
-  it("enters it even when the saved list holds an entry at the NFT's mint", async () => {
-    /*- Filed under the mint's block, it was dropped here: the block was
-     *  already in the saved list, the mint's own deposit. */
-    const { result } = await tally(sweptNft(), {
-      receipts: { "0x1f4": paidBy(OTHER) },
-      cachedFreshDeposits: {
-        raw0: "0",
-        raw1: "0",
-        lastBlock: 10,
-        deposits: [MINT_ENTRY],
-      },
-    });
-    assert.deepStrictEqual(result.deposits, [MINT_ENTRY, ADDITION_ENTRY]);
-    assert.strictEqual(result.amount0, 1110);
+    assert.deepStrictEqual(result.deposits, [
+      { ...ADDITION_ENTRY, raw0: "500000000", raw1: "500000000" },
+    ]);
   });
 });
 
 describe("the Lifetime tally — additions it saved before", () => {
-  it("works them out again from the receipts, keeping each one's price", async () => {
+  it("works them out again from the ledger, keeping each one's price", async () => {
     const { result } = await tally(sweptNft(), {
-      receipts: { "0x1f4": paidBy(OTHER) },
-      cachedFreshDeposits: {
-        raw0: "0",
-        raw1: "0",
-        lastBlock: 10,
+      payers: { "0x1f4": OTHER },
+      cachedHodl: {
         deposits: [
-          MINT_ENTRY,
           { ...ADDITION_ENTRY, txHash: "0x1F4", usd: 12.5, fallback: false },
-          /*- One the rule this replaced filed under the mint. */
+          /*- One that names no transaction is not carried over. */
           { raw0: "500", raw1: "500", block: 10, kind: "external" },
         ],
       },
     });
     assert.deepStrictEqual(result.deposits, [
-      MINT_ENTRY,
       { ...ADDITION_ENTRY, usd: 12.5, fallback: false },
     ]);
   });
 
-  it("names the NFT on an entry saved before entries named one, keeping its price", async () => {
+  it("names the NFT on an entry saved without one, keeping its price", async () => {
     const { tokenId: _none, ...unnamed } = ADDITION_ENTRY;
     const { result } = await tally(sweptNft(), {
-      receipts: { "0x1f4": paidBy(OTHER) },
-      cachedFreshDeposits: {
-        raw0: "0",
-        raw1: "0",
-        lastBlock: 10,
-        deposits: [MINT_ENTRY, { ...unnamed, usd: 12.5, fallback: false }],
-      },
+      payers: { "0x1f4": OTHER },
+      cachedHodl: { deposits: [{ ...unnamed, usd: 12.5, fallback: false }] },
     });
     assert.deepStrictEqual(result.deposits, [
-      MINT_ENTRY,
       { ...ADDITION_ENTRY, usd: 12.5, fallback: false },
     ]);
   });
 
   it("drops one the wallet paid for after all", async () => {
     const { result } = await tally(sweptNft(), {
-      receipts: { "0x1f4": paidBy(WALLET) },
-      cachedFreshDeposits: {
-        raw0: "0",
-        raw1: "0",
-        lastBlock: 10,
-        deposits: [MINT_ENTRY, { ...ADDITION_ENTRY, usd: 12.5 }],
-      },
+      payers: { "0x1f4": WALLET },
+      cachedHodl: { deposits: [{ ...ADDITION_ENTRY, usd: 12.5 }] },
     });
-    assert.deepStrictEqual(result.deposits, [MINT_ENTRY]);
-    assert.strictEqual(result.amount0, 1000);
+    assert.deepStrictEqual(result.deposits, []);
   });
 });
 
 describe("the Lifetime tally — an addition it cannot judge", () => {
-  it("stops the scan when the addition's receipt does not come back", async () => {
-    await assert.rejects(tally(sweptNft()), /no receipt came back/);
+  it("stops the scan when the ledger cannot say who paid", async () => {
+    await assert.rejects(tally(sweptNft()), /short of block 500/);
   });
 
   it("stops the scan when the addition names no transaction", async () => {
@@ -286,13 +270,13 @@ describe("the Lifetime tally — an addition it cannot judge", () => {
     await assert.rejects(tally(events), /names no transaction/);
   });
 
-  it("stops the scan when it has no provider to read the receipt with", async () => {
+  it("stops the scan when it was given no ledger to ask", async () => {
     await assert.rejects(
       computeLifetimeHodl(sweptNft(), {
         rebalanceEvents: [],
         position: POSITION,
       }),
-      /needs its receipt/,
+      /needs the position's LP Position Accounting Ledger/,
     );
   });
 });

@@ -4,29 +4,22 @@
  * A failover has to move every read, not only the reads that ask where
  * to go.
  *
- * Endpoint selection lives in `src/bot/send-transaction.js`, and one path
- * consults it properly: the managed read proxy, which resolves the
- * selected provider on every property access and retries a
- * failover-eligible error on the next endpoint. Two other kinds of
- * caller do not.
- *
- * The can-reopen balance walk builds its own provider per URL and
- * starts at `config.RPC_URLS[0]` every time, so a failover does not
- * change where it looks first. `getPoolState` reads through selection
- * instead, and its cases below pin both halves of that: it asks
- * wherever selection points, and it does not move selection for a read
- * that never failed. Reads taken from
- * the signer — `signer.provider`, and the `signer.call` that ethers routes
- * a contract read through — resolve to the raw selected provider, which
- * carries no retry and reports nothing back, so a refusal inside a
- * rebalance or a compound both fails the move and leaves selection
- * believing the endpoint is fine.
+ * Endpoint selection lives in `src/bot/send-transaction.js`. The managed
+ * read proxy resolves the selected provider on every property access and
+ * retries a failover-eligible error on the next endpoint. `getPoolState`
+ * reads through selection too, and its cases below pin both halves of
+ * that: it asks wherever selection points, and it does not move
+ * selection for a read that never failed. The can-reopen balance read
+ * asks the endpoint selection names, not the first in the list
+ * (src/bot/rpc-read-retry.js). Reads taken from the signer —
+ * `signer.provider`, and the `signer.call` that ethers routes a contract
+ * read through — retry on the next endpoint and report the refusal, so a
+ * refusal inside a rebalance or a compound neither fails the move nor
+ * leaves selection believing the endpoint is fine.
  *
  * These tests state the invariant as an operator would: after a
  * failover, requests go to the endpoint that was selected, and a
- * refusal on it moves to the next one. Production, 2026-09-29 00:14:28,
- * shows the cost of not having them — eighteen requests to an endpoint
- * the log had just announced leaving.
+ * refusal on it moves to the next one.
  *
  * That ethers routes a signer-bound contract read through `signer.call`
  * and a `queryFilter` through `runner.provider.getLogs` is upstream
@@ -155,7 +148,7 @@ describe("a failover moves the pool-state read", () => {
      *  it keeps asking after a failover is an endpoint the failover did
      *  not move. */
     const { lib, asked } = poolStateEthers();
-    /*- The rpc layer is given this mock, because the read now uses the
+    /*- The rpc layer is given this mock, because the read uses the
      *  providers it holds rather than building its own. */
     sendTx.init({ urls: URLS }, lib);
     condemn(URLS[0]);
@@ -177,7 +170,7 @@ describe("a failover moves the pool-state read", () => {
   });
 
   it("gives up with the operator's error when every endpoint refuses", () => {
-    /*- What this no longer claims: a guaranteed sweep of the whole list
+    /*- What this does not claim: a guaranteed sweep of the whole list
      *  in order.  Pool state reads through the app's selection, and
      *  selection moves on a failure RATE rather than on each refusal —
      *  so which endpoints a spent budget touched depends on when that
@@ -313,7 +306,7 @@ describe("a failover moves the can-reopen balance read", () => {
      *  a wasted request: the Can-Reopen check reports on balances read
      *  from an endpoint the bot has already given up on. */
     const seen = [];
-    /*- The balance read now takes its provider from the rpc layer, so
+    /*- The balance read takes its provider from the rpc layer, so
      *  that layer is given the stub whose endpoint the double records. */
     sendTx.init({ urls: URLS }, CAN_REOPEN_LIB);
     condemn(URLS[0]);

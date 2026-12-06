@@ -183,20 +183,24 @@ function compoundEntry() {
   };
 }
 
-const OLD_ENTRY = {
+const NOT_RECORDED_ENTRY = {
   line: "NFT #101 — $usd 4.33 (historical $usd) reinvested (Auto)",
-  figures: ["Percent Gain for Position:", "Old Log: Unavailable"],
+  figures: ["Percent Gain for Position:", "Figures: Not Recorded"],
 };
 
 describe("a position's entries, once a scan of it has finished", () => {
   it("are drawn again from the records Re-scan Prices left", async () => {
-    assert.deepEqual(compoundEntry(), OLD_ENTRY, "drawn as recorded");
+    assert.deepEqual(compoundEntry(), NOT_RECORDED_ENTRY, "drawn as recorded");
     // Re-scan Prices: the rebuild has written the record; the scan runs on.
     server.lifetimeScanComplete = false;
     server.compound = REBUILT_COMPOUND;
     await polled();
     await polled();
-    assert.deepEqual(compoundEntry(), OLD_ENTRY, "kept while the scan runs");
+    assert.deepEqual(
+      compoundEntry(),
+      NOT_RECORDED_ENTRY,
+      "kept while the scan runs",
+    );
     server.lifetimeScanComplete = true;
     await polled();
     assert.deepEqual(compoundEntry(), {

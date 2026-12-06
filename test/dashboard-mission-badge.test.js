@@ -151,7 +151,7 @@ describe("findActiveActions()", () => {
   });
 });
 
-// ── findActiveAction (legacy single-action wrapper) ────────────────────────
+// ── findActiveAction (single-action wrapper) ───────────────────────────────
 
 describe("findActiveAction()", () => {
   it("returns null when no positions have actions", () => {

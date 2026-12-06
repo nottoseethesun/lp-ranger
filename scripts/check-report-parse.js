@@ -12,8 +12,8 @@
 
 /**
  * Parse ESLint `--format json-with-metadata` output.
- * Works with the v10 shape `{ results, metadata: { rulesMeta } }` and the
- * legacy plain-array shape.
+ * Works with the v10 shape `{ results, metadata: { rulesMeta } }` and a
+ * plain array of results.
  * @param {object|Array|null} json
  * @returns {{ files:number, errors:number, warnings:number, rules:number, fixable:number }}
  */
@@ -205,9 +205,10 @@ function _npmAuditFailureReason(json) {
  * Distinguishes "audited, found nothing" from "did not audit". A run that
  * completed ALWAYS carries `metadata.vulnerabilities`, so its absence
  * means npm never reached the advisory service — a registry outage, a
- * network failure, a malformed tree. Both cases used to total zero, and
- * a caller rendering that total said "0 advisories" over a failed run:
- * the reassuring reading of the one situation where nothing is known.
+ * network failure, a malformed tree. Totalled alike, both would read
+ * zero, and a caller rendering that total would say "0 advisories" over
+ * a failed run: the reassuring reading of the one situation where
+ * nothing is known.
  *
  * `ok` distinguishes them. The exit status still decides pass/fail, so
  * an unreachable service fails the check either way — this only governs

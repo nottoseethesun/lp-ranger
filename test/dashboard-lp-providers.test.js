@@ -171,8 +171,8 @@ describe("getProviderLabel() — from the position's contract and the chain", ()
   /*-
    *  The position manager in a position's key, and the chain the
    *  dashboard learned at startup, name the provider. No address the
-   *  status answer carries outside a position's key is read, so an old
-   *  address an earlier release saved changes nothing on screen.
+   *  status answer carries outside a position's key is read, so an
+   *  address there that is not the one in use changes nothing on screen.
    */
   it("names the provider with nothing from the status answer", async () => {
     await learnActiveChain("pulsechain");

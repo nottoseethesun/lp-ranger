@@ -26,10 +26,10 @@
  * has answered), and fills a box left empty, unless the operator is
  * editing it.
  *
- * These two fields are the whole of slippage.  The single
- * `slippagePct` the old row saved per position is retired and dropped
- * on the next save; `slippagePct` in bot-config-defaults.json survives
- * as the shipped DEFAULT both fields seed from and that a swap falls back to
+ * These two fields are the whole of slippage.  A per-position
+ * `slippagePct` is dropped on the next save; `slippagePct` in
+ * bot-config-defaults.json is the shipped DEFAULT both fields seed from
+ * and that a swap falls back to
  * when a token has no setting of its own.  Rebalances and compounds
  * both resolve through src/bot/slippage-resolver.js, so what is shown here
  * is what both use.

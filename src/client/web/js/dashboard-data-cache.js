@@ -19,7 +19,8 @@ const _REB_CACHE_KEY = "9mm_rebalance_events_cache";
  *    { [poolKey]: { [newTokenId]: eventObj } }
  *  poolKey = "{chain}-{wallet}-{contract}-{token0}-{token1}-{fee}", the
  *  chain being the active one (`pulsechain` on PulseChain).
- *  Legacy shape (tokenId-keyed array) is migrated on first read/write.
+ *  An entry in the tokenId-keyed array shape is folded into this one on
+ *  first read or write.
  */
 
 /** True when `x` is null or undefined. */
@@ -75,12 +76,12 @@ function _activePoolKey() {
   );
 }
 
-/** Is `k` a legacy tokenId-keyed entry for the active position? */
-function _isLegacyKey(k, prefix, newKey) {
+/** Is `k` a tokenId-keyed entry, in the array shape, for the active position? */
+function _isTokenIdKey(k, prefix, newKey) {
   if (k === newKey) return false;
   if (!k.toLowerCase().startsWith(prefix)) return false;
   /*-
-   *  After the shared chain-wallet-contract prefix, a legacy key holds
+   *  After the shared chain-wallet-contract prefix, a tokenId key holds
    *  only the tokenId and a pool key holds token0-token1-fee.  Addresses
    *  and numeric IDs contain no dashes, but a chain name may
    *  (`pulsechain-testnet`), so counting a whole key's segments would
@@ -90,11 +91,11 @@ function _isLegacyKey(k, prefix, newKey) {
 }
 
 /**
- * One-time migration: fold any legacy (tokenId-keyed, array-valued)
- * entries for the active wallet+contract into the new pool-keyed object.
+ * Fold any tokenId-keyed, array-valued entries for the active
+ * wallet+contract into the pool-keyed object.
  * Events are keyed by newTokenId so duplicates collapse.
  */
-function _migrateLegacyCache(cache) {
+function _foldTokenIdEntries(cache) {
   const a = posStore.getActive();
   if (!a?.walletAddress || !a?.contractAddress) return false;
   const newKey = _activePoolKey();
@@ -109,7 +110,7 @@ function _migrateLegacyCache(cache) {
   const dest = _coerceDest(cache[newKey]);
   let migrated = false;
   for (const k of Object.keys(cache)) {
-    if (!_isLegacyKey(k, prefix, newKey)) continue;
+    if (!_isTokenIdKey(k, prefix, newKey)) continue;
     const v = cache[k];
     if (!Array.isArray(v)) continue;
     _mergeEvents(dest, v);
@@ -126,7 +127,7 @@ export function cacheRebalanceEvents(events) {
   try {
     const r = localStorage.getItem(_REB_CACHE_KEY);
     const c = r ? JSON.parse(r) : {};
-    _migrateLegacyCache(c);
+    _foldTokenIdEntries(c);
     const dest = _coerceDest(c[pk]);
     for (const ev of events) {
       const id = _evtId(ev);
@@ -146,12 +147,12 @@ export function loadCachedRebalanceEvents() {
     const r = localStorage.getItem(_REB_CACHE_KEY);
     if (!r) return null;
     const c = JSON.parse(r);
-    if (_migrateLegacyCache(c)) {
+    if (_foldTokenIdEntries(c)) {
       localStorage.setItem(_REB_CACHE_KEY, JSON.stringify(c));
     }
     const entry = c[pk];
     if (!entry) return null;
-    /*- Back-compat: a stray legacy array survives unchanged. */
+    /*- An entry still in the array shape is answered as it is. */
     if (Array.isArray(entry)) return entry.length ? entry : null;
     const arr = Object.values(entry);
     return arr.length ? arr : null;

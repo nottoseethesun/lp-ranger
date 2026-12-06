@@ -5,24 +5,22 @@
  * @description Tests the per-position dispatch decisions extracted
  *   from `showPerPositionAlerts` in `src/client/web/js/dashboard-alerts.js` and
  *   `showPostRebalanceWarnings` in
- *   `src/client/web/js/dashboard-post-rebalance-modal.js`.  The prior file
- *   mirrored the full dispatch + dedup + label derivation.  Extracts
- *   let the tests drive the real modules directly under jsdom.
+ *   `src/client/web/js/dashboard-post-rebalance-modal.js`, driving the
+ *   real modules directly under jsdom.
  *
  *   Exports under test:
  *     - `_computeCoreAlertDispatch(allStates, dedup)` — dashboard-alerts
  *     - `_computePostRebalanceDispatch(allStates, dedup)` — post-rebalance-modal
  *
- *   Bug history: the "Rebalance Failed" / "Rebalance Paused" /
- *   "Position Recovered" / "Range Width Adjusted" / "Residual Above
- *   Threshold" modals all labeled their body via `_posContextHtml`,
- *   which read `posStore.getActive()` — the currently-VIEWED tab, NOT
- *   the position the server event was about.  A failure on position
- *   A while viewing position B would show a dialog labeled "Position
- *   B".  The fix walks `_allPositionStates`, fires one modal per
- *   position whose state matches the trigger, and derives the label
- *   from each iterated key+state — the dispatch tests here pin that
- *   each fired alert carries the correct KEY, not the viewed tab.
+ *   The "Rebalance Failed" / "Rebalance Paused" / "Position Recovered"
+ *   / "Range Width Adjusted" / "Residual Above Threshold" modals label
+ *   their body from the position the server event was about, never the
+ *   currently-VIEWED tab: a failure on position A while viewing
+ *   position B must not show a dialog labeled "Position B".  The
+ *   dispatch walks `_allPositionStates`, fires one modal per position
+ *   whose state matches the trigger, and derives the label from each
+ *   iterated key+state — the dispatch tests here pin that each fired
+ *   alert carries the correct KEY, not the viewed tab.
  */
 
 require("global-jsdom/register");
@@ -58,7 +56,7 @@ const KEY_C = "pulsechain-0xwalletaaaa-0xcontract-159049";
 
 // ── Core dispatch: per-position labeling correctness ────────────────────
 
-describe("_computeCoreAlertDispatch — per-position dispatch (viewed-tab bug)", () => {
+describe("_computeCoreAlertDispatch — per-position dispatch, keyed by the event's position", () => {
   it(
     "paused position surfaces alert keyed by the paused position, " +
       "not the viewed tab",
@@ -448,7 +446,7 @@ describe("showPerPositionAlerts — Impermanent Loss Guard modal", () => {
 });
 
 describe("showPerPositionAlerts — a rebalance the price outran", () => {
-  /*- The user's ruling, 2026-10-23: a yellow warning advising the owner
+  /*- A yellow warning advising the owner
    *  to weigh the impermanent loss and, if acceptable, click Rebalance
    *  Now; the same words the Telegram alert sends. The real template, as
    *  for the Guard's dialog above. */

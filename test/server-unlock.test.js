@@ -16,13 +16,13 @@
  *
  *   Both decrypts, the wallet's and the api keys', finish before the bot
  *   takes the key and starts the positions, so none starts before
- *   Telegram and Moralis are set up (the user's ruling, 2026-11-25:
- *   reliability before responsiveness). A failed api-key decrypt is
+ *   Telegram and Moralis are set up (reliability before
+ *   responsiveness). A failed api-key decrypt is
  *   logged and the unlock goes on.
  *
  *   A Clear (`DELETE /api/wallet`) is refused while the unlock runs, so
  *   the wallet is still there at every step, and goes through once it
- *   has answered, however it answered (the user's design, 2026-11-26).
+ *   has answered, however it answered.
  */
 
 const { describe, it, afterEach } = require("node:test");
@@ -266,7 +266,7 @@ describe("entering the wallet password while a wallet import is under way", () =
     /*-
      *  The import overtook the unlock, as one whose own decrypt ends
      *  later does in the usual timing: nothing is wrong, so the dashboard
-     *  shows no error (the user's ruling, 2026-11-27).
+     *  shows no error.
      */
     const r = route({ duringDecrypt: () => appPhase.beginWalletImport() });
     const res = await r.unlock("right");
@@ -358,7 +358,7 @@ describe("a Clear sent while the wallet is being unlocked", () => {
 
 describe("an unlock whose decrypt another wallet's import overtook", () => {
   /*-
-   *  A new wallet makes an older one stale (the user's rule, 2026-11-27):
+   *  A new wallet makes an older one stale:
    *  the decrypt opened a wallet that is no longer the server's. Nothing
    *  is wrong, so the answer says so in a way the dashboard takes
    *  quietly, never as a wrong password.

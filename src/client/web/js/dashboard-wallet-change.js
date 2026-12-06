@@ -1,7 +1,7 @@
 /**
  * @file dashboard-wallet-change.js
- * @description Reloads a tab left on a wallet the server no longer holds
- *   (the user's design, 2026-11-25). Once another tab's import replaces
+ * @description Reloads a tab left on a wallet the server does not hold.
+ *   Once another tab's import replaces
  *   the server's wallet, every status answer names the new one
  *   (`walletJustChanged`, src/server/wallet-change.js), and a tab still
  *   holding another wallet reloads:

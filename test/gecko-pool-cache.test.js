@@ -74,21 +74,22 @@ describe("gecko-pool-cache", () => {
     global.fetch = _origFetch;
   });
 
-  /** Build a fake GeckoTerminal pool-info response. */
+  /** A GeckoTerminal pool-info answer, a real `Response` as `fetch` gives. */
   function _mockPoolResponse(network, baseAddr) {
-    return {
-      ok: true,
-      async json() {
-        return {
-          data: {
-            relationships: {
-              base_token: { data: { id: `${network}_${baseAddr}` } },
-            },
+    return new Response(
+      JSON.stringify({
+        data: {
+          relationships: {
+            base_token: { data: { id: `${network}_${baseAddr}` } },
           },
-        };
-      },
-    };
+        },
+      }),
+      { status: 200 },
+    );
   }
+
+  /** An error answer with no body, a real `Response` as `fetch` gives. */
+  const _errorResponse = (status) => new Response(null, { status });
 
   it("returns 'normal' when GeckoTerminal base matches token0", async () => {
     let calls = 0;
@@ -163,7 +164,7 @@ describe("gecko-pool-cache", () => {
   });
 
   it("returns null when fetch fails (HTTP error)", async () => {
-    global.fetch = async () => ({ ok: false, status: 404, async json() {} });
+    global.fetch = async () => _errorResponse(404);
     const o = await getGeckoPoolOrientation(
       "pulsechain",
       "0xpool",
@@ -178,7 +179,7 @@ describe("gecko-pool-cache", () => {
     let calls = 0;
     global.fetch = async () => {
       calls++;
-      if (calls === 1) return { ok: false, status: 429, async json() {} };
+      if (calls === 1) return _errorResponse(429);
       return _mockPoolResponse("pulsechain", "0xtok0");
     };
     const o = await getGeckoPoolOrientation(
@@ -196,7 +197,7 @@ describe("gecko-pool-cache", () => {
     let calls = 0;
     global.fetch = async () => {
       calls++;
-      return { ok: false, status: 429, async json() {} };
+      return _errorResponse(429);
     };
     const o = await getGeckoPoolOrientation(
       "pulsechain",

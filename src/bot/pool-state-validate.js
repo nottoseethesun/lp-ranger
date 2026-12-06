@@ -5,10 +5,9 @@
  *   `rebalancer-pools.js` stays under the 500-line cap and so the
  *   validation rules live in one easily-auditable spot.
  *
- *   The rules guard against silent NaN cascades downstream — see the
- *   `project_nan_deposit_decimals_bug` memory and the
- *   `getpoolstate-validate-retry-fail-dialog` PR for the motivating
- *   prod incident.
+ *   The rules guard against silent NaN cascades downstream: a missing
+ *   or malformed field would otherwise turn every figure built on it
+ *   into NaN with no error.
  */
 
 "use strict";
@@ -64,7 +63,7 @@ function validateField(field, value, predicate, rpcUrl) {
 
 /*- Address-string: must be a non-empty string that starts with `0x`.
  *  We intentionally DON'T enforce the strict 40-hex EIP-55 shape here
- *  because (a) the user's spec was datatype + not-null only, (b) some
+ *  because (a) the check is datatype + not-null only, (b) some
  *  forks return non-canonical address strings, and (c) test fixtures
  *  use sentinel addresses like `0xPOOL…` that wouldn't be valid hex
  *  but are still valid string types.  The ZeroAddress check (separate)

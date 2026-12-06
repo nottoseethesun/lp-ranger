@@ -6,14 +6,11 @@
  *
  * Emission contract: a fresh `throttleState` snapshot is emitted on
  * EVERY poll cycle (top of pollCycle, after `throttle.tick()`) and
- * after a successful rebalance.  (The former throttle-rejection-site
- * emit was removed as redundant — the top-of-poll emit already
- * published the snapshot; the rejection-path test below now passes
- * via that emit.)  The
- * every-poll emit is the fix for the stale-snapshot bug where a quiet
- * position served the startup snapshot (global default interval)
- * forever and the dashboard's Doubling Trigger Window label read 4x
- * the wrong value after a page refresh.
+ * after a successful rebalance; the rejection-path test below passes via
+ * the top-of-poll emit.  The every-poll emit keeps a quiet position from
+ * serving the startup snapshot (global default interval) forever, which
+ * would make the dashboard's Doubling Trigger Window label read the
+ * wrong value after a page refresh.
  */
 
 "use strict";
@@ -46,7 +43,7 @@ describe("bot-loop: throttleState in updateBotState", () => {
   it(
     "emits a fresh throttleState on EVERY poll — including a quiet " +
       "in-range poll with no rebalance and no throttle rejection " +
-      "(regression: stale startup snapshot made the Doubling Trigger " +
+      "(a stale startup snapshot would make the Doubling Trigger " +
       "Window label read 4× the global default after a page refresh)",
     async () => {
       const { stateUpdates } = await _poll(0, {

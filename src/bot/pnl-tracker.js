@@ -425,10 +425,9 @@ function createPnlTracker(opts = {}) {
      *  `> 0` tests; this one writes, so it needs its own. */
     if (!Number.isFinite(usd) || !Number.isFinite(native)) return false;
     if (usd < 0 || native < 0) return false;
-    /*- TRANSITIONAL — the figure itself was always stored here, so
-     *  there is nothing to reconstruct: the boolean is inert litter on
-     *  epochs written before it was dropped. Delete once no stored
-     *  epoch carries it. */
+    /*- A stored epoch can carry `importedGasApplied`, a boolean nothing
+     *  reads; the figure itself is stored beside it, so the flag is
+     *  dropped here. This line can go once no stored epoch carries it. */
     delete liveEpoch.importedGasApplied;
     if (liveEpoch.importedGas === usd && liveEpoch.importedGasNative === native)
       return false;

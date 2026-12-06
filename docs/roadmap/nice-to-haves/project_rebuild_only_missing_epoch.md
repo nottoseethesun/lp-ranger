@@ -41,16 +41,11 @@ found short by one, and skipped entirely.
 
 ## What it costs
 
-Measured before chain reads were batched, a cold rebuild of one
-132-rebalance chain took **44,352 paced requests**, roughly three hours
-at the global 222 ms interval. (Same measurement as
-[Merge Per-Topic Log Queries](project_merge_per_topic_log_queries.md),
-which attacks a different factor in the same total.) Reconstruction now
-reads the whole chain in one batched pass, roughly a thousand requests
-at most for a chain that size, so the saving is minutes rather than
-hours. Re-measure before starting.
+Reconstruction reads the whole chain in one batched pass, roughly a
+thousand requests at most for a 132-rebalance chain, so the saving is
+minutes rather than hours. Re-measure before starting.
 
-The ratio is unchanged: 133 positions read where one would do.
+The ratio stands: 133 positions read where one would do.
 
 ## Two routes
 
@@ -110,7 +105,6 @@ argument for preferring it.
 ## Why deferred
 
 Priority is that the app loads reliably from scratch. This is a speed
-problem sitting on top of correctness work that has only just landed —
-the fee and gas guards, the two resume buffers, and the rescan flag —
-and none of that has been through a live burn-in yet. Revisit once a
-cold start is dependable.
+problem sitting on top of correctness work — the fee and gas guards,
+the two resume buffers, and the rescan flag. Revisit once a cold start
+is dependable.

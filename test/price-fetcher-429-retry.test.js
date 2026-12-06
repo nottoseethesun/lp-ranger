@@ -3,12 +3,12 @@
  * @description Tests for GeckoTerminal OHLCV 429 handling.
  *
  * GeckoTerminal enforces a server-side rate limit on top of our in-process
- * limiter. A 429 means "retry later", not "no data". Before the fix, the
- * candle read (`candleCloseAt`, src/bot/gecko-candles.js) returned 0 on
- * any non-2xx, so 429s were silently treated as "no data" and callers
- * fell through to current-price fallback (skewing lifetime deposit USD).
+ * limiter. A 429 means "retry later", not "no data": read as "no data", a
+ * 429 from the candle read (`candleCloseAt`, src/bot/gecko-candles.js)
+ * would send callers to the current-price fallback, skewing lifetime
+ * deposit USD.
  *
- * Fix behavior (tested here):
+ * Behavior (tested here):
  *  1. On 429, retry with a bounded backoff schedule.
  *  2. On 429, signal the shared gecko-rate-limit so later callers cool down.
  *  3. Do NOT retry 2xx/empty or 4xx/5xx — only 429.

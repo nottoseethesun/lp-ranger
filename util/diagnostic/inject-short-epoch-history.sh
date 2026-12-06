@@ -8,7 +8,7 @@
 #
 # Drops the last N closed epochs from every pool entry in the epoch
 # cache, `app-data/scan-cache/pnl-epochs-cache.json`, leaving everything
-# else — liveEpoch, lifetimeHodlAmounts, freshDeposits — untouched.  The
+# else — liveEpoch, lifetimeHodlAmounts — untouched.  The
 # chain's rebalance events are not touched either, so on the next start
 # the app still knows how many closed positions the chain HAS while its
 # stored history covers fewer.  That mismatch is exactly what

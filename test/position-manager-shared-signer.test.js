@@ -1,9 +1,9 @@
 /**
  * @file test/position-manager-shared-signer.test.js
  * @description Tests for `createPositionManager().getSharedSigner()` —
- * the app-wide NonceManager singleton that fixes the 2026-04-24 nonce
- * storm. Split from position-manager.test.js to keep both files under
- * the 500-line ESLint limit.
+ * the app-wide NonceManager singleton that keeps every position's sends
+ * on one nonce count. Split from position-manager.test.js to keep both
+ * files under the 500-line ESLint limit.
  */
 
 "use strict";

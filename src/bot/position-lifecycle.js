@@ -75,7 +75,7 @@ const _starting = new Map();
  *
  * Only a closed position is re-opened this way. A position whose NFT
  * still holds liquidity is managed as any other, its Bot Settings
- * deciding when it rebalances (the user's ruling, 2026-11-25), so a
+ * deciding when it rebalances, so a
  * request that asks for the re-open's rebalance on it gets none
  * (`_reopenSkipped` says so in the answer). The dashboard sends the flag
  * only for a position its list shows closed, which an addition made
@@ -408,19 +408,20 @@ function createPositionLifecycle(deps) {
    * @returns {Promise<object>}  The result.
    */
   async function _start(key, body, pk, closed) {
-    /*- Build the per-position config in memory only.  We DO NOT
-     *  saveConfig() until startBotLoop succeeds: a failure here used to
-     *  leave a phantom `status=running` entry on disk which made the
-     *  dashboard show "Being Actively Managed" for a position that
-     *  never actually started.  See PR fix-no-nft-found-error.
+    /*- The position is saved as managed first, before the signer is
+     *  fetched, the bot loop starts, or anything reads or sends: a
+     *  re-open's first check can rebalance it, and every other part of
+     *  LP Ranger, the wallet's LP Position Accounting Ledgers among them
+     *  (src/bot/lp-position-accounting-ledger-build.js), must see it
+     *  managed from its first move. A start that fails undoes the save
+     *  and saves the undo (`undo` below), so no "managed" entry stays on
+     *  disk for a position that never started.
      *
      *  Uses the lazy-create variant: this is the legitimate first-time
-     *  creation site for a fresh managed position.  Disk persist is
-     *  deferred to addManagedPosition + saveConfig after the bot loop
-     *  starts successfully. */
+     *  creation site for a fresh managed position. What the slot held
+     *  before is kept, so the undo puts it back as it was. */
     const posConfig = getOrCreatePositionConfig(diskConfig, key);
-    const _hadExistingConfig = Object.keys(posConfig).length > 0;
-    const _prevStatus = posConfig.status;
+    const _before = { ...posConfig };
     if (posConfig.autoCompoundEnabled === undefined) {
       /*- `liquidity` comes from the client, and BigInt() throws on
        *  anything non-numeric. An exception here escapes between the
@@ -432,23 +433,30 @@ function createPositionLifecycle(deps) {
       const usable = /^\d+$/.test(String(liq));
       posConfig.autoCompoundEnabled = !liq || !usable || BigInt(liq) > 0n;
     }
+    addManagedPosition(diskConfig, key);
+    saveConfig(diskConfig);
     const posBotState = createPerPositionBotState(diskConfig.global, posConfig);
-    attachMultiPosDeps(posBotState, positionMgr);
+    attachMultiPosDeps(posBotState, positionMgr, diskConfig);
     const reopenSkipped =
       !_stampReopenFlags(posBotState, body, closed) &&
       body.forceRebalance === true;
     getAllPositionBotStates().set(key, posBotState);
 
     /**
-     * Roll back the in-memory state above, so a retry starts cleanly and
-     * the status report shows no phantom managed entry. A slot that held
-     * settings before keeps them, with its prior status (e.g. `stopped`):
-     * never promoted to running.
+     * Roll back the state above, in memory and on disk, so a retry starts
+     * cleanly and the status report shows no phantom managed entry. The
+     * slot gets back what it held before, as "stopped" unless it was
+     * running then: a fresh slot keeps only that. Saving never drops a
+     * running slot that vanishes or loses its status unexplained
+     * (`saveConfig`'s guard against losing managed positions), and a
+     * stopped slot is no managed position.
      */
     const undo = () => {
       getAllPositionBotStates().delete(key);
-      if (_hadExistingConfig) posConfig.status = _prevStatus;
-      else delete diskConfig.positions[key];
+      for (const k of Object.keys(posConfig)) delete posConfig[k];
+      Object.assign(posConfig, _before);
+      if (posConfig.status !== "running") posConfig.status = "stopped";
+      saveConfig(diskConfig);
     };
 
     const t0 = Date.now();
@@ -503,20 +511,11 @@ function createPositionLifecycle(deps) {
       _starting.delete(key);
     }
     /*-
-     *  The bot loop is up; only now is `status: "running"` saved. It
-     *  reads `keyRef.current`, NOT the captured local `key`: when the
-     *  bot's first poll runs a forced rebalance (a re-open), the mint of
-     *  a new NFT makes `updatePositionState` call `migrateConfigKey` and
-     *  `positionMgr.migrateKey` and set `keyRef.current = newKey`, so by
-     *  the time control returns here the slot lives under the NEW key.
-     *  `addManagedPosition(diskConfig, key)` with the stale local would
-     *  create a slot holding only `{ status: "running" }` under the dead
-     *  old key, which the dashboard reads as a managed position stuck on
-     *  "Syncing…". This matches `_onRetire`, which reads `keyRef.current`,
-     *  and the other closures handed to `startPosition`.
+     *  The bot loop is up, and its slot was saved as managed before it
+     *  started. A re-open's first rebalance, which mints a new NFT, moved
+     *  that slot to the new key and saved it (`updatePositionState`,
+     *  src/bot/position-states.js), so nothing is left to save here.
      */
-    addManagedPosition(diskConfig, keyRef.current);
-    saveConfig(diskConfig);
     log.info(
       "[pos-route] Position #%s started in %dms (total managed: %d)",
       body.tokenId,

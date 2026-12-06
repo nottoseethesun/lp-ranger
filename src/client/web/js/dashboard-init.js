@@ -52,7 +52,6 @@ import {
   initDataDepositWiring,
 } from "./dashboard-data.js";
 import {
-  loadRealizedGains,
   loadInitialDeposit,
   refreshCurDepositDisplay,
   injectDataDeps,
@@ -63,7 +62,16 @@ import {
 import { _fmtUsd } from "./dashboard-fmt-usd.js";
 import { positionRangeVisual } from "./dashboard-data-range.js";
 import { setConfigInputDefault } from "./dashboard-config-inputs.js";
-import { injectManageUIDeps, paintManageUI } from "./dashboard-manage-ui.js";
+import {
+  injectManageUIDeps,
+  paintManageUI,
+  _poolKeyOf,
+} from "./dashboard-manage-ui.js";
+import {
+  injectActivityPoolInView,
+  bindActivityPairFilter,
+  restoreActivityPairFilter,
+} from "./dashboard-activity-filter.js";
 import {
   fetchUnmanagedDetails,
   resetLastFetchedId,
@@ -221,6 +229,7 @@ injectPosStoreForReload(posStore);
  *  paintManageUI() calls (from poll, activation, click, wallet
  *  transitions, etc.) gather their own inputs through these refs. */
 injectManageUIDeps({ posStore, getLastStatus, isSyncComplete });
+injectActivityPoolInView(() => _poolKeyOf(posStore.getActive()));
 const _refetch = (pos) => {
   resetLastFetchedId();
   fetchUnmanagedDetails(pos);
@@ -233,11 +242,13 @@ injectPriceOverrideDeps({ refetchUnmanaged: _refetch });
 bindAllEvents();
 bindParamHelpButtons();
 bindSoundsToggle();
+bindActivityPairFilter();
 bindAboutEasterEgg();
 bindTitleTune();
 bindPrivacySubform();
 restorePrivacyMode();
 restoreSoundsToggle();
+restoreActivityPairFilter();
 restorePrivacySubform();
 
 // ── Disclaimer gate (must resolve before any dashboard init) ────────────────
@@ -502,11 +513,8 @@ function _afterDisclaimer() {
   if (!_path || _path === "/" || _path.split("/").length < 5)
     restoreLastPosition();
 
-  // Populate realized gains and lifetime deposit displays from localStorage
+  // Populate the lifetime deposit display from localStorage
   (function initSavedValues() {
-    const rg = loadRealizedGains();
-    const rgEl = g("pnlRealized");
-    if (rgEl) rgEl.textContent = _fmtUsd(rg);
     const dep = loadInitialDeposit();
     const depDisp = g("lifetimeDepositDisplay");
     if (depDisp) depDisp.textContent = dep > 0 ? _fmtUsd(dep) : "\u2014";
@@ -554,10 +562,9 @@ function _afterDisclaimer() {
   // ── Start intervals ─────────────────────────────────────────────────────────
 
   /*- Wire the deposit module's live-status callbacks before polling
-   *  starts.  Previously a top-level side effect in dashboard-data.js,
-   *  which tripped an ESM temporal-dead-zone error under direct-ESM
-   *  tests of dashboard-data-deposit.  Runtime behaviour unchanged
-   *  under the esbuild bundle. */
+   *  starts. It runs here, not as a module loads: a top-level call
+   *  would trip an ESM temporal-dead-zone error under direct-ESM tests
+   *  of dashboard-data-deposit. */
   initDataDepositWiring();
 
   updateThrottleUI();

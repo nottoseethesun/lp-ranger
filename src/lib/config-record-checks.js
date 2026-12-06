@@ -7,9 +7,9 @@
  * What makes a value acceptable for each record the bot keeps per
  * position in app-data/position-records.json (src/lib/util/position-records.js).
  *
- * The bot writes these records itself: the HODL baseline, the coins
- * rebalances left in the wallet, the compound history and its coin
- * totals, each NFT's gas and compounded coins, and the lifetime deposit.
+ * The bot writes these records itself: the HODL baseline, the compound
+ * history and its coin totals, each NFT's gas and compounded coins, when
+ * it last compounded, and the gas its failed moves paid.
  * No dashboard control sets them, and `POST /api/config` takes none of
  * them. Each is held here to the shape the bot writes, field by field,
  * using the kinds of value the tests hold the shipped files to
@@ -19,8 +19,8 @@
  * would have written passes.
  *
  * A record's fields are checked where present, and the ones its readers
- * cannot do without are required. A field no reader knows is left alone,
- * since an older release may have written it. A refusal names the field
+ * cannot do without are required. A field no reader knows is left alone.
+ * A refusal names the field
  * and says what it must be, in the words the tests fail with.
  */
 
@@ -116,7 +116,7 @@ const RECORD_CHECKS = Object.freeze({
   /*-
    *  The coins the held NFT was minted with, and their worth at its mint
    *  (src/bot/hodl-baseline.js, src/bot/bot-recorder-baseline.js). The mint time
-   *  is Unix seconds, or an ISO date an older release wrote.
+   *  is Unix seconds or an ISO date.
    */
   hodlBaseline: _record(
     {
@@ -134,13 +134,6 @@ const RECORD_CHECKS = Object.freeze({
       mintGasWei: _digits,
     },
     ["entryValue", "hodlAmount0", "hodlAmount1"],
-  ),
-  /*-
-   *  Coins rebalances left in the wallet, per pool, in each token's
-   *  smallest unit (src/bot/residual-tracker.js).
-   */
-  residuals: _mapOf(
-    _record({ token0: _digits, token1: _digits }, ["token0", "token1"]),
   ),
   /*-
    *  One entry for each compound, live or found on the chain
@@ -168,9 +161,9 @@ const RECORD_CHECKS = Object.freeze({
         amount0FeesLeft: _digits,
         amount1FeesLeft: _digits,
         /*-
-         *  The deposit's block, and the wallet's two coins before the
-         *  collect, for the deposits to the wallet the compound took
-         *  (src/bot/deposit-attribution.js).
+         *  The deposit's block. A record may also hold the wallet's two
+         *  coins before the collect, in their smallest units, which
+         *  nothing reads.
          */
         blockNumber: _of(KINDS.count),
         amount0WalletBefore: _digits,
@@ -199,8 +192,6 @@ const RECORD_CHECKS = Object.freeze({
     _record({ amount0: _coins, amount1: _coins }, ["amount0", "amount1"]),
   ),
   lastCompoundAt: _isoTime,
-  totalLifetimeDepositUsd: _usd,
-  depositUsedFallback: _of(KINDS.bool),
   /*-
    *  One entry for each failed rebalance or compound that paid gas: when,
    *  the wei, and its dollars on that day (src/bot/spent-gas.js).

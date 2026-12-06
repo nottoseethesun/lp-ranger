@@ -15,10 +15,10 @@
  * All logs are namespaced `[unlock]`.  The namespace is inlined into
  * every format string via a template literal so that `src/lib/log.js`'s
  * `_withTimestamp` sees a literal `[unlock]` at the start and injects
- * the timestamp AFTER it: `[unlock] [<timestamp>] POST ...`.  An
- * earlier version passed NS as a `%s` substitution argument, which
- * produced `[<timestamp>] [unlock] POST ...` (timestamp first —
- * wrong) because the `%s` placeholder defeated tag detection.
+ * the timestamp AFTER it: `[unlock] [<timestamp>] POST ...`.  NS
+ * passed as a `%s` substitution argument would give
+ * `[<timestamp>] [unlock] POST ...` (timestamp first — wrong), because
+ * the `%s` placeholder defeats tag detection.
  */
 
 "use strict";

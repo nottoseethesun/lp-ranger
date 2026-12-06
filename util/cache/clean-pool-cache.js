@@ -28,6 +28,7 @@ const ethers = require("ethers");
 const config = require("../../src/lib/config");
 const { chainCacheTag } = require("../../src/lib/cache-store");
 const { HELP_TEXT } = require("./clean-pool-cache-help");
+const { wipeLedgers } = require("./clean-pool-cache-ledgers");
 const { scanCacheDir } = require("../../src/lib/scan-cache-dir");
 
 const CACHE_DIR = scanCacheDir();
@@ -37,10 +38,6 @@ const POOL_CREATION_CACHE = path.join(
 );
 const GECKO_POOL_CACHE = path.join(CACHE_DIR, "gecko-pool-cache.json");
 const PNL_EPOCHS_CACHE = path.join(CACHE_DIR, "pnl-epochs-cache.json");
-const LIQUIDITY_PAIR_DETAILS_CACHE = path.join(
-  CACHE_DIR,
-  "liquidity-pair-details-cache.json",
-);
 const CHAINS_JSON = path.join(
   process.cwd(),
   "app-config",
@@ -369,26 +366,6 @@ function _wipePnlEpochs(
   return removed ? removed.length : 0;
 }
 
-function _wipeLiquidityPairDetails(
-  scope,
-  detailsPath = LIQUIDITY_PAIR_DETAILS_CACHE,
-) {
-  const a = _abbrevScope(scope);
-  const pairDetails = loadCacheOrNull(detailsPath);
-  if (!pairDetails) {
-    reportFile("liquidity-pair-details-cache.json", null);
-    return 0;
-  }
-  const prefix = `${a.bc}-${a.pm}-`;
-  const suffix = `-${a.t0}-${a.t1}-${a.fee}`;
-  const removed = purgeMatchingKeys(detailsPath, pairDetails, (k) => {
-    const lk = k.toLowerCase();
-    return lk.startsWith(prefix) && lk.endsWith(suffix);
-  });
-  reportFile("liquidity-pair-details-cache.json", removed);
-  return removed.length;
-}
-
 /**
  * Pure filter: split a cached positions[] array into those that match
  * the pool scope (to be removed) and those that don't (to be kept).
@@ -490,7 +467,7 @@ async function _resolveTokensOrExit(poolAddress, resolve = resolvePoolTokens) {
   } catch (err) {
     console.error(`RPC lookup of pool tokens failed: ${err.message}`);
     console.error(
-      "Aborting before touching event-cache, pnl-epochs, and liquidity-pair-details surfaces.",
+      "Aborting before touching the event-cache and pnl-epochs surfaces.",
     );
     console.error(
       "Re-run with --preserve-pool-history to clean only the lookup caches.",
@@ -505,7 +482,7 @@ async function _resolveTokensOrExit(poolAddress, resolve = resolvePoolTokens) {
  * Resolve every path and collaborator `main` needs, defaulting to the
  * real ones.
  *
- * Kept out of `main` deliberately: seven inline defaults would push the
+ * Kept out of `main` deliberately: six inline defaults would push the
  * orchestrator's branch count toward the complexity ceiling for no gain
  * in clarity, and the resolution is a single idea worth naming.
  *
@@ -517,7 +494,6 @@ function _mainPaths(opts = {}) {
     poolCreationPath: opts.poolCreationPath || POOL_CREATION_CACHE,
     geckoPath: opts.geckoPath || GECKO_POOL_CACHE,
     epochPath: opts.epochPath || PNL_EPOCHS_CACHE,
-    detailsPath: opts.detailsPath || LIQUIDITY_PAIR_DETAILS_CACHE,
     chainsPath: opts.chainsPath || CHAINS_JSON,
     resolveTokens: opts.resolveTokens || _resolveTokensOrExit,
   };
@@ -599,8 +575,8 @@ async function main(argv = process.argv, opts = {}) {
 
   let evCount = 0;
   let epochCount = 0;
-  let pairDetailsCount = 0;
   let lpPosCount = 0;
+  let ledgerCount = 0;
 
   if (!args.preserve) {
     const tokens = await paths.resolveTokens(args.pool);
@@ -613,8 +589,8 @@ async function main(argv = process.argv, opts = {}) {
     };
     evCount = _wipeEventCache(scope, paths.dir);
     epochCount = _wipePnlEpochs({ chainKey, factory, tokens }, paths.epochPath);
-    pairDetailsCount = _wipeLiquidityPairDetails(scope, paths.detailsPath);
     lpPosCount = _wipeLpPositionCache(scope, paths.dir);
+    ledgerCount = wipeLedgers(scope, paths.dir);
   }
 
   console.log("");
@@ -623,8 +599,8 @@ async function main(argv = process.argv, opts = {}) {
     (gpcRemoved ? gpcRemoved.length : 0) +
     evCount +
     epochCount +
-    pairDetailsCount +
-    lpPosCount;
+    lpPosCount +
+    ledgerCount;
   console.log(
     `Done. Removed ${total} entry(ies)/file(s) total across ${args.preserve ? 2 : 6} surface(s).`,
   );
@@ -657,7 +633,6 @@ module.exports = {
   _abbrevScope,
   _wipeEventCache,
   _wipePnlEpochs,
-  _wipeLiquidityPairDetails,
   _wipeLpPositionCache,
   _resolveTokensOrExit,
   _mainPaths,

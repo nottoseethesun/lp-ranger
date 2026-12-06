@@ -386,7 +386,7 @@ function _isLoadedWallet(address) {
  *
  * The decrypt is for the wallet loaded as it begins, read once, so its
  * answer carries that wallet's address. A new wallet makes an older one
- * stale (the user's rule, 2026-11-27): when the key derivation ends, a
+ * stale: when the key derivation ends, a
  * wallet replaced meanwhile, by an import, or removed, by a Clear,
  * rejects the decrypt with `staleWallet` set on the error, never as a
  * wrong password. The import itself goes on as normal.

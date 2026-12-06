@@ -10,11 +10,11 @@
  *        - If `data.rebalanceRangeWidthPct` has a saved value, populate
  *          the input with it to two decimals (unless the user is
  *          mid-typing on the same position — dirty-flag gate).
- *        - If NO saved value, LEAVE THE INPUT EMPTY.  We do NOT display
- *          a fallback computed from the position's on-chain tick spread
- *          any more (that was misleading — it looked like a saved value
- *          when the user hadn't set one).  Empty means "preserve the
- *          current Range Width on rebalance" (via `preserveRange()`).
+ *        - If NO saved value, LEAVE THE INPUT EMPTY.  It shows no
+ *          fallback computed from the position's on-chain tick spread:
+ *          one would look like a saved value when the user has set none.
+ *          Empty means "preserve the current Range Width on rebalance"
+ *          (via `preserveRange()`).
  *
  *   2. **Full-Range checkbox** (`#chkFullRange`):
  *        - If `data.fullRangeRebalanceEnabled === true` → checked.
@@ -33,9 +33,9 @@
  *          Range section, since the "No Override" toggle can disable
  *          the same input for an unrelated reason.
  *        - Synced on POSITION SWITCH ONLY, not every poll.  The
- *          checkbox does not save on `change` any more (only the row's
- *          Save button writes config), so a per-poll write would untick
- *          an uncommitted choice within 3 seconds.
+ *          checkbox does not save on `change` (only the row's Save
+ *          button writes config), so a per-poll write would untick an
+ *          uncommitted choice within 3 seconds.
  *
  *   3. **Position switch** (posKey changes): force a fresh sync of both
  *      the input and the checkbox from the new position's data.  Clears
@@ -173,7 +173,7 @@ export function syncRangeWidth(data) {
  * Pure decision for `syncFullRangeCheckbox`: should this poll write the
  * checkbox, and to what?
  *
- * The checkbox no longer saves on its own `change` event — only the
+ * The checkbox does not save on its own `change` event — only the
  * row's Save button writes config — so a ticked-but-unsaved box has to
  * survive until the user commits or leaves.  A blanket per-poll write
  * would silently untick it within 3 seconds, which reads as the click

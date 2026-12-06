@@ -13,7 +13,7 @@
  *   failure stops it with the step's status, and the flag is never passed
  *   to the server.
  *
- *   The script is read, not run. Run here, a regression that let another
+ *   The script is read, not run. Run here, a fault that let another
  *   answer through would delete this install's logs and start LP Ranger.
  *   What the step deletes, and on which answer, is tested over folders
  *   of its own in test/delete-all-caches-and-logs.test.js.
@@ -67,7 +67,7 @@ describe("build-and-start --delete-all-caches-and-logs", () => {
      *  `npm run delete-all-caches-and-logs` when the headless bot runs, and
      *  answers an answer other than YES with DECLINED_EXIT. Run alone,
      *  as `npm run delete-all-caches-and-logs`, it is told nothing, and
-     *  starts nothing after (the user's ruling, 2026-11-28).
+     *  starts nothing after.
      */
     assert.match(
       SCRIPT,

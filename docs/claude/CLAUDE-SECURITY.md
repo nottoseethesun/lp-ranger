@@ -177,23 +177,23 @@ Two things make such a run hard to read.
 
 **A scheduled run's branch badge always shows the default branch.**
 That is where the workflow file was read from, not what was checked
-out. A run auditing 0.9.8 displays `main`, directly above a
+out. A run auditing a release tag displays `main`, directly above a
 main-auditing run that also displays `main` — two rows, one badge, two
 different trees. Read the tag off the job's first step instead:
 `Latest published release: X`.
 
 **The result is not a function of the code.** It is the code against
 the advisory database on the day it runs, and that database moves on
-its own. The same immutable 0.9.8 tag audited green on 2026-10-02 and
-red on 10-03, because `braces` began matching its tree in between. A
-tree that has not changed can start failing, and yesterday's pass
-proves nothing about today.
+its own. An immutable tag can audit green one day and red the next,
+when a new advisory starts matching its tree. A tree that has not
+changed can start failing, and yesterday's pass proves nothing about
+today.
 
 The release audit spells out its own command rather than calling the
 release's `npm run audit:deps`, because a release must not define the
-test it is judged by. 0.9.8's script predates `--omit=dev`, so those
-runs listed fifteen high advisories — five reaching the shipped tree,
-ten dev-only — and the ten camouflaged the five. The flags there and in
+test it is judged by: a release's own script without `--omit=dev` lists
+the dev-only advisories with those reaching the shipped tree, and the
+first hide the second. The flags there and in
 `package.json` are two rules that currently agree, not one rule stated
 twice. `--package-lock-only` keeps the gate from going red because an
 old tag's `npm ci` no longer resolves, and stops an install script

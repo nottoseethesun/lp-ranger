@@ -7,9 +7,10 @@
  *   neither before a Save; a Save writes no guess of its own; and the
  *   count takes the saved cap from the status answer the moment it
  *   carries one, not from the bot's throttle snapshot, which changes only
- *   at the bot's next check. Before, a keystroke moved the badge, a Save
- *   wrote "0 / 7" over an unmanaged position's N/A or "3 / NaN" for an
- *   emptied field, and the old cap stayed on screen until that check.
+ *   at the bot's next check. So a keystroke does not move the badge, a
+ *   Save does not write "0 / 7" over an unmanaged position's N/A or
+ *   "3 / NaN" for an emptied field, and no stale cap stays on screen
+ *   until that check.
  *   Driven on the real page, with the dashboard's own event handlers
  *   bound.
  */

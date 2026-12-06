@@ -18,10 +18,10 @@
  * - the collect: the `Collect` event just before the deposit, within one
  *   span of log blocks (`collectBeforeDeposit`, src/bot/nft-move-rules.js),
  *   is what it brought in;
- * - the swap: each transaction between the collect and the deposit that
- *   sent one of the pool's coins from the wallet and paid it the other,
- *   read from its receipt (`exchangeInTx`, src/bot/swap-exchange.js), is
- *   what it traded;
+ * - the swap: each transaction between the collect and the deposit in
+ *   which the wallet sold one of the pool's coins and bought the other,
+ *   from the position's LP Position Accounting Ledger (`walletSwaps`,
+ *   src/bot/lp-position-accounting-ledger-reads.js), is what it traded;
  * - the deposit: its `IncreaseLiquidity` event is what went in.
  *
  * The fee coins after the swap are what the collect brought in, less what
@@ -35,11 +35,11 @@
  *
  * A rebuild of the compound list asks `feesFromChain` for each compound
  * whose record names no fees (src/bot/compound-activity-figures.js), with
- * the chain reads bound for its position (`walletSwapsFor`,
- * src/bot/bot-recorder-lifetime.js), and keeps the answer on the
- * compound's entry, so each compound is read from the chain once. A scan
- * pass asks for that rebuild while the open NFT holds a compound whose
- * fees are not named yet (`namesNoFeesOn`, src/bot/compounded-coins.js).
+ * the swap reader for its position, which the Lifetime scan hands in
+ * (src/bot/bot-recorder-lifetime.js), and keeps the answer on the
+ * compound's entry, so each compound is worked out once. A scan pass asks
+ * for that rebuild while the open NFT holds a compound whose fees are not
+ * named yet (`namesNoFeesOn`, src/bot/compounded-coins.js).
  */
 
 "use strict";
@@ -52,10 +52,6 @@ const {
   collectBeforeDeposit,
 } = require("./nft-move-rules");
 const { compoundedFields } = require("./compounded-coins");
-const { exchangeInTx } = require("./swap-exchange");
-const { scanChunked } = require("./get-logs-chunked");
-const sendTx = require("./send-transaction");
-const ethers = require("ethers");
 
 /**
  * A compound's deposit among its NFT's events, and the collect that began
@@ -134,120 +130,29 @@ function feeFieldsOf(deposited, feeCoins) {
   };
 }
 
-/** One transaction's swap of the pool's two coins, or null when it is none. */
-function _swapIn(receipt, o) {
-  const coins = [o.token0, o.token1];
-  for (const sold of [0, 1]) {
-    const ex = exchangeInTx(receipt, coins[sold], coins[1 - sold], o.wallet);
-    if (ex !== null && ex.sent > 0n && ex.received > 0n)
-      return { sold, sent: ex.sent, received: ex.received };
-  }
-  return null;
-}
-
-/**
- * The wallet's swaps of a pool's two coins in a range of blocks, but for
- * the transactions named: each transaction that sent one of the coins
- * from the wallet and paid it the other, with what it traded. Null when a
- * read fails, since a swap missed would count the coins it bought as the
- * wallet's other coins.
- *
- * @param {object} o
- * @param {object} o.provider  ethers provider with `getLogs` and
- *   `getTransactionReceipt`.
- * @param {object} o.ethersLib  ethers, for `id` and `zeroPadValue`.
- * @param {string} o.wallet  The wallet.
- * @param {string} o.token0  The pool's first coin.
- * @param {string} o.token1  The pool's second coin.
- * @param {number} o.fromBlock  First block read: the collect's.
- * @param {number} o.toBlock  Last block read: the deposit's.
- * @param {string[]} o.skip  Transactions left out: the collect and the
- *   deposit.
- * @returns {Promise<Array<{sold: 0|1, sent: bigint, received: bigint}>|null>}
- */
-async function walletSwapsBetween(o) {
-  try {
-    const padded = o.ethersLib.zeroPadValue(o.wallet, 32);
-    const topic0 = o.ethersLib.id("Transfer(address,address,uint256)");
-    const sent = [];
-    for (const coin of [o.token0, o.token1])
-      sent.push(
-        ...(await scanChunked({
-          provider: o.provider,
-          fromBlock: o.fromBlock,
-          toBlock: o.toBlock,
-          label: `compound swap, transfers-out for Token i.d. ${coin}`,
-          query: (from, to) =>
-            o.provider.getLogs({
-              address: coin,
-              fromBlock: from,
-              toBlock: to,
-              topics: [topic0, padded, null],
-            }),
-        })),
-      );
-    const skip = new Set(o.skip.map((h) => String(h).toLowerCase()));
-    const txs = [
-      ...new Set(sent.map((l) => String(l.transactionHash).toLowerCase())),
-    ].filter((h) => !skip.has(h));
-    const swaps = [];
-    for (const tx of txs) {
-      const receipt = await o.provider.getTransactionReceipt(tx);
-      if (receipt === null) throw new Error(`no receipt for ${tx}`);
-      const swap = _swapIn(receipt, o);
-      if (swap !== null) swaps.push(swap);
-    }
-    return swaps;
-  } catch (err) {
-    log.warn(
-      "[bot] a compound's swap between blocks %d and %d could not be read, so its fees stay unknown: %s",
-      o.fromBlock,
-      o.toBlock,
-      err.message,
-    );
-    return null;
-  }
-}
-
-/**
- * `walletSwapsBetween` for one position's wallet and coins, read through
- * the app's managed read provider, which follows the endpoint failover
- * (src/bot/send-transaction.js): what a rebuild of the compound list hands
- * `feesFromChain` as `walletSwaps` (src/bot/bot-recorder-lifetime.js).
- *
- * @param {{token0: string, token1: string}} position  Its two coins.
- * @param {string} walletAddress  The wallet.
- * @returns {(range: {fromBlock: number, toBlock: number, skip: string[]})
- *   => Promise<Array<object>|null>}
- */
-function walletSwapsFor(position, walletAddress) {
-  return (range) =>
-    walletSwapsBetween({
-      provider: sendTx.getManagedReadProvider(),
-      ethersLib: ethers,
-      wallet: walletAddress,
-      token0: position.token0,
-      token1: position.token1,
-      ...range,
-    });
-}
-
 /**
  * The swaps between a compound's collect and its deposit, or null when
- * they cannot be read: a reader that fails leaves the compound's fees
- * unknown rather than failing the rebuild.
+ * they are not known: a reader that fails, or a ledger that falls short
+ * of the deposit, leaves the compound's fees unknown rather than failing
+ * the rebuild, and a later rebuild works them out.
  *
  * @param {{own: object, collect: object}} found  From `depositAndCollect`.
- * @param {Function} walletSwaps  The bound `walletSwapsBetween`.
+ * @param {Function} walletSwaps  The position's swap reader.
  * @returns {Promise<Array<object>|null>}
  */
 async function _swapsOf(found, walletSwaps) {
   try {
-    return await walletSwaps({
+    const swaps = await walletSwaps({
       fromBlock: found.collect.blockNumber,
       toBlock: found.own.blockNumber,
       skip: [found.collect.txHash, found.own.txHash],
     });
+    if (swaps === null)
+      log.info(
+        "[bot] the position's LP Position Accounting Ledger is not built to the compound in block %d, so its fees stay unknown until a later rebuild",
+        found.own.blockNumber,
+      );
+    return swaps;
   } catch (err) {
     log.warn(
       "[bot] a compound's swap could not be read, so its fees stay unknown: %s",
@@ -267,9 +172,11 @@ async function _swapsOf(found, walletSwaps) {
  * @param {object} opts
  * @param {number} opts.span  The span of log blocks the collect is
  *   looked for in.
- * @param {Function} [opts.walletSwaps]  `(range) => swaps`:
- *   `walletSwapsBetween` with the chain reads bound, given `fromBlock`,
- *   `toBlock` and `skip`.
+ * @param {Function} [opts.walletSwaps]  `(range) => swaps`, given
+ *   `fromBlock`, `toBlock` and `skip`: the wallet's swaps of the pool's
+ *   two coins, `{sold, sent, received}` each, or null when the ledger
+ *   falls short (`ledgerReadsFor`,
+ *   src/bot/lp-position-accounting-ledger-reads.js).
  * @returns {Promise<object>}  From `feeFieldsOf`.
  */
 async function feesFromChain(compound, nft, opts) {
@@ -295,7 +202,5 @@ module.exports = {
   depositAndCollect,
   feeCoinsAfterSwaps,
   feeFieldsOf,
-  walletSwapsBetween,
-  walletSwapsFor,
   feesFromChain,
 };

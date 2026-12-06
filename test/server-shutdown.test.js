@@ -171,7 +171,7 @@ describe("server-shutdown — the file failure's alert, as the server stops for 
   it("is sent only once Telegram holds its keys and the alert is on", () => {
     /*-
      *  Before the unlock the keys are not read, so the stop goes on with
-     *  the log line alone (the user's ruling, 2026-11-27); nothing is
+     *  the log line alone; nothing is
      *  started then.
      */
     assert.equal(telegram.isConfigured(), false, "no keys in this test");

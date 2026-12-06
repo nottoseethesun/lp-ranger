@@ -138,7 +138,7 @@ describe("bot-loop: _overridePnlWithRealValues (IL computation)", () => {
     );
   });
 
-  it("computes lifetimeIL from first closed epoch amounts", () => {
+  it("computes lifetimeIL from the coins the position's ledger says were put in", () => {
     const snap = {
       liveEpoch: { entryValue: 800 },
       closedEpochs: [{ hodlAmount0: 30, hodlAmount1: 15 }],
@@ -146,18 +146,26 @@ describe("bot-loop: _overridePnlWithRealValues (IL computation)", () => {
       totalGas: 0,
     };
     const deps = { _botState: {} };
-    _overridePnlWithRealValues(snap, deps, pos, pool, 10, 2, 0);
+    const ledger = {
+      current: true,
+      residual: { amount0: 0, amount1: 0, usd0: 0, usd1: 0, usd: 0 },
+      held: { amount0: 30, amount1: 15 },
+      depositUsd: 330,
+      usedFallback: false,
+    };
+    _overridePnlWithRealValues(snap, deps, pos, pool, 10, 2, 0, ledger);
     assert.strictEqual(
       typeof snap.lifetimeIL,
       "number",
       "lifetimeIL should be set",
     );
+    assert.strictEqual(snap.ilInputs.lt.hodlAmount0, 30);
   });
 
-  it("lifetimeIL falls back to hodlBaseline amounts when no closed epochs", () => {
+  it("lifetimeIL is none without a current ledger, whatever the epochs and the baseline hold", () => {
     const snap = {
       liveEpoch: { entryValue: 500 },
-      closedEpochs: [],
+      closedEpochs: [{ hodlAmount0: 30, hodlAmount1: 15 }],
       initialDeposit: 500,
       totalGas: 0,
     };
@@ -170,11 +178,14 @@ describe("bot-loop: _overridePnlWithRealValues (IL computation)", () => {
         },
       },
     };
-    _overridePnlWithRealValues(snap, deps, pos, pool, 10, 2, 0);
+    _overridePnlWithRealValues(snap, deps, pos, pool, 10, 2, 0, {
+      current: false,
+    });
+    assert.strictEqual(snap.lifetimeIL, undefined);
     assert.strictEqual(
-      typeof snap.lifetimeIL,
+      typeof snap.totalIL,
       "number",
-      "lifetimeIL should be set from baseline amounts",
+      "the Current IL/G stands",
     );
   });
 

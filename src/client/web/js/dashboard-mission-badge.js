@@ -101,9 +101,9 @@ export function findActiveActions(allStates) {
 }
 
 /**
- * Legacy single-action helper: returns the first active action or
- * null. Preserved because `showQueuedActionModal` callers use it to
- * detect any in-flight action regardless of which position is active.
+ * Single-action helper: returns the first active action or null.
+ * `showQueuedActionModal` callers use it to detect any in-flight action
+ * regardless of which position is active.
  * @param {object|undefined} allStates  Map of compositeKey → state.
  * @returns {object|null}
  */

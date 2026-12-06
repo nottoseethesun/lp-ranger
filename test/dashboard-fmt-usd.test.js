@@ -10,7 +10,7 @@
  *
  *   Pins the currency-text literal (`$usd`), the em-dash null token,
  *   the < $0.005 zero-body suppression (no leading minus for zero),
- *   and locale-aware thousands separation.  Regressions here would
+ *   and locale-aware thousands separation.  A break here would
  *   silently misprice the primary user-facing panels.
  */
 

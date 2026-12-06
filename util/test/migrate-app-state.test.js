@@ -70,9 +70,9 @@ function makeNew(root, name) {
 
 describe("MIGRATED_ITEMS — what an update carries", () => {
   it("never includes node_modules", () => {
-    /*- The whole reason this script replaced a plain `cp -rn`: the old
-     *  command copied hundreds of megabytes that the next step threw
-     *  away and reinstalled from the new lockfile. */
+    /*- A plain copy of everything would carry hundreds of megabytes
+     *  that the next step throws away and reinstalls from the new
+     *  lockfile. */
     assert.ok(!MIGRATED_ITEMS.includes("node_modules"));
   });
 

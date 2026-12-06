@@ -3,11 +3,13 @@
  * @module bot-pnl-current-nft
  * @description
  *   Current-panel per-NFT figures for the Managed dashboard:
- *   "Fees Compounded", the fees its compounds left in the wallet, what
- *   Initial Deposit for This LP adds for the wallet's coins its compounds
- *   took in (src/bot/current-lp-deposit.js), and "Gas".  Each must match
- *   what the Unmanaged view reports for the same NFT (see
- *   `position-details-compound.js` and `position-details.js`).
+ *   "Fees Compounded", what Initial Deposit for This LP adds for the
+ *   wallet's coins its compounds took in (src/bot/current-lp-deposit.js),
+ *   and "Gas".  Each must match what the Unmanaged view reports for the
+ *   same NFT (see `position-details-compound.js` and
+ *   `position-details.js`). Fees Left Over comes from the position's LP
+ *   Position Accounting Ledger instead
+ *   (src/bot/lp-position-accounting-ledger-figures.js).
  *
  *   Lives outside `bot-pnl-updater.js` so the heavy `compounder` require
  *   chain (ethers Interface construction at module-load) doesn't get
@@ -25,11 +27,7 @@ const config = require("../lib/config");
 const { fetchTokenPriceUsd } = require("./price-fetcher");
 const { detectCompoundsOnChain } = require("./compounder");
 const { coinsToUsd } = require("../lib/coin-value");
-const {
-  compoundedCoins,
-  feeRecords,
-  feesLeftInWallet,
-} = require("./compounded-coins");
+const { compoundedCoins, feeRecords } = require("./compounded-coins");
 const { compoundPricesFor } = require("./compound-activity-figures");
 const { addedSinceMint } = require("./current-lp-deposit");
 const sendTx = require("./send-transaction");
@@ -214,7 +212,7 @@ function _priced(amounts, deps) {
 }
 
 /**
- * Populate `snap.currentFeesLeftUsd`, `snap.currentDepositAddedUsd` with
+ * Populate `snap.currentDepositAddedUsd` with
  * `snap.currentDepositAddedFallback`, `snap.currentCompoundedUsd` and,
  * when this NFT's gas is known, `snap.currentGasUsd`, for the Current
  * panel.  Gas and the compounded coins come from the per-NFT caches, or,
@@ -229,11 +227,6 @@ async function applyCurrentNftFigures(snap, deps, position, poolState) {
   const tid = String(position.tokenId);
   const d0 = poolState.decimals0,
     d1 = poolState.decimals1;
-  /*- The fees this NFT's compounds collected and could not put back,
-   *  waiting in the wallet: earned, so the Current panel counts them, but
-   *  not in the position, so the Current IL/G does not. */
-  const left = feesLeftInWallet(deps._botState?.compoundHistory, tid, d0, d1);
-  snap.currentFeesLeftUsd = _priced(left, deps);
   /*- What Initial Deposit for This LP adds to the NFT's minted coins: the
    *  wallet's coins its compounds took in beyond their fees, each at its
    *  compound's prices, and the liquidity other wallets added to it, at

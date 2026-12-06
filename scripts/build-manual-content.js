@@ -133,9 +133,9 @@ function replaceRegion(html, key, rendered) {
  *
  * Selected by SHAPE — an object carrying a `sections` array — not by a
  * naming convention.  The file also holds `_comment` keys and
- * `manualBaseUrl`, and an earlier "everything not underscore-prefixed"
- * filter swept `manualBaseUrl` in and crashed the build the moment it
- * was added.  Shape cannot drift the way a prefix rule can.
+ * `manualBaseUrl`, which an "everything not underscore-prefixed" filter
+ * would sweep in, crashing the build.  Shape cannot drift the way a
+ * prefix rule can.
  *
  * @param {object} data  Parsed shared-help-content.json.
  * @returns {string[]}

@@ -24,10 +24,9 @@ describe("compounder", () => {
     it("Net P&L subtracts compounded and gas", () => {
       const fees = 10;
       const priceChange = -5;
-      const realized = 0;
       const compounded = 3;
       const gas = 0.5;
-      const netPnl = priceChange + fees + realized - compounded - gas;
+      const netPnl = priceChange + fees - compounded - gas;
       assert.equal(netPnl, 1.5);
     });
   });

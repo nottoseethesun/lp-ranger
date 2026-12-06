@@ -2,10 +2,9 @@
  * @file src/lib/bigint-json.js
  * @description How a BigInt is written into JSON, which has none: as its
  * decimal text, every digit kept. The bot writes its rebalance log this
- * way (src/bot/bot-recorder.js), and the server every answer it sends
+ * way (src/bot/rebalance-log.js), and the server every answer it sends
  * (src/server.js), since a position's bot state, which the status answer
- * sends whole, keeps some, such as the wallet's readings the deposit
- * count compares.
+ * sends whole, may hold an amount read from the chain as one.
  */
 
 "use strict";

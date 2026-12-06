@@ -24,6 +24,7 @@ const { fetchHistoricalPriceGecko } = require("./price-fetcher");
 const {
   scanCollectAndDrain,
   resolveScanFromBlock,
+  finalCollectOf,
 } = require("./position-history-scan-helpers");
 const { nftScanFromBlock } = require("./nft-mint-blocks");
 const { supplementMintFromChain } = require("./position-history-mint");
@@ -393,7 +394,7 @@ async function _supplementAmountsFromChain(
 /** Exit value from the NFT's final Collect, valued at close prices. */
 function _supplementExitFromChain(result, ctx) {
   const { tokenId, dec0, dec1, scan } = ctx;
-  const collected = scan.collectEvents[scan.collectEvents.length - 1];
+  const collected = finalCollectOf(scan);
   if (!collected) return;
   if (!result.closeBlockNumber && collected.blockNumber)
     result.closeBlockNumber = collected.blockNumber;

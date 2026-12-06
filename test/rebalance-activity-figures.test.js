@@ -1,231 +1,154 @@
 /**
  * @file test/rebalance-activity-figures.test.js
- * @description The figures a Rebalance entry in the Activity Log keeps:
- * its Historical figure, stored the moment the rebalance succeeds, and
- * its four coin figures, finished once the Lifetime accounting has
- * counted the deposit at its mint.
+ * @description The figures a Rebalance entry in the Activity Log keeps on
+ * its event record, finished from the position's LP Position Accounting
+ * Ledger once the ledger is built to the rebalance's mint
+ * (src/bot/rebalance-activity-figures.js).
  *
- * The fixture rebalance: the wallet held 100 of token0 and 50 of token1
- * before the drain; the drain brought in 1,000 of token0; the swaps sold
- * 500 of token0 for 495 of token1; so the wallet held 1,100 / 50 after
- * the drain and 600 / 545 before the mint. At $1 each, everything after
- * the drain was worth $1,150 and everything before the mint $1,145: the
- * swaps cost $5, which is -0.4367% of the position after.
+ * The fixture rebalance is position A's, to NFT 102, as the ledgers'
+ * rules write it (test/helpers/lp-position-accounting-ledger-rules.js):
+ * its liquidity gave back 1,000 of WPLS, its swap sold 500 of them for
+ * 495 of HEX, and it minted at block 201. One unit is one whole coin.
+ * At $1 each the swap cost $5 of the $995 left: -0.5025%.
  */
 
 "use strict";
 
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
+const { format } = require("node:util");
+const { _setSinkForTests } = require("../src/lib/log");
 const {
-  historicalAtCreation,
-  figuresAtCreation,
   activityFieldsOf,
   withFinishedFigures,
-  cachedDepositFor,
   loggedRebalanceFigures,
-  fourNumbers,
   finishRebalanceFigures,
-  figuresNeedNftEvents,
 } = require("../src/bot/rebalance-activity-figures");
-const { rebalanceIlPct } = require("../src/lib/coin-value");
+const {
+  LEDGER_SCHEMA_VERSION,
+} = require("../src/lib/lp-position-accounting-ledger-schema");
+const {
+  WPLS,
+  HEX,
+  PLSX,
+  POOL,
+  A,
+  B,
+  removal,
+  mint,
+  swap,
+  run,
+} = require("./helpers/lp-position-accounting-ledger-rules");
 
-const READINGS = Object.freeze({
-  beforeDrain: { amount0: 100, amount1: 50 },
-  afterDrain: { amount0: 1100, amount1: 50 },
-  beforeMint: { amount0: 600, amount1: 545 },
-});
 const PRICES = { price0: 1, price1: 1 };
-const IL_PCT = ((1145 - 1150) / 1145) * 100;
-const MINT = 1000;
+const IL_PCT = ((995 - 1000) / 995) * 100;
+const MINT = 201;
 const close = (a, b) => Math.abs(a - b) < 1e-9;
 
-describe("historicalAtCreation", () => {
-  it("is the swaps' effect from after the drain to before the mint", () => {
-    const h = historicalAtCreation(READINGS, PRICES);
-    assert.ok(close(h.impermanentLossGainPct, IL_PCT));
-  });
-
-  it("is null without readings or prices", () => {
-    assert.equal(
-      historicalAtCreation(null, PRICES).impermanentLossGainPct,
-      null,
-    );
-    assert.equal(
-      historicalAtCreation(READINGS, { price0: 0, price1: 1 })
-        .impermanentLossGainPct,
-      null,
-    );
-  });
+/** A's ledger after a run of transactions, built to a block. */
+const ledgerOf = (transactions, lastBlock = MINT) => ({
+  schemaVersion: LEDGER_SCHEMA_VERSION,
+  lastBlock,
+  pool: POOL,
+  entries: run({ positions: [A, B], transactions }).entries[A.key],
 });
 
-describe("figuresAtCreation", () => {
-  it("prices the figure with the operator's overrides, as the panels do", () => {
-    // No price came back for token0, and the operator saved $1 for it.
-    const result = {
-      walletReadings: READINGS,
-      token0UsdPrice: 0,
-      token1UsdPrice: 1,
-    };
-    const got = figuresAtCreation(result, (k) =>
-      k === "priceOverride0" ? 1 : undefined,
-    );
-    assert.ok(close(got.historical.impermanentLossGainPct, IL_PCT));
-    assert.equal(got.figuresDue, true);
-  });
+/** The fixture rebalance's transactions. */
+const REBALANCE = [
+  removal(100, "101", [[WPLS, 1000]]),
+  swap(200, [WPLS, 500], [HEX, 495]),
+  mint(MINT, "102", [
+    [WPLS, 500],
+    [HEX, 495],
+  ]),
+];
 
-  it("never throws, whatever the result holds", () => {
-    for (const result of [null, undefined, {}, { walletReadings: "x" }]) {
-      const got = figuresAtCreation(result);
-      assert.equal(got.historical.impermanentLossGainPct, null);
-      assert.equal(got.figuresDue, true);
-    }
-  });
+/** The event of the fixture rebalance, waiting for its figures. */
+const event = (over = {}) => ({
+  txHash: "0xmint",
+  oldTokenId: "101",
+  newTokenId: "102",
+  blockNumber: MINT,
+  timestamp: 1_700_000_000,
+  figuresDue: true,
+  ...over,
+});
+
+/** What `finishRebalanceFigures` reads, with `over` laid on. */
+const context = (over = {}) => ({
+  token0: WPLS,
+  token1: HEX,
+  decimals0: 0,
+  decimals1: 0,
+  ledger: ledgerOf(REBALANCE),
+  logged: new Map(),
+  historicalPrices: async () => PRICES,
+  ...over,
 });
 
 describe("activityFieldsOf", () => {
-  it("hands on the readings, the Historical figure and the due marker", () => {
-    const result = {
-      walletReadings: READINGS,
-      historical: { impermanentLossGainPct: -1 },
-      figuresDue: true,
-      newTokenId: 5n,
-    };
-    assert.deepEqual(activityFieldsOf(result), {
-      walletReadings: READINGS,
-      historical: { impermanentLossGainPct: -1 },
-      figuresDue: true,
-    });
+  it("hands on the mark that the figures are still to be finished, and nothing else", () => {
+    assert.deepEqual(
+      activityFieldsOf({
+        figuresDue: true,
+        walletReadings: { beforeDrain: { amount0: 1, amount1: 2 } },
+        historical: { impermanentLossGainPct: -1 },
+      }),
+      { figuresDue: true },
+    );
   });
 
-  it("hands on nothing from a result that carries no figures", () => {
-    assert.deepEqual(activityFieldsOf({ newTokenId: 5n }), {});
+  it("hands on nothing from a result that is not marked", () => {
+    assert.deepEqual(activityFieldsOf({ newTokenId: "8" }), {});
     assert.deepEqual(activityFieldsOf(undefined), {});
   });
 });
 
 describe("withFinishedFigures", () => {
+  const FIGURES = {
+    beforeRebalance: { amount0: 1000, amount1: 0 },
+    afterRebalance: { amount0: 500, amount1: 495 },
+    leftBetweenTries: { amount0: 20, amount1: 0 },
+    historical: { impermanentLossGainPct: -0.5 },
+  };
+
   it("puts the figures in, takes the marker away, and leaves the entry alone", () => {
-    const entry = { txHash: "0xa", figuresDue: true, swapSources: "x" };
-    const done = withFinishedFigures(entry, {
-      walletReadings: READINGS,
-      beforeRebalance: { amount0: 1, amount1: 2 },
-      afterRebalance: { amount0: 3, amount1: 4 },
-      historical: { impermanentLossGainPct: -1 },
+    const entry = event({ trigger: "out-of-range" });
+    const done = withFinishedFigures(entry, FIGURES);
+    assert.deepEqual(done, {
+      txHash: "0xmint",
+      oldTokenId: "101",
+      newTokenId: "102",
+      blockNumber: MINT,
+      timestamp: 1_700_000_000,
+      trigger: "out-of-range",
+      ...FIGURES,
     });
-    assert.equal(done.figuresDue, undefined);
-    assert.equal(done.swapSources, "x");
-    assert.deepEqual(done.afterRebalance, { amount0: 3, amount1: 4 });
     assert.equal(entry.figuresDue, true);
-    assert.equal(entry.walletReadings, undefined);
+    assert.equal("beforeRebalance" in entry, false);
+  });
+
+  it("puts null for each figure that is not known, Historical's percent included", () => {
+    /*-
+     *  An unknown Historical is still an object, with its percent null:
+     *  the object tells the dashboard the record is finished, and shows
+     *  dashes, not "Figures: Not Recorded".
+     */
+    const done = withFinishedFigures(event(), {});
+    assert.equal(done.beforeRebalance, null);
+    assert.equal(done.afterRebalance, null);
+    assert.equal(done.leftBetweenTries, null);
+    assert.deepEqual(done.historical, { impermanentLossGainPct: null });
+    assert.equal("figuresDue" in done, false);
   });
 
   it("puts in what started the rebalance when it is known, else keeps the entry's", () => {
-    const entry = { txHash: "0xa", figuresDue: true, trigger: "manual" };
-    assert.equal(withFinishedFigures(entry, {}).trigger, "manual");
-    assert.equal(
-      withFinishedFigures(entry, { trigger: "out-of-range" }).trigger,
-      "out-of-range",
-    );
-    assert.equal(
-      "trigger" in withFinishedFigures({ txHash: "0xb" }, { trigger: null }),
-      false,
-    );
-  });
-});
-
-describe("cachedDepositFor", () => {
-  const hodl = (deposits, lastBlock = MINT) => ({ deposits, lastBlock });
-
-  it("is null until the Lifetime accounting has reached the mint", () => {
-    assert.equal(cachedDepositFor(hodl([], MINT - 1), MINT, 18, 18), null);
-    assert.equal(cachedDepositFor(null, MINT, 18, 18), null);
-    assert.equal(cachedDepositFor({ deposits: [] }, MINT, 18, 18), null);
-  });
-
-  it("takes the fresh deposit at the mint, in whole coins", () => {
-    const deposits = [
-      { raw0: "5000", raw1: "0", block: 500, kind: "fresh" },
-      { raw0: "80000", raw1: "2000000", block: MINT, kind: "fresh" },
-      { raw0: "999000", raw1: "999000", block: MINT, kind: "external" },
-    ];
-    assert.deepEqual(cachedDepositFor(hodl(deposits), MINT, 3, 6), {
-      amount0: 80,
-      amount1: 2,
+    const named = withFinishedFigures(event(), { trigger: "manual" });
+    assert.equal(named.trigger, "manual");
+    const kept = withFinishedFigures(event({ trigger: "out-of-range" }), {
+      trigger: null,
     });
-  });
-
-  it("counts an untagged entry as fresh when it is the first for its block", () => {
-    const deposits = [
-      { raw0: "80", raw1: "0", block: MINT },
-      { raw0: "999", raw1: "0", block: MINT },
-    ];
-    assert.deepEqual(cachedDepositFor(hodl(deposits), MINT, 0, 0), {
-      amount0: 80,
-      amount1: 0,
-    });
-  });
-
-  it("is zero coins for a mint that took in no deposit", () => {
-    const external = [{ raw0: "9", raw1: "9", block: MINT, kind: "external" }];
-    for (const deposits of [[], external, [null, 3]])
-      assert.deepEqual(cachedDepositFor(hodl(deposits), MINT, 0, 0), {
-        amount0: 0,
-        amount1: 0,
-      });
-  });
-
-  /*-
-   *  The deposit count records deposits as they arrive, each at its own
-   *  block and naming its transaction, and the Lifetime scan then enters
-   *  what arrived after the count's last read the same way. The
-   *  rebalance's deposit is every such entry after the old NFT's mint, up
-   *  to the new one; in a list an earlier version saved, the scan's part
-   *  is one entry at the mint instead.
-   */
-  const counted = (raw0, block, tx) => ({
-    raw0: String(raw0),
-    raw1: "0",
-    block,
-    kind: "fresh",
-    txHash: tx,
-  });
-
-  it("adds the deposit count's entries since the old NFT's mint", () => {
-    const deposits = [
-      counted(7, 400, "0xbefore"),
-      counted(30, 600, "0xa"),
-      counted(20, MINT, "0xsame"),
-      { raw0: "5", raw1: "0", block: MINT, kind: "fresh" },
-      counted(90, MINT + 10, "0xafter"),
-    ];
-    assert.deepEqual(cachedDepositFor(hodl(deposits), MINT, 0, 0, 500), {
-      amount0: 55,
-      amount1: 0,
-    });
-  });
-
-  it("takes every deposit between the two mints, the scan's entries as the count's", () => {
-    /*- The list the Lifetime scan writes holds no entry at the mint: each
-     *  deposit it found has an entry of its own, as the count's do. */
-    const deposits = [
-      counted(7, 400, "0xbefore"),
-      counted(30, 600, "0xcount"),
-      counted(12, 700, "0xscan"),
-      counted(90, MINT + 10, "0xafter"),
-    ];
-    assert.deepEqual(cachedDepositFor(hodl(deposits), MINT, 0, 0, 500), {
-      amount0: 42,
-      amount1: 0,
-    });
-  });
-
-  it("does not take a recorded entry in the mint's block for the scan's own", () => {
-    const deposits = [counted(20, MINT, "0xsame")];
-    assert.deepEqual(cachedDepositFor(hodl(deposits), MINT, 0, 0, 500), {
-      amount0: 20,
-      amount1: 0,
-    });
+    assert.equal(kept.trigger, "out-of-range");
   });
 });
 
@@ -240,19 +163,16 @@ describe("loggedRebalanceFigures", () => {
     contract: scope.contract.toLowerCase(),
     wallet: scope.wallet,
     newTokenId: "7",
-    walletReadings: READINGS,
-    historical: { impermanentLossGainPct: -1 },
+    walletReadings: { beforeDrain: { amount0: 1, amount1: 2 } },
     token0UsdPrice: 2,
     token1UsdPrice: 3,
     trigger: "residual-cleanup",
     ...over,
   });
 
-  it("keys this scope's entries by new NFT, whatever the address case", () => {
+  it("keys this scope's entries by new NFT, whatever the address case: the prices and what started it", () => {
     const got = loggedRebalanceFigures([entry()], scope);
     assert.deepEqual(got.get("7"), {
-      walletReadings: READINGS,
-      historical: { impermanentLossGainPct: -1 },
       prices: { price0: 2, price1: 3 },
       trigger: "residual-cleanup",
     });
@@ -267,317 +187,218 @@ describe("loggedRebalanceFigures", () => {
       entry({ chain: "pulsechain-testnet" }),
       entry({ contract: "0x2222222222222222222222222222222222222222" }),
       entry({ newTokenId: undefined }),
-      entry({
-        newTokenId: 5,
-        historical: "x",
-        walletReadings: [1],
-        trigger: 4,
-      }),
+      entry({ newTokenId: 5, trigger: 4 }),
     ];
     const got = loggedRebalanceFigures(entries, scope);
     assert.deepEqual([...got.keys()], ["5"]);
-    assert.equal(got.get("5").historical, null);
-    assert.equal(got.get("5").walletReadings, null);
     assert.equal(got.get("5").trigger, null);
     assert.equal(loggedRebalanceFigures(undefined, scope).size, 0);
   });
 });
 
-describe("fourNumbers", () => {
-  it("with no deposit, is the wallet after the drain and before the mint", () => {
-    const got = fourNumbers(READINGS, { amount0: 0, amount1: 0 }, null);
-    assert.deepEqual(got, {
-      beforeRebalance: READINGS.afterDrain,
-      afterRebalance: READINGS.beforeMint,
-    });
-  });
-
-  it("sets a deposit aside, and its share of the coins after the swaps", () => {
-    const got = fourNumbers(READINGS, { amount0: 80, amount1: 0 }, PRICES);
-    assert.deepEqual(got.beforeRebalance, { amount0: 1020, amount1: 50 });
-    const share = 1070 / 1150;
-    assert.ok(close(got.afterRebalance.amount0, 600 * share));
-    assert.ok(close(got.afterRebalance.amount1, 545 * share));
-  });
-
-  it("leaves the percent at the rebalance's prices as it was", () => {
-    /*-
-     *  The deposit carries its share of the swaps' cost, so the percent
-     *  is the same with or without it.
-     */
-    const got = fourNumbers(READINGS, { amount0: 80, amount1: 0 }, PRICES);
-    const pct = rebalanceIlPct(
-      got.beforeRebalance,
-      got.afterRebalance,
-      PRICES.price0,
-      PRICES.price1,
-    );
-    assert.ok(close(pct, IL_PCT));
-  });
-
-  it("caps the deposit at what the wallet held before the drain", () => {
-    /*-
-     *  A compound swept most of the deposit into the position, which the
-     *  drain then brought back: only 100 was still in the wallet.
-     */
-    const got = fourNumbers(READINGS, { amount0: 900, amount1: 0 }, PRICES);
-    assert.deepEqual(got.beforeRebalance, { amount0: 1000, amount1: 50 });
-  });
-
-  it("is null when a reading is missing, or a deposit's share has no price", () => {
-    assert.equal(
-      fourNumbers(
-        { ...READINGS, beforeMint: null },
-        { amount0: 0, amount1: 0 },
-        null,
-      ),
-      null,
-    );
-    assert.equal(fourNumbers(null, { amount0: 0, amount1: 0 }, null), null);
-    assert.equal(
-      fourNumbers(READINGS, { amount0: 80, amount1: 0 }, null),
-      null,
-    );
-  });
-});
-
 describe("finishRebalanceFigures", () => {
-  const EV = Object.freeze({
-    txHash: "0xmint",
-    oldTokenId: "6",
-    newTokenId: "7",
-    blockNumber: MINT,
-    timestamp: 1700000000,
-    figuresDue: true,
-  });
-  /** A context where the deposits cover the mint and nothing else is known. */
-  const ctx = (over = {}) => {
-    const calls = { balances: [], prices: 0, failures: 0 };
-    return {
-      calls,
-      decimals0: 0,
-      decimals1: 0,
-      lifetimeHodl: { deposits: [], lastBlock: MINT },
-      logged: new Map(),
-      readNftEvents: async () => null,
-      readBalances: async (block) => {
-        calls.balances.push(block);
-        return (
-          { 899: READINGS.beforeDrain, 900: READINGS.afterDrain }[block] ??
-          READINGS.beforeMint
-        );
-      },
-      historicalPrices: async () => {
-        calls.prices++;
-        return PRICES;
-      },
-      onReadFailure: () => {
-        calls.failures++;
-      },
-      ...over,
-    };
-  };
-
-  it("sets aside the deposits counted after the old NFT's mint, and none before", async () => {
-    /*-
-     *  #6 was minted at block 700. The count recorded 30 at block 650,
-     *  which #6's own mint took in, and 80 at block 800, which this
-     *  rebalance took in.
-     */
-    const recorded = (raw0, block, tx) => ({
-      raw0: String(raw0),
-      raw1: "0",
-      block,
-      kind: "fresh",
-      txHash: tx,
-    });
-    const c = ctx({
-      lifetimeHodl: {
-        deposits: [recorded(30, 650, "0xearlier"), recorded(80, 800, "0xa")],
-        lastBlock: MINT,
-      },
-      chainEvents: [{ oldTokenId: "5", newTokenId: "6", blockNumber: 700 }, EV],
-    });
-    const ev = {
-      ...EV,
-      walletReadings: READINGS,
-      historical: { impermanentLossGainPct: -7 },
-    };
-    const done = (await finishRebalanceFigures([ev], c)).get("0xmint");
-    assert.deepEqual(done.beforeRebalance, { amount0: 1020, amount1: 50 });
-  });
-
-  it("finishes the bot's own rebalance from its readings, with no lookups", async () => {
-    const ev = {
-      ...EV,
-      walletReadings: READINGS,
-      historical: { impermanentLossGainPct: -7 },
-    };
-    const c = ctx();
-    const done = (await finishRebalanceFigures([ev], c)).get("0xmint");
-    assert.deepEqual(done.beforeRebalance, READINGS.afterDrain);
-    assert.deepEqual(done.afterRebalance, READINGS.beforeMint);
-    assert.deepEqual(done.historical, { impermanentLossGainPct: -7 });
-    assert.equal(done.figuresDue, undefined);
-    assert.equal(ev.figuresDue, true, "the event given is left as it was");
-    assert.equal(c.calls.prices, 0);
-    assert.deepEqual(c.calls.balances, []);
-  });
-
-  it("takes the readings, prices and trigger this install's log recorded", async () => {
-    const logged = new Map([
-      [
-        "7",
-        {
-          walletReadings: READINGS,
-          historical: null,
-          prices: { price0: 1, price1: 1 },
-          trigger: "manual",
+  it("finishes an event from the position's ledger, at the prices of its mint", async () => {
+    const asked = [];
+    const finished = await finishRebalanceFigures(
+      [event()],
+      context({
+        historicalPrices: async (ev) => {
+          asked.push(ev.blockNumber);
+          return PRICES;
         },
-      ],
-    ]);
-    const c = ctx({ logged });
-    const done = (await finishRebalanceFigures([EV], c)).get("0xmint");
+      }),
+    );
+    const done = finished.get("0xmint");
+    assert.deepEqual(done.beforeRebalance, { amount0: 1000, amount1: 0 });
+    assert.deepEqual(done.afterRebalance, { amount0: 500, amount1: 495 });
+    assert.equal(done.leftBetweenTries, null);
     assert.ok(close(done.historical.impermanentLossGainPct, IL_PCT));
-    assert.equal(c.calls.prices, 0);
-    // A rebuild from the chain cannot know what started it; the log can.
+    assert.equal("figuresDue" in done, false);
+    assert.deepEqual(asked, [MINT]);
+  });
+
+  it("takes the prices and what started it from this install's log, and looks no price up", async () => {
+    const logged = new Map([
+      ["102", { prices: { price0: 2, price1: 3 }, trigger: "manual" }],
+    ]);
+    const finished = await finishRebalanceFigures(
+      [event()],
+      context({
+        logged,
+        historicalPrices: async () => {
+          throw new Error("no lookup is due for a rebalance in the log");
+        },
+      }),
+    );
+    const done = finished.get("0xmint");
+    // $2 and $3: 1,000 of WPLS was $2,000; 500 and 495 are $2,485.
+    assert.ok(
+      close(
+        done.historical.impermanentLossGainPct,
+        ((2485 - 2000) / 2485) * 100,
+      ),
+    );
     assert.equal(done.trigger, "manual");
   });
 
-  it("works out again a Historical figure stored as a dash, at the mint's prices", async () => {
-    /*-
-     *  A price missing when the figure was first worked out leaves it a
-     *  dash, on the event or in the rebalance log. Reload Current
-     *  Position reads every event again, so each is due once more, and a
-     *  dash counts as missing: its prices are asked for again.
-     */
-    const dash = { impermanentLossGainPct: null };
-    const own = { ...EV, walletReadings: READINGS, historical: dash };
-    const c = ctx();
-    const done = (await finishRebalanceFigures([own], c)).get("0xmint");
+  it("applies the operator's price overrides to the log's prices, as the panels do", async () => {
+    const restore = _setSinkForTests({ log: () => {} });
+    let finished;
+    try {
+      finished = await finishRebalanceFigures(
+        [event()],
+        context({
+          // The log recorded no price for the first coin.
+          logged: new Map([
+            ["102", { prices: { price0: 0, price1: 1 }, trigger: null }],
+          ]),
+          getConfig: (key) => (key === "priceOverride0" ? 1 : undefined),
+          historicalPrices: async () => {
+            throw new Error("the override stands in, so no lookup is due");
+          },
+        }),
+      );
+    } finally {
+      restore();
+    }
+    const done = finished.get("0xmint");
     assert.ok(close(done.historical.impermanentLossGainPct, IL_PCT));
-    assert.equal(c.calls.prices, 1);
-    const entry = {
-      walletReadings: READINGS,
-      historical: dash,
-      prices: { price0: 0, price1: 0 },
-    };
-    const fromLog = ctx({ logged: new Map([["7", entry]]) });
-    const redone = (await finishRebalanceFigures([EV], fromLog)).get("0xmint");
-    assert.ok(close(redone.historical.impermanentLossGainPct, IL_PCT));
-    assert.equal(fromLog.calls.prices, 1, "past the log's missing prices");
   });
 
-  it("leaves the dash when the prices again do not come back", async () => {
-    const ev = {
-      ...EV,
-      walletReadings: READINGS,
-      historical: { impermanentLossGainPct: null },
-    };
-    const c = ctx({ historicalPrices: async () => ({ price0: 0, price1: 1 }) });
-    const done = (await finishRebalanceFigures([ev], c)).get("0xmint");
-    assert.deepEqual(done.historical, { impermanentLossGainPct: null });
-    assert.equal(done.figuresDue, undefined, "finished, not left due");
-  });
-
-  it("rebuilds a rebalance from the chain around its drain and mint", async () => {
-    const nft = new Map([
-      ["6", { dlEvents: [{ blockNumber: 900, txHash: "0xd" }] }],
-    ]);
-    const c = ctx({ readNftEvents: async () => nft });
-    const done = (await finishRebalanceFigures([EV], c)).get("0xmint");
-    const byBlock = (a, b) => a - b;
-    assert.deepEqual(c.calls.balances.sort(byBlock), [899, 900, MINT - 1]);
-    assert.deepEqual(done.walletReadings, READINGS);
-    assert.ok(close(done.historical.impermanentLossGainPct, IL_PCT));
-    assert.equal(c.calls.prices, 1);
-  });
-
-  it("leaves an event due until the deposits cover its mint", async () => {
-    const c = ctx({ lifetimeHodl: { deposits: [], lastBlock: MINT - 1 } });
-    assert.equal(
-      (await finishRebalanceFigures([{ ...EV, walletReadings: READINGS }], c))
-        .size,
-      0,
+  it("looks the prices up at the mint when the log's are not above zero", async () => {
+    const finished = await finishRebalanceFigures(
+      [event()],
+      context({
+        logged: new Map([
+          ["102", { prices: { price0: undefined, price1: 1 }, trigger: null }],
+        ]),
+      }),
+    );
+    assert.ok(
+      close(finished.get("0xmint").historical.impermanentLossGainPct, IL_PCT),
     );
   });
 
-  it("leaves an event due when it needs the chain and the pass read none", async () => {
-    assert.equal((await finishRebalanceFigures([EV], ctx())).size, 0);
+  it("keeps the event's own word on what started it over the log's", async () => {
+    const finished = await finishRebalanceFigures(
+      [event({ trigger: "out-of-range" })],
+      context({
+        logged: new Map([["102", { prices: PRICES, trigger: "manual" }]]),
+      }),
+    );
+    assert.equal(finished.get("0xmint").trigger, "out-of-range");
   });
 
-  it("finishes with unknown figures when the wallet cannot be read", async () => {
-    const nft = new Map([
-      ["6", { dlEvents: [{ blockNumber: 900, txHash: "0xd" }] }],
-    ]);
-    const c = ctx({
-      readNftEvents: async () => nft,
-      readBalances: async () => {
-        throw new Error("missing trie node");
-      },
-    });
-    const done = (await finishRebalanceFigures([EV], c)).get("0xmint");
-    assert.equal(done.walletReadings, null);
+  it("stores the coins and a dash for Historical when the prices do not come back", async () => {
+    for (const none of [null, { price0: 0, price1: 1 }]) {
+      const finished = await finishRebalanceFigures(
+        [event()],
+        context({ historicalPrices: async () => none }),
+      );
+      const done = finished.get("0xmint");
+      assert.deepEqual(done.afterRebalance, { amount0: 500, amount1: 495 });
+      assert.deepEqual(done.historical, { impermanentLossGainPct: null });
+      assert.equal("figuresDue" in done, false);
+    }
+  });
+
+  it("leaves an event due while the position has no ledger, or its ledger is not built to the mint", async () => {
+    // Waiting is no failure: nothing is reported as one.
+    const failed = [];
+    const onFinishFailure = (ev, err) => failed.push(err.message);
+    const none = await finishRebalanceFigures(
+      [event()],
+      context({ ledger: null, onFinishFailure }),
+    );
+    assert.equal(none.size, 0);
+    const behind = await finishRebalanceFigures(
+      [event()],
+      context({
+        ledger: ledgerOf(REBALANCE.slice(0, 2), MINT - 1),
+        onFinishFailure,
+      }),
+    );
+    assert.equal(behind.size, 0);
+    assert.deepEqual(failed, []);
+    // Built to the mint's own block, it is finished.
+    const reached = await finishRebalanceFigures([event()], context());
+    assert.equal(reached.size, 1);
+  });
+
+  it("finishes with every figure unknown, and says so, when a ledger built past the mint holds no mint of the NFT", async () => {
+    const told = [];
+    const finished = await finishRebalanceFigures(
+      [event({ newTokenId: "999", trigger: "manual" })],
+      context({ onNoMint: (ev) => told.push(ev.newTokenId) }),
+    );
+    const done = finished.get("0xmint");
     assert.equal(done.beforeRebalance, null);
-    assert.equal(done.historical.impermanentLossGainPct, null);
-    assert.equal(c.calls.failures, 1);
+    assert.equal(done.afterRebalance, null);
+    assert.equal(done.leftBetweenTries, null);
+    assert.deepEqual(done.historical, { impermanentLossGainPct: null });
+    assert.equal(done.trigger, "manual");
+    assert.equal("figuresDue" in done, false);
+    assert.deepEqual(told, ["999"]);
   });
 
-  it("finishes with unknown figures when the old NFT shows no drain", async () => {
-    const nft = new Map([["6", { dlEvents: [] }]]);
-    const done = (
-      await finishRebalanceFigures(
-        [EV],
-        ctx({ readNftEvents: async () => nft }),
-      )
-    ).get("0xmint");
-    assert.equal(done.walletReadings, null);
+  it("counts every try's swaps, and stores the coins that left between two of them", async () => {
+    /*-
+     *  A's first try sold 500 of WPLS for 490 of HEX and stopped. B's
+     *  mint then used A's other 500 of WPLS. A's second try sold 245 of
+     *  HEX for 240 of WPLS, and minted.
+     */
+    const ledger = ledgerOf([
+      removal(100, "101", [[WPLS, 1000]]),
+      swap(101, [WPLS, 500], [HEX, 490]),
+      removal(105, "201", [
+        [WPLS, 300],
+        [PLSX, 300],
+      ]),
+      mint(107, "202", [
+        [WPLS, 800],
+        [PLSX, 300],
+      ]),
+      swap(200, [HEX, 245], [WPLS, 240]),
+      mint(MINT, "102", [
+        [WPLS, 240],
+        [HEX, 245],
+      ]),
+    ]);
+    const finished = await finishRebalanceFigures(
+      [event()],
+      context({ ledger }),
+    );
+    const done = finished.get("0xmint");
+    assert.deepEqual(done.beforeRebalance, { amount0: 1000, amount1: 0 });
+    assert.deepEqual(done.leftBetweenTries, { amount0: 500, amount1: 0 });
+    assert.deepEqual(done.afterRebalance, { amount0: 240, amount1: 245 });
+    // The 500 that stayed became 485.
+    assert.ok(close(done.historical.impermanentLossGainPct, (-15 / 485) * 100));
   });
 
   it("leaves an event due when working it out throws, and finishes the rest", async () => {
     const failed = [];
-    const c = ctx({
-      historicalPrices: async (ev) => {
-        if (ev.txHash === "0xa") throw new Error("GeckoTerminal 429");
-        return PRICES;
-      },
-      onFinishFailure: (ev, err) => failed.push([ev.txHash, err.message]),
-    });
-    const a = { ...EV, txHash: "0xa", walletReadings: READINGS };
-    const b = {
-      ...EV,
-      txHash: "0xb",
-      newTokenId: "8",
-      walletReadings: READINGS,
-    };
-    const done = await finishRebalanceFigures([a, b], c);
-    assert.deepEqual([...done.keys()], ["0xb"]);
-    assert.deepEqual(failed, [["0xa", "GeckoTerminal 429"]]);
-  });
-
-  it("passes over events that are not due", async () => {
-    const notDue = { ...EV, figuresDue: undefined, walletReadings: READINGS };
-    assert.equal(
-      (await finishRebalanceFigures([notDue, null, 3], ctx())).size,
-      0,
+    const finished = await finishRebalanceFigures(
+      [event({ txHash: "0xbad", timestamp: 1 }), event()],
+      context({
+        historicalPrices: async (ev) => {
+          if (ev.timestamp === 1) throw new Error("price service down");
+          return PRICES;
+        },
+        onFinishFailure: (ev, err) => failed.push(format(ev.txHash, err)),
+      }),
     );
-  });
-});
-
-describe("figuresNeedNftEvents", () => {
-  const due = { figuresDue: true, txHash: "0xR" };
-
-  it("answers yes for a waiting event with no wallet readings", () => {
-    assert.equal(figuresNeedNftEvents([{ txHash: "0xS" }, due]), true);
+    assert.deepEqual([...finished.keys()], ["0xmint"]);
+    assert.equal(failed.length, 1);
+    assert.match(failed[0], /0xbad .*price service down/);
   });
 
-  it("answers no when every waiting event has its readings", () => {
-    const withReadings = { ...due, walletReadings: READINGS };
-    assert.equal(figuresNeedNftEvents([withReadings]), false);
-  });
-
-  it("answers no for events that are not waiting, and for no list", () => {
-    assert.equal(figuresNeedNftEvents([{ txHash: "0xS" }, null, 3]), false);
-    assert.equal(figuresNeedNftEvents(undefined), false);
+  it("passes over events that are not due, and anything that is no event", async () => {
+    const finished = await finishRebalanceFigures(
+      [null, 3, event({ figuresDue: undefined }), event({ figuresDue: false })],
+      context(),
+    );
+    assert.equal(finished.size, 0);
+    assert.equal((await finishRebalanceFigures(undefined, context())).size, 0);
   });
 });

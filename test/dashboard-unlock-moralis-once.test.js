@@ -7,8 +7,8 @@
  *   ways of learning the wallet is unlocked come: the first status answer
  *   (`showUnlockedIfServerIs`) and the load's own lock check
  *   (`checkWalletLocked`), src/client/web/js/dashboard-wallet.js. When
- *   the answer came first, the lock check used to run the check again,
- *   and a bad key was announced twice in the Activity Log.
+ *   the answer comes first, the lock check must not run the check again,
+ *   or a bad key is announced twice in the Activity Log.
  *
  *   Driven through the page's own poll, in a process of its own, since a
  *   page never shows the wallet locked again once it has shown it

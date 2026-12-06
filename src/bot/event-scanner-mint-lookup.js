@@ -14,12 +14,12 @@ const { scanChunked } = require("./get-logs-chunked");
  *     the foreign-mint case.
  *   - `resolveChainFirstMint` — the earliest NFT that arrived as a mint:
  *     the first link of the chain the app infers, which per-day P&L needs.
+ *   - `lastMintHeld` — the NFT minted last among those a cached scan
+ *     already holds, which a mint met alone by a later scan replaces.
  *
- * See the docstrings on each function for the design rationale.  The
- * enhancement was introduced 2026-07-18 by the
- * `enhanced-lifetime-days-detection` branch to close the Lifetime Day
- * Count under-count that occurred when a pool's oldest NFT on this
- * wallet had actually been minted on an earlier wallet.
+ * See the docstrings on each function for the design rationale. The
+ * foreign-mint lookup keeps the Lifetime Day Count right when a pool's
+ * oldest NFT on this wallet was minted on another wallet.
  */
 
 const { log } = require("../lib/log");
@@ -47,19 +47,29 @@ const ZERO = "0x0000000000000000000000000000000000000000";
  * Without this reconciliation, incremental scans that see any new mint
  * would overwrite the cached value with a later one and "first mint"
  * would creep toward the chain tip.  The block number travels with
- * whichever timestamp wins so initial-residual lookups have block-level
- * granularity.
+ * whichever timestamp wins, since it is the floor no NFT's history read
+ * starts below (`chainScanFloor`, src/bot/nft-mint-blocks.js).
+ *
+ * The block that NFT came to this wallet travels with it too
+ * (`firstArrivalBlock`): its mint's block for one minted here, the block
+ * it arrived for one sent in. A position's LP Position Accounting Ledger
+ * starts there (`_fromHistory`,
+ * src/bot/lp-position-accounting-ledger-positions.js), since the wallet
+ * moved none of its coins before it held the NFT; the mint stays the
+ * first mint everywhere else.
  *
  * @param {object} provider  ethers provider.
  * @param {object} ethersLib ethers namespace (v6 shape).
  * @param {string} positionManagerAddress  NonfungiblePositionManager address.
- * @param {object} cachedEvents  Prior cache; may carry `firstMintTimestamp`.
+ * @param {object} cachedEvents  Prior cache; may carry the same fields.
  * @param {object[]} transfers  Filtered transfers for this scan window.
  * @param {object} poolCtx  `{ factoryAddress, poolAddress }` for the true-
  *   mint lookup's `fromBlock` bound.  Both may be null: the lookup then
  *   starts at block 0. The arrival timestamp stands in only when the
  *   lookup finds no mint or fails.
- * @returns {Promise<{firstMintTimestamp: number|null, firstMintBlockNumber: number|null}>}
+ * @returns {Promise<{firstMintTimestamp: number|null,
+ *   firstMintBlockNumber: number|null, firstMintTokenId: string|null,
+ *   firstArrivalBlock: number|null}>}
  */
 async function resolveFirstMintWithForeign(
   provider,
@@ -72,6 +82,7 @@ async function resolveFirstMintWithForeign(
   const cachedFirstTs = cachedEvents.firstMintTimestamp || null;
   const cachedFirstBlock = cachedEvents.firstMintBlockNumber || null;
   const cachedFirstToken = cachedEvents.firstMintTokenId || null;
+  const cachedFirstArrival = cachedEvents.firstArrivalBlock || null;
 
   const incoming = transfers
     .filter((t) => t.direction === "in")
@@ -82,6 +93,7 @@ async function resolveFirstMintWithForeign(
       firstMintTimestamp: cachedFirstTs,
       firstMintBlockNumber: cachedFirstBlock,
       firstMintTokenId: cachedFirstToken,
+      firstArrivalBlock: cachedFirstArrival,
     };
   }
 
@@ -128,6 +140,7 @@ async function resolveFirstMintWithForeign(
        *  names a different token.  Consumers must compare ids before
        *  using the block as that token's mint. */
       firstMintTokenId: String(oldest.tokenId),
+      firstArrivalBlock: oldest.blockNumber,
     };
   }
   if (cachedFirstTs) {
@@ -135,12 +148,14 @@ async function resolveFirstMintWithForeign(
       firstMintTimestamp: cachedFirstTs,
       firstMintBlockNumber: cachedFirstBlock,
       firstMintTokenId: cachedFirstToken,
+      firstArrivalBlock: cachedFirstArrival,
     };
   }
   return {
     firstMintTimestamp: null,
     firstMintBlockNumber: null,
     firstMintTokenId: null,
+    firstArrivalBlock: null,
   };
 }
 
@@ -280,8 +295,53 @@ function resolveChainFirstMint(cachedEvents, transfers) {
   };
 }
 
+/**
+ * The NFT minted last among those a cached scan already holds: the one a
+ * new mint replaces when a later scan meets that mint alone.
+ *
+ * The scanner reads consecutive mints as successive rebalances, each new
+ * mint replacing the one before it (`pairTransfers`,
+ * src/bot/event-scanner.js). A scan that continues from a cache reads only
+ * the blocks it has not read, so the mint before the first one it meets
+ * is not among its transfers. It is the newest NFT the cache's rebalances
+ * name, or, while the cache holds no rebalance yet, the chain's first
+ * mint (`resolveChainFirstMint`). Without it, a rebalance that another
+ * install made, or the owner by hand, was never listed: its mint found
+ * no partner.
+ *
+ * A mint this window brings is passed over. A rebalance the bot made
+ * itself is appended to the cache before a scan reads its blocks
+ * (`appendToPoolCache`, src/bot/pool-scanner.js), so the cache can already
+ * name the very mint the window holds; the NFT before that one is then
+ * the one to pair it with, and the pair, being the rebalance the cache
+ * holds, is dropped by its transaction when the two lists are merged.
+ *
+ * @param {object[]} cachedEvents  The cache's rebalance events, with the
+ *   chain's first mint on the array when the cache named one.
+ * @param {object[]} transfers  This window's transfers.
+ * @returns {string|null}  The NFT's id, or null when the cache holds no
+ *   mint before this window's.
+ */
+function lastMintHeld(cachedEvents, transfers) {
+  const minted = (transfers || [])
+    .filter((t) => t.direction === "in" && t.from === ZERO)
+    .map((t) => String(t.tokenId));
+  const inWindow = new Set(minted);
+  const newestFirst = [...(cachedEvents || [])].sort(
+    (a, b) => b.timestamp - a.timestamp,
+  );
+  for (const e of newestFirst) {
+    const id = String(e.newTokenId);
+    if (!inWindow.has(id)) return id;
+  }
+  const first = cachedEvents?.chainFirstTokenId;
+  if (first === undefined || first === null) return null;
+  return inWindow.has(String(first)) ? null : String(first);
+}
+
 module.exports = {
   resolveFirstMintWithForeign,
   resolveChainFirstMint,
+  lastMintHeld,
   findOriginalMintOnChain,
 };

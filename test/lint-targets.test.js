@@ -3,15 +3,15 @@
  * @description
  * Guards the single-source-of-truth invariant for lint/format targets.
  *
- * The bug this exists to prevent already happened three times:
- *   1. `scripts/check.js` spelled out its own ESLint directory list and
- *      omitted `util/`, so 23 files were linted by `npm run lint` but
- *      never by `npm run check` — the gate CI runs.
- *   2. The pre-commit hook ran `lint-staged` with its own `*.js` →
- *      `prettier --write` rule, a second definition of "what gets
- *      formatted" that no gate verified.
+ * What it prevents:
+ *   1. A script spelling out its own ESLint directory list, so files
+ *      linted by `npm run lint` go unlinted by `npm run check` — the
+ *      gate CI runs.
+ *   2. A pre-commit hook with its own `*.js` → `prettier --write` rule,
+ *      a second definition of "what gets formatted" that no gate
+ *      verifies.
  *
- * Both are now driven from `scripts/lint-targets.js`, and the hook runs
+ * Both are driven from `scripts/lint-targets.js`, and the hook runs
  * `npm run lint`. These assertions fail if anything re-introduces a
  * parallel list.
  */

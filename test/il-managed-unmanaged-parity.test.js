@@ -58,11 +58,21 @@ function managed() {
         hodlAmount0: POS.curHodl.amount0,
         hodlAmount1: POS.curHodl.amount1,
       },
-      lifetimeHodlAmounts: POS.ltHodl,
       nftCompoundedAmountsByTokenId: { [POS.tokenId]: POS.curCoins },
     },
   };
-  _computeIL(snap, deps, POS.lpValue, POS.price0, POS.price1, POS.tokenId);
+  // The bot tier's lifetime deposit comes from the position's ledger.
+  const ledger = { current: true, held: POS.ltHodl };
+  _computeIL(
+    snap,
+    deps,
+    POS.lpValue,
+    POS.price0,
+    POS.price1,
+    POS.tokenId,
+    undefined,
+    ledger,
+  );
   return snap;
 }
 
@@ -130,7 +140,6 @@ describe("the fast details path removes this NFT's compounds too", () => {
     hodlAmount0: POS.curHodl.amount0,
     hodlAmount1: POS.curHodl.amount1,
   };
-  const residuals = { usd: POS.residual };
 
   it("matches the managed current-NFT figure", () => {
     const quick = _currentPnl(
@@ -140,7 +149,6 @@ describe("the fast details path removes this NFT's compounds too", () => {
       0,
       POS.price0,
       POS.price1,
-      residuals,
       CUR_COMP,
     );
     assert.equal(quick.il, managed().totalIL);
@@ -173,7 +181,6 @@ describe("the fast details path removes this NFT's compounds too", () => {
       {
         _botState: {
           hodlBaseline: baseline,
-          lifetimeHodlAmounts: POS.ltHodl,
           nftCompoundedAmountsByTokenId: { [POS.tokenId]: POS.curCoins },
           compoundHistory: history,
         },
@@ -191,7 +198,6 @@ describe("the fast details path removes this NFT's compounds too", () => {
       0,
       POS.price0,
       POS.price1,
-      residuals,
       CUR_COMP,
       { amount0: 40, amount1: 0 },
     );
@@ -200,7 +206,7 @@ describe("the fast details path removes this NFT's compounds too", () => {
   });
 
   it("reports no IL without a baseline, rather than a zero", () => {
-    const quick = _currentPnl(null, POS.lpValue, 0, 0, 1, 1, residuals, 0);
+    const quick = _currentPnl(null, POS.lpValue, 0, 0, 1, 1, 0);
     assert.equal(quick.il, null);
   });
 
@@ -214,7 +220,6 @@ describe("the fast details path removes this NFT's compounds too", () => {
       0,
       POS.price0,
       POS.price1,
-      residuals,
     );
     const zero = _currentPnl(
       baseline,
@@ -223,7 +228,6 @@ describe("the fast details path removes this NFT's compounds too", () => {
       0,
       POS.price0,
       POS.price1,
-      residuals,
       0,
     );
     assert.equal(noArg.il, zero.il);

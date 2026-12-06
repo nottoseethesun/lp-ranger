@@ -49,7 +49,7 @@ const { withFreshPricesAllowed } = require("./price-fetcher-gate");
  *  attempt can be routed through the fallback RPC.
  *  Sticky failover is idempotent and self-healing (1 h window then
  *  auto-reverts), so erroneous engagement on a truly empty wallet is
- *  cheap.  See PR fix-no-nft-found-error. */
+ *  cheap. */
 const _DETECT_RETRIES = 4;
 const _DETECT_BACKOFF_MS = 750;
 

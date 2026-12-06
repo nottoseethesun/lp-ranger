@@ -186,10 +186,9 @@ test("the shipped Price Range Extension default is one the server accepts", asyn
    *  makes that button look broken.
    *
    *  Checked against `src/lib/config-bounds.js`, which is where the range
-   *  lives — not against a `min`/`max` on the input, which is where it
-   *  used to live and no longer does: a bound stamped on an element
-   *  binds only this one frontend, and it had already drifted from the
-   *  server's answer in three places before it was removed. */
+   *  lives — not against a `min`/`max` on the input: a bound stamped on
+   *  an element binds only this one frontend, and drifts from the
+   *  server's answer. */
   const shipped = require("../app-config/app-defaults-for-user-configurable/bot-config-defaults.json");
   const { checkConfigValues } = require("../src/lib/config-bounds");
   const v = shipped.rebalanceRangeWidthPct;
@@ -211,11 +210,11 @@ test("the Rebalance Timing dialog opens through the shared help system", () => {
   );
 });
 
-test("the hand-rolled throttle modal is gone, markup and wiring alike", () => {
-  /*- It had its own overlay, its own two close buttons, its own
-   *  show/hide handlers and its own entry in the Escape-key list — four
-   *  places to keep in step for one dialog.  Leaving any of them behind
-   *  would be dead code that still answers to an id. */
+test("the throttle badge has no dialog of its own, in markup or wiring", () => {
+  /*- A dialog of its own would need its own overlay, its own two close
+   *  buttons, its own show/hide handlers and its own entry in the
+   *  Escape-key list — four places to keep in step for one dialog.  Any
+   *  of them left would be dead code that still answers to an id. */
   const html = fs.readFileSync(INDEX_HTML, "utf8");
   assert.equal(html.includes('id="throttleInfoModal"'), false);
   assert.equal(html.includes('id="throttleInfoBtn"'), false);
@@ -228,7 +227,7 @@ test("the hand-rolled throttle modal is gone, markup and wiring alike", () => {
     assert.equal(
       js.includes("throttleInfo"),
       false,
-      `${f} still references the removed modal`,
+      `${f} references a throttle dialog of its own`,
     );
   }
 });
@@ -291,9 +290,8 @@ test("the throttle help keeps a section for every badge state", async () => {
 
 test("every badge state the code can paint has a help section", async () => {
   /*- Derived rather than hardcoded, so adding a state to the renderer
-   *  without adding copy trips here.  The previous version of this file
-   *  asserted a fixed list that had silently drifted: the renderer grew
-   *  NEAR LIMIT and N/A while the help kept four sections. */
+   *  without adding copy trips here; a fixed list would drift silently
+   *  as the renderer grows states. */
   const src = fs.readFileSync(
     path.join(ROOT, "src", "client", "web", "js", "dashboard-throttle.js"),
     "utf8",

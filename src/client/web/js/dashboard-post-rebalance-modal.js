@@ -8,6 +8,8 @@
  * position's state (never from the currently-viewed tab).
  */
 
+import { helpFigures } from "./dashboard-help-figures.js";
+
 /*- Per-key dedup. `_rrShown` is a Set of keys for which the current
  *  rangeRounded has already produced a modal; `_rwShownAt` maps
  *  key → last-shown residualWarning.at so a new residual event on the
@@ -28,19 +30,24 @@ function _rangeRoundedHtml(rr) {
 
 /**
  * Build the "Residual Above Threshold" HTML section.  Short sentences
- * so the user can skim.  The primary figure is the total wallet residual
- * USD for this pool (the same number the Lifetime panel shows), so the
- * dialog and the Lifetime panel never disagree.  The corrective-swap
- * loop's last-iteration uncorrected imbalance is still reported as
- * supporting technical detail.
+ * so the user can skim.  The primary figure is the position's Wallet
+ * Residual through the rebalance's mint, from its LP Position Accounting
+ * Ledger at the rebalance's prices: the coins the Lifetime panel's Wallet
+ * Residual (Pool) line counts for it (src/bot/residual-warning.js). A dash
+ * when one of those coins had no price.  The corrective-swap loop's
+ * last-iteration uncorrected imbalance is still reported as supporting
+ * technical detail.
  */
 function _residualWarningHtml(rw) {
-  const walletResidual = Number(rw.walletResidualUsd || 0).toFixed(2);
+  const walletResidual =
+    typeof rw.walletResidualUsd === "number"
+      ? "$" + rw.walletResidualUsd.toFixed(2)
+      : "—";
   const imb = Number(rw.imbalanceUsd || 0).toFixed(2);
   const thr = Number(rw.thresholdUsd || 0).toFixed(2);
   return (
     "<p>A small amount of tokens was left over after this rebalance.</p>" +
-    "<p>Residual value in wallet for this pool: <strong>$" +
+    "<p>This position’s coins left in the wallet after it (its Wallet Residual): <strong>" +
     walletResidual +
     "</strong>.</p>" +
     '<p class="9mm-pos-mgr-text-muted">' +
@@ -54,10 +61,31 @@ function _residualWarningHtml(rw) {
     rw.iterations +
     " times and gave up to avoid endless looping. " +
     "Your tokens are safe in your wallet. " +
-    "The bot sweeps residuals automatically after each rebalance once they exceed a share of the position\u2019s value " +
-    "(10 minutes after, at 5%, as shipped), " +
-    "or you can click <strong>Rebalance Now</strong> to try again sooner." +
+    "The bot sweeps the wallet\u2019s coins of this pool into the position on its own " +
+    "once they are more than a share of the position\u2019s value and theirs together" +
+    _cleanupWhen() +
+    ", or you can click <strong>Rebalance Now</strong> to try again sooner." +
     "</p>"
+  );
+}
+
+/**
+ * When the Automatic Residual Cleanup sweeps, in the figures this
+ * install runs on (`residualCleanup` in bot-config-defaults.json, an
+ * operator's override included), as the server sent them; nothing until
+ * it has.
+ *
+ * @returns {string}
+ */
+function _cleanupWhen() {
+  const f = helpFigures();
+  if (f === null) return "";
+  return (
+    " (" +
+    f.residualCleanupDelay +
+    " after the rebalance, at " +
+    f.residualCleanupThresholdPct +
+    "%)"
   );
 }
 

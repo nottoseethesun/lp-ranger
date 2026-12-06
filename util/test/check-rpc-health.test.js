@@ -277,9 +277,12 @@ describe("talking to a node", () => {
     assert.ok(r.latencyMs >= 0);
   });
 
-  test("rpc surfaces an HTTP error status", async () => {
+  test("rpc surfaces an HTTP error status, with what the node answered", async () => {
     mode = "down";
-    await assert.rejects(() => rpc(base, "web3_clientVersion"), /502/);
+    await assert.rejects(
+      () => rpc(base, "web3_clientVersion"),
+      /HTTP 502: non-JSON response: error code: 502/,
+    );
   });
 
   test("rpc names a non-JSON body rather than throwing a parse error", async () => {

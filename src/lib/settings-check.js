@@ -22,6 +22,14 @@
  * while there is any (`refuseToStartOnBadSettings`), rather than run on a
  * value nobody chose.
  *
+ * The LP Position Accounting Ledgers are checked beside the settings:
+ * every file in their folder, against the ledger's JSON Schema
+ * (`ledgerProblems`, src/lib/lp-position-accounting-ledger-files.js).
+ * They are no settings, and what to do about a damaged one differs, so
+ * their problems are a list and a report of their own
+ * (`startUpReports`). The figures LP Ranger shows are worked out from
+ * the ledgers, so it refuses to start on a damaged one too.
+ *
  * It reads files and nothing else: no network, no log file, and none of
  * the app's own config, which stops at its first problem rather than
  * listing them all.
@@ -49,6 +57,7 @@ const {
 } = require("./bot-config-checks");
 const { botConfigPath } = require("./bot-config-v2");
 const { positionRecordsPath } = require("./util/position-records");
+const { ledgerProblems } = require("./lp-position-accounting-ledger-files");
 
 /*-
  *  Files the app keeps in the operator's folder that are not copies of a
@@ -223,28 +232,68 @@ function problemsReport(problems) {
 }
 
 /**
- * Refuse to start while any setting is wrong: print every problem and
- * exit. The server and the bot call this before they read any other
- * setting, so the app never runs on a value nobody chose; only the
- * log-file wiring (src/lib/boot-log-file.js, which reads logging.json)
- * runs first. `npm stop` and `npm run gentle-stop` do not, so a bad
- * setting never keeps an operator from stopping a server that is
+ * The report of the LP Position Accounting Ledgers' problems, as startup
+ * and the diagnostic print it. Each problem names its file, the entry's
+ * place, the field, what it must be and what it is. The last line is the
+ * way out: a ledger is worked out from the blockchain, so one deleted is
+ * built again.
+ * @param {string[]} problems
+ * @returns {string}
+ */
+function ledgersReport(problems) {
+  const n = problems.length;
+  return [
+    `Found ${n} problem${n === 1 ? "" : "s"} in the LP Position Accounting Ledgers:`,
+    ...problems.map((p) => `  - ${p}`),
+    "A ledger is worked out from the blockchain. Delete each file named, " +
+      "and LP Ranger builds it again at its next scan.",
+  ].join("\n");
+}
+
+/**
+ * Every report startup has to print: the settings' when a setting is
+ * wrong, the ledgers' when a ledger is damaged, each listing every
+ * problem at once. None when there is nothing to report.
+ *
+ * @param {object} [where]  Where to read from, as for `resolveSettings`,
+ *   and `ledgersDir`, the ledgers' folder; the install's own otherwise.
+ * @returns {string[]}
+ */
+function startUpReports(where = {}) {
+  const reports = [];
+  const settings = settingsProblems(where);
+  if (settings.length > 0) reports.push(problemsReport(settings));
+  const ledgers = ledgerProblems(where.ledgersDir);
+  if (ledgers.length > 0) reports.push(ledgersReport(ledgers));
+  return reports;
+}
+
+/**
+ * Refuse to start while any setting is wrong or any LP Position
+ * Accounting Ledger is damaged: print every problem and exit. The server
+ * and the bot call this before they read any other setting, so the app
+ * never runs on a value nobody chose, nor shows a figure worked out from
+ * a damaged ledger; only the log-file wiring (src/lib/boot-log-file.js,
+ * which reads logging.json) runs first. Nothing is running by then: no
+ * server listens and no position has started, so the exit leaves nothing
+ * to wind down. `npm stop` and `npm run gentle-stop` do not call it, so
+ * a bad setting never keeps an operator from stopping a server that is
  * running.
  *
  * @param {object} [o]  Test seams; the process's own otherwise.
  * @param {(text: string) => void} [o.print]
  * @param {(code: number) => void} [o.exit]
- * @param {object} [o.where]  As for `settingsProblems`.
+ * @param {object} [o.where]  As for `startUpReports`.
  */
 function refuseToStartOnBadSettings({
   print = (text) => process.stderr.write(`${text}\n`),
   exit = (code) => process.exit(code),
   where = {},
 } = {}) {
-  const problems = settingsProblems(where);
-  if (problems.length === 0) return;
+  const reports = startUpReports(where);
+  if (reports.length === 0) return;
   print(
-    `[config] LP Ranger cannot start. ${problemsReport(problems)} Then ` +
+    `[config] LP Ranger cannot start. ${reports.join("\n")} Then ` +
       "start it again.",
   );
   exit(1);
@@ -254,5 +303,7 @@ module.exports = {
   resolveSettings,
   settingsProblems,
   problemsReport,
+  ledgersReport,
+  startUpReports,
   refuseToStartOnBadSettings,
 };

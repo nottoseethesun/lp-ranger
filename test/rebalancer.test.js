@@ -458,13 +458,13 @@ describe("computeDesiredAmounts — SDK path", () => {
   });
 
   it("fires swap when both sides have positive excess (SDK round-up dust)", () => {
-    /*- Regression: the SDK's getAmount{0,1}Delta rounds up, so the non-binding
-     *  side frequently has a tiny positive "excess" even though that side is
-     *  fully consumed. The prior strict `excess <= 0n` guards rejected the
-     *  swap whenever both sides reported positive excess, leaving meaningful
-     *  residuals (e.g. 22k CRO ≈ $47) in the wallet after every rebalance.
-     *  The ratio-direction logic should fire the swap based on `f0` vs `R*f1`
-     *  even when excess is positive on both sides. */
+    /*- The SDK's getAmount{0,1}Delta rounds up, so the non-binding side
+     *  frequently has a tiny positive "excess" even though that side is
+     *  fully consumed. Strict `excess <= 0n` guards would reject the swap
+     *  whenever both sides report positive excess, leaving meaningful
+     *  residuals in the wallet after every rebalance. The ratio-direction
+     *  logic fires the swap based on `f0` vs `R*f1` even when excess is
+     *  positive on both sides. */
     const r = computeDesiredAmounts(
       { amount0: BigInt(Math.floor(1.5 * S)), amount1: BigInt(S) },
       {

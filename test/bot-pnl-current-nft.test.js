@@ -1,6 +1,6 @@
 /**
  * @file test/bot-pnl-current-nft.test.js
- * @description Regression tests for `applyCurrentNftFigures` — the hook
+ * @description Tests for `applyCurrentNftFigures` — the hook
  *   that populates `snap.currentCompoundedUsd` and `snap.currentGasUsd`
  *   for the Managed Current panel.  The panel must agree with what the
  *   Unmanaged on-chain scan reports for the same NFT (see
@@ -86,15 +86,15 @@ describe("applyCurrentNftFigures — Managed/Unmanaged parity", () => {
     assert.strictEqual(snap.currentCompoundedUsd, 8.39);
     assert.ok(snap.currentGasUsd > 0);
     assert.strictEqual(_detectCalls.length, 0, "no chain scan expected");
-    assert.strictEqual(snap.currentFeesLeftUsd, 0, "no compound left any");
   });
 
-  it("publishes the fees this NFT's compounds left in the wallet, at this poll's prices", async () => {
+  it("counts the coins put back as Fees Compounded, and leaves the fees left in the wallet to the position's ledger", async () => {
     /*-
      *  Fees Compounded stays the coins put back, which the Current IL/G
-     *  takes off the position's side; the fees left wait in the wallet,
-     *  earned by this NFT. 2 of token0 at $2 and 3 of token1 at $1, from
-     *  this NFT's compounds only, at decimals 18 and 6.
+     *  takes off the position's side. The fees left wait in the wallet,
+     *  earned by this NFT: Fees Left Over, which the poll works out from
+     *  the position's LP Position Accounting Ledger
+     *  (src/bot/lp-position-accounting-ledger-figures.js), not here.
      */
     const snap = {};
     const deps = {
@@ -124,8 +124,8 @@ describe("applyCurrentNftFigures — Managed/Unmanaged parity", () => {
       { tokenId: 12345 },
       { decimals0: 18, decimals1: 6 },
     );
-    assert.strictEqual(snap.currentFeesLeftUsd, 7);
     assert.strictEqual(snap.currentCompoundedUsd, 8, "the coins put back");
+    assert.strictEqual("currentFeesLeftUsd" in snap, false);
   });
 
   it("publishes what Initial Deposit for This LP adds for liquidity another wallet put into the NFT", async () => {
@@ -281,9 +281,9 @@ describe("applyCurrentNftFigures — Managed/Unmanaged parity", () => {
   });
 
   /*-
-   *  The case the user reported: a deposit of 100 + 100 waited in the
-   *  wallet when a compound collected 10 + 10 of fees, and its swap's
-   *  deposit took all 110 + 110. The NFT's Fees Compounded is taken off
+   *  A deposit of 100 + 100 waits in the wallet when a compound collects
+   *  10 + 10 of fees, and its swap's deposit takes all 110 + 110. The
+   *  NFT's Fees Compounded is taken off
    *  the position's side of the Current IL/G and the Guard, so counting
    *  the deposit there reads as a $200 loss.
    */
@@ -477,10 +477,9 @@ describe("applyCurrentNftFigures — Managed/Unmanaged parity", () => {
       { decimals0: 18, decimals1: 18 },
     );
     /*- A failed scan leaves the gas UNKNOWN, and this case's own name says
-     *  so: no snap mutation. It previously asserted a mutation to zero,
-     *  which told the dashboard the NFT had cost nothing to run — and
-     *  zero is indistinguishable from a real figure, so the operator had
-     *  no way to tell the scan had failed.
+     *  so: no snap mutation. A zero would tell the dashboard the NFT had
+     *  cost nothing to run — and zero is indistinguishable from a real
+     *  figure, so the operator could not tell the scan had failed.
      *
      *  Absent is what the dashboard already expects: it falls back to the
      *  running epoch's gas when this field is missing. Compounded stays
@@ -531,9 +530,9 @@ describe("applyCurrentNftFigures — where the NFT's history read starts", () =>
     assert.strictEqual(from, 27_700_123);
   });
 
-  it("does not start at block 0 where an older record names it", async () => {
+  it("does not start at block 0 where a record names block 0", async () => {
     /*-
-     *  Records the bot wrote before it kept the mint block say block 0.
+     *  A record with no mint block says block 0.
      *  Started there, the read covers the whole chain, about half an
      *  hour in which the position is not checked. The chain's first mint
      *  is the floor instead, as for any NFT whose mint is not known.

@@ -127,7 +127,28 @@ describe("a refusal of a key", () => {
   it("names the service and the status in the log, and never the key", () => {
     noteKeyAnswer("coingecko", 403);
     const line = logged.find((l) => l.includes("rests for"));
-    assert.match(line, /CoinGecko refused its API key \(status 403\)/);
+    assert.match(
+      line,
+      /CoinGecko refused its API key \(status 403, its reply: \(no reply\)\)/,
+    );
+    assert.ok(
+      logged.every((l) => !l.includes("a-coingecko-key")),
+      logged.join("\n"),
+    );
+  });
+
+  it("logs the service's reply, which says why, with the key taken out of it", () => {
+    noteKeyAnswer("coingecko", 401, {
+      status: {
+        error_code: 10002,
+        error_message: "API key a-coingecko-key is not valid",
+      },
+    });
+    const line = logged.find((l) => l.includes("rests for"));
+    assert.match(
+      line,
+      /CoinGecko refused its API key \(status 401, its reply: \{"status":\{"error_code":10002,"error_message":"API key \[key\] is not valid"\}\}\)/,
+    );
     assert.ok(
       logged.every((l) => !l.includes("a-coingecko-key")),
       logged.join("\n"),

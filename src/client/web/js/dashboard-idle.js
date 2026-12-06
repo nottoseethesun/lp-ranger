@@ -247,8 +247,7 @@ export function _setPageLoadForTests(fn) {
  * page goes on as if it had stayed open, and a tab that stays open
  * follows the server's wallet (dashboard-wallet-change.js). An address
  * the browser came to any other way takes priority instead, typed,
- * from a bookmark or a link, or by Back or Forward (the user's ruling,
- * 2026-11-25).
+ * from a bookmark or a link, or by Back or Forward.
  * @returns {boolean}
  */
 export function pageReloadedByBrowser() {

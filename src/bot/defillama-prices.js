@@ -35,6 +35,7 @@
  */
 
 const { log } = require("../lib/log");
+const { readErrorReply, replyForLog } = require("../lib/http-error-reply");
 const { priceServiceNumber } = require("../lib/price-service-settings");
 const { priceServiceBaseUrl } = require("../lib/price-service-urls");
 const { retryOn429, penaltyWaitMs } = require("./price-source-backoff");
@@ -104,9 +105,10 @@ function _recordsOf(json, chain) {
  *   to the list of coins.
  * @param {string} chain  DefiLlama's name for the coins' chain.
  * @param {string[]} addresses  The coins' addresses.
- * @returns {Promise<{status: number, records: object}>}  `status` is the
- *   http status, 0 when the request fails on the way; `records` is by
- *   lower-case address, and empty unless the status is 200.
+ * @returns {Promise<{status: number, records: object, reply?: *}>}
+ *   `status` is the http status, 0 when the request fails on the way;
+ *   `records` is by lower-case address, and empty unless the status is
+ *   200; `reply`, with an error status, is what DefiLlama answered.
  */
 async function _fetchRecordsOnce(path, chain, addresses) {
   const coins = addresses.map((address) => `${chain}:${address}`).join(",");
@@ -115,7 +117,12 @@ async function _fetchRecordsOnce(path, chain, addresses) {
       `${priceServiceBaseUrl(_SERVICE)}${path}/${coins}`,
       { method: "GET", headers: { Accept: "application/json" } },
     );
-    if (!res.ok) return { status: res.status, records: {} };
+    if (!res.ok)
+      return {
+        status: res.status,
+        records: {},
+        reply: await readErrorReply(res),
+      };
     return { status: 200, records: _recordsOf(await res.json(), chain) };
   } catch (err) {
     log.warn("[price-fetcher] DefiLlama error — %s", err.message ?? err);
@@ -136,6 +143,14 @@ async function _fetchRecordsOnce(path, chain, addresses) {
 async function defiLlamaCurrent(chain, address) {
   if (penaltyWaitMs(SOURCE) > 0) return null;
   const res = await _fetchRecordsOnce("/prices/current", chain, [address]);
+  if (res.status !== 200 && res.status !== 0)
+    log.warn(
+      "[price-fetcher] DefiLlama current price of %s on %s status=%d, its reply: %s",
+      address,
+      chain,
+      res.status,
+      replyForLog(res.reply),
+    );
   const record = res.records[address.toLowerCase()];
   return record === undefined ? null : record;
 }
@@ -175,9 +190,10 @@ async function defiLlamaRecordsNear(chain, addresses, timestamp) {
   });
   if (res.status !== 200 && res.status !== 0)
     log.warn(
-      "[price-fetcher] DefiLlama records near ts=%d status=%d (treating as none)",
+      "[price-fetcher] DefiLlama records near ts=%d status=%d, its reply: %s (treating as none)",
       moment,
       res.status,
+      replyForLog(res.reply),
     );
   return res.records;
 }

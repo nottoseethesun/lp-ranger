@@ -64,8 +64,10 @@ through a first report.
    manages the position, so a position it has only shown you has no
    compounds in a report. A rebalance or compound made outside LP
    Ranger, on the 9mm website or by another tool, may not be recorded
-   yet: use Reload Current Position on the position first (LP Ranger's
-   User Manual, "Rebalancing or Compounding Outside LP Ranger"). Reload
+   yet. LP Ranger records such a rebalance the next time it scans that
+   pool, and such a compound only on a reload. To make sure of both,
+   use Reload Current Position on the position first (LP Ranger's User
+   Manual, "Rebalancing or Compounding Outside LP Ranger"). Reload
    Current Position works only on a position LP Ranger manages, once it
    has finished syncing.
 3. Decide whether to save an api key. The report needs none. A
@@ -153,9 +155,10 @@ has the rule and examples.
 **Q: Why is a rebalance missing from my report?**
 
 A: Most often, it was made outside LP Ranger and LP Ranger has not
-recorded it yet: use Reload Current Position on the position, which
-works once LP Ranger manages it and has finished syncing it, then run
-the report again. A rebalance also belongs to the day its last
+recorded it yet. LP Ranger records such a rebalance the next time it
+scans that pool, as it does when it starts. To make sure, use Reload
+Current Position on the position, which works once LP Ranger manages it
+and has finished syncing it, then run the report again. A rebalance also belongs to the day its last
 transaction, the mint, falls on, so one that finished just after
 midnight is in the next day's report.
 [Which Transactions a Report Lists](#which-transactions-a-report-lists)

@@ -2,10 +2,9 @@
  * @file test/build-status-positions.test.js
  * @description Tests for src/bot/position-states.js `buildStatusPositions`.
  *
- * The post-auto-retire "stuck Syncing badge" bug fix lives here: a
- * position that was managed, attempted a re-open, failed, then
- * auto-retired now needs the /api/status payload to publish a
- * terminal sync state so the dashboard's syncBadge resolves to
+ * A position that was managed, attempted a re-open, failed, then
+ * auto-retired needs the /api/status payload to publish a
+ * terminal sync state, so the dashboard's syncBadge resolves to
  * "Synced" (and the closed-position Manage button re-enables for the
  * user to retry).  See the loop-2 comment block in
  * src/bot/build-status-positions.js.
@@ -220,6 +219,29 @@ describe("buildStatusPositions — sync state for stopped (disk-only) positions"
     assert.strictEqual(out[k].lifetimeScanComplete, true);
     assert.strictEqual(out[k].status, "stopped");
     assert.strictEqual(out[k].rebalanceTimeoutMin, 180);
+  });
+
+  it("a stopped position the page is reading keeps its live state's flag, so the badge reads Syncing until the read ends", () => {
+    /*- While the page reads a stopped position's details, the bot marks
+     *  its bot state not synced (src/bot/position-views.js). Loop 1
+     *  publishes that state, and loop 2's terminal state does not paint
+     *  over it. */
+    resetBotStates();
+    const k = key("161501");
+    getAllPositionBotStates().set(k, { rebalanceScanComplete: false });
+    const diskConfig = {
+      global: {},
+      positions: { [k]: { status: "stopped" } },
+    };
+    const out = buildStatusPositions(
+      diskConfig,
+      POS_DEFAULTS,
+      FAKE_POSITION_MGR,
+      FAKE_CFG,
+    );
+    resetBotStates();
+    assert.strictEqual(out[k].rebalanceScanComplete, false);
+    assert.strictEqual(out[k].status, "stopped");
   });
 });
 

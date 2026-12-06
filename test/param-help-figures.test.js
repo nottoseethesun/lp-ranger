@@ -236,7 +236,7 @@ describe("defaults and timings the help quotes", () => {
   });
 });
 
-describe("the retired single slippage setting", () => {
+describe("a single slippage setting", () => {
   it("has no help entry, since no control opens one", () => {
     assert.equal(PARAM_HELP.inSlip, undefined);
   });

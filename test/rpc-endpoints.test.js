@@ -128,8 +128,8 @@ describe("handleRpcEndpoints — the route", () => {
   it("reads bot-config.json telling a file gone bad, since it reads while LP Ranger runs", () => {
     /*-
      *  Wiring, asserted against the source: a damaged bot-config.json met
-     *  here is told as every file failure is, which stops LP Ranger (the
-     *  user's ruling, 2026-11-27), where the read as src/lib/config.js
+     *  here is told as every file failure is, which stops LP Ranger,
+     *  where the read as src/lib/config.js
      *  loads stays quiet for the startup check. What the read tells is
      *  pinned in test/position-records.test.js.
      */

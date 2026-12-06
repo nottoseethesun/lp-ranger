@@ -1,9 +1,9 @@
 /**
  * @file test/rpc-out-of-service.test.js
  * @description
- * The decider that replaced "one error retires an endpoint".
+ * The decider of when an endpoint is out of service: not at one error.
  *
- * Reporting a failure and deciding one are now separate acts: every RPC
+ * Reporting a failure and deciding one are separate acts: every RPC
  * outcome in the process is reported, and an endpoint moves only when
  * the share of failures inside the window exceeds the configured
  * percentage. These cases pin both halves of that — a single refusal
@@ -58,8 +58,8 @@ describe("an endpoint is out of service by rate, not by one error", () => {
   });
 
   it("does not retire an endpoint for a single refusal", () => {
-    /*- The production defect, stated as its cause: one 502 used to be
-     *  sufficient, and three of them an hour apart froze the bot. */
+    /*- One 502 must not be sufficient: three of them an hour apart would
+     *  freeze the bot. */
     report(URL_A, true, 20);
     noteRpcResult(URL_A, false);
     assert.equal(decideIfCurrentRPCIsOutOfService(URL_A), false);

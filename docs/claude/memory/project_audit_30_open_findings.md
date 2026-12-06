@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: project
   originSessionId: 01dbcc05-c2af-4091-ac37-493cbfdfa591
-  modified: 2026-12-02T06:03:25.311Z
+  modified: 2026-12-05T08:26:14.751Z
 ---
 
 The thirtieth audit (2026-11-28) covered the twenty-ninth fix round, the
@@ -87,8 +87,9 @@ after a failed read.
 - **[C1]** Half the headless bot's stop wiring is unpinned, including the
   line handing its stop to the SIGUSR2 gentle stop: shortened in a way
   that looks harmless, it brings back [A29-1] with every test green.
-- **[C2]** The P&L history cache test skips the save a rebalance's own
-  deposit count makes (`setCachedFreshDeposits`).
+- **[C2]** MOOT 2026-12-05: the deposit count and its save are gone with
+  Stage 5's step 2. Was: the P&L history cache test skipped the save a
+  rebalance's own deposit count made (`setCachedFreshDeposits`).
 - **[C3]** Nothing pins the big-integer handling in the wallet's position
   list save; broken, every full wallet scan would fail to save and stop
   LP Ranger.

@@ -249,6 +249,19 @@ export function _updateComposition(d) {
   _updateResiduals(d);
 }
 
+/**
+ * The tip of a Residual value: its dollars, or a dash and why while the
+ * position's LP Position Accounting Ledger is behind.
+ * @param {number|null|undefined} usd
+ * @returns {string}
+ */
+function _residualTip(usd) {
+  return typeof usd === "number" && isFinite(usd)
+    ? `Coins left liquid on the wallet; ~ $usd ${usd.toFixed(2)}.`
+    : "Coins left liquid on the wallet: \u2014. The position's LP Position" +
+        " Accounting Ledger is behind; its next scan brings it up to date.";
+}
+
 /** Update the per-token Residual values (coins left liquid on the wallet). */
 function _updateResiduals(d) {
   const snap = d.pnlSnapshot;
@@ -260,12 +273,8 @@ function _updateResiduals(d) {
   if (r1) r1.textContent = fmt(snap?.residualAmount1);
   const tip0 = g("sResidual0Tip"),
     tip1 = g("sResidual1Tip");
-  const usdFmt = (v) =>
-    typeof v === "number" && isFinite(v) ? v.toFixed(2) : "0.00";
-  if (tip0)
-    tip0.textContent = `Coins left liquid on the wallet; ~ $usd ${usdFmt(snap?.residualUsd0)}.`;
-  if (tip1)
-    tip1.textContent = `Coins left liquid on the wallet; ~ $usd ${usdFmt(snap?.residualUsd1)}.`;
+  if (tip0) tip0.textContent = _residualTip(snap?.residualUsd0);
+  if (tip1) tip1.textContent = _residualTip(snap?.residualUsd1);
 }
 
 /** Update tick labels and pool share percentages. */
@@ -415,10 +424,10 @@ export function _updateBotStatus(d) {
      *  not a pause-with-intent-to-resume.  The bot does NOT auto-retry
      *  — the user must change Slippage in Mission Control, click
      *  Manage to retry, or wait for the 30-min auto-retire.  Label the
-     *  pill accordingly per [[feedback_paused_vs_aborted]].  Flag
-     *  rename to `rebalanceAborted` is filed as
-     *  [[project_split_rebalance_paused_flag]] for a future cleanup
-     *  PR; for now the prose layer carries the discipline. */
+     *  pill accordingly per [[feedback_paused_vs_aborted]].  A rename
+     *  of the flag to `rebalanceAborted` is filed as
+     *  [[project_split_rebalance_paused_flag]]; the prose layer carries
+     *  the discipline. */
     _setStatusPill("status-pill danger", "dot red", "ABORTED");
   } else if (d.running) {
     _setStatusPill("status-pill active", "dot green", "RUNNING");

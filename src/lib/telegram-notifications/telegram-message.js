@@ -7,11 +7,10 @@
  *
  * Both halves live here together because they are one decision. The
  * escape only works for the parse mode the send asks for, and a sender
- * that picks its own mode is a sender that can silently disagree with
- * the escaping — which is what happened. There were two senders, the
- * ordinary one and the detached shutdown one, each with its own
- * `fetch` and its own hardcoded mode, so a fix applied to the first
- * never reached the second.
+ * that picks its own mode can silently disagree with the escaping. So
+ * the ordinary sender and the detached shutdown one both send through
+ * here, with one `fetch` and one mode, and a change to either reaches
+ * both.
  *
  * Nothing here reads module state. Credentials arrive as arguments, so
  * the detached `src/telegram-send.js`, which gets them on its

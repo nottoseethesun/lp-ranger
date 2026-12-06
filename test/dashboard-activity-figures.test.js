@@ -5,8 +5,8 @@
  * @description The figures under the date of each Rebalance and Compound
  *   entry in the Activity Log (src/client/web/js/dashboard-activity-figures.js), as
  *   `act()` draws them into the page's own entry template: the label, the
- *   Current and Historical percents, and "Old Log: Unavailable" for an
- *   entry written before the figures existed. Also the one record of the
+ *   Current and Historical percents, and "Figures: Not Recorded" for an
+ *   entry whose record holds none. Also the one record of the
  *   entries the log shows, which keeps an entry from being drawn twice,
  *   lets each status answer bring Current up to date, and takes a
  *   position's entries off so they can be drawn again from the records a
@@ -16,8 +16,9 @@
  *   The fixture rebalance swapped 100 of token0 for 90 of token1: 1,000
  *   and 100 before, 900 and 190 after. At $1 each the coins after are
  *   worth $1,090 against $1,100, a loss of 0.92% of the position after,
- *   shown as "-1%". At $1 and $2 they are worth $1,280 against $1,200, a
- *   gain of 6.25%, shown as "6%". The fixture compound collected 10 of
+ *   shown to one decimal place with its sign as "-0.9%". At $1 and $2 they
+ *   are worth $1,280 against $1,200, a gain of 6.25%, shown as "+6.3%".
+ *   The fixture compound collected 10 of
  *   token0 and 20 of token1, 12.5% of the position at the time, shown to
  *   three decimal places as a Compound's figures are ("12.500%"); at $2
  *   and $1 against a position worth $400 today, they are "10.000%".
@@ -29,6 +30,9 @@ const { describe, it, before, beforeEach } = require("node:test");
 const assert = require("node:assert/strict");
 const { indexHtmlDocument } = require("./helpers/index-html");
 const { learnUiSettings } = require("./helpers/ui-settings");
+const {
+  withFinishedFigures,
+} = require("../src/bot/rebalance-activity-figures");
 
 let figs;
 let act;
@@ -116,10 +120,21 @@ function shown() {
 }
 
 describe("fmtPct", () => {
-  it("shows a whole number, a minus sign for a loss and none for a gain", () => {
-    assert.equal(figs.fmtPct(-3.4, 0), "-3%");
+  it("shows a Rebalance's figure to one decimal place, a minus sign for a loss and a plus sign for a gain", () => {
+    assert.equal(figs.fmtPct(-3.44, 1, true), "-3.4%");
+    assert.equal(figs.fmtPct(6.93, 1, true), "+6.9%");
+    assert.equal(figs.fmtPct(-0.1916, 1, true), "-0.2%");
+    assert.equal(figs.fmtPct(12.5, 1, true), "+12.5%");
+  });
+
+  it("never puts a sign on a figure that rounds to zero, which is neither a loss nor a gain", () => {
+    for (const v of [0, -0, 0.04, -0.04])
+      assert.equal(figs.fmtPct(v, 1, true), "0.0%", String(v));
+  });
+
+  it("puts no plus sign on a gain unless asked, as a Compound's always is one", () => {
     assert.equal(figs.fmtPct(3.6, 0), "4%");
-    assert.equal(figs.fmtPct(12.5, 0), "13%");
+    assert.equal(figs.fmtPct(-3.4, 0), "-3%");
     assert.equal(figs.fmtPct(0, 0), "0%");
   });
 
@@ -150,22 +165,42 @@ describe("figuresView", () => {
       rebalanceRecord(),
       stateAt(1, 2),
     );
-    assert.equal(view.old, false);
+    assert.equal(view.notRecorded, false);
     assert.equal(view.historical, LOSS_PCT);
     assert.ok(Math.abs(view.current - 6.25) < 1e-9, String(view.current));
   });
 
-  it("leaves Current unknown for a rebalance whose coins are still due", () => {
-    const due = {
-      txHash: REBALANCE_TX,
-      figuresDue: true,
-      historical: { impermanentLossGainPct: LOSS_PCT },
-    };
-    const view = figs.figuresView("rebalance", due, stateAt(1, 1));
-    assert.deepEqual(view, { old: false, historical: LOSS_PCT, current: null });
-    const rebuilt = { txHash: REBALANCE_TX, figuresDue: true };
-    assert.deepEqual(figs.figuresView("rebalance", rebuilt, stateAt(1, 1)), {
-      old: false,
+  it("takes off a rebalance's coins before those that left between two of its tries", () => {
+    /*-
+     *  Of the 1,000 of token0 the swaps began with, 400 left to another
+     *  position between two tries. At $1 and $2: before $1,200 less
+     *  $400, after 500 of token0 and 190 of token1, $880: a gain of $80.
+     */
+    const view = figs.figuresView(
+      "rebalance",
+      rebalanceRecord({
+        afterRebalance: { amount0: 500, amount1: 190 },
+        leftBetweenTries: { amount0: 400, amount1: 0 },
+      }),
+      stateAt(1, 2),
+    );
+    assert.ok(
+      Math.abs(view.current - (80 / 880) * 100) < 1e-9,
+      String(view.current),
+    );
+    // A record with none, null or made before records held it, is as before.
+    const none = figs.figuresView(
+      "rebalance",
+      rebalanceRecord({ leftBetweenTries: null }),
+      stateAt(1, 2),
+    );
+    assert.ok(Math.abs(none.current - 6.25) < 1e-9, String(none.current));
+  });
+
+  it("leaves both figures unknown for a rebalance whose figures are still due", () => {
+    const due = { txHash: REBALANCE_TX, figuresDue: true };
+    assert.deepEqual(figs.figuresView("rebalance", due, stateAt(1, 1)), {
+      notRecorded: false,
       historical: null,
       current: null,
     });
@@ -173,16 +208,20 @@ describe("figuresView", () => {
 
   it("works out a compound's Current against the position's value today", () => {
     const view = figs.figuresView("compound", compoundRecord(), stateAt(2, 1));
-    assert.deepEqual(view, { old: false, historical: 12.5, current: 10 });
+    assert.deepEqual(view, {
+      notRecorded: false,
+      historical: 12.5,
+      current: 10,
+    });
   });
 
-  it("is old for a record that holds no figures", () => {
-    const old = { txHash: REBALANCE_TX, newTokenId: "7" };
-    assert.deepEqual(figs.figuresView("rebalance", old, stateAt(1, 1)), {
-      old: true,
+  it("is not recorded for a record that holds no figures", () => {
+    const bare = { txHash: REBALANCE_TX, newTokenId: "7" };
+    assert.deepEqual(figs.figuresView("rebalance", bare, stateAt(1, 1)), {
+      notRecorded: true,
     });
-    assert.deepEqual(figs.figuresView("compound", old, stateAt(1, 1)), {
-      old: true,
+    assert.deepEqual(figs.figuresView("compound", bare, stateAt(1, 1)), {
+      notRecorded: true,
     });
   });
 
@@ -204,8 +243,8 @@ describe("an entry's figures in the Activity Log", () => {
   it("show under a Rebalance entry's date", () => {
     drawRebalance(rebalanceRecord(), stateAt(1, 1));
     assert.deepEqual(shown(), [
-      "Impermanent Loss/Gain:",
-      "Current: -1% · Historical: -1%",
+      "Impermanent Loss (-)/Gain (+):",
+      "Current: -0.9% · Historical: -0.9%",
     ]);
     const side = document.getElementsByClassName("9mm-pos-mgr-act-side")[0];
     assert.deepEqual(
@@ -213,6 +252,15 @@ describe("an entry's figures in the Activity Log", () => {
       ["when", "fin"],
       "the date, then the figures, in one column",
     );
+  });
+
+  it("show a Rebalance's gain with its plus sign and its loss with its minus sign", () => {
+    // At $1 and $2 the swaps' coins are worth $1,280 against $1,200: +6.25%.
+    drawRebalance(rebalanceRecord(), stateAt(1, 2));
+    assert.deepEqual(shown(), [
+      "Impermanent Loss (-)/Gain (+):",
+      "Current: +6.3% · Historical: -0.9%",
+    ]);
   });
 
   it("show under a Compound entry's date", () => {
@@ -240,24 +288,43 @@ describe("an entry's figures in the Activity Log", () => {
     ]);
   });
 
-  it("read Old Log: Unavailable for an entry written before they existed", () => {
+  it("read Figures: Not Recorded for an entry whose record holds none", () => {
     drawRebalance({ txHash: REBALANCE_TX }, stateAt(1, 1));
     assert.deepEqual(shown(), [
-      "Impermanent Loss/Gain:",
-      "Old Log: Unavailable",
+      "Impermanent Loss (-)/Gain (+):",
+      "Figures: Not Recorded",
     ]);
     document.getElementById("actList").replaceChildren();
     drawCompound({ txHash: COMPOUND_TX }, stateAt(1, 1));
     assert.deepEqual(shown(), [
       "Percent Gain for Position:",
-      "Old Log: Unavailable",
+      "Figures: Not Recorded",
     ]);
   });
 
   it("show a dash for each figure not yet known", () => {
     drawRebalance({ txHash: REBALANCE_TX, figuresDue: true }, undefined);
     assert.deepEqual(shown(), [
-      "Impermanent Loss/Gain:",
+      "Impermanent Loss (-)/Gain (+):",
+      "Current: — · Historical: —",
+    ]);
+  });
+
+  it("show a dash for each figure of a Rebalance the bot finished without them, not Figures: Not Recorded", () => {
+    /*-
+     *  The record as the bot stores it when the position's ledger is
+     *  built past the rebalance and holds no mint of its NFT: finished,
+     *  with no figure known (src/bot/rebalance-activity-figures.js). The
+     *  position's prices are there, so only the record keeps Current
+     *  unknown.
+     */
+    const finished = withFinishedFigures(
+      { txHash: REBALANCE_TX, newTokenId: "7", figuresDue: true },
+      {},
+    );
+    drawRebalance(finished, stateAt(1, 1));
+    assert.deepEqual(shown(), [
+      "Impermanent Loss (-)/Gain (+):",
       "Current: — · Historical: —",
     ]);
   });
@@ -323,7 +390,7 @@ describe("refreshActivityCurrent", () => {
     figs.refreshActivityCurrent({
       [KEY]: stateAt(1, 2, { rebalanceEvents: [rebalanceRecord()] }),
     });
-    assert.equal(figuresLine(), "Current: 6% · Historical: -1%");
+    assert.equal(figuresLine(), "Current: +6.3% · Historical: -0.9%");
   });
 
   it("keeps the last Current while the position's prices are missing", () => {
@@ -331,7 +398,7 @@ describe("refreshActivityCurrent", () => {
     figs.refreshActivityCurrent({
       [KEY]: { rebalanceEvents: [rebalanceRecord()] },
     });
-    assert.equal(figuresLine(), "Current: 6% · Historical: -1%");
+    assert.equal(figuresLine(), "Current: +6.3% · Historical: -0.9%");
   });
 
   it("fills in an entry drawn while its figures were due", () => {
@@ -341,7 +408,7 @@ describe("refreshActivityCurrent", () => {
       historical: { impermanentLossGainPct: LOSS_PCT },
     };
     drawRebalance(due, stateAt(1, 1));
-    assert.equal(figuresLine(), "Current: — · Historical: -1%");
+    assert.equal(figuresLine(), "Current: — · Historical: -0.9%");
     // The rebalance moved the position to a new key; its record is there.
     figs.refreshActivityCurrent({
       [KEY]: stateAt(1, 1, { rebalanceEvents: [] }),
@@ -349,7 +416,22 @@ describe("refreshActivityCurrent", () => {
         rebalanceEvents: [rebalanceRecord()],
       }),
     });
-    assert.equal(figuresLine(), "Current: -1% · Historical: -1%");
+    assert.equal(figuresLine(), "Current: -0.9% · Historical: -0.9%");
+  });
+
+  it("fills in both figures of a new rebalance once the scan that follows has finished it", () => {
+    /*-
+     *  A rebalance stores no figure as it is made: its coins come from
+     *  the position's ledger, which holds its swaps only once the scan
+     *  that follows has read them.
+     */
+    const due = { txHash: REBALANCE_TX, figuresDue: true };
+    drawRebalance(due, stateAt(1, 1));
+    assert.equal(figuresLine(), "Current: — · Historical: —");
+    figs.refreshActivityCurrent({
+      [KEY]: stateAt(1, 1, { rebalanceEvents: [rebalanceRecord()] }),
+    });
+    assert.equal(figuresLine(), "Current: -0.9% · Historical: -0.9%");
   });
 
   it("updates a compound's Current from its record", () => {
@@ -363,12 +445,12 @@ describe("refreshActivityCurrent", () => {
     assert.equal(figuresLine(), "Current: 5.000% · Historical: 12.500%");
   });
 
-  it("leaves an old entry and an entry no answer carries as they are", () => {
+  it("leaves an entry with no figures recorded and an entry no answer carries as they are", () => {
     drawRebalance({ txHash: REBALANCE_TX }, stateAt(1, 1));
     figs.refreshActivityCurrent({
       [KEY]: stateAt(1, 2, { rebalanceEvents: [rebalanceRecord()] }),
     });
-    assert.equal(figuresLine(), "Old Log: Unavailable");
+    assert.equal(figuresLine(), "Figures: Not Recorded");
     document.getElementById("actList").replaceChildren();
     figs.clearActivityEntries();
     drawCompound(compoundRecord(), stateAt(2, 1));

@@ -4,21 +4,18 @@
  * @file test/price-source-backoff.test.js
  * @description One 429 backoff, shared by every price source.
  *
- *   Measured on a 132-epoch rebuild against GeckoTerminal: 239 retries
- *   and 131 calls that gave up with no price at all. A figure that gave
- *   up is not a slow figure — it is a missing one, and an epoch whose
- *   price is unknown is withheld from the Per-Day table.
+ *   A per-call schedule alone restarts at its first delay for every
+ *   caller, so under a sustained refusal each one rediscovers the limit
+ *   from scratch, and on a long rebuild many give up with no price at
+ *   all. A figure that gave up is not a slow figure — it is a missing
+ *   one, and an epoch whose price is unknown is withheld from the
+ *   Per-Day table. The streak is what makes the process as a whole back
+ *   off.
  *
- *   The per-call schedule alone cannot fix that: it restarts at its
- *   first delay for every caller, so under a sustained refusal each one
- *   rediscovers the limit from scratch. The streak is what makes the
- *   process as a whole back off.
- *
- *   Two independent implementations used to exist — `price-fetcher.js`
- *   for OHLCV and `gecko-pool-cache.js` for pool info — and the second
- *   never signalled the shared limiter, so a refusal in one could not
- *   slow the other though both are the same service refusing the same
- *   process.
+ *   Every price source signals the shared limiter: GeckoTerminal's
+ *   candles (`gecko-candles.js`) and its pool info (`gecko-pool-cache.js`)
+ *   are the same service answering the same process, so a refusal in
+ *   one must slow the other.
  */
 
 const { describe, it, beforeEach } = require("node:test");
@@ -212,10 +209,9 @@ describe("the schedule and the cap are the settings', as shipped", () => {
 
 describe("both GeckoTerminal callers share one penalty", () => {
   it("a pool-info refusal slows the OHLCV calls", () => {
-    /*- The defect this replaced: `gecko-pool-cache.js` retried on its
-     *  own schedule and told the limiter nothing, so its refusals were
-     *  invisible to `price-fetcher.js` and vice versa. Both name the
-     *  same source now, so one refusal is every caller's refusal. */
+    /*- `gecko-pool-cache.js` and `price-fetcher.js` name the same
+     *  source, so one refusal is every caller's refusal; a caller on its
+     *  own schedule would hide its refusals from the other. */
     note429("gecko", 5000);
     assert.ok(
       penaltyWaitMs("gecko") > 0,

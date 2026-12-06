@@ -3,12 +3,10 @@
  * @file scripts/delete-all-caches-and-logs.js
  * @description
  * Deletes all of LP Ranger's caches and logs, the way back from any
- * damaged file among them, slow as the rebuild is (the user's design,
- * 2026-11-27). Two commands run it:
+ * damaged file among them, slow as the rebuild is. Two commands run it:
  * - `npm run delete-all-caches-and-logs` runs it alone, and it starts
  *   nothing after: the way to clear them when you run the headless bot,
- *   which you then start again with `npm run bot` (the user's ruling,
- *   2026-11-28);
+ *   which you then start again with `npm run bot`;
  * - `npm run build-and-start -- --delete-all-caches-and-logs` runs it
  *   before it builds, passing `--server-starts-after`, then builds and
  *   starts the server (scripts/build-and-start.js).
@@ -32,7 +30,7 @@
  * nothing and deletes nothing.
  * Once it has YES, it stops each LP Ranger program running in this
  * install, the server first and then the headless bot, each once nothing
- * is under way (the user's design, 2026-11-27): the server as
+ * is under way: the server as
  * `npm run gentle-stop` stops it (scripts/gentle-stop.js), the headless
  * bot by the signal it takes for that, SIGUSR2 (src/bot.js). It waits
  * for each to exit, however long a rebalance, compound or scan under way
@@ -126,7 +124,9 @@ function _sleep(ms) {
 
 /**
  * Ask `question` on the terminal, and answer what was typed, or "" when
- * the input ends first, as with no terminal to type into.
+ * the input ends first, as with no terminal to type into. The blockchain
+ * scan cache transfer tool asks its questions with it too, and refuses
+ * on what `runningPrograms` finds (util/end-user/blockchain-scan-cache-transfer/).
  * @param {string} question
  * @returns {Promise<string>}
  */
@@ -510,6 +510,7 @@ if (require.main === module) main();
 module.exports = {
   deleteAllCachesAndLogs,
   runningPrograms,
+  askTerminal,
   stopBotGently,
   _exitStatus, // exported for tests
 };

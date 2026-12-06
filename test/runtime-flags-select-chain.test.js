@@ -123,8 +123,8 @@ describe("selectChain", () => {
   });
 
   it("throws on a near-miss rather than serving mainnet", () => {
-    /*- The failure this guards: a typo used to resolve to the mainnet
-     *  entry, so the bot ran against PulseChain mainnet contracts while
+    /*- The failure this guards: a typo resolved to the mainnet entry
+     *  would run the bot against PulseChain mainnet contracts while
      *  every key and filename it wrote said `pulschain`. */
     assert.throws(() => selectChain(FIXTURE, "pulschain"), Error);
   });

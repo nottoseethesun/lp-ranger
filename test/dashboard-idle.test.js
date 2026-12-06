@@ -3,20 +3,19 @@
 /**
  * @file test/dashboard-idle.test.js
  * @description Tests for the no-input timer's staleness guard in
- *   `src/client/web/js/dashboard-idle.js`.  The prior file mirrored the whole
- *   arming path in CJS; this file drives the real `_isStaleFire`
- *   export directly under jsdom.  The pure staleness check
+ *   `src/client/web/js/dashboard-idle.js`, driving the real
+ *   `_isStaleFire` export under jsdom.  The pure staleness check
  *   (`nowMs - armedAt > 15 min + 2 s`) is the entire load-bearing
  *   logic of the guard — the surrounding setTimeout/closure plumbing
  *   is what routes the check, not what makes it correct.
  *
- *   Bug this guard prevents: after a long throttled-tab interval,
+ *   What the guard prevents: after a long throttled-tab interval,
  *   Chrome can move a long-deferred setTimeout callback from the
  *   timer-heap into the task queue.  `clearTimeout` afterwards is a
  *   no-op for an already-queued task, so a fresh `_onActivity` reset
  *   arms a new timer correctly but moments later the stale callback
- *   flushes and pauses everything — the user-observed
- *   `unpaused (mousemove) → paused 10s later` race.  The closure
+ *   flushes and pauses everything: `unpaused (mousemove) → paused 10s
+ *   later`.  The closure
  *   captures `armedAt` per-arming, and the staleness check bails when
  *   the delivered callback is more than 2 s past its intended fire
  *   time.
@@ -49,13 +48,13 @@ describe("_isStaleFire()", () => {
     assert.strictEqual(mod._isStaleFire(armedAt, nowMs), false);
   });
 
-  it("becomes true 1 ms past the STALE_MARGIN_MS margin (bug guard fires)", () => {
+  it("becomes true 1 ms past the STALE_MARGIN_MS margin (the guard fires)", () => {
     const armedAt = 1_000_000;
     const nowMs = armedAt + PAUSE_AFTER_NO_INPUT_MS + STALE_MARGIN_MS + 1;
     assert.strictEqual(mod._isStaleFire(armedAt, nowMs), true);
   });
 
-  it("is true for a callback delivered hours late (the real bug scenario)", () => {
+  it("is true for a callback delivered hours late, as from a throttled tab", () => {
     const armedAt = 1_000_000;
     const nowMs = armedAt + 3 * 60 * 60_000; // 3 hours
     assert.strictEqual(mod._isStaleFire(armedAt, nowMs), true);

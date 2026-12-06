@@ -14,6 +14,7 @@ const {
   fetchWithinTimeLimit,
 } = require("crypto-price-fetchers/lib/time-limited-fetch");
 const { log } = require("./log");
+const { replyForLog } = require("./http-error-reply");
 const config = require("./config");
 const { getApiKey } = require("./api-key-holder");
 const { MORALIS_API } = require("./price-service-urls");
@@ -85,19 +86,26 @@ async function pingMoralis() {
     log.info("[moralis] Key valid (status %d)", r.status);
     return "valid";
   }
+  // Its reply as one line, the key taken out (src/lib/http-error-reply.js).
+  const reply = replyForLog(text, [key]);
   const isQuota = text.includes("usage") || r.status === 429;
   if (isQuota) {
     log.warn(
       "[moralis] Key valid but QUOTA exceeded (status %d): %s",
       r.status,
-      text,
+      reply,
     );
     return "quota";
   }
   if (_KEY_REFUSED.includes(r.status)) {
-    log.warn("[moralis] Key INVALID (status %d): %s", r.status, text);
+    log.warn("[moralis] Key INVALID (status %d): %s", r.status, reply);
     return "invalid";
   }
+  log.warn(
+    "[moralis] The check of the key answered status %d, its reply: %s",
+    r.status,
+    reply,
+  );
   throw Object.assign(
     new Error(`Moralis answered the check of the key with ${r.status}`),
     { status: r.status },

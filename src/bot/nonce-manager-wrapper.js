@@ -50,6 +50,7 @@
 "use strict";
 
 const { log } = require("../lib/log");
+const { errorWithReply } = require("../lib/http-error-reply");
 const ethers = require("ethers");
 const sendTx = require("./send-transaction");
 const { classifyRpcError } = require("./rpc-error-classifier");
@@ -250,7 +251,7 @@ class FailoverNonceManager {
         "[failover-nm] sendTransaction transient error on %s — retrying on %s. Inner: %s",
         _providerUrl(before),
         _providerUrl(after),
-        err.shortMessage || err.message,
+        errorWithReply(err),
       );
       /*- Rebind to the new active provider.  The fresh NonceManager
           starts with delta=0 and will fetch a fresh chain-state nonce

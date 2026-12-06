@@ -6,7 +6,7 @@
  *
  *   The matcher searches across token addresses, token symbols, token ID,
  *   contract address, wallet address, and position type. The token-symbol
- *   coverage is the regression-relevant part — without it, typing a
+ *   coverage is the part that matters most — without it, typing a
  *   token symbol (e.g. "dwb") in the browser filter matches nothing.
  */
 

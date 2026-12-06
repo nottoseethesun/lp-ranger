@@ -172,6 +172,21 @@ describe("askToStop", () => {
     }
   });
 
+  it("says what the server answered when it refuses the stop", async () => {
+    const srv = await stopServer(
+      json(403, { ok: false, error: "the stop is refused" }),
+    );
+    try {
+      assert.deepEqual(await askOf(srv), {
+        state: "silent",
+        detail:
+          'HTTP 403, its reply: {"ok":false,"error":"the stop is refused"}',
+      });
+    } finally {
+      srv.close();
+    }
+  });
+
   it("takes anything else as no answer", async () => {
     const servers = [
       await stopServer(json(403, { ok: false })),

@@ -10,8 +10,8 @@
  * A step hands `rewriteEnv` a change for one line, which answers the
  * line's replacement or leaves it standing. Each changed line is kept as
  * a comment above what replaces it, so the change can be undone by hand;
- * a variable LP Ranger reads no more becomes a comment itself
- * (`retiredVariable`). No copy of the file is made: `.env` holds the
+ * a variable LP Ranger does not read becomes a comment itself
+ * (`unreadVariable`). No copy of the file is made: `.env` holds the
  * private key, and a copy would be a second place that key lies in the
  * clear. For the same reason a step's report names variables and never
  * quotes a value. The file is rewritten atomically, with its permissions
@@ -56,18 +56,18 @@ function _setting(line) {
 }
 
 /**
- * A variable LP Ranger reads no more, made a comment: the change for its
+ * A variable LP Ranger does not read, made a comment: the change for its
  * line, as `rewriteEnv` takes one, with `why` for the report.
  * @param {string} line  The line setting it.
  * @param {string} name  The variable.
- * @param {string} why   Why LP Ranger reads it no more.
+ * @param {string} why   Why LP Ranger does not read it.
  * @param {Function} v   The verb: done, or would be done.
  * @returns {{lines: string[], commentsValue: boolean, said: string}}
  */
-function retiredVariable(line, name, why, v) {
+function unreadVariable(line, name, why, v) {
   return {
     lines: [
-      `# LP Ranger reads ${name} no more; util/migration made it a comment:`,
+      `# LP Ranger does not read ${name}; util/migration made it a comment:`,
       `# ${line}`,
     ],
     // A value running over further lines becomes a comment with it.
@@ -132,4 +132,4 @@ function rewriteEnv({ root, dryRun }, change) {
   return updated.said;
 }
 
-module.exports = { valueOf, retiredVariable, rewriteEnv };
+module.exports = { valueOf, unreadVariable, rewriteEnv };

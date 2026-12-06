@@ -1,6 +1,6 @@
 /**
  * @file test/bot-recorder-lifetime.test.js
- * @description Regression tests for `_scanLifetimePoolData`'s early-exit
+ * @description Tests for `_scanLifetimePoolData`'s early-exit
  *   logic.  Disk values for `compoundedAmount0`/`compoundedAmount1` are
  *   treated as source-of-truth — once present, classification must NOT
  *   re-run; the compound and rebalance paths keep the saved coins
@@ -39,11 +39,8 @@ describe("_scanLifetimePoolData — disk-as-source-of-truth", () => {
 
   afterEach(restoreMocks);
 
-  it("returns early when compound + hodl + deposit are all present on disk", async () => {
-    const botState = makeBotState({
-      compoundedAmount0: 148.38,
-      totalLifetimeDepositUsd: 1704.15,
-    });
+  it("returns early when the compounds and the Lifetime results, every addition priced, are all saved", async () => {
+    const botState = makeBotState({ compoundedAmount0: 148.38 });
     await _scanLifetimePoolData(
       makePosition(),
       botState,
@@ -55,7 +52,7 @@ describe("_scanLifetimePoolData — disk-as-source-of-truth", () => {
     );
     assert.equal(state.scanCalled, false, "fetchAllNftEvents must not run");
     assert.equal(state.classifyCalled, false, "classifyCompounds must not run");
-    assert.equal(state.depositCalled, false, "computeDepositUsd must not run");
+    assert.equal(state.pricedCalled, false, "priceAdditions must not run");
   });
 
   it("re-classifies a config that has compoundHistory but no coins", async () => {
@@ -71,7 +68,6 @@ describe("_scanLifetimePoolData — disk-as-source-of-truth", () => {
      */
     const botState = makeBotState({
       compoundHistory: [{ trigger: "auto", usdValue: 5 }],
-      totalLifetimeDepositUsd: 1704.15,
     });
     await _scanLifetimePoolData(
       makePosition(),
@@ -85,7 +81,8 @@ describe("_scanLifetimePoolData — disk-as-source-of-truth", () => {
     assert.equal(state.classifyCalled, true, "must re-read the chain once");
   });
 
-  it("runs classification + deposit when neither disk signal is present", async () => {
+  it("runs classification, the Lifetime results and their prices when none is saved", async () => {
+    state.cachedHodl = null;
     const botState = makeBotState({});
     await _scanLifetimePoolData(
       makePosition(),
@@ -98,7 +95,8 @@ describe("_scanLifetimePoolData — disk-as-source-of-truth", () => {
     );
     assert.equal(state.scanCalled, true, "fetchAllNftEvents must run");
     assert.equal(state.classifyCalled, true, "classifyCompounds must run");
-    assert.equal(state.depositCalled, true, "computeDepositUsd must run");
+    assert.equal(state.hodlComputed, true, "the results must be worked out");
+    assert.equal(state.pricedCalled, true, "priceAdditions must run");
   });
 
   it("skips classification when the saved coins are 0 — a recorded zero is an answer", async () => {
@@ -138,7 +136,7 @@ describe("_scanLifetimePoolData — disk-as-source-of-truth", () => {
     assert.equal(state.classifyCalled, true);
   });
 
-  it("runs classification when botState._getConfig is missing entirely (regression guard)", async () => {
+  it("runs classification when botState._getConfig is missing entirely", async () => {
     /*-
      *  If a future refactor drops the `botState._getConfig = gc` wiring in
      *  `startBotLoop`, the disk-as-source-of-truth gate falls back to
@@ -168,84 +166,10 @@ describe("_scanLifetimePoolData — disk-as-source-of-truth", () => {
 
   it("does NOT short-circuit when disk has the coins but cachedHodl is missing", async () => {
     /*-
-     *  Hodl still needs computing the first time even if compounds are
-     *  already known — only the *combined* condition skips work.
+     *  The Lifetime results still need working out the first time even if
+     *  compounds are already known — only the *combined* condition skips
+     *  work. The additions just worked out are then priced.
      */
-    state.cachedHodl = null;
-    const botState = makeBotState({
-      compoundedAmount0: 148.38,
-      totalLifetimeDepositUsd: 1704.15,
-    });
-    await _scanLifetimePoolData(
-      makePosition(),
-      botState,
-      () => {},
-      [],
-      "0xW",
-      null,
-      "epoch-key",
-    );
-    assert.equal(state.scanCalled, true, "fetch runs to feed hodl computation");
-    assert.equal(
-      state.classifyCalled,
-      false,
-      "but classification still skipped — disk total is authoritative",
-    );
-    assert.equal(
-      state.depositCalled,
-      false,
-      "deposit recompute still skipped — disk total is authoritative",
-    );
-  });
-
-  // ── Deposit-side guard ──────────────────────────────────────────────────────
-  /*-
-   *  These mirror the compound-side tests above but focus on the
-   *  `totalLifetimeDepositUsd` disk total: a saved total is kept, and
-   *  `computeDepositUsd` runs only when none is saved.
-   *  See `_resolveDiskState` JSDoc, item 2.
-   */
-  it("skips computeDepositUsd when totalLifetimeDepositUsd > 0 on disk", async () => {
-    /*-
-     *  cachedHodl missing forces the function past the early-return so
-     *  the deposit-skip branch is exercised in isolation.
-     */
-    state.cachedHodl = null;
-    const botState = makeBotState({
-      compoundedAmount0: 148.38,
-      totalLifetimeDepositUsd: 1704.15,
-    });
-    await _scanLifetimePoolData(
-      makePosition(),
-      botState,
-      () => {},
-      [],
-      "0xW",
-      null,
-      "epoch-key",
-    );
-    assert.equal(state.depositCalled, false, "computeDepositUsd must not run");
-  });
-
-  it("runs computeDepositUsd when totalLifetimeDepositUsd is 0 (zero-or-undefined treated alike)", async () => {
-    state.cachedHodl = null;
-    const botState = makeBotState({
-      compoundedAmount0: 148.38,
-      totalLifetimeDepositUsd: 0,
-    });
-    await _scanLifetimePoolData(
-      makePosition(),
-      botState,
-      () => {},
-      [],
-      "0xW",
-      null,
-      "epoch-key",
-    );
-    assert.equal(state.depositCalled, true);
-  });
-
-  it("runs computeDepositUsd when totalLifetimeDepositUsd is missing", async () => {
     state.cachedHodl = null;
     const botState = makeBotState({ compoundedAmount0: 148.38 });
     await _scanLifetimePoolData(
@@ -257,20 +181,30 @@ describe("_scanLifetimePoolData — disk-as-source-of-truth", () => {
       null,
       "epoch-key",
     );
-    assert.equal(state.depositCalled, true);
+    assert.equal(state.scanCalled, true, "fetch runs to feed the results");
+    assert.equal(
+      state.classifyCalled,
+      false,
+      "but classification still skipped — disk total is authoritative",
+    );
+    assert.equal(state.hodlComputed, true);
+    assert.equal(state.pricedCalled, true);
   });
 
-  it("does NOT short-circuit when disk has compound + deposit but cachedHodl is missing", async () => {
-    /*-
-     *  All three disk gates must align for the early return.  Compound +
-     *  deposit on disk without cached hodl means the scan still runs to
-     *  produce hodl, but neither classify nor deposit recompute fire.
-     */
-    state.cachedHodl = null;
-    const botState = makeBotState({
-      compoundedAmount0: 148.38,
-      totalLifetimeDepositUsd: 1704.15,
-    });
+  // ── The additions' prices ───────────────────────────────────────────────────
+  /*-
+   *  These mirror the compound-side tests above for the additions another
+   *  wallet paid for: their saved prices are kept, and `priceAdditions`
+   *  runs only while one has none. See `_resolveDiskState` JSDoc, item 2.
+   */
+  it("keeps the additions' saved prices when the scan runs for another reason", async () => {
+    state.cachedHodl = {
+      poolAddress: "0xPOOL",
+      deposits: [{ kind: "external", txHash: "0xadd", usd: 12.5 }],
+    };
+    const botState = makeBotState({ compoundedAmount0: 148.38 });
+    // A compound asked for the chain to be classified again.
+    botState._needsCompoundReclassify = true;
     await _scanLifetimePoolData(
       makePosition(),
       botState,
@@ -280,9 +214,28 @@ describe("_scanLifetimePoolData — disk-as-source-of-truth", () => {
       null,
       "epoch-key",
     );
-    assert.equal(state.scanCalled, true, "fetch runs to feed hodl computation");
-    assert.equal(state.classifyCalled, false);
-    assert.equal(state.depositCalled, false);
+    assert.equal(state.classifyCalled, true);
+    assert.equal(state.pricedCalled, false, "priceAdditions must not run");
+  });
+
+  it("prices the additions while one has no price yet", async () => {
+    state.cachedHodl = {
+      poolAddress: "0xPOOL",
+      deposits: [{ kind: "external", txHash: "0xadd" }],
+    };
+    const botState = makeBotState({ compoundedAmount0: 148.38 });
+    await _scanLifetimePoolData(
+      makePosition(),
+      botState,
+      () => {},
+      [],
+      "0xW",
+      null,
+      "epoch-key",
+    );
+    assert.equal(state.scanCalled, true, "the figures are not all saved");
+    assert.equal(state.hodlComputed, false, "the saved results are kept");
+    assert.equal(state.pricedCalled, true);
   });
 
   it("stamps _retireReason and aborts the scan when a decimals field is invalid", async () => {
@@ -316,7 +269,7 @@ describe("_scanLifetimePoolData — disk-as-source-of-truth", () => {
       "scan must abort before fetching events",
     );
     assert.equal(state.classifyCalled, false);
-    assert.equal(state.depositCalled, false);
+    assert.equal(state.pricedCalled, false);
   });
 });
 
@@ -355,8 +308,11 @@ describe("_scanLifetimePoolData — rescan flag + error tracking", () => {
             if (_shouldThrow) throw new Error("simulated Moralis quota error");
             return {};
           },
-          computeDepositUsd: async () => {},
+          priceAdditions: async () => {},
         };
+      }
+      if (id === "./lp-position-accounting-ledger-figures") {
+        return { ledgerReady: () => state.ledgerReady };
       }
       if (id === "./pool-creation-block") {
         return { resolvePoolCreationBlockForPosition: async () => 0 };
@@ -396,9 +352,10 @@ describe("_scanLifetimePoolData — rescan flag + error tracking", () => {
     botState._needsFullRescan = true;
     botState._lifetimeScanError = "prior failure";
     botState._lifetimeScanErrorAt = 12345;
-    /*- Total > 0 means the success path flips lifetimeScanComplete to
-     *  true; the next test covers the total=0 case. */
-    botState.totalLifetimeDepositUsd = 1713.93;
+    /*- A ledger that gives the Lifetime figures means the success path
+     *  flips lifetimeScanComplete to true; the next test covers one that
+     *  does not. */
+    state.ledgerReady = true;
     await _scanLifetimePoolData(
       makePosition(),
       botState,
@@ -425,14 +382,14 @@ describe("_scanLifetimePoolData — rescan flag + error tracking", () => {
     assert.ok(ready, "updateState must propagate lifetimeScanComplete: true");
   });
 
-  it("keeps lifetimeScanComplete=false when scan succeeds with zero total", async () => {
-    /*- A successful scan that produces no positive total (price-fetch
-     *  silent failure, empty rebalance chain, etc.) is not a useful
-     *  completion.  The flag must stay false so the Syncing badge stays
-     *  engaged and the 30-min auto-rescan keeps retrying. */
+  it("keeps lifetimeScanComplete=false when the scan succeeds and the position's ledger cannot give its Lifetime figures", async () => {
+    /*- A successful scan whose ledger is behind the position's last move,
+     *  or holds money put in that no service has priced yet, is not a
+     *  useful completion.  The flag must stay false so the Syncing badge
+     *  stays engaged and the 30-min auto-rescan keeps retrying. */
     const patches = [];
     const botState = makeBotState({});
-    botState.totalLifetimeDepositUsd = 0;
+    state.ledgerReady = false;
     await _scanLifetimePoolData(
       makePosition(),
       botState,
@@ -484,21 +441,18 @@ describe("_scanLifetimePoolData — rescan flag + error tracking", () => {
   });
 
   it("honors _needsFullRescan by bypassing the disk-fully-populated early-return", async () => {
-    state.cachedHodl = { poolAddress: "0xPOOL" };
-    const botState = makeBotState({
-      compoundedAmount0: 148.38,
-      totalLifetimeDepositUsd: 1704.15,
-    });
+    state.cachedHodl = { poolAddress: "0xPOOL", deposits: [] };
+    const botState = makeBotState({ compoundedAmount0: 148.38 });
     botState._needsFullRescan = true;
-    let depositCalled = false;
-    /*- Re-mock just the deposit path so we can detect it ran. */
+    let pricedCalled = false;
+    /*- Re-mock just the pricing path so we can detect it ran. */
     const origRequire2 = Module.prototype.require;
     Module.prototype.require = function (id) {
       if (id === "./bot-hodl-scan") {
         return {
           computeAndCacheHodl: async () => ({}),
-          computeDepositUsd: async () => {
-            depositCalled = true;
+          priceAdditions: async () => {
+            pricedCalled = true;
           },
         };
       }
@@ -515,9 +469,9 @@ describe("_scanLifetimePoolData — rescan flag + error tracking", () => {
       null,
       "epoch-key",
     );
-    /*- With the flag set, computeDepositUsd must run even though
-     *  totalLifetimeDepositUsd > 0 on disk — the flag is the override
-     *  that lets a post-rebalance scan re-classify the chain. */
-    assert.equal(depositCalled, true);
+    /*- With the flag set, priceAdditions must run even though every
+     *  saved addition is priced — the flag is the override that lets a
+     *  post-rebalance scan work the additions out again. */
+    assert.equal(pricedCalled, true);
   });
 });

@@ -12,6 +12,7 @@
 
 import { log } from "./dashboard-log.js";
 import { activeChainId } from "./dashboard-chain.js";
+import { readErrorReply, replyForLog } from "../../../lib/http-error-reply.js";
 /*- The zone designator the `Date` itself emits, not a spelled-out
  *  name. See `src/lib/utc-timestamp.js` for why "UTC" cannot be derived. */
 import { UTC_LABEL } from "../../../lib/utc-timestamp.js";
@@ -32,6 +33,10 @@ import {
   fillActivityFigures,
   forgetActivityEntry,
 } from "./dashboard-activity-figures.js";
+import {
+  activityPairFilterHides,
+  activityEntryToTrim,
+} from "./dashboard-activity-filter.js";
 /**
  * Get a DOM element by its ID.
  * @param {string} id  The element's id attribute.
@@ -226,6 +231,11 @@ function _appendTxAffordance(adt, txHash) {
  *   `rebalanceFigures` or `compoundFigures` (dashboard-activity-figures.js),
  *   shown under the date. An entry the log already shows is not drawn
  *   again.
+ *
+ * While the log's "Current Pair Only" box is ticked, an entry that is no
+ * Rebalance or Compound entry of the pair on screen is drawn hidden, and
+ * the cap trims another pair's entries first
+ * (dashboard-activity-filter.js).
  */
 export function act(icon, type, title, detail, when, txHash, figures) {
   if (figures !== undefined && isActivityEntryDrawn(figures)) return;
@@ -258,6 +268,7 @@ export function act(icon, type, title, detail, when, txHash, figures) {
   const fin = div.querySelector('[data-tpl="fin"]');
   if (figures === undefined) fin.remove();
   else fillActivityFigures(div, figures);
+  div.hidden = activityPairFilterHides(div);
   let ref = list.firstChild;
   while (ref && Number(ref.dataset?.ts) > ts) ref = ref.nextSibling;
   list.insertBefore(div, ref);
@@ -270,7 +281,7 @@ export function act(icon, type, title, detail, when, txHash, figures) {
   if (!uiSettingsLoaded()) return;
   const max = uiSetting("activityLogMaxEntries");
   while (list.children.length > max) {
-    const trimmed = list.removeChild(list.lastChild);
+    const trimmed = list.removeChild(activityEntryToTrim(list));
     forgetActivityEntry(trimmed);
   }
 }
@@ -701,8 +712,9 @@ export async function refreshCsrfToken() {
     const res = await fetch("/api/csrf-token");
     if (!res.ok) {
       log.warn(
-        "[csrf] refresh failed: HTTP %d — token may expire before next attempt",
+        "[csrf] refresh failed: HTTP %d, its reply: %s — token may expire before next attempt",
         res.status,
+        replyForLog(await readErrorReply(res)),
       );
       return;
     }

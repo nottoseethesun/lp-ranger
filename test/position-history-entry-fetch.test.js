@@ -34,8 +34,8 @@ describe("needsEntryFromChain", () => {
   });
 
   it("fetches when the value is known but the amounts are not", () => {
-    /*- The regression. `entryValueUsd` from the rebalance log used to
-     *  suppress this, leaving hodlAmount0/1 at zero. */
+    /*- `entryValueUsd` from the rebalance log must not suppress this, or
+     *  hodlAmount0/1 stay at zero. */
     assert.equal(
       needsEntryFromChain(result({ entryValueUsd: 1671.0 })),
       true,

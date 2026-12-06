@@ -42,7 +42,6 @@ test("printPosition — renders every documented field", async () => {
       mintTimestamp: 1_752_000_000,
       mintGasWei: "12345",
     },
-    residuals: { amount0: "10", amount1: "20" },
     pnlSnapshot: { totalIL: -5, lifetimeIL: -9, lifetimeDepositUsd: 900 },
   };
   const { out } = await captureConsole(() => printPosition(KEY, pos));
@@ -51,7 +50,7 @@ test("printPosition — renders every documented field", async () => {
   assert.match(text, /status:\s+running/);
   assert.match(text, /HODL baseline:/);
   assert.match(text, /mintDate:\s+2026-07-18/);
-  assert.match(text, /residuals \(raw token units\):/);
+  assert.doesNotMatch(text, /residuals/);
   assert.match(text, /pnlSnapshot:/);
 });
 
@@ -67,7 +66,7 @@ test("printPosition — missing sub-objects render placeholders", async () => {
   const text = out.join("\n");
   assert.doesNotMatch(text, /undefined/);
   assert.match(text, /mintDate:\s+—/);
-  assert.match(text, /amount0:\s+—/);
+  assert.match(text, /hodlAmount0:\s+—/);
   assert.match(text, /closedEpochs:\s+—/);
 });
 
@@ -127,24 +126,24 @@ test("printEpochEntry — a bare entry renders zero closedEpochs", async () => {
   assert.doesNotMatch(text, /liveEpoch:/);
 });
 
-test("printEpochEntry — lifetimeHodlAmounts lists each deposit", async () => {
+test("printEpochEntry — lifetimeHodlAmounts lists each addition, with its price", async () => {
   const entry = {
     lifetimeHodlAmounts: {
-      amount0: 1.5,
-      amount1: 2.5,
-      lastBlock: 27_000_000,
       deposits: [
-        { block: 100, raw0: "10", raw1: "20" },
+        { block: 100, raw0: "10", raw1: "20", usd: 12.5 },
         { block: 200, raw0: "30", raw1: "40" },
       ],
     },
   };
   const { out } = await captureConsole(() => printEpochEntry("k", entry));
   const text = out.join("\n");
-  assert.match(text, /lifetimeHodlAmounts \(pool-level on-chain truth\)/);
+  assert.match(
+    text,
+    /lifetimeHodlAmounts \(the additions another wallet paid for\)/,
+  );
   assert.match(text, /deposits:\s+2/);
-  assert.match(text, /block 100: raw0=10 raw1=20/);
-  assert.match(text, /block 200: raw0=30 raw1=40/);
+  assert.match(text, /block 100: raw0=10 raw1=20 usd=\$12\.50/);
+  assert.match(text, /block 200: raw0=30 raw1=40 usd=—/);
 });
 
 test("printEpochEntry — deposit with no block gets a placeholder", async () => {
@@ -153,15 +152,4 @@ test("printEpochEntry — deposit with no block gets a placeholder", async () =>
   };
   const { out } = await captureConsole(() => printEpochEntry("k", entry));
   assert.match(out.join("\n"), /block \?: raw0=1 raw1=2/);
-});
-
-test("printEpochEntry — freshDeposits count shows only if any", async () => {
-  const withFresh = await captureConsole(() =>
-    printEpochEntry("k", { freshDeposits: [{}] }),
-  );
-  assert.match(withFresh.out.join("\n"), /freshDeposits:\s+1 entries/);
-  const without = await captureConsole(() =>
-    printEpochEntry("k", { freshDeposits: [] }),
-  );
-  assert.doesNotMatch(without.out.join("\n"), /freshDeposits:/);
 });

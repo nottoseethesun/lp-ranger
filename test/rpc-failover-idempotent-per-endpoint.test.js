@@ -6,16 +6,10 @@
  *
  * The bot runs many reads concurrently — ten positions polling, a
  * pool-state read, a chunked scan — so a single endpoint's blip fails
- * several of them inside the same second. When each failure advanced
- * selection, three endpoints were spent by two or three simultaneous
- * errors, and whichever caller stepped off the end halted every
+ * several of them inside the same second. If each failure advanced
+ * selection, two or three simultaneous errors would spend three
+ * endpoints, and whichever caller stepped off the end would halt every
  * JSON-RPC request in the process for an hour.
- *
- * That is not hypothetical. Production, 2026-09-28 19:34:25, inside one
- * second: two "RPC failover engaged" lines, no failure recorded against
- * the middle endpoint, then "ALL 3 RPC ENDPOINT(S) FAILED". The middle
- * endpoint was never asked. An operator probe against the first one
- * passed four seconds later.
  *
  * `failoverToNextRPC(failedProvider)` makes the report idempotent: it
  * advances only while selection still sits on the endpoint the caller
@@ -87,8 +81,8 @@ describe("a failure report names its endpoint", () => {
   });
 
   it("does not reach the end of the list on one endpoint's blip", () => {
-    /*- The defect, stated as its consequence: the halt must not engage
-     *  while two of three endpoints have never been asked. */
+    /*- The halt must not engage while two of three endpoints have never
+     *  been asked. */
     const first = at();
     condemn(URLS[0]);
     for (let i = 0; i < 20; i++) sendTx.failoverToNextRPC(first);

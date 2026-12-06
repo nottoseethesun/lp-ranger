@@ -130,11 +130,9 @@ describe("formatCompoundEntry", () => {
 
   it("prefers event.tokenId over position.tokenId (rebalance chain)", () => {
     /*-
-     *  Regression: historical compound rows in the Activity Log used
-     *  the active position's tokenId, so a compound that occurred on a
-     *  now-drained NFT showed up labeled with the current NFT id.  The
-     *  formatter now prefers ev.tokenId when present so each row
-     *  reflects the NFT the compound actually executed on.
+     *  A historical compound row takes the event's tokenId, not the
+     *  active position's, so a compound on a now-drained NFT is labeled
+     *  with the NFT the compound executed on.
      */
     const st = {
       lastCompoundAt: "2026-04-26T10:00:00.000Z",

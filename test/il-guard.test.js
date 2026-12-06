@@ -100,8 +100,8 @@ describe("evaluateIlGuard — the rule", () => {
 });
 
 describe("evaluateIlGuard — impermanent GAIN never rejects", () => {
-  /*- The case the user asked to be proven.  A gain is above the floor by
-   *  construction, so no setting in range can block it. */
+  /*- A gain is above the floor by construction, so no setting in range
+   *  can block it. */
 
   it("a position worth more than holding always passes", () => {
     for (let guardPct = 1; guardPct <= 100; guardPct++) {
@@ -480,7 +480,7 @@ describe("the shipped defaults", () => {
     );
   });
 
-  it("rejects a 29.4% impermanent loss, which the old 50 default allowed", () => {
+  it("rejects a 29.4% impermanent loss, which a guard of 50% would allow", () => {
     /*-
      *  What tightening buys and costs. Bought: that 29.4% stays a paper
      *  loss a recovery can still undo. Cost: the position sits out of
@@ -495,7 +495,7 @@ describe("the shipped defaults", () => {
         guardPct,
       }).rejected;
     assert.equal(at(SHIPPED), true);
-    assert.equal(at(50), false, "the old default let this one through");
+    assert.equal(at(50), false, "a guard of 50% lets this one through");
   });
 });
 

@@ -770,8 +770,8 @@ two hardcoded arrays —
 `SETTING_POSITION_KEYS` (slippage, threshold, timeout, auto-compound
 settings, etc.) defined in `src/lib/bot-config-keys.js` — and copies only
 those recognized names from the request body. Every other field is
-silently dropped, the bot's own records among them: the HODL baseline,
-residuals and compound history are written by the bot alone, to
+silently dropped, the bot's own records among them: the HODL baseline
+and the compound history are written by the bot alone, to
 `app-data/position-records.json`. Each setting is then held to its
 range by `src/lib/config-bounds.js` before anything is saved. A test fails
 any key the route accepts without a check.
@@ -1433,7 +1433,8 @@ reaching `main`.
 ## Test-Time State Protection
 
 `scripts/check.js` copies the operator's files — those in
-`app-config/user-configurable/`, `app-data/` and `app-data/scan-cache/`,
+`app-config/user-configurable/`, `app-data/`, `app-data/scan-cache/` and
+the LP Position Accounting Ledgers' folder inside it,
 except each directory's `README.md` — to a fresh temporary directory, wipes
 the live copies, runs the test suite against vanilla state, and restores
 the originals in a `finally` block. Until then SIGINT, SIGTERM and SIGHUP

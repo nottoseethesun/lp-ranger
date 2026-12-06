@@ -198,10 +198,9 @@ describe("computeNewRange", () => {
   });
 
   it("supports non-standard 9mm tick spacing 400 (fee=20000) without misalignment", () => {
-    // Regression: previously the hardcoded TICK_SPACINGS map fell back to
-    // 60 for any fee not in [100,500,2500,3000,10000], producing ticks
-    // multiple-of-60 that the pool's checkTicks would reject when the
-    // real spacing is 400.  See git log for the on-chain bug.
+    // A hardcoded tick-spacing map falling back to 60 for any fee not in
+    // [100,500,2500,3000,10000] would produce ticks multiple-of-60 that
+    // the pool's checkTicks rejects when the real spacing is 400.
     const { lowerTick, upperTick } = computeNewRange(0.55, 5, 400, 9, 9, {
       currentTick: -6002,
     });
@@ -386,7 +385,7 @@ describe("computeNewRange — tick-derived prices", () => {
 // ── preserveRange ─────────────────────────────────────────────────────────────
 
 describe("preserveRange", () => {
-  const spacing = 60; // formerly TICK_SPACINGS[3000]
+  const spacing = 60; // the 0.3% fee tier's tick spacing
   const d0 = 18,
     d1 = 18;
 
@@ -556,8 +555,8 @@ describe("fullRange", () => {
 
   it("does NOT depend on currentPrice or tickLower/tickUpper of an existing position", () => {
     /*- The full-range sentinel is a pure function of (tickSpacing,
-     *  decimals) — no pool state needed.  Regression guard against a
-     *  future refactor threading unnecessary state through. */
+     *  decimals) — no pool state needed, and none may be threaded
+     *  through. */
     const r1 = fullRange(200, 18, 18);
     const r2 = fullRange(200, 18, 18);
     assert.deepStrictEqual(r1, r2);

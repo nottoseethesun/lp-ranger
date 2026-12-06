@@ -7,10 +7,9 @@
  *
  *   The swap behind that read cannot be undone, so a failed read must
  *   neither end on the first endpoint's say-so nor let `swapIfNeeded`
- *   swap the same balance again through the V3 router. The user,
- *   2026-10-17: "First of all, the rpc-endpoint failover should engage.
- *   If they all fail, then yes, it should work as you made it, with the
- *   stop that you added there." These cases ask the read of the app's
+ *   swap the same balance again through the V3 router. The rpc endpoint
+ *   failover engages first; only when every endpoint fails does the read
+ *   stop the swap. These cases ask the read of the app's
  *   real endpoint selection, stood up over stub providers, and one of
  *   them drives the whole aggregator route through `swapIfNeeded`.
  */

@@ -102,7 +102,7 @@ const _BOT_DEFAULTS = readBotConfigDefaultsStrict();
  *  literal is a second source of truth that drifts silently when the
  *  shipped list changes.
  *
- *  Env overrides are positional and stay backward compatible: RPC_URL
+ *  Env overrides are positional: RPC_URL
  *  replaces the first entry, RPC_URL_FALLBACK the second,
  *  RPC_URL_FALLBACK_2 the third.  An operator who sets only RPC_URL
  *  keeps the shipped endpoints behind it. */

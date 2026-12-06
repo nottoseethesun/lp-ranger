@@ -134,18 +134,18 @@ describe("the lifetime compounded total is established by the chain scan", () =>
 
   it("a compound after a cache clear leaves the classification still owed", async () => {
     /*-
-     *  NFT #163164, 2026-09-18, exactly as it happened.
+     *  The sequence:
      *
-     *  06:44  `clear-blockchain-scan-cache` removes the chain-derived
-     *         keys, so the slot carries no compounded coins.
-     *  08:00  auto-compound fires and records $5.05 of re-deposited fees.
-     *  08:44  the lifetime scan reaches the guard.
+     *  1. `clear-blockchain-scan-cache` removes the chain-derived keys,
+     *     so the slot carries no compounded coins.
+     *  2. Auto-compound fires and records $5.05 of re-deposited fees.
+     *  3. The lifetime scan reaches the guard.
      *
-     *  On the day, step 2 wrote its own coins into the slot, so step 3
-     *  read a number, concluded the chain was already classified, and
-     *  skipped the other ~39 NFTs. Lifetime Fees Compounded then read
-     *  $5.12 while the CURRENT NFT alone showed $35.81 — a total
-     *  smaller than a part of itself.
+     *  Were step 2 to write its own coins into the slot, step 3 would
+     *  read a number, conclude the chain was already classified, and
+     *  skip the chain's other NFTs. Lifetime Fees Compounded would then
+     *  read less than the CURRENT NFT alone — a total smaller than a
+     *  part of itself.
      */
     const slot = { compoundHistory: [] };
     assert.equal(
@@ -268,11 +268,10 @@ describe("the lifetime compounded total is established by the chain scan", () =>
   it("the request forces a scan even when every figure is saved", () => {
     /*- Without it, a position whose figures all look settled schedules
      *  no scan at all, and the unrecorded coins wait for a rebalance. */
-    _cachedHodl = { amount0: 1, amount1: 2 };
+    _cachedHodl = { deposits: [] };
     const saved = {
       compoundedAmount0: 10,
       compoundedAmount1: 20,
-      totalLifetimeDepositUsd: 500,
     };
     const settled = { _getConfig: (k) => saved[k] };
     assert.equal(
@@ -421,12 +420,12 @@ describe("the lifetime compounded total is established by the chain scan", () =>
     /*- The whole point. A scan that did not carry the request in read a
      *  chain without those coins, so clearing it would settle a total
      *  that omits them for good. */
-    const botState = { totalLifetimeDepositUsd: 500 };
+    const botState = {};
     const patches = [];
     const update = (p) => patches.push(p);
 
     botState._needsCompoundReclassify = true;
-    _recordScanSuccess(botState, update, { t0Sym: "A", t1Sym: "B" }, {});
+    _recordScanSuccess(botState, update, { t0Sym: "A", t1Sym: "B" }, {}, true);
     assert.equal(
       botState._needsCompoundReclassify,
       true,
@@ -438,6 +437,7 @@ describe("the lifetime compounded total is established by the chain scan", () =>
       update,
       { t0Sym: "A", t1Sym: "B" },
       { reclassify: true },
+      true,
     );
     assert.equal(
       botState._needsCompoundReclassify,

@@ -86,8 +86,8 @@ test("buildProgram — collects positional args and date options", () => {
 });
 
 test("buildProgram — accepts the space form as well as the equals form", () => {
-  /*- The old hand-rolled parser matched `--from=DATE` with a regex and
-   *  silently ignored `--from DATE`; a parser handles both. */
+  /*- A regex on `--from=DATE` alone would silently ignore
+   *  `--from DATE`; the parser handles both. */
   const p = buildProgram().parse(
     ["0xWALLET", "0xTOKEN", "--from", "2026-04-01"],
     { from: "user" },

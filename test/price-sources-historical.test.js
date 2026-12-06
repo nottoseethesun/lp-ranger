@@ -7,8 +7,11 @@
  *
  *   LP Ranger knows the moment of a transaction, so it wants the price at
  *   that minute, and takes a coarser one only when no service has it. A
- *   lookup goes in three steps: the price at the minute, then an estimate
- *   near the moment, then the day's closing price. Within a step the
+ *   lookup goes in four steps: the price at the minute, then an estimate
+ *   near the moment, then the day's closing price, and last the
+ *   last-known price, the close of the last day the pool traded before
+ *   the moment (test/price-sources-historical-last-known.test.js).
+ *   Within a step the
  *   services are asked in the operator's order, the ranking of the
  *   services that give a price now and at a past moment. So, with
  *   CoinGecko ranked first and no minute candle for the moment, Moralis's

@@ -22,6 +22,10 @@ import {
 } from "./dashboard-positions-store.js";
 import { renderPosBrowser } from "./dashboard-positions-browser.js";
 import { markPositionDataFresh } from "./dashboard-stale-data.js";
+/*- The closed test the bot ends its read of a stopped position by too
+ *  (src/bot/position-views.js), so the two agree on which positions get a
+ *  second phase. */
+import { detailsShowClosed } from "../../../lib/details-show-closed.js";
 
 /*- Compare a queued/in-flight fetch's tokenId against the currently-
  *  active posStore entry.  Used to drop stale results that would paint
@@ -39,7 +43,6 @@ const _ALL_KPIS = [
   "kpiPnl",
   "curProfit",
   "curIL",
-  "pnlRealized",
   "kpiNet",
   "ltProfit",
   "netIL",
@@ -180,21 +183,6 @@ export function flushPendingUnmanagedFetch() {
 }
 
 /**
- * Check if the server response indicates a fully drained (closed) position.
- * Both token amounts and USD value must be zero.
- * @param {object} d  Phase-1 API response.
- * @returns {boolean}
- */
-function _isResponseDrained(d) {
-  return (
-    d.amounts &&
-    d.amounts.amount0 === 0 &&
-    d.amounts.amount1 === 0 &&
-    d.value === 0
-  );
-}
-
-/**
  * Run phase-1 (fast) detail fetch.  If the server reveals the position was
  * fully drained, updates posStore and switches to the closed-pos history view.
  * @param {object} pos   posStore entry.
@@ -242,7 +230,7 @@ async function _phase1(pos, body) {
       markPositionDataFresh(pos);
       return false;
     }
-    if (_isResponseDrained(d)) {
+    if (detailsShowClosed(d)) {
       log.info(
         "%c[lp-ranger] [unmanaged] phase1 DRAINED #%s → closed view (%dms)",
         "color:#f80;background:#310;padding:1px 4px;border-radius:2px",

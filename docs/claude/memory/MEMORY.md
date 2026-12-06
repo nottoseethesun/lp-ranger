@@ -4,7 +4,7 @@ Durable knowledge **not derivable from the code**: the rules for HOW to work (`f
 
 **State and open items: [PROJECT-STATE.md](PROJECT-STATE.md)**, not auto-loaded. Open it before a status report, audit, release or burn-in write-up, or a change to an area it covers. New `project_*`/`reference_*` pointers go there; `feedback_*` here.
 
-**Resume point:** the hand-off at the top of [PROJECT-STATE.md](PROJECT-STATE.md) ("Resume here", 2026-12-02). Open it first when picking up.
+**Resume point:** the hand-off at the top of [PROJECT-STATE.md](PROJECT-STATE.md) ("Resume here", 2026-12-03). Open it first when picking up.
 
 `CLAUDE.md` is the project summary and lists the architecture decisions; their detail is in `docs/claude/CLAUDE-ARCHITECTURE-*.md`, read before work in an area. `private/` is machine-local, `archive/` resolved history. New here? Read [renamed lp ranger](project_renamed_lp_ranger.md) first.
 
@@ -18,7 +18,7 @@ Durable knowledge **not derivable from the code**: the rules for HOW to work (`f
 - [git workflow](feedback_git_workflow.md) — No push/merge/rebase/delete-branch/release without OK
 - [never revert cache-bust stamps](feedback_never_revert_cache_bust_stamps.md) — The `?v=` stamp IS the invalidation; ship it
 - [never stash to compare](feedback_never_stash_to_compare.md) — Never `git stash`; read another ref with `git show` or `git diff`
-- [no separate checkout](feedback_no_separate_checkout.md) — Never change the workflow on my own; no worktree or second copy unless asked
+- [no separate checkout](feedback_no_separate_checkout.md) — Never change the workflow on my own; no worktree or second copy unless asked; the c.i. runs only from the main copy, also while a clone exists
 - [never pattern-kill](feedback_never_pattern_kill.md) — pkill -f kills the caller; kill by port
 - [no flaky push](feedback_no_flaky_push.md) — Fix flaky tests before CI sees them
 - [tests use a free port](feedback_tests_use_a_free_port.md) — A listening test takes `freePort()`, never a fixed port; don't ask
@@ -50,7 +50,8 @@ Durable knowledge **not derivable from the code**: the rules for HOW to work (`f
 - [PLS/wPLS interchangeable](feedback_pls_wpls_interchangeable.md) — Don't ask which
 - [operator controls the wallet](feedback_operator_controls_the_wallet.md) — What the owner sends from the bot's wallet is not a bot bug
 - [bad operator, not a bug](feedback_bad_operator_not_a_bug.md) — A scenario needing LP Ranger run wrongly (second OS account, sudo) is a feature, not a bug
-- [audit the same as the previous one](feedback_audit_same_as_previous.md) — After a fix round passes: three read-only auditors, verify, record, open bugs first, wait
+- [operability first](feedback_operability_trumps_guidelines.md) — Operability trumps every other guideline; migration may name old versions
+- [audit the same as the previous one](feedback_audit_same_as_previous.md) — After a fix round passes: three read-only auditors, verify, record, fix rule breaches BEFORE the report, open bugs first, wait
 - [token cost first](feedback_token_cost_first.md) — Before a big multi-agent spend, say the rough cost and offer a cheaper scope
 - [report that resolved](feedback_report_that_resolved.md) — "It finally went" closes it: acknowledge, don't investigate
 - [server is a layer on the bot](feedback_server_is_a_layer_on_the_bot.md) — Separation of concerns: the bot behind a small interface; src/lib/ only what two or more parts use
@@ -62,6 +63,7 @@ Durable knowledge **not derivable from the code**: the rules for HOW to work (`f
 - [prose style](feedback_prose_style.md) — Short sentences, no slop words, lowercase tech initials
 - [audit English by the hand-off](feedback_audit_english_by_the_handoff.md) — Docs, help and JSDoc audits follow docs/claude/CLAUDE-ENGLISH-AUDIT.md
 - [word budget keeps every step](feedback_word_budget_keeps_every_step.md) — Cut points, never steps
+- [estimates name their scope](feedback_estimates_name_their_scope.md) — A time figure says which reads and computation it covers, and the slow work it leaves out
 - [distinct terms for distinct things](feedback_distinct_terms_for_distinct_things.md) — One word per entity; the user's names; no coined metaphors
 - [release notes style](feedback_release_notes_style.md) — Old West gunslinger + a one-line summary saying the point for the end user; Overview under 100 words, Technical under 200; consequences, not changes
 - [revert means code](feedback_revert_means_code.md) — "Revert" = repo edits only, never the plan
@@ -73,8 +75,8 @@ Durable knowledge **not derivable from the code**: the rules for HOW to work (`f
 - [instrument before inferring](feedback_instrument_before_inferring.md) — Two wrong models = add logging, stop guessing
 - [grep before writing](feedback_grep_before_writing.md) — Grep existing usage before coding to a shape or API
 - [tests](feedback_always_test_a_regression.md) — User-visible contract first; prove each fails without its fix; write with the code; the exact entry point; no cheaper proxy
-- [checking work](feedback_verify_before_claiming.md) — Falsifying check first; trace to the screen and every writer; audit before the gate, list what was checked; grep comment symbols; prove reverts applied; check what's running
-- [check state before explaining design](feedback_check_state_before_explaining_design.md) — "Why X?" → check PROJECT-STATE before calling X deliberate
+- [checking work](feedback_verify_before_claiming.md) — Falsifying check first; trace to the screen and every writer; audit before the gate, list what was checked; grep comment symbols; prove reverts applied; check what's running; review a real case before a fix's plan goes up
+- [check state before explaining design](feedback_check_state_before_explaining_design.md) — "Why X?" → check PROJECT-STATE before calling X deliberate; before calling something a bug, or planning work the user asks for, search the roadmap and the docs for it
 - [check history before changing a design](feedback_check_history_before_changing_a_design.md) — Read the commit a test pins; a user's design waits for their word
 - [browser pages go to web Claude](feedback_browser_pages_go_to_web_claude.md) — A page needing a browser: paste a task into Claude in the web browser, read its report from Drive; never look for `voltaire` from a terminal
 
@@ -88,6 +90,9 @@ Durable knowledge **not derivable from the code**: the rules for HOW to work (`f
 - [dotenv/api-keys not layered](feedback_dotenv_apikeys_not_for_layered_pattern.md) — `.env` stays outside the layered-defaults pattern
 - [EIP-55 checksum URL segments](feedback_eip55_checksum_url_segments.md) — Addresses checksummed, URL segments included
 - [engineering invariants](feedback_engineering_invariants.md) — Never break single-source-of-truth or singletons for expedience
+- [no cross-position coupling](feedback_no_cross_position_coupling.md) — One position's records never depend on another's scan, start or rebalance; chain facts come from the chain, not the bot's memory
+- [reads belong to the scan](feedback_reads_belong_to_the_scan.md) — List what the scans already read and record before planning a chain read; a feature's reading goes into the existing scan, each fact once; nothing displays until loaded
+- [save managed first](feedback_save_managed_first.md) — Manage saves the position as managed before any other operation; a failed start's undo saves the rollback
 - [event origin vs viewed tab](feedback_event_origin_vs_viewed_tab.md) — Label from the event's origin, not the viewed tab
 - [explicit null/undefined checks](feedback_explicit_null_undefined_checks.md) — Write the checks; never lean on coercion
 - [finish logic](feedback_finish_logic.md) — Trace every path to completion before calling it done
@@ -95,16 +100,17 @@ Durable knowledge **not derivable from the code**: the rules for HOW to work (`f
 - [KISS](feedback_kiss.md) — One clean heuristic beats layered complexity
 - [numbers stay numbers](feedback_numbers_stay_numbers.md) — Hold numbers as numbers; convert only where they leave the process
 - [logging](feedback_logging.md) — Token symbols, NFT id + emoji, full context on every move
-- [caches](feedback_minimize_caching.md) — No new caching layers, reuse resolvers; key generically (e.g. by pool) so all positions share; every key leads with the chain (`cacheKey`)
+- [caches](feedback_minimize_caching.md) — No new caching layers, reuse resolvers, except that chain reads costing hours are read once and kept; key generically (e.g. by pool) so all positions share; every key leads with the chain (`cacheKey`)
 - [never hard-code a chain](feedback_never_hard_code_a_chain.md) — Chain facts live in chains.json, no fallbacks
 - [module self-announcement](feedback_module_self_announcement.md) — A module announces itself from its own start, never its load
 - [price service order](feedback_price_service_order.md) — Every price lookup follows the operator's two rankings; no lookup has an order of its own
-- [price at the minute first](feedback_price_at_the_minute_first.md) — A past price is the price at the minute; candles and estimates only when no service has it
+- [price at the minute first](feedback_price_at_the_minute_first.md) — A past price is the price at the minute; candles and estimates only when no service has it; past the day's close, the last-known price, never none
 - [re-use crypto-price-fetchers](feedback_reuse_crypto_price_fetchers.md) — Key handling and price clients: look in the user's shared repository first
 - [multiline comment style](feedback_multiline_comment_style.md) — `/*-` alone, text, `*/` alone; never stacked `//`
 - [JSDoc style](feedback_jsdoc_style.md) — One flowing argument: what, how, how it integrates
 - [never compact code](feedback_never_compact_code.md) — Extract a file; don't compress to fit max-lines
 - [no delay patches](feedback_no_delay_patches.md) — Never setTimeout where flow control belongs
+- [leave scan scheduling alone](feedback_leave_scan_scheduling_alone.md) — A pass cancels the next check; never optimize that, nor the retries on an rpc certificate error
 - [no duplication](feedback_no_duplication.md) — Fetch once, pass it down; share the pure part
 - [no computation in params](feedback_no_computation_in_params.md) — Hoist any await/lookup out of an argument
 - [no extra state](feedback_no_extra_state.md) — No new tracker/Map/flag when existing state can serve
@@ -123,7 +129,7 @@ Durable knowledge **not derivable from the code**: the rules for HOW to work (`f
 - [think ahead](feedback_think_ahead.md) — Consider fetch → cache → invalidate → incremental first
 - [trace patterns first](feedback_trace_patterns_first.md) — UI bugs: check existing guard/flag systems first
 - [trace semantic coherence](feedback_trace_semantic_coherence.md) — Trace a display convention end-to-end
-- [util/ tools](feedback_util_subdir_per_utility.md) — Two or more files: a directory with index.js; writes only `app-data/util/<tool>/`; core settings only; docs in `docs/util/<folder>/`
+- [util/ tools](feedback_util_subdir_per_utility.md) — Two or more files: a directory with index.js; writes only `app-data/util/<tool>/` (the scan cache transfer import excepted, on the user's two conditions); core settings only; docs in `docs/util/<folder>/`
 - [canonical info icon](feedback_canonical_info_icon.md) — Circle-i is `.9mm-pos-mgr-il-info-btn` + a literal "i"
 - [CSS rules](feedback_css_rules.md) — No inline styles, zoom or !important; layout values ship in the build
 - [help cursor on title](feedback_help_cursor_on_title.md) — An inert element with a title shows the help cursor
@@ -134,6 +140,8 @@ Durable knowledge **not derivable from the code**: the rules for HOW to work (`f
 - [JSON Schema for settings](feedback_json_schema_for_settings.md) — Ajv; every object refuses unnamed keys
 - [where data lives](feedback_where_data_lives.md) — bot-config.json: settings only; records and scan caches in `app-data/`
 - [docs](feedback_docs_always_updated.md) — A doc a change makes stale is updated in the same change; a setting's meaning and range once; user-facing rules live in the manual
+- **[no history in docs](feedback_no_history_in_docs.md) — Never an earlier version or a dated incident, ever, code comments included: docs say what the code does now; old data by its shape, not its origin; migration and the README's update steps excepted**
+- **"doc" always includes the code comments** — see [docs](feedback_docs_always_updated.md)
 - [terminal secrets never shown](feedback_terminal_secrets_never_shown.md) — Secrets typed at a terminal never echo
 - [built-in before package](feedback_builtin_before_package.md) — Node's own way first; else only a widely used npm package
 - [one active position per pool](feedback_one_active_position_per_pool.md) — Period; enforced in the core on every start

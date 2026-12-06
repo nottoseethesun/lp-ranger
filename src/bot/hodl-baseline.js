@@ -288,9 +288,9 @@ async function _findMintEvent(
 
 /** Patch an existing baseline with missing mint timestamp. */
 function _patchMintTimestamp(botState, updateBotState, mintTimestamp) {
-  /*- Canonical storage shape is Unix seconds (number).  ISO strings were
-      written here historically and remain in older saved records;
-      consumers normalize on read.  Don't reintroduce ISO writes. */
+  /*- Canonical storage shape is Unix seconds (number).  A saved record
+      can hold an ISO string instead; consumers normalize on read.  Don't
+      write ISO strings. */
   const iso = new Date(mintTimestamp * 1000).toISOString();
   botState.hodlBaseline.mintDate = iso.slice(0, 10);
   botState.hodlBaseline.mintTimestamp = mintTimestamp;
@@ -331,7 +331,7 @@ function _publishBaseline(d, botState, updateBotState) {
     mintDate: d.mintDate,
     /*- Unix seconds (number) — the canonical shape.  See
         src/client/web/js/dashboard-date-utils.js#toMintTsSeconds for read-side
-        normalization that still tolerates legacy ISO strings. */
+        normalization that also takes an ISO string. */
     mintTimestamp: d.mintTimestamp,
     mintGasWei: d.mintGasWei || "0",
   };

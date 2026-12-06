@@ -95,9 +95,8 @@ function makeDeps(overrides = {}) {
     readJsonBody: async () => overrides.body || {},
     getDust: async () => ({ thresholdUsd: 0.5 }),
     /*- Injected so no case reaches the real price fetcher, which is
-     *  HTTP against a quota-limited API.  It used to sit behind the
-     *  injected `readBalance`; now that the handler asks for prices
-     *  itself, the seam has to be stubbed here. */
+     *  HTTP against a quota-limited API: the handler asks for prices
+     *  itself, so the seam is stubbed here. */
     fetchPrice: async () => 1,
     readBalance: overrides.readBalance,
     ...overrides,
@@ -373,8 +372,8 @@ describe("the re-open check", () => {
   });
 
   it("partial failure (one token throws) counts as complete attempt failure", async () => {
-    /*- Per the user's spec: if either token's read fails, the whole
-     *  attempt fails.  Don't mix verified + unverified balances in
+    /*- If either token's read fails, the whole attempt fails.  Don't
+     *  mix verified + unverified balances in
      *  the response.  Here token0 always fails but token1 always
      *  succeeds — the Promise.all rejects, the orchestrator retries
      *  4 times, all fail the same way, response is 503. */

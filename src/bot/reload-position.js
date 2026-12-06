@@ -30,6 +30,7 @@ const config = require("../lib/config");
 const { saveConfig, getPositionConfig } = require("../lib/bot-config-v2");
 const { parseCompositeKey } = require("../lib/composite-key");
 const { CHAIN_DERIVED_POSITION_KEYS } = require("../lib/bot-config-keys");
+const { markLedger } = require("./lp-position-accounting-ledger-writes");
 const _epochCache = require("./epoch-cache");
 const { cancelPoolScan, clearPoolCache } = require("./pool-scanner");
 const { resolveLiveKey } = require("./server-key-resolver");
@@ -42,7 +43,7 @@ const {
 const { isStopping } = require("./app-phase");
 
 /*- The words a Reload Current Position or Re-scan Prices is refused with
- *  while a coin move is under way on the position, the user's (2026-10-23). */
+ *  while a coin move is under way on the position. */
 const _COIN_MOVE_UNDER_WAY =
   "A coin move (rebalance or compound) for this position has already started. Try again once it's complete.";
 
@@ -55,10 +56,9 @@ function _resetBotState(state) {
   state._needsFullRescan = true;
   /*- Reload rebuilds every stored figure, and every one of them is an
    *  amount times a price — so asking for fresh prices is what this action
-   *  already meant; it simply never said so. Raised explicitly because one
-   *  figure reads it rather than the flag above: the first deposit's
-   *  leftover, which is written once and returned ever after, and so is
-   *  the only stored value a scan would otherwise leave untouched.
+   *  means. Raised explicitly because the HODL baseline's price reads it
+   *  rather than the flag above, and is otherwise kept as saved
+   *  (`revalueHodlBaseline`, src/bot/bot-hodl-scan.js).
    *
    *  Deliberately not folded into `_needsFullRescan`. A rebalance raises
    *  that one too, and it must — a new NFT means the saved figures no
@@ -75,8 +75,6 @@ function _resetBotState(state) {
   state._needsEpochRebuild = true;
   state.lifetimeScanComplete = false;
   state.rebalanceScanComplete = false;
-  state.totalLifetimeDepositUsd = 0;
-  state.depositUsedFallback = false;
   /*-
    *  `compoundHistory` stays: the rebuild replaces it whole, keeping the
    *  Auto or Manual and the Activity Log figures the bot recorded in it
@@ -91,16 +89,10 @@ function _resetBotState(state) {
   state.compoundedAmount1 = null;
   state.nftCompoundedAmountsByTokenId = {};
   state.nftGasWeiByTokenId = {};
+  /*- Read again from the chain by the scan this reload starts, asked for
+   *  fresh prices above (`_readsBaseline`, src/bot/bot-recorder.js). */
   state.hodlBaseline = null;
   state.lifetimeHodlAmounts = null;
-  /*-
-   *  The deposit count's own state goes with the results it adds to
-   *  (src/bot/deposit-count.js): a poll's interim count, and the wallet's
-   *  coins as the last poll saw them, so the first poll after the
-   *  rebuild counts the deposits since the current NFT's mint again.
-   */
-  state._depositOverlay = null;
-  state._depositWalletSeen = null;
 }
 
 /*- Wipe on-chain-derived keys in the SHARED in-memory `diskConfig`
@@ -254,9 +246,9 @@ function _checkInProgress(state, copy = {}) {
 /*- Wipe the on-chain-derived data for the position and trigger the
  *  fresh scan.  Deliberately SYNCHRONOUS — no `await` in the body so
  *  no other bot poll cycle can slip in a rebalance / compound between
- *  the guards passing and the scan engaging.  The rebalance race
- *  window that existed with the earlier awaited version is closed by
- *  this: an async function's body runs to its first `await`
+ *  the guards passing and the scan engaging.  That closes the rebalance
+ *  race window an `await` here would open: an async function's body runs
+ *  to its first `await`
  *  synchronously with the caller, so calling `state._triggerScan()`
  *  (an async fn) here starts the scan BEFORE the endpoint returns 200
  *  (`isAscanRunningOnThisPosition`, src/bot/scan-state.js), and the
@@ -273,6 +265,17 @@ function _performReset(diskConfig, liveKey, state, position, wallet) {
   cancelPoolScan(position.token0, position.token1, position.fee, wallet);
   _clearDiskConfigForKey(diskConfig, liveKey);
   _epochCache.clearCacheEntry(_cacheKeyOpts(position, wallet));
+  /*- The position's LP Position Accounting Ledger is marked to be built
+   *  again, not deleted: a request, so nothing is cleared before its
+   *  replacement exists, and its pool stays on it. The next build that
+   *  covers it, the first step of the Lifetime scan in the scan started
+   *  below, builds every ledger of the wallet again from the blockchain,
+   *  from the earliest first mint among the wallet's managed positions,
+   *  each written over its old file and unmarked
+   *  (src/bot/lp-position-accounting-ledger-build.js). Each ledger is
+   *  built whole, so what the other positions' ledgers hold of coins that
+   *  came from this position or went to it is worked out again too. */
+  markLedger(liveKey);
   if (state) _resetBotState(state);
   /*- Fire-and-forget event-cache wipe.  Safe to run concurrently with
    *  the scan: on-chain Transfer events are immutable, so a partial

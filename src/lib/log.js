@@ -189,8 +189,7 @@ function _colorize(first) {
  * want every line to carry a UTC timestamp and a tag-prefix color.
  * Matches the `console.log` / `warn` / `error` arity and `printf`-style
  * substitution semantics.  Composition order is timestamp-then-colorize
- * so the color wraps the timestamped string (preserving the legacy
- * behaviour from `installColorLogger`).
+ * so the color wraps the timestamped string.
  */
 const log = {
   info: (first, ...rest) =>

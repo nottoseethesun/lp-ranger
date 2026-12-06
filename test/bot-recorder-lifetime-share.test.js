@@ -32,7 +32,6 @@ const POOL_FLOOR = 100;
 const SAVED = {
   compoundedAmount0: 12.5,
   compoundedAmount1: 40,
-  totalLifetimeDepositUsd: 1704.15,
 };
 
 /** Every combination of the four flags that decide a lifetime scan. */
@@ -43,7 +42,7 @@ function everyState() {
       fullRescan: !!(bits & 1),
       compound: !!(bits & 2),
       hodl: !!(bits & 4),
-      deposit: !!(bits & 8),
+      priced: !!(bits & 8),
     });
   }
   return out;
@@ -51,13 +50,19 @@ function everyState() {
 
 /** Bot state and cache for one combination. */
 function arrange(s) {
-  state.cachedHodl = s.hodl ? { poolAddress: "0xPOOL" } : null;
+  // Saved results whose one addition is priced, or not.
+  const addition = { kind: "external", txHash: "0xadd" };
+  state.cachedHodl = s.hodl
+    ? {
+        poolAddress: "0xPOOL",
+        deposits: [s.priced ? { ...addition, usd: 5 } : addition],
+      }
+    : null;
   const cfg = {};
   if (s.compound) {
     cfg.compoundedAmount0 = SAVED.compoundedAmount0;
     cfg.compoundedAmount1 = SAVED.compoundedAmount1;
   }
-  if (s.deposit) cfg.totalLifetimeDepositUsd = SAVED.totalLifetimeDepositUsd;
   const botState = makeBotState(cfg);
   botState._needsFullRescan = s.fullRescan;
   return botState;
@@ -78,11 +83,11 @@ describe("lifetimeScanPlan", () => {
   it("calls for a read exactly when the scan has something to compute", () => {
     for (const s of everyState()) {
       const plan = lifetime.lifetimeScanPlan(arrange(s), "epoch-key");
-      const settled = s.compound && s.hodl && s.deposit;
+      const settled = s.compound && s.hodl && s.priced;
       assert.equal(plan.needed, s.fullRescan || !settled, JSON.stringify(s));
       assert.equal(plan.fullRescan, s.fullRescan);
       assert.equal(plan.hasCompoundData, s.compound);
-      assert.equal(plan.hasDepositData, s.deposit);
+      assert.equal(plan.additionsPriced, s.hodl && s.priced);
       assert.equal(!!plan.cachedHodl, s.hodl);
     }
   });
@@ -92,7 +97,7 @@ describe("lifetimeScanPlan", () => {
       fullRescan: false,
       compound: true,
       hodl: true,
-      deposit: true,
+      priced: true,
     });
     const compound = { txHash: "0xc1", tokenId: "300" };
     botState.compoundHistory = [compound];
@@ -188,7 +193,7 @@ describe("prepareLifetimeRead", () => {
      *  prepared, so it covers each history from its mint whatever is
      *  saved by the time it runs.
      */
-    const botState = arrange({ hodl: true, deposit: true });
+    const botState = arrange({ hodl: true, priced: true });
     const prepared = lifetime.prepareLifetimeRead(
       position(),
       botState,
@@ -263,7 +268,7 @@ describe("_scanLifetimePoolData with the pass's prepared read", () => {
   });
 
   it("does not read at all when nothing is needed, prepared read or not", async () => {
-    const botState = arrange({ compound: true, hodl: true, deposit: true });
+    const botState = arrange({ compound: true, hodl: true, priced: true });
     const prepared = lifetime.prepareLifetimeRead(
       position(),
       botState,

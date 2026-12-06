@@ -318,12 +318,9 @@ function _amountOf(compound, earlier, pricesKnown) {
  * The fees a compound's deposit put back, and those it left in the
  * wallet, as the bot's record of it names them, for a rebuilt entry to
  * keep: the chain shows only the whole deposit (src/bot/compounded-coins.js).
- * With them, the wallet's two coins before the collect, as the bot read
- * them.
  * @param {object|undefined} saved  The bot's record of the compound.
  * @returns {{amount0Compounded?: string, amount1Compounded?: string,
- *   amount0FeesLeft?: string, amount1FeesLeft?: string,
- *   amount0WalletBefore?: string, amount1WalletBefore?: string}}
+ *   amount0FeesLeft?: string, amount1FeesLeft?: string}}
  */
 function _feesKept(saved) {
   if (saved?.amount0Compounded === undefined) return {};
@@ -338,15 +335,6 @@ function _feesKept(saved) {
   ) {
     kept.amount0FeesLeft = saved.amount0FeesLeft;
     kept.amount1FeesLeft = saved.amount1FeesLeft;
-  }
-  /*- The wallet's two coins before the collect, which the chain cannot
-   *  give back (src/bot/deposit-attribution.js). */
-  if (
-    saved.amount0WalletBefore !== undefined &&
-    saved.amount1WalletBefore !== undefined
-  ) {
-    kept.amount0WalletBefore = saved.amount0WalletBefore;
-    kept.amount1WalletBefore = saved.amount1WalletBefore;
   }
   return kept;
 }
@@ -423,7 +411,8 @@ function _entryOf(compound, saved, chainFigures, amount, fees) {
  * compounds on one day are two lookups, each cached under its block.
  *
  * A compound whose record and entry name no fees put back has them worked
- * out from the chain: its collect, its swap and its deposit
+ * out from what the Lifetime scan read: its collect and its deposit from
+ * its NFT's events, its swap from the position's ledger
  * (src/bot/compound-fees-on-chain.js). The entry keeps them, so later
  * rebuilds read them from the list.
  *
@@ -435,7 +424,8 @@ function _entryOf(compound, saved, chainFigures, amount, fees) {
  *   worked out at; `savedCompoundHistory`, a getter for the list as saved
  *   at the moment it is asked; `readStartedAt`, when the rebuild's chain
  *   read began, in milliseconds; and `walletSwaps`, the wallet's swaps
- *   between two blocks (`walletSwapsBetween` with its chain reads bound).
+ *   between two blocks, from the position's LP Position Accounting Ledger
+ *   (`ledgerReadsFor`, src/bot/lp-position-accounting-ledger-reads.js).
  * @returns {Promise<object[]>}  The list to save.
  */
 async function compoundHistoryFrom(allCompounds, allNftEvents, opts) {

@@ -21,7 +21,7 @@
  * the step starts nothing after: the way when the headless bot is what
  * runs.
  *
- * Signals and exit codes are the shell's old behaviour, kept: each step
+ * Signals and exit codes behave as a shell's would: each step
  * runs with `stdio: "inherit"` so the terminal talks to it directly, a
  * failed build stops the run with its own exit code, and Ctrl+C or
  * `npm stop` reaches `server.js` itself — which owns the PID file and

@@ -100,9 +100,9 @@ describe("the Impermanent Loss Guard measures against holding", () => {
 
   it("counts no coin in the wallet, so the comparison stays even", () => {
     /*-
-     *  The user's ruling (2026-10-23): the Guard compares the position as
-     *  minted against the same position rebalanced, and "if you add in
-     *  residual coins, it's not an even comparison". $820 is 18% below
+     *  The Guard compares the position as minted against the same
+     *  position rebalanced, and residual coins added in would make the
+     *  comparison uneven. $820 is 18% below
      *  $1,000 of holding; $60 of leftovers or a deposit waiting in the
      *  wallet would have made it 12%, and let the rebalance through.
      */

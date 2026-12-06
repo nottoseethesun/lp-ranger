@@ -28,9 +28,9 @@ describe("pickEarliestDate", () => {
     assert.equal(pickEarliestDate(["2026-04-25", "2024-06-21"]), "2024-06-21");
   });
 
-  it("REGRESSION: prefers older mintDate over fresher firstEpochDateUtc", () => {
-    /*- Mirrors the prod bug: NFT minted in 2024 but firstEpochDateUtc
-        reflects when the bot first picked it up in 2026. */
+  it("prefers older mintDate over fresher firstEpochDateUtc", () => {
+    /*- NFT minted in 2024 but firstEpochDateUtc reflects when the bot
+        first picked it up in 2026. */
     const result = pickEarliestDate([
       "2026-04-25", // pnlSnapshot.firstEpochDateUtc (bot adoption)
       "2024-06-21", // hodlBaseline.mintDate (true on-chain mint)
@@ -59,9 +59,9 @@ describe("pickEarliestDate", () => {
   });
 
   it("truncates ISO timestamps to the date prefix", () => {
-    /*- _patchMintTimestamp historically wrote ISO strings like
-        "2026-04-24T18:00:00.000Z" to mintDate.  We accept these by
-        truncating to YYYY-MM-DD. */
+    /*- A mintDate can be an ISO string like
+        "2026-04-24T18:00:00.000Z".  We accept these by truncating to
+        YYYY-MM-DD. */
     assert.equal(
       pickEarliestDate(["2026-04-24T18:00:00.000Z", "2026-04-25"]),
       "2026-04-24",
@@ -95,12 +95,11 @@ describe("ltStartDate", () => {
     assert.equal(ltStartDate(d), "2024-06-21");
   });
 
-  it("REGRESSION: reads poolFirstMintDate from poll payload, not module state", () => {
-    /*- Prior bug: a module-level _poolFirstDate cache was set once and
-        never cleared between pool switches.  Pool A's date stuck for
-        every subsequent pool, producing identical Lifetime Day Counts
-        ("44.91 days") across all positions.  Resolution: dropped the
-        cache; ltStartDate now reads d.poolFirstMintDate per call. */
+  it("reads poolFirstMintDate from poll payload, not module state", () => {
+    /*- ltStartDate reads d.poolFirstMintDate at each call and keeps no
+        module-level copy: one set once would stay through a pool
+        switch, and every later pool would show the first pool's
+        Lifetime Day Count. */
     const poolA = {
       pnlSnapshot: { firstEpochDateUtc: "2026-04-25" },
       hodlBaseline: { mintDate: null },
@@ -145,9 +144,8 @@ describe("toMintTsSeconds", () => {
     assert.equal(toMintTsSeconds(1777145925), 1777145925);
   });
 
-  it("converts ISO strings to Unix seconds (legacy shape)", () => {
-    /*- Mirrors prod's tokenId 71544 which was patched with an ISO
-        string by the older _patchMintTimestamp. */
+  it("converts ISO strings to Unix seconds", () => {
+    /*- A saved mintTimestamp can be an ISO string. */
     assert.equal(
       toMintTsSeconds("2024-06-21T00:00:00.000Z"),
       Math.floor(Date.UTC(2024, 5, 21) / 1000),

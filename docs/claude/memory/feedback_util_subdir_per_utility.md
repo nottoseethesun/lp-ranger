@@ -1,11 +1,11 @@
 ---
 name: feedback_util_subdir_per_utility
-description: "A util/ tool of two or more files is a directory with index.js; it writes only app-data/util/<tool>/; it uses the core settings only (chains, endpoints, keys); its docs are in docs/util/<folder>/"
+description: "A util/ tool of two or more files is a directory with index.js; it writes only app-data/util/<tool>/ (exceptions: a shared secret's one store, and the scan cache transfer tool's import); it uses the core settings only (chains, endpoints, keys); its docs are in docs/util/<folder>/"
 metadata:
   node_type: memory
   type: feedback
   originSessionId: 35edc9ed-ea8c-4ae2-b7a2-7bb7baface35
-  modified: 2026-12-02T23:09:58.167Z
+  modified: 2026-12-05T21:14:04.980Z
 ---
 
 # util/ tools
@@ -76,6 +76,19 @@ CoinGecko and Moralis keys where saved and saves none, and `npm run
 api-keys` (`util/dev/api-keys/`) and the dashboard save them, in that
 one store. Related: [[feedback_where_data_lives]],
 [[feedback_never_cache_in_config]].
+
+**The second exception, the blockchain scan cache transfer tool's
+import** (`util/end-user/blockchain-scan-cache-transfer/`), which writes
+into `app-data/scan-cache/` and the records file because that is its
+purpose. The user, 2026-12-05, after specifying it: "The tool should
+exit if `lp-ranger` is currently running, and tell the user that it
+must be stopped first. So, we have that behavior and the two `y/N`
+prompts (it's `N` on `enter` key and the user is informed that the tool
+is now exiting, in both cases), so that is fine for this util script to
+be an exception." So a tool past this rule needs both: the refusal
+while LP Ranger runs (server or headless bot), and its questions before
+anything changes. The rule and the exception are written in
+`docs/engineering.md` § Utilities.
 
 ## util tools use core settings only
 

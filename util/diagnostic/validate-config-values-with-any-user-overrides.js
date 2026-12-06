@@ -6,7 +6,10 @@
  * Check every setting this install runs on, and list each problem: the
  * JSON settings files with the operator's copies in
  * `app-config/user-configurable/` over them, `.env`, bot-config.json, and
- * the bot's records beside it in `app-data/position-records.json`.
+ * the bot's records beside it in `app-data/position-records.json`. And
+ * check every LP Position Accounting Ledger in
+ * `app-data/scan-cache/lp-position-accounting-ledgers/`, which startup
+ * refuses to start on when one is damaged.
  *
  * It holds them to the rules the server and the bot hold them to at
  * startup, where any problem stops them: both ask the same library,
@@ -20,18 +23,15 @@
  * list them all. So it is safe to run while the server is up. Run it from
  * the install's folder, where `.env` and bot-config.json are.
  *
- * Exit status is 0 when every setting passes and 1 otherwise, so it can
- * gate a shell script.
+ * Exit status is 0 when every setting and every ledger passes and 1
+ * otherwise, so it can gate a shell script.
  *
  * Usage:
  *   node util/diagnostic/validate-config-values-with-any-user-overrides.js
  */
 
 const { Command } = require("commander");
-const {
-  settingsProblems,
-  problemsReport,
-} = require("../../src/lib/settings-check");
+const { startUpReports } = require("../../src/lib/settings-check");
 
 /**
  * The command, declared once, so Commander both parses it and renders
@@ -48,12 +48,13 @@ function buildProgram() {
         "The JSON settings files with your copies in\n" +
         "app-config/user-configurable/ over them, .env, bot-config.json and\n" +
         "the records in app-data/position-records.json, held to the rules\n" +
-        "the server and the bot hold them to at startup.\n" +
+        "the server and the bot hold them to at startup. Every LP Position\n" +
+        "Accounting Ledger in app-data/scan-cache/ is checked too.\n" +
         "Run it from the install's folder.",
     )
     .addHelpText(
       "after",
-      "\nExit status: 0 when every setting passes, 1 when any does not.",
+      "\nExit status: 0 when every setting and every ledger passes, 1 when any does not.",
     );
 }
 
@@ -63,9 +64,10 @@ function buildProgram() {
  * @param {string[]} [argv]  Arguments after the node/script pair.
  * @param {object} [o]       Test seams.
  * @param {(text: string) => void} [o.print]  Where the verdict goes.
- * @param {object} [o.where]  Where to read the settings from, as for
- *   `settingsProblems`; the install's own places otherwise.
- * @returns {number} The exit status: 0 when every setting passes.
+ * @param {object} [o.where]  Where to read the settings and the ledgers
+ *   from, as for `startUpReports`; the install's own places otherwise.
+ * @returns {number} The exit status: 0 when every setting and every
+ *   ledger passes.
  */
 function main(
   argv = process.argv.slice(2),
@@ -77,15 +79,16 @@ function main(
    *  stdout and exiting 0, and refuses an unknown option.
    */
   buildProgram().parse(argv, { from: "user" });
-  const problems = settingsProblems(where);
-  if (problems.length === 0) {
+  const reports = startUpReports(where);
+  if (reports.length === 0) {
     print(
       "Every setting passes: the JSON settings files with your copies, " +
-        ".env, bot-config.json and the records file.",
+        ".env, bot-config.json and the records file. So does every LP " +
+        "Position Accounting Ledger.",
     );
     return 0;
   }
-  print(problemsReport(problems));
+  print(reports.join("\n"));
   return 1;
 }
 

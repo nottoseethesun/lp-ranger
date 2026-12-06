@@ -245,9 +245,8 @@ describe("a short windowed read is never merged", () => {
           return ids.slice(0, readsThatSucceed).map(() => epoch(1));
         },
         /*- The window is cut against NOW, the date these events are
-         *  counted back from. Cut against the real clock, it slid past
-         *  them: from 2026-11-13 the event five days before NOW fell
-         *  outside it, and both cases failed. */
+         *  counted back from. Cut against the real clock, it would slide
+         *  past them as days go by, and both cases would fail. */
         _nowMs: NOW,
       },
     };

@@ -17,8 +17,8 @@
  * than merely untidy: it eats the escape belonging to the character
  * that follows.
  *
- * The corpus is drawn from what this app actually sends: the ethers
- * error that was lost on Production, real token names off PulseChain,
+ * The corpus is drawn from what this app actually sends: an ethers
+ * error carrying Markdown delimiters, real token names off PulseChain,
  * the operator's hostname, and the fee line from the message header.
  *
  * The library doing the work, `telegram-escape`, covers eighteen of the
@@ -130,11 +130,10 @@ describe("telegram-message — escapeValue", () => {
 });
 
 describe("telegram-message — one sender, one escaper", () => {
-  /*- The defect this guards is how the shutdown path kept the legacy
-   *  parse mode: it had its own `fetch` to the Bot API, so a fix to the
-   *  ordinary sender never reached it. A second sender is not a style
-   *  problem — it is a second set of answers to what mode to use, what
-   *  to escape, and whether to retry. */
+  /*- A shutdown path with its own `fetch` to the Bot API would not get
+   *  a change made to the ordinary sender. A second sender is not a
+   *  style problem — it is a second set of answers to what mode to use,
+   *  what to escape, and whether to retry. */
 
   /*- The app's module folders: the ones the programs share, the server's
    *  own and the bot's own. */

@@ -37,7 +37,6 @@ const {
 } = require("./bot-pnl-updater");
 const { initHodlBaseline } = require("./hodl-baseline");
 const { appendToPoolCache } = require("./pool-scanner");
-const { createResidualTracker } = require("./residual-tracker");
 const sendTx = require("./send-transaction");
 const { createFailoverSigner } = require("./nonce-manager-wrapper");
 const { _scanAndReconstruct, _activePosSummary } = require("./bot-recorder");
@@ -46,7 +45,6 @@ const { checkGasBalance } = require("./gas-monitor");
 const { pollCycle, _humanizeError } = require("./bot-cycle");
 const { _reloadFromConfig } = require("./bot-cycle-triggers");
 const { applyCurrentNftFigures } = require("./bot-pnl-current-nft");
-const { countDepositsOnRise } = require("./deposit-count");
 const { wireBotStateGetConfig } = require("./bot-state-init");
 const { isStopping, movesHeld } = require("./app-phase");
 const { guaranteedDashboardHasPolledMs } = require("./dashboard-has-polled");
@@ -117,21 +115,16 @@ function isRecoveryResult(result, botState) {
  * and say why.
  *
  * Both answers come from here rather than the decision being taken in
- * the timer and a description of it assembled separately.  When they
- * were separate the description covered only two of the conditions, so
- * a rescan driven by either of the others logged the other two as false
- * and read as though nothing had asked for it — which is exactly the
- * case an operator needs the line for.
+ * the timer and a description of it assembled separately: a description
+ * kept apart from the decision can name fewer conditions than it, and a
+ * rescan driven by one it leaves out reads as though nothing had asked
+ * for it — which is exactly the case an operator needs the line for.
  *
  * Extracted and exported because the timer it serves has no test
  * fixture (see docs/roadmap/clean-ups/
  * project_bot_loop_test_scaffolding.md), and this decision schedules
  * the single most expensive thing the bot does unattended.  Same
  * treatment as `_isStaleFire` in src/client/web/js/dashboard-idle.js.
- *
- * A zero deposit total is a reason on its own — the scan is how that
- * total gets filled in — but only when nothing else already applies, so
- * it never masks a more specific cause in the log.
  *
  * @param {object} botState  Live per-position bot state.
  * @returns {{needed: boolean, reason: string}}  `reason` names every
@@ -164,8 +157,19 @@ function _needsLifetimeRescan(botState) {
    *  understate until the next restart. */
   if (botState._epochHistoryIncomplete === true)
     reasons.push("epochHistoryIncomplete=true");
-  if (!reasons.length && (botState.totalLifetimeDepositUsd || 0) <= 0)
-    reasons.push("deposit-total=$0");
+  /*- A Rebalance entry still waits for its Activity Log figures. They
+   *  come from the position's LP Position Accounting Ledger, and a build
+   *  of the wallet's ledgers waits while a managed position has no
+   *  records yet, and writes nothing when a file changed while it read
+   *  the chain: the pass that follows a rebalance can end with the ledger
+   *  not built to its mint. Only a pass of this position finishes its
+   *  entries, and none of the conditions above would start one once its
+   *  own figures are settled. */
+  if (
+    Array.isArray(botState.rebalanceEvents) &&
+    botState.rebalanceEvents.some((e) => e?.figuresDue === true)
+  )
+    reasons.push("rebalanceFiguresDue=true");
   return { needed: reasons.length > 0, reason: reasons.join(" ") };
 }
 
@@ -286,8 +290,8 @@ async function startBotLoop(opts) {
   log.info(`[bot] Wallet: ${address}`);
   /*- `provider` is the managed-read provider when we built the wallet
    *  ourselves above; for test paths it's whatever was injected.  Either
-   *  way it handles its own failover, so the per-attempt callbacks
-   *  are no longer needed at this call site. */
+   *  way it handles its own failover, so this call site passes no
+   *  per-attempt callbacks. */
   const position = await _detectPosition(
     provider,
     address,
@@ -305,8 +309,6 @@ async function startBotLoop(opts) {
     address,
   );
 
-  const residualTracker = createResidualTracker();
-  if (botState.residuals) residualTracker.deserialize(botState.residuals);
   initHodlBaseline(
     provider,
     ethersLib,
@@ -505,21 +507,16 @@ async function startBotLoop(opts) {
       throttleState: throttle.getState(),
     });
     /*-
-     *  One-shot signals stay in `/api/status` until the dashboard has
+     *  A one-shot signal stays in `/api/status` until the dashboard has
      *  polled at least once (`dashboardHasPolledMs`,
-     *  src/bot/dashboard-has-polled.js), then
-     *  clear. The dashboard dedupes residualWarning by its `at`
-     *  timestamp, so showing it once then clearing server-side keeps a
-     *  stale warning from re-triggering after the user has dismissed it.
+     *  src/bot/dashboard-has-polled.js), then clears. The Residual Above
+     *  Threshold warning is published later, when the scan pass that
+     *  follows ends, and clears the same way from there
+     *  (src/bot/residual-warning.js).
      */
     if (botState.rangeRounded)
       setTimeout(
         () => updateBotState({ rangeRounded: null }),
-        dashboardHasPolledMs,
-      );
-    if (botState.residualWarning)
-      setTimeout(
-        () => updateBotState({ residualWarning: null }),
         dashboardHasPolledMs,
       );
   }
@@ -632,9 +629,6 @@ async function startBotLoop(opts) {
         _botState: botState,
         _pnlTracker: pnlTracker,
         _rebalanceEvents: rebalanceEvents,
-        _residualTracker: residualTracker,
-        _coinInOtherNfts: botState._coinInOtherNfts || null,
-        _walletDepositStates: botState._walletDepositStates,
         _getConfig: gc,
         _poolKey: botState._poolKey || null,
         _recordPoolRebalance: botState._recordPoolRebalance || null,
@@ -646,8 +640,6 @@ async function startBotLoop(opts) {
          */
         _rebalanceLock: botState._rebalanceLock ?? null,
         _applyCurrentNftFigures: applyCurrentNftFigures,
-        // The deposit count a poll makes when the wallet's coins rise.
-        _countDepositsOnRise: countDepositsOnRise,
         /*-
          *  A stop or halt of this loop, a stop of the app, or a wallet
          *  import holding every move (src/bot/app-phase.js) during this
@@ -773,29 +765,24 @@ async function startBotLoop(opts) {
     _scheduleNext();
   }
   /*-
-   *  Lifetime-deposit recovery loop: every `config.LIFETIME_RESCAN_CHECK_MS`
+   *  Lifetime recovery loop: every `config.LIFETIME_RESCAN_CHECK_MS`
    *  (app-runtime.json → poll.lifetimeRescanCheckMs), re-trigger the scan
-   *  if recovery is needed.  Three independent conditions, ANY of which
-   *  warrants a rescan:
+   *  if recovery is needed (`_needsLifetimeRescan`).  Among its
+   *  conditions:
    *
-   *    1. `totalLifetimeDepositUsd <= 0` — the scan-total is missing
-   *       entirely (e.g. because the startup scan failed silently while
-   *       Moralis quota was exhausted, or no scan has ever succeeded).
+   *    1. `lifetimeScanComplete === false` — no scan has ended with the
+   *       position's LP Position Accounting Ledger able to give its
+   *       Lifetime figures: the startup scan failed, the ledger is behind
+   *       the position's last move, the ledgers wait for a position not
+   *       yet started, or money put in or taken out waits for a price
+   *       (e.g. while a price service's quota was exhausted). A poll asks
+   *       for no pass then (`ledgerFigures`, src/bot/bot-pnl-updater.js),
+   *       so this retry is the only one.
    *
    *    2. `_needsFullRescan === true` — a rebalance fired and asked for
    *       the chain-wide figures to be re-derived, but `_triggerScan`
-   *       (bot-cycle.js:160) ran into a silent failure in
-   *       `_scanLifetimePoolData` and the flag is still set.  Without
-   *       this gate condition the loop would early-return because the
-   *       PRIOR scan's `totalLifetimeDepositUsd` is still positive: the
-   *       rebalance path preserves in-memory totals rather than zeroing
-   *       them, so `total > 0` alone cannot distinguish a completed
-   *       scan from a failed one.
-   *
-   *    3. `lifetimeScanComplete === false` — covers the same window as
-   *       (2) but from the dashboard-readiness flag's perspective.
-   *       Belt-and-suspenders against any future failure path that
-   *       lowers the readiness flag without setting `_needsFullRescan`.
+   *       ran into a silent failure in `_scanLifetimePoolData` and the
+   *       flag is still set.
    *
    *  The guard inside `_triggerScan` (`claimScanStart`) prevents overlap
    *  with any scan already in flight, and this timer stands aside while

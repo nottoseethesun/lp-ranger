@@ -22,6 +22,8 @@
 
 const { describe, it, beforeEach, afterEach } = require("node:test");
 const assert = require("node:assert/strict");
+const { format } = require("node:util");
+const { _setSinkForTests } = require("../src/lib/log");
 
 const botProvider = require("../src/bot/bot-provider");
 const rpcQueue = require("../src/bot/rpc-request-manager");
@@ -33,7 +35,10 @@ const URL_A = "http://limited.test";
 function refusal() {
   return Object.assign(new Error("429 Too Many Requests"), {
     code: "SERVER_ERROR",
-    info: { responseStatus: "429 Too Many Requests" },
+    info: {
+      responseStatus: "429 Too Many Requests",
+      responseBody: '{"error":"rate limit: 50 requests per 10 s"}',
+    },
   });
 }
 
@@ -81,6 +86,29 @@ describe("an RPC 429 is waited out", () => {
       p.calls,
       ["eth_call", "eth_call"],
       "refused once, retried",
+    );
+  });
+
+  it("logs the endpoint's reply with its refusal, which says why", async () => {
+    const logged = [];
+    const keep = (...a) => logged.push(format(...a));
+    const restoreLog = _setSinkForTests({ log: keep, warn: keep, error: keep });
+    try {
+      const p = fakeProvider(1);
+      botProvider._patchRequestPacing(p, URL_A);
+      assert.equal(await p.send("eth_call", []), "ok");
+    } finally {
+      restoreLog();
+    }
+    assert.ok(
+      logged.some(
+        (l) =>
+          l.startsWith("[rpc-429]") &&
+          l.includes(
+            'refused eth_call, its reply: {"error":"rate limit: 50 requests per 10 s"}',
+          ),
+      ),
+      logged.join("\n"),
     );
   });
 

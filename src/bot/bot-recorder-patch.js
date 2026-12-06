@@ -4,10 +4,13 @@
  *   successful rebalance.  Extracted from bot-recorder.js for
  *   line-count compliance.  Produces the object that gets passed to
  *   `updateBotState` so the dashboard sees the new pnlSnapshot reset,
- *   HODL baseline, rangeRounded warning, and residualWarning warning.
+ *   HODL baseline and rangeRounded warning, and the Residual Above
+ *   Threshold warning is left due (`_residualWarningDue`).
  */
 
 "use strict";
+
+const { residualWarningDue } = require("./residual-warning");
 
 /**
  * Build the bot-state update patch for a successful rebalance.
@@ -16,7 +19,8 @@
  * @param {object} result   Rebalance result from `executeRebalance`.
  * @param {string} mintNow  ISO timestamp of the mint, used for
  *                          `positionMintDate`/`positionMintTimestamp`
- *                          and as the `at` stamp on `residualWarning`.
+ *                          and as the `at` stamp on the Residual Above
+ *                          Threshold warning.
  * @returns {object} Patch object.
  */
 function buildUpdatePatch(deps, result, mintNow) {
@@ -45,8 +49,14 @@ function buildUpdatePatch(deps, result, mintNow) {
       requested: result.requestedRangePct,
       effective: result.effectiveRangePct,
     };
-  if (result.residualWarning)
-    patch.residualWarning = { ...result.residualWarning, at: mintNow };
+  /*-
+   *  The "Residual Above Threshold" warning is left due, and published
+   *  when the scan pass that follows has built the position's LP Position
+   *  Accounting Ledger to this mint (src/bot/residual-warning.js). Set on
+   *  every rebalance, so a warning still due from an earlier one never
+   *  outlives the next.
+   */
+  patch._residualWarningDue = residualWarningDue(result, mintNow);
   return patch;
 }
 

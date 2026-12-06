@@ -37,6 +37,7 @@
 
 const { Command, InvalidArgumentError } = require("commander");
 const { sleep } = require("./_helpers");
+const { replyForLog } = require("../../src/lib/http-error-reply");
 const CHAINS = require("../../app-config/app-defaults-for-user-configurable/chains.json");
 const APP_RUNTIME = require("../../app-config/app-defaults-for-user-configurable/app-runtime.json");
 
@@ -175,12 +176,14 @@ async function rpc(endpoint, method, params = []) {
       body = JSON.parse(text);
     } catch {
       throw new Error(
-        `HTTP ${response.status}: non-JSON response: ${text.slice(0, 100)}`,
+        `HTTP ${response.status}: non-JSON response: ${replyForLog(text)}`,
       );
     }
 
     if (!response.ok) {
-      throw new Error(`HTTP ${response.status}`);
+      throw new Error(
+        `HTTP ${response.status}, its reply: ${replyForLog(body)}`,
+      );
     }
 
     if (body.error) {

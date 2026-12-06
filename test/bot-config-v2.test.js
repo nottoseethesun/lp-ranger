@@ -137,7 +137,7 @@ describe("bot-config-v2", () => {
       );
     });
 
-    it("strips legacy fields", () => {
+    it("strips the version and managedPositions fields", () => {
       const dir = tmpDir();
       const cfg = {
         global: {},
@@ -157,8 +157,7 @@ describe("bot-config-v2", () => {
     it("round-trips rebalanceRangeWidthPct per position", () => {
       /*- Persistent per-position range-width override.  Load-then-save
        *  must preserve the exact numeric value the user typed into
-       *  Bot Settings → Range Width.  Regression coverage for the
-       *  POSITION_KEY added in the "Migrate Rebalance UI" plan. */
+       *  Bot Settings → Range Width. */
       const dir = tmpDir();
       const key = "pulsechain-0xW-0xC-42";
       const cfg = {

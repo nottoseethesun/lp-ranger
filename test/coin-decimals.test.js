@@ -5,10 +5,9 @@
  * @description `coinDecimals` (src/bot/coin-decimals.js): a rebalance result's
  *   or a position's decimals, with 18 standing in for any not carried.
  *
- *   The user ruled the guess acceptable on the condition that reaching it
- *   is logged: "make sure that if the assuming line of code is reached, a
- *   proper console log message is given about that". So every guess is a
- *   warning naming the NFT, the coin and the reader, and decimals that
+ *   The guess is acceptable only because reaching it is logged: every
+ *   guess is a warning naming the NFT, the coin and the reader, and
+ *   decimals that
  *   are present, zero included, are taken as they are without a word.
  */
 

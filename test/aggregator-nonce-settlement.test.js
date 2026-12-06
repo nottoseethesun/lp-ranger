@@ -310,9 +310,9 @@ describe("_handleSwapError", () => {
   });
 
   it("reports the swap when the cancel is refused as nonce-too-low", async () => {
-    /*- The regression.  The node refusing the cancel is the chain telling
-     *  us the swap mined; before the fix that refusal escaped as an error
-     *  and the router fallback swapped the same balance again. */
+    /*- The node refusing the cancel is the chain telling us the swap
+     *  mined; let that refusal escape as an error and the router fallback
+     *  swaps the same balance again. */
     const signer = {
       signer: {
         getAddress: async () => "0xme",
@@ -341,11 +341,11 @@ describe("_handleSwapError", () => {
   });
 
   it("settles instead of rethrowing when the cancel send fails", async () => {
-    /*- The regression, second door.  "Already known" means the cancel is in
-     *  the mempool, but `_isNonceTooLow` is false for it, so an earlier
-     *  version rethrew — and an error leaving here carries no
-     *  `nonceUnsettled`, so the router fallback swapped again.  Any cancel
-     *  failure must reach the chain, never the caller. */
+    /*- The second door.  "Already known" means the cancel is in the
+     *  mempool, but `_isNonceTooLow` is false for it; rethrown, an error
+     *  leaving here carries no `nonceUnsettled`, so the router fallback
+     *  would swap again.  Any cancel failure must reach the chain, never
+     *  the caller. */
     const signer = {
       signer: {
         getAddress: async () => "0xme",
@@ -474,8 +474,8 @@ describe("_handleSwapError", () => {
           hash: CANCEL_HASH,
           nonce: 7,
           gasPrice: 9n,
-          /*- Never settles, so the bounded wait expires — the state the
-           *  old code reported as a plain 0n and advanced past. */
+          /*- Never settles, so the bounded wait expires — a state that must
+           *  not be reported as a plain 0n and advanced past. */
           wait: () => new Promise(() => {}),
         }),
       },

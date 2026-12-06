@@ -314,7 +314,7 @@ describe("enrichResultUsd — token decimal handling", () => {
     assert.strictEqual(result.token1UsdPrice, 99);
   });
 
-  it("would produce wrong values with hardcoded 18 for HEX (regression guard)", async () => {
+  it("would produce wrong values with hardcoded 18 for HEX", async () => {
     // This test documents WHY we need real decimals:
     // HEX has 8 decimals. 500000000n = 5 HEX.
     // With hardcoded 18: _toFloat(500000000n, 18) = 5e-10 (wrong!)
@@ -354,6 +354,8 @@ describe("Integration: the wallet's readings for the Activity Log", () => {
     // The wallet held nothing until the drain brought in the position.
     assert.deepStrictEqual(beforeDrain, { amount0: 0, amount1: 0 });
     assert.deepStrictEqual(afterDrain, { amount0: 10, amount1: 5 });
+    // It drained the NFT itself, so it keeps no reading of how it began.
+    assert.ok(!("atStart" in r.walletReadings));
     /*-
      *  The mint takes the wallet's whole balance, so the reading just
      *  before it is what the mint was asked to deposit. The fixture's
@@ -365,5 +367,37 @@ describe("Integration: the wallet's readings for the Activity Log", () => {
       amount0: Number(mint.a0Desired) / 1e18,
       amount1: Number(mint.a1Desired) / 1e18,
     });
+  });
+
+  it("keeps the wallet as it began when it finds the NFT already empty", async () => {
+    /*-
+     *  An earlier attempt drained the NFT and stopped: its coins are in
+     *  the wallet and it holds no liquidity. This rebalance drains
+     *  nothing, so its removal step sends no transaction.
+     */
+    const sim = createSimulation({
+      positionAmount0: 10n * ONE_ETH,
+      positionAmount1: 5n * ONE_ETH,
+      price: 1.0,
+      alreadyDrained: true,
+    });
+    const r = await executeRebalance(
+      mockSigner(),
+      sim.ethersLib,
+      makeOpts(makePosition()),
+    );
+    assert.strictEqual(r.success, true);
+    assert.ok(!sim.invariantChecks.some((c) => c.step === "collect"));
+    assert.deepStrictEqual(r.walletReadings.atStart, {
+      amount0: 10,
+      amount1: 5,
+    });
+    /*-
+     *  What it reports as collected is the wallet's whole balance, until
+     *  the step that records it finds what the NFT gave back at its drain
+     *  (src/bot/earlier-drain.js).
+     */
+    assert.strictEqual(r.amount0Collected, 10n * ONE_ETH);
+    assert.strictEqual(r.amount1Collected, 5n * ONE_ETH);
   });
 });

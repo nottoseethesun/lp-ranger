@@ -2,20 +2,15 @@
 
 /**
  * @file test/bot-recorder-lifetime-held-results.test.js
- * @description A Lifetime scan that does not count the deposits again
- *   keeps the Lifetime results the bot holds (`_scanLifetimePoolData`,
- *   src/bot/bot-recorder-lifetime.js).
- *
- *   A Re-scan Prices scan, for one, reads the saved results when it
- *   starts and does not count again. A deposit count during that scan,
- *   for a Compound Now, saves newer results than the copy the scan read.
- *   Putting that copy back would drop the count's deposits, so both IL/G
- *   figures and Total Lifetime Deposit would read them as a gain until
- *   the next count. With no results held, as when the P&L tracker could
- *   not start for want of a price, the scan takes the saved ones.
+ * @description A Lifetime scan that does not work the Lifetime results out
+ *   again keeps the results the bot holds (`_scanLifetimePoolData`,
+ *   src/bot/bot-recorder-lifetime.js). A Re-scan Prices scan, for one,
+ *   reads the saved results when it starts and does not work them out
+ *   again. With no results held, as when the P&L tracker could not start
+ *   for want of a price, the scan takes the saved ones.
  *
  *   Driven through the scan with the shared harness's stand-ins for the
- *   chain read and the deposit count.
+ *   chain read.
  */
 
 const { describe, it, beforeEach, afterEach } = require("node:test");
@@ -38,12 +33,9 @@ const EVENTS = Object.freeze([
 ]);
 
 /** Every lifetime figure saved, so only Re-scan Prices asks for the scan. */
-const SAVED = Object.freeze({
-  compoundedAmount0: 1.5,
-  totalLifetimeDepositUsd: 100,
-});
+const SAVED = Object.freeze({ compoundedAmount0: 1.5 });
 
-describe("a Lifetime scan that does not count the deposits again", () => {
+describe("a Lifetime scan that does not work the Lifetime results out again", () => {
   let lifetime;
 
   beforeEach(() => {
@@ -56,7 +48,7 @@ describe("a Lifetime scan that does not count the deposits again", () => {
 
   /** Run a Re-scan Prices scan for the bot state given. */
   async function rescanPrices(botState) {
-    state.cachedHodl = { poolAddress: "0xPOOL", lastBlock: MINT, deposits: [] };
+    state.cachedHodl = { poolAddress: "0xPOOL", deposits: [] };
     botState._needsPriceRevalue = true;
     await lifetime._scanLifetimePoolData(
       { ...makePosition(), tokenId: "7" },
@@ -69,22 +61,17 @@ describe("a Lifetime scan that does not count the deposits again", () => {
     );
   }
 
-  it("keeps the results a deposit count saved while it ran", async () => {
+  it("keeps the results the bot holds", async () => {
     const botState = makeBotState(SAVED);
-    botState.lifetimeHodlAmounts = { ...state.cachedHodl, deposits: [] };
-    const counted = {
+    const held = {
       poolAddress: "0xPOOL",
-      lastBlock: MINT,
-      deposits: [{ raw0: "1", raw1: "0", block: MINT + 9, txHash: "0xd" }],
-      countedThrough: MINT + 10,
+      deposits: [{ kind: "external", txHash: "0xadd", usd: 5 }],
     };
-    state.duringRead = () => {
-      botState.lifetimeHodlAmounts = counted;
-    };
+    botState.lifetimeHodlAmounts = held;
     await rescanPrices(botState);
     assert.equal(state.scanCalled, true, "the chain was read");
-    assert.equal(state.hodlComputed, false, "the deposits were not counted");
-    assert.equal(botState.lifetimeHodlAmounts, counted);
+    assert.equal(state.hodlComputed, false, "the results were not worked out");
+    assert.equal(botState.lifetimeHodlAmounts, held);
   });
 
   it("takes the saved results when it holds none", async () => {
@@ -92,7 +79,6 @@ describe("a Lifetime scan that does not count the deposits again", () => {
     await rescanPrices(botState);
     assert.deepEqual(botState.lifetimeHodlAmounts, {
       poolAddress: "0xPOOL",
-      lastBlock: MINT,
       deposits: [],
     });
   });

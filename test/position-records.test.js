@@ -35,7 +35,7 @@ const slot = () => ({
   status: "running",
   slippagePctToken0: 1,
   hodlBaseline: { entryValue: 100, hodlAmount0: 1, hodlAmount1: 2 },
-  residuals: { "0xPool": { token0: "5", token1: "6" } },
+  failedMoveGas: [{ at: "2026-10-19T00:00:00.000Z", wei: "5", usd: 0.01 }],
   lastCompoundAt: "2026-10-19T00:00:00.000Z",
 });
 
@@ -53,9 +53,9 @@ describe("saving a position's slot", () => {
     ]);
     const records = read(positionRecordsPath(dir)).positions[KEY];
     assert.deepEqual(Object.keys(records).sort(), [
+      "failedMoveGas",
       "hodlBaseline",
       "lastCompoundAt",
-      "residuals",
     ]);
     for (const k of Object.keys(records))
       assert.ok(RECORD_POSITION_KEYS.includes(k), k);
@@ -163,9 +163,9 @@ describe("loading a position's slot", () => {
 
 /*-
  *  A settings or records file that is not valid JSON, or cannot be read,
- *  is told as every file failure is, with its cause, which stops LP Ranger
- *  (the user's ruling, 2026-11-27: "LP Ranger always exits gracefully ...
- *  if any json file is not valid"). The handler a program sets, its stop,
+ *  is told as every file failure is, with its cause, which stops LP
+ *  Ranger, gracefully, as any JSON file that is not valid does. The
+ *  handler a program sets, its stop,
  *  and the log are stand-ins here, put back after each case.
  */
 describe("a settings or records file LP Ranger cannot use", () => {

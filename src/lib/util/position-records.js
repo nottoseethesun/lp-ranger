@@ -8,8 +8,8 @@
  * settings: `app-data/position-records.json`.
  *
  * A record is what the bot worked out or logged about a position: its
- * HODL baseline, compound history and compounded coins, gas per NFT,
- * lifetime deposit, wallet residuals, and when it last compounded
+ * HODL baseline, compound history and compounded coins, gas per NFT, the
+ * gas its failed moves paid, and when it last compounded
  * (`RECORD_POSITION_KEYS`, src/lib/bot-config-keys.js). A setting is what the
  * operator chose, and bot-config.json keeps it. Kept apart, resetting the
  * settings leaves the figures, and nothing that edits settings can reach

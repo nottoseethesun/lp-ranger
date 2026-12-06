@@ -61,8 +61,8 @@ describe("resolveLiveEntryValue", () => {
 
 describe("ensureLiveEpoch", () => {
   it("gives the same answer however the position's value has moved", () => {
-    /*- The drift regression: one finished mint, three restarts at
-     *  different position values, one entry value. */
+    /*- No drift: one finished mint, three restarts at different
+     *  position values, one entry value. */
     const seen = [2656.94, 2705.87, 2778.46].map((v) => {
       const t = tracker(null);
       ensureLiveEpoch(t, MINTED, { currentValue: v, entryPrice: 1 });

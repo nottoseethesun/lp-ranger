@@ -37,13 +37,23 @@
  * history, or a parameter of the request is wrong.
  * `_refusalIsTheRequests` tells them by the answer's body.
  *
+ * CoinGecko answers a moment older than the plan's history, with a key
+ * or at GeckoTerminal, with http 401, which says the request carries no
+ * valid key, and a message that begins "You can only access data from
+ * the past ". The key is valid; the plan does not hold what is asked.
+ * The status is put right to 403, the code for a request whose
+ * credentials are valid and not enough for it (RFC 9110), and the answer
+ * is logged as having come with an incorrect one (`_corrected`).
+ *
  * CoinGecko also gives a listed coin's own price, by the coin's
  * contract, which GeckoTerminal does not. `coinGeckoKeyedRequest` sends
  * such a request, which is made only with a key
  * (./coingecko-listed-history.js).
  */
 
+const { log } = require("../lib/log");
 const { GECKO_TERMINAL_API } = require("../lib/price-service-urls");
+const { readAnswerBody, replyForLog } = require("../lib/http-error-reply");
 const { coinGeckoKeyApi } = require("../lib/coingecko-key");
 const { geckoRateLimit, coinGeckoKeyRateLimit } = require("./gecko-rate-limit");
 const {
@@ -66,8 +76,74 @@ const _SERVICE = "coingecko";
 const _REQUEST_REFUSAL_CODES = Object.freeze([10005, 10012, 10014]);
 
 /**
+ * How CoinGecko's message begins, written exactly as CoinGecko writes it,
+ * when the moment asked about is older than the history the plan holds:
+ * at its own api with a key, and at GeckoTerminal with none.
+ */
+const _PAST_PLAN_HISTORY = "You can only access data from the past ";
+
+/**
+ * CoinGecko's messages in an answer's body: its own
+ * (`status.error_message`, also under `error`) and the pools api's
+ * (`errors[].title`).
+ *
+ * @param {*} body  The answer's body, parsed.
+ * @returns {string[]}
+ */
+function _messagesIn(body) {
+  const pools = Array.isArray(body?.errors)
+    ? body.errors.map((e) => e?.title)
+    : [];
+  return [
+    body?.status?.error_message,
+    body?.error?.status?.error_message,
+    ...pools,
+  ].filter((m) => typeof m === "string");
+}
+
+/**
+ * Whether an answer says the moment asked about is older than the history
+ * the plan holds: one of CoinGecko's messages begins with exactly
+ * `_PAST_PLAN_HISTORY`.
+ *
+ * @param {*} body  The answer's body, parsed.
+ * @returns {boolean}
+ */
+function _saysPastPlanHistory(body) {
+  return _messagesIn(body).some((m) => m.startsWith(_PAST_PLAN_HISTORY));
+}
+
+/**
+ * An answer with its http status put right. CoinGecko answers a moment
+ * older than the history the plan holds with http 401 (Unauthorized),
+ * which says a valid key is missing; the correct code is 403
+ * (Forbidden), for a request refused for what it asks, whose
+ * credentials, if any, are valid and not enough for it (RFC 9110). The
+ * answer is logged as having come with an incorrect code, naming the
+ * correct one, and is passed on with 403.
+ *
+ * @param {CoinGeckoAnswer} answer  As read.
+ * @param {string} source  Where it came from: "CoinGecko", its own api
+ *   with the key, or "GeckoTerminal".
+ * @returns {CoinGeckoAnswer}
+ */
+function _corrected(answer, source) {
+  if (answer.status !== 401 || !_saysPastPlanHistory(answer.body))
+    return answer;
+  log.warn(
+    "[price-fetcher] %s answered with an incorrect http error code: 401 (Unauthorized), which says a valid key is missing. The correct code is 403 (Forbidden): the request asks for data older than %s allows. LP Ranger takes it as 403. Its reply: %s",
+    source,
+    source,
+    replyForLog(answer.body),
+  );
+  return { ...answer, status: 403 };
+}
+
+/**
  * An answer as the callers read it: its http status, whether that is a
- * success, and its body parsed, or null for a body that is not JSON.
+ * success, and its body: a success parsed, or null when it is not JSON;
+ * an error's reply parsed when it is JSON, else its text, so it can be
+ * logged (`readAnswerBody`, src/lib/http-error-reply.js).
  * @typedef {{ok: boolean, status: number, body: *}} CoinGeckoAnswer
  */
 
@@ -90,13 +166,9 @@ async function _send(url, keyHeader = null) {
     headers: { Accept: "application/json", ...(keyed ? keyHeader : {}) },
     redirect: keyed ? "error" : "follow",
   });
-  let body = null;
-  try {
-    body = await res.json();
-  } catch {
-    // A body that is not JSON holds nothing to read.
-  }
-  return { ok: res.ok, status: res.status, body };
+  const body = await readAnswerBody(res);
+  const answer = { ok: res.ok, status: res.status, body };
+  return _corrected(answer, keyed ? "CoinGecko" : "GeckoTerminal");
 }
 
 /**
@@ -105,12 +177,15 @@ async function _send(url, keyHeader = null) {
  * of its own codes for it, so a refusal is the request's when its code
  * is one of `_REQUEST_REFUSAL_CODES`, or when it is the pools api's own
  * refusal, a list of errors with no code, which is how that api refuses
- * a moment older than the plan's history.
+ * a moment older than the plan's history. A message that says the moment
+ * is older than the plan's history is the request's whatever code comes
+ * with it (`_saysPastPlanHistory`).
  *
  * @param {*} body  The refusal's body, parsed.
  * @returns {boolean}
  */
 function _refusalIsTheRequests(body) {
+  if (_saysPastPlanHistory(body)) return true;
   const code = _codeIn(body);
   if (code !== null) return _REQUEST_REFUSAL_CODES.includes(code);
   return Array.isArray(body?.errors);
@@ -177,11 +252,11 @@ async function _sendWithKey(keyed, path) {
    *  other type's api.
    */
   if (status === 400 && _codeIsTheKeys(body)) {
-    restKey(_SERVICE, status);
+    restKey(_SERVICE, status, body);
     return { answer, keyRefused: true };
   }
   if (!isKeyRefusal(status)) {
-    noteKeyAnswer(_SERVICE, status);
+    noteKeyAnswer(_SERVICE, status, body);
     return { answer, keyRefused: false };
   }
   /*-
@@ -190,7 +265,7 @@ async function _sendWithKey(keyed, path) {
    *  CoinGecko then took the key.
    */
   const keyRefused = status === 429 || !_refusalIsTheRequests(body);
-  if (keyRefused) restKey(_SERVICE, status);
+  if (keyRefused) restKey(_SERVICE, status, body);
   else noteKeyTaken(_SERVICE);
   return { answer, keyRefused };
 }

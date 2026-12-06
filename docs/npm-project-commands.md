@@ -13,6 +13,7 @@ system works. This file covers how to drive it.
 - [Getting Help on Any Command](#getting-help-on-any-command)
 - [Lifecycle Commands](#lifecycle-commands)
 - [Developer Tools](#developer-tools)
+- [End-User Tools](#end-user-tools)
 - [Test](#test)
 - [Commands That Are Usually Not Run Alone](#commands-that-are-usually-not-run-alone)
 - [Command Notes](#command-notes)
@@ -67,6 +68,11 @@ npm run delete-all-caches-and-logs -- --help
 Those five also refuse an argument they do not take, before they delete
 or stop anything, so a mistyped flag never sets them to work.
 
+The blockchain scan cache transfer tool's two commands,
+`npm run export-blockchain-scan-cache` and
+`npm run import-blockchain-scan-cache`, take `--help` too, and refuse an
+argument they do not take ([End-User Tools](#end-user-tools)).
+
 `--help` starts no server and no bot, writes nothing to the log file, and
 prints no startup banner — so a help listing can never be mistaken for a
 running process. `npm run dev -- --help` is the exception: it runs the
@@ -94,7 +100,7 @@ Starting and stopping a running install.
 | Command | Flags | Description | Example |
 | ------- | ----- | ----------- | ------- |
 | `bot` | `--verbose`/`-v`, `--log-file [PATH]`, `--delete-pre-existing-log-file`, `--help`/`-h`, `--start-with-price-lookups-unpaused` | Headless bot, no dashboard. Requires `PRIVATE_KEY` in `.env` or an imported wallet. Price lookups start paused to conserve quota; the flag disables that for continuous P&L cache warming. The log flags: see [Logging to a File](#logging-to-a-file). | `npm run bot -- --log-file --delete-pre-existing-log-file` · `npm run bot -- --start-with-price-lookups-unpaused` · `npm run bot -- --help` |
-| `clear-blockchain-scan-cache` | `--dry-run`, `--help`/`-h` | Delete every blockchain scan cache in `app-data/scan-cache/`. Refuses to run while the server is up. `--dry-run` lists what would go without deleting. See [Wallet and Scan-Cache Resets](#wallet-and-scan-cache-resets). | `npm run clear-blockchain-scan-cache -- --dry-run` |
+| `clear-blockchain-scan-cache` | `--dry-run`, `--help`/`-h` | Delete every blockchain scan cache in `app-data/scan-cache/`, the LP Position Accounting Ledgers in it included. Refuses to run while the server is up. `--dry-run` lists what would go without deleting. See [Wallet and Scan-Cache Resets](#wallet-and-scan-cache-resets). | `npm run clear-blockchain-scan-cache -- --dry-run` |
 | `delete-all-caches-and-logs` | `--help`/`-h` | Delete all of LP Ranger's caches and logs, once you type `YES`, and start nothing after: the way to clear them when you run the headless bot, which you then start again with `npm run bot`. A running LP Ranger is stopped first, the server and then the headless bot, each once nothing is under way. It deletes what `npm run build-and-start -- --delete-all-caches-and-logs` deletes, which then builds and starts the server. See [Wallet and Scan-Cache Resets](#wallet-and-scan-cache-resets). | `npm run delete-all-caches-and-logs` |
 | `gentle-stop` | — | The recommended way to stop the server: asks it to stop once nothing is under way, then prints what it is still finishing until it exits. See [Stopping a Running Install](#stopping-a-running-install). | `npm run gentle-stop` |
 | `start` | `--verbose`/`-v`, `--log-file [PATH]`, `--delete-pre-existing-log-file`, `--help`/`-h`, `--unlock-at-terminal` | Start the dashboard server and, once the wallet is unlocked, every position saved as managed. `--unlock-at-terminal` asks for the wallet password at the terminal as the server starts. The dashboard is still served and can unlock the wallet meanwhile; with no password from either, the server exits. Does not build first; a `prestart` hook verifies the artifacts exist. The log flags: see [Logging to a File](#logging-to-a-file). | `npm start -- --log-file --delete-pre-existing-log-file` · `npm start -- --verbose` · `npm start -- --help` |
@@ -134,6 +140,18 @@ resetting local state.
 | `show-gallery` | — | Serve a Pages-accurate preview of the screenshot gallery at `http://localhost:5557`. Architecture in [engineering.md § Previewing the Screenshot Gallery](engineering.md#previewing-the-screenshot-gallery). | `npm run show-gallery` |
 | `view-report` | — | Open the PDF report produced by the last `check`. | `npm run view-report` |
 | `wipe-settings` | — | Back up operator settings to `tmp/.settings-backup/`, and remove them, to simulate a fresh install. Never run it against a live server. | `npm run wipe-settings` |
+
+---
+
+## End-User Tools
+
+Tools an operator runs on an installation, besides starting and stopping
+it.
+
+| Command | Flags | Description | Example |
+| ------- | ----- | ----------- | ------- |
+| `export-blockchain-scan-cache` | `--help`/`-h` | The blockchain scan cache transfer tool (`util/end-user/blockchain-scan-cache-transfer/`): write this installation's blockchain scan cache, what `clear-blockchain-scan-cache` removes with each position's records a scan builds, to one transfer file in `app-data/util/blockchain-scan-cache-transfer/`, for an installation of the same version. Refuses while LP Ranger runs. Every command and argument: [The Blockchain Scan Cache Transfer Tool — Commands](util/blockchain-scan-cache-transfer/commands.md). | `npm run export-blockchain-scan-cache` |
+| `import-blockchain-scan-cache` | `<file>`, `--help`/`-h` | Put a transfer file's data in place of this installation's blockchain scan cache, once you answer `y` to clearing it and, when anything is in the way, to overwriting that; Enter answers no, and a no changes nothing. Refuses a file another LP Ranger version wrote, and refuses while LP Ranger runs. | `npm run import-blockchain-scan-cache -- <file>` |
 
 ---
 
@@ -183,7 +201,8 @@ matching table row.
 
 **Caution — read before running any lint or test command.** While its
 tests run, `npm run check` moves your own files out of
-`app-config/user-configurable/`, `app-data/` and `app-data/scan-cache/`
+`app-config/user-configurable/`, `app-data/`, `app-data/scan-cache/` and
+the LP Position Accounting Ledgers' folder inside it
 (each folder's `README.md` stays) into a folder in the system's temp
 directory, whose path it prints first (`[check] Operator files backed up
 to … for the tests`), and copies them back once the tests end. A Ctrl+C
@@ -347,15 +366,20 @@ task.
 - `npm run clear-blockchain-scan-cache` — Empty `app-data/scan-cache/`,
   and delete the figures each position's records keep from a scan, in
   `app-data/position-records.json`: the compounded coins, the per-NFT gas
-  and compound figures, the HODL baseline and the lifetime deposit. Their
-  previous values stay in `app-data/position-records.backup.json` until
-  the next start. The records a scan cannot reproduce, such as the
-  residuals, are left alone, and so is the compound history. The folder
+  and compound figures, and the HODL baseline. A record the file holds
+  that LP Ranger does not keep goes too, which the start-up check
+  refuses; the update asks for this command before an older install's
+  first start (README, Step Ten). The previous values stay in
+  `app-data/position-records.backup.json` until the next start. The
+  records a scan cannot reproduce, such as when a position last
+  compounded, are left alone, and so is the compound history. The folder
   holds derived scan results only — event
   scans, LP position enumeration, P&L epochs and the lifetime HODL
   amounts kept beside them, block timestamps, pool creation
-  blocks, token symbols, fetched prices — all worked out again on the
-  next start, from the blockchain and the price services. This is the
+  blocks, token symbols, fetched prices, and each position's LP
+  Position Accounting Ledger in the folder
+  `lp-position-accounting-ledgers/` inside it — all worked out again on
+  the next start, from the blockchain and the price services. This is the
   command for testing scan behaviour from cold.
   Refuses while a server is running, because clearing the cache under a
   live process achieves nothing: it rewrites the files within seconds and
@@ -399,7 +423,7 @@ task.
   too. Same script, `--dev`.
 - `npm run delete-all-caches-and-logs` — Delete all of LP Ranger's
   caches and logs, and start nothing after: the way to clear them when
-  you run the headless bot (the user's ruling, 2026-11-28). It deletes
+  you run the headless bot. It deletes
   every blockchain scan cache, the figures LP Ranger worked out from the
   blockchain for each position, the rebalance log wherever it is, and
   the diagnostic log and the error log inside the install folder; the
@@ -436,7 +460,8 @@ task.
   reinstall. Run `npm install` afterwards.
 - `npm run wipe-settings` — Back up all user settings/state (`.env`, every
   runtime file in `app-config/` and `app-data/`, every scan cache in
-  `app-data/scan-cache/`, `*.keyfile.json`) to `tmp/.settings-backup/` and
+  `app-data/scan-cache/`, every LP Position Accounting Ledger in its
+  folder inside it, `*.keyfile.json`) to `tmp/.settings-backup/` and
   remove them — simulates a fresh install. Also clear browser localStorage
   via Settings gear → "Clear Local Storage & Cookies" to complete the
   simulation.

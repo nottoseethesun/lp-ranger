@@ -32,6 +32,7 @@
 
 const http = require("http");
 const crypto = require("crypto");
+const { replyForLog } = require("../../../src/lib/http-error-reply");
 
 /** The header a request carries the access word in. */
 const ACCESS_HEADER = "x-api-keys-access";
@@ -155,7 +156,12 @@ async function _forward(o, req, res) {
   }
   res.writeHead(upstream.status, headers);
   res.end(body);
-  o.say(`GET ${name}${rest} → ${upstream.status}`);
+  /*- An error's reply is told too, the key taken out of it
+   *  (src/lib/http-error-reply.js). */
+  const said = upstream.ok
+    ? ""
+    : `, its reply: ${replyForLog(body, [o.keys.get(target.service)])}`;
+  o.say(`GET ${name}${rest} → ${upstream.status}${said}`);
 }
 
 /**

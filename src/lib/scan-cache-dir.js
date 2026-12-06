@@ -9,9 +9,10 @@
  *
  * A scan cache holds what LP Ranger read from the blockchain or a price
  * service, so it need not read it again: each pool's rebalance history,
- * the wallet's positions, the Per-Day P&L periods, the leftover coins
- * from each pool's first mint, historical prices, block times, pool
- * creation blocks, NFT mint dates and token symbols. All of it can be
+ * the wallet's positions, the wallet's coin moves, the Per-Day P&L
+ * periods, the leftover coins from each pool's first mint, historical
+ * prices, block times, pool creation blocks, NFT mint dates and token
+ * symbols. All of it can be
  * read again, but that takes about an hour per position and spends
  * price-service quota, so it lives with the install's other data in
  * `app-data/`, which an update carries forward. `tmp/` keeps only what is

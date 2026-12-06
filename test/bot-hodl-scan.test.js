@@ -1,16 +1,18 @@
 /**
  * @file test/bot-hodl-scan.test.js
- * @description Regression tests for the lifetime-HODL scan helpers:
+ * @description Tests for the Lifetime scan helpers:
  *  1. `computeAndCacheHodl` attaches `hodl.poolAddress` BEFORE calling
- *     `setCachedLifetimeHodl`, so persisted cache entries always have it
- *     (without this, subsequent bot restarts would load a poolAddress-less
- *     cached hodl and fall back to current prices when resolving lifetime
- *     deposit USD — see bot-hodl-scan.js:_ensureHodlPoolAddress docstring).
+ *     `setCachedLifetimeHodl`, so saved results always have it (without
+ *     this, a restart would load results without one and price the
+ *     additions at current prices — see bot-hodl-scan.js:_ensureHodlPoolAddress
+ *     docstring), and hands the tally the saved results and the ledger's
+ *     reader.
  *  2. `_ensureHodlPoolAddress` resolves a missing pool address from the
- *     factory and writes the updated hodl back to the epoch cache, so
- *     existing pre-fix cache entries self-heal on next startup.
+ *     factory and writes the updated results back to the epoch cache.
  *  3. `_ensureHodlPoolAddress` returns the cached value without touching
  *     the chain when one is already present.
+ *  4. `priceAdditions` prices each addition at its own block and saves the
+ *     priced list.
  */
 
 "use strict";
@@ -23,9 +25,8 @@ const Module = require("module");
 
 const _origRequire = Module.prototype.require;
 let _cachedHodlWrites = [];
-let _freshWrites = [];
-// The saved fresh-deposit record, read when the scan starts and when it writes.
-let _freshReads = () => null;
+// The saved Lifetime results, read when the scan starts.
+let _hodlReads = () => null;
 let _poolStateImpl = () => ({ poolAddress: "0xPOOL" });
 let _historicalImpl = async () => ({ price0: 0, price1: 0 });
 let _blockTsImpl = async () => 0;
@@ -56,7 +57,7 @@ function _installMocks() {
   Module.prototype.require = function (id) {
     if (id === "./epoch-cache") {
       return {
-        getCachedFreshDeposits: () => _freshReads(),
+        getCachedLifetimeHodl: () => _hodlReads(),
         setCachedLifetimeHodl: (key, hodl) => {
           // Deep-clone so later mutations to `hodl` don't leak into the
           // assertion — we want to verify the state AT CACHE TIME.
@@ -65,8 +66,6 @@ function _installMocks() {
             hodl: JSON.parse(JSON.stringify(hodl)),
           });
         },
-        setCachedFreshDeposits: (_key, data) =>
-          _freshWrites.push(JSON.parse(JSON.stringify(data))),
       };
     }
     if (id === "./rebalancer-pools") {
@@ -124,12 +123,7 @@ describe("computeAndCacheHodl — poolAddress ordering", () => {
 
   it("attaches hodl.poolAddress BEFORE writing to the epoch cache", async () => {
     const computeFn = async () => ({
-      amount0: 100,
-      amount1: 200,
-      raw0: "100",
-      raw1: "200",
-      lastBlock: 50,
-      deposits: [{ raw0: "100", raw1: "200", block: 10 }],
+      deposits: [{ raw0: "100", raw1: "200", block: 10, kind: "external" }],
     });
     await computeAndCacheHodl(
       computeFn,
@@ -157,14 +151,7 @@ describe("computeAndCacheHodl — poolAddress ordering", () => {
     _poolStateImpl = () => {
       throw new Error("RPC timeout");
     };
-    const computeFn = async () => ({
-      amount0: 1,
-      amount1: 2,
-      raw0: "1",
-      raw1: "2",
-      lastBlock: 0,
-      deposits: [],
-    });
+    const computeFn = async () => ({ deposits: [] });
     await computeAndCacheHodl(
       computeFn,
       [],
@@ -179,128 +166,60 @@ describe("computeAndCacheHodl — poolAddress ordering", () => {
   });
 });
 
-// ── A deposit count saved while the scan ran ──────────────────────────────
-
-describe("computeAndCacheHodl — the compounds this install made", () => {
+describe("computeAndCacheHodl — what the tally is handed", () => {
   /*-
-   *  The tally reads no receipt for a compound LP Ranger recorded, which
-   *  paid from the wallet (src/bot/lifetime-hodl.js), so it is handed the
-   *  compound list as saved
-   *  when it runs: after this pass's rebuild of it, which keeps every
-   *  compound the bot recorded.
+   *  The tally asks the ledger nothing for a compound LP Ranger recorded,
+   *  which paid from the wallet (src/bot/lifetime-hodl.js), so it is
+   *  handed the compound list as saved when it runs: after this pass's
+   *  rebuild of it, which keeps every compound the bot recorded. It takes
+   *  each addition's payer from the position's LP Position Accounting
+   *  Ledger, through the reader the Lifetime scan hands in, keeps the
+   *  prices of the saved results, and is handed nothing to read the chain
+   *  with.
    */
   let computeAndCacheHodl;
 
   beforeEach(() => {
     _cachedHodlWrites = [];
-    _poolStateImpl = () => ({ poolAddress: "0xPOOL" });
-    _installMocks();
-    ({ computeAndCacheHodl } = require("../src/bot/bot-hodl-scan"));
-  });
-
-  afterEach(_restoreMocks);
-
-  it("hands the tally the compound list as saved when it runs", async () => {
-    const saved = [{ txHash: "0xc", trigger: "auto" }];
-    let handed;
-    const computeFn = async (_events, o) => {
-      handed = o.compoundHistory;
-      return {
-        amount0: 1,
-        amount1: 2,
-        raw0: "0",
-        raw1: "0",
-        lastBlock: 0,
-        deposits: [],
-      };
-    };
-    await computeAndCacheHodl(
-      computeFn,
-      [],
-      [],
-      { token0: "0xA", token1: "0xB", fee: 500, tokenId: 2 },
-      { decimals0: 18, decimals1: 18, savedCompoundHistory: () => saved },
-      "0xW",
-      null,
-    );
-    assert.strictEqual(handed, saved);
-  });
-});
-
-describe("computeAndCacheHodl — a deposit count saved while the scan ran", () => {
-  /*-
-   *  The scan read the saved results when it started. A Compound Now
-   *  during the scan counted a deposit and saved it. The scan's own write
-   *  must keep that deposit, rather than drop it with the stale copy it
-   *  started from.
-   */
-  let computeAndCacheHodl;
-  const COUNTED = {
-    raw0: "40",
-    raw1: "0",
-    block: 900,
-    kind: "fresh",
-    txHash: "0xcounted",
-  };
-  const scanned = () => ({
-    amount0: 1,
-    amount1: 2,
-    raw0: "0",
-    raw1: "0",
-    lastBlock: 50,
-    deposits: [{ raw0: "100", raw1: "200", block: 10 }],
-  });
-
-  beforeEach(() => {
-    _cachedHodlWrites = [];
-    _freshWrites = [];
     _poolStateImpl = () => ({ poolAddress: "0xPOOL" });
     _installMocks();
     ({ computeAndCacheHodl } = require("../src/bot/bot-hodl-scan"));
   });
 
   afterEach(() => {
-    _freshReads = () => null;
+    _hodlReads = () => null;
     _restoreMocks();
   });
 
-  /** Run the scan with `computed` as its result, reads answering in turn. */
-  function scan(reads) {
-    let n = 0;
-    _freshReads = () => reads[Math.min(n++, reads.length - 1)];
-    return computeAndCacheHodl(
-      async () => scanned(),
+  it("is the compound list as saved when it runs, the ledger's reader, the saved results, and no provider", async () => {
+    const saved = [{ txHash: "0xc", trigger: "auto" }];
+    const results = { deposits: [{ kind: "external", usd: 3 }] };
+    _hodlReads = () => results;
+    const walletPaid = () => true;
+    let handed;
+    const computeFn = async (_events, o) => {
+      handed = o;
+      return { deposits: [] };
+    };
+    await computeAndCacheHodl(
+      computeFn,
       [],
       [],
-      { token0: "0xA", token1: "0xB", fee: 3000, tokenId: 1 },
-      { decimals0: 2, decimals1: 2 },
+      { token0: "0xA", token1: "0xB", fee: 500, tokenId: 2 },
+      {
+        decimals0: 18,
+        decimals1: 18,
+        savedCompoundHistory: () => saved,
+        walletPaid,
+      },
       "0xW",
-      "epoch-key-3",
+      "epoch-key-4",
     );
-  }
-
-  it("keeps the count, its coins and how far it read", async () => {
-    const atStart = { raw0: "0", raw1: "0", lastBlock: 50, deposits: [] };
-    const atWrite = { ...atStart, deposits: [COUNTED], countedThrough: 950 };
-    const hodl = await scan([atStart, atWrite]);
-    assert.deepEqual(
-      hodl.deposits.map((d) => d.txHash ?? d.block),
-      [10, "0xcounted"],
-    );
-    assert.equal(hodl.amount0, 1.4);
-    assert.equal(hodl.raw0, "40");
-    assert.equal(hodl.countedThrough, 950);
-    assert.equal(_cachedHodlWrites[0].hodl.countedThrough, 950);
-    assert.equal(_freshWrites.length, 1, "the saved list is the scan's");
-    assert.equal(_freshWrites[0].countedThrough, 950);
-  });
-
-  it("writes the scan's own results when nothing landed meanwhile", async () => {
-    const saved = { raw0: "0", raw1: "0", lastBlock: 50, deposits: [] };
-    const hodl = await scan([saved, saved]);
-    assert.equal(hodl.deposits.length, 1);
-    assert.equal(hodl.countedThrough, undefined);
-    assert.equal(_freshWrites.length, 0, "nothing new to save there");
+    assert.strictEqual(handed.compoundHistory, saved);
+    assert.strictEqual(handed.walletPaid, walletPaid);
+    assert.strictEqual(handed.cachedHodl, results);
+    for (const key of ["provider", "ethersLib", "depositsIn"])
+      assert.equal(Object.hasOwn(handed, key), false, key);
   });
 });
 
@@ -486,20 +405,29 @@ describe("revalueHodlBaseline", () => {
   });
 });
 
-describe("computeDepositUsd — a deposit block with no readable time", () => {
+describe("priceAdditions", () => {
   /*-
-   *  A deposit is priced at its own block's candle. Without the block's
+   *  An addition is priced at its own block's candle. Without the block's
    *  time there is no such candle: asking for today's instead would cache
    *  today's price under the block's key, which never expires, and value
-   *  the deposit at it unflagged.
+   *  the addition at it unflagged.
    */
-  let computeDepositUsd;
+  let priceAdditions;
   let asked;
+  let updates;
 
   const botState = () => ({
     lifetimeHodlAmounts: {
       poolAddress: "0xPOOL",
-      deposits: [{ raw0: "1000000000000000000", raw1: "0", block: 555 }],
+      deposits: [
+        {
+          raw0: "1000000000000000000",
+          raw1: "0",
+          block: 555,
+          kind: "external",
+          txHash: "0xadd",
+        },
+      ],
     },
   });
   // No token addresses, so a missing price is not looked up at today's rate.
@@ -508,55 +436,14 @@ describe("computeDepositUsd — a deposit block with no readable time", () => {
 
   beforeEach(() => {
     asked = [];
+    updates = [];
+    _cachedHodlWrites = [];
     _historicalImpl = async (pool, ts, opts) => {
       asked.push({ pool, ts, block: opts.blockNumber });
       return { price0: 2, price1: 3 };
     };
     _installMocks();
-    ({ computeDepositUsd } = require("../src/bot/bot-hodl-scan"));
-  });
-
-  afterEach(() => {
-    _blockTsImpl = async () => 0;
-    _restoreMocks();
-  });
-
-  it("asks for no historical price when the block's time cannot be read", async () => {
-    _blockTsImpl = async () => 0;
-    const state = botState();
-    await computeDepositUsd(state, () => {}, POSITION, OPTS, "epoch-key");
-    assert.deepStrictEqual(asked, []);
-    assert.strictEqual(state.totalLifetimeDepositUsd, undefined);
-  });
-
-  it("prices the deposit at its own block's time when it can be read", async () => {
-    _blockTsImpl = async () => 1_700_000_000;
-    const state = botState();
-    await computeDepositUsd(state, () => {}, POSITION, OPTS, "epoch-key");
-    assert.deepStrictEqual(asked, [
-      { pool: "0xPOOL", ts: 1_700_000_000, block: 555 },
-    ]);
-    assert.strictEqual(state.totalLifetimeDepositUsd, 2);
-  });
-});
-
-describe("computeDepositUsd — a newer list saved while one is priced", () => {
-  /*-
-   *  A Compound Now's deposit count can save a newer deposit list while a
-   *  Lifetime scan prices the one it holds, and the other way round. The
-   *  total written is the standing list's: an older list's would leave
-   *  out what the newer one added, until the next pricing.
-   */
-  let computeDepositUsd;
-  const POSITION = { fee: 3000, tokenId: 7 };
-  const OPTS = { decimals0: 18, decimals1: 18 };
-  const ONE = "1000000000000000000";
-  const first = () => ({ raw0: ONE, raw1: "0", block: 555 });
-
-  beforeEach(() => {
-    _blockTsImpl = async () => 1_700_000_000;
-    _installMocks();
-    ({ computeDepositUsd } = require("../src/bot/bot-hodl-scan"));
+    ({ priceAdditions } = require("../src/bot/bot-hodl-scan"));
   });
 
   afterEach(() => {
@@ -565,39 +452,37 @@ describe("computeDepositUsd — a newer list saved while one is priced", () => {
     _restoreMocks();
   });
 
-  it("writes the total of the list standing when its pricing ends", async () => {
-    const entry = first();
-    const state = {
-      lifetimeHodlAmounts: { poolAddress: "0xPOOL", deposits: [entry] },
-    };
-    const blocks = [];
-    _historicalImpl = async (_pool, _ts, opts) => {
-      blocks.push(opts.blockNumber);
-      if (blocks.length === 1)
-        state.lifetimeHodlAmounts = {
-          ...state.lifetimeHodlAmounts,
-          deposits: [
-            entry,
-            { raw0: ONE, raw1: "0", block: 600, txHash: "0xd" },
-          ],
-        };
-      return { price0: 2, price1: 3 };
-    };
-    await computeDepositUsd(state, () => {}, POSITION, OPTS, "epoch-key");
-    assert.strictEqual(state.totalLifetimeDepositUsd, 4, "both coins, at $2");
-    assert.deepStrictEqual(blocks, [555, 600], "no price asked for twice");
+  it("asks for no historical price when the block's time cannot be read", async () => {
+    _blockTsImpl = async () => 0;
+    const state = botState();
+    await priceAdditions(state, (p) => updates.push(p), POSITION, OPTS, "k");
+    assert.deepStrictEqual(asked, []);
+    assert.equal(state.lifetimeHodlAmounts.deposits[0].usd, undefined);
   });
 
-  it("writes nothing once Reload cleared the results meanwhile", async () => {
-    const state = {
-      lifetimeHodlAmounts: { poolAddress: "0xPOOL", deposits: [first()] },
-      totalLifetimeDepositUsd: 0,
-    };
-    _historicalImpl = async () => {
-      state.lifetimeHodlAmounts = null;
-      return { price0: 2, price1: 3 };
-    };
-    await computeDepositUsd(state, () => {}, POSITION, OPTS, "epoch-key");
-    assert.strictEqual(state.totalLifetimeDepositUsd, 0);
+  it("prices each addition at its own block, and saves the list priced, in the epoch cache and the state", async () => {
+    _blockTsImpl = async () => 1_700_000_000;
+    const state = botState();
+    await priceAdditions(state, (p) => updates.push(p), POSITION, OPTS, "k");
+    assert.deepStrictEqual(asked, [
+      { pool: "0xPOOL", ts: 1_700_000_000, block: 555 },
+    ]);
+    assert.equal(state.lifetimeHodlAmounts.deposits[0].usd, 2);
+    assert.equal(_cachedHodlWrites.at(-1).hodl.deposits[0].usd, 2);
+    assert.deepStrictEqual(updates, [
+      { lifetimeHodlAmounts: state.lifetimeHodlAmounts },
+    ]);
+    assert.equal(
+      Object.hasOwn(state, "totalLifetimeDepositUsd"),
+      false,
+      "no total of its own",
+    );
+  });
+
+  it("does nothing while the results hold no addition", async () => {
+    const state = { lifetimeHodlAmounts: { deposits: [] } };
+    await priceAdditions(state, (p) => updates.push(p), POSITION, OPTS, "k");
+    assert.deepStrictEqual(updates, []);
+    assert.deepStrictEqual(_cachedHodlWrites, []);
   });
 });

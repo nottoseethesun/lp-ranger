@@ -20,16 +20,16 @@
  *      counter.
  *   2. **Every OTHER call slows down too.** A per-call schedule cannot
  *      do this: it restarts at its first delay for each caller, so under
- *      a sustained refusal each one rediscovers the limit from scratch.
- *      Measured on a 132-epoch rebuild: 239 retries, 131 of which gave
- *      up with no price. A figure that gave up is not a slow figure, it
- *      is a missing one — and an epoch whose price is unknown is
- *      withheld from the Per-Day table entirely.
+ *      a sustained refusal each one rediscovers the limit from scratch,
+ *      and on a long rebuild many give up with no price. A figure that
+ *      gave up is not a slow figure, it is a missing one — and an epoch
+ *      whose price is unknown is withheld from the Per-Day table
+ *      entirely.
  *
  * The second is why this module holds state. `streak` counts refusals
  * with no success between them, and the penalty doubles with it, so the
- * process as a whole backs off rather than 131 callers each waiting the
- * same insufficient ten seconds. Any success clears the streak, so an
+ * process as a whole backs off rather than each caller waiting the same
+ * insufficient ten seconds. Any success clears the streak, so an
  * isolated 429 costs nothing.
  *
  * State is keyed by SOURCE. GeckoTerminal refusing says nothing about
@@ -44,6 +44,7 @@
 "use strict";
 
 const { log } = require("../lib/log");
+const { replyForLog } = require("../lib/http-error-reply");
 const {
   priceServiceNumber,
   priceServiceNumbers,
@@ -196,7 +197,9 @@ function noteOk(source) {
  * @param {object} o
  * @param {string} o.source     Price-source name, e.g. "gecko".
  * @param {string} o.label      What is being fetched, for the log.
- * @param {() => Promise<{status: number}>} o.fetchOnce
+ * @param {() => Promise<{status: number, reply?: *}>} o.fetchOnce  One
+ *   request; its `reply`, with an error status, is what the service
+ *   answered, logged with each refusal.
  * @returns {Promise<{status: number}>} The final response.
  */
 async function retryOn429({ source, label, fetchOnce }) {
@@ -206,9 +209,10 @@ async function retryOn429({ source, label, fetchOnce }) {
     const delay = delays[i];
     note429(source, delay);
     log.warn(
-      "[price-backoff] %s %s 429 — retry %d/%d in %ds",
+      "[price-backoff] %s %s 429, its reply: %s — retry %d/%d in %ds",
       source,
       label,
+      replyForLog(res.reply),
       i + 1,
       delays.length,
       Math.round(delay / 1000),
@@ -218,10 +222,11 @@ async function retryOn429({ source, label, fetchOnce }) {
   }
   if (res.status === 429)
     log.warn(
-      "[price-backoff] %s %s still refusing after %d retries — giving up",
+      "[price-backoff] %s %s still refusing after %d retries, its reply: %s — giving up",
       source,
       label,
       delays.length,
+      replyForLog(res.reply),
     );
   else noteOk(source);
   return res;

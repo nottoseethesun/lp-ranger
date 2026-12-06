@@ -167,7 +167,7 @@ write only under `app-data/util/bookkeeping/`.
 | `src/lib/ask-password.js` | The prompt for the keys' password, which shows nothing of what is typed |
 | `src/lib/price-service-keys.js` | `openPriceServiceKeys`, which opens the saved keys as the server and the headless bot open them, and `pingPriceServiceKey`, which asks a service about its key |
 | `src/lib/price-service-rankings.js` | The services that give a price at a past moment, and each service's name in a message |
-| `src/bot/nft-move-rules.js` | The rules for which NFT event began a move, a rebalance's drain (`drainBefore`) and a compound's collect (`collectBeforeDeposit`), which the bot also applies for the Activity Log's figures; and `sameHex`, how two hashes or addresses are compared |
+| `src/bot/nft-move-rules.js` | The rule for which NFT event began a compound, its collect (`collectBeforeDeposit`), which the bot also applies for a Compound entry's Activity Log figures; `chainOrder`, the order of two events on the chain; and `sameHex`, how two hashes or addresses are compared. The rule for a rebalance's drain (`drainBefore`) is the report's own, in `coins-in-transactions-on-wallet/chain.js` |
 | `util/diagnostic/check-rpc-health.js` | `parseEndpoint`, which reads `--rpc-endpoint` |
 
 **What they write.** The report writes its csv to

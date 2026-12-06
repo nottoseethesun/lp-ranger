@@ -3,12 +3,12 @@
  * @description
  * `npm run build-and-start -- --help` answers, and does nothing else.
  *
- * It used to run the whole build first. npm appends everything after
- * `--` to the end of the script line, so `npm run build && node
- * server.js` became `npm run build && node server.js --help`: the build
- * ran to completion — rewriting the bundle, the generated content and
- * the cache-bust stamps — and only then did the server print its help.
- * Asking what a command does should not perform the command.
+ * npm appends everything after `--` to the end of the script line, so a
+ * script `npm run build && node server.js` would become
+ * `npm run build && node server.js --help`: the build would run to
+ * completion — rewriting the bundle, the generated content and the
+ * cache-bust stamps — before the server printed its help. Asking what a
+ * command does should not perform the command.
  *
  * A flag that has to be seen before the first step needs something in
  * front of both steps, which is `scripts/build-and-start.js`.

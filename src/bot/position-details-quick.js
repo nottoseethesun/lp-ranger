@@ -23,7 +23,6 @@ const { ilFigures } = require("./bot-pnl-il");
 const {
   savedNftCompoundedUsd,
   savedWalletCoinsPutIn,
-  savedFeesLeftUsd,
   savedDepositAdded,
 } = require("./position-details-compound");
 const { plusDeposits } = require("./counted-deposits");
@@ -32,64 +31,6 @@ const {
   getPositionConfig,
   saveConfig,
 } = require("../lib/bot-config-v2");
-
-const _ERC20_BAL_ABI = ["function balanceOf(address) view returns (uint256)"];
-
-/**
- * The wallet's balance of each of the position's pool's two coins, all of
- * which the unmanaged view counts as the position's: an unmanaged
- * position takes no part in the managed positions' division of a coin
- * their pools share (src/bot/wallet-coin-share.js).
- * @param {object} provider
- * @param {object} ethersLib
- * @param {object} position   { token0, token1 }
- * @param {object} ps         Pool state with decimals0, decimals1.
- * @param {number} price0
- * @param {number} price1
- * @param {string} walletAddr
- * @returns {Promise<{ usd: number, amount0: number, amount1: number }>}
- */
-async function _walletResiduals(
-  provider,
-  ethersLib,
-  position,
-  ps,
-  price0,
-  price1,
-  walletAddr,
-) {
-  const empty = { usd: 0, amount0: 0, amount1: 0 };
-  if (!walletAddr) return empty;
-  try {
-    const t0c = new ethersLib.Contract(
-      position.token0,
-      _ERC20_BAL_ABI,
-      provider,
-    );
-    const t1c = new ethersLib.Contract(
-      position.token1,
-      _ERC20_BAL_ABI,
-      provider,
-    );
-    const [wb0, wb1] = await Promise.all([
-      t0c.balanceOf(walletAddr),
-      t1c.balanceOf(walletAddr),
-    ]);
-    const share0 = Number(wb0) / 10 ** ps.decimals0;
-    const share1 = Number(wb1) / 10 ** ps.decimals1;
-    const usd0 = share0 * price0;
-    const usd1 = share1 * price1;
-    return {
-      usd: usd0 + usd1,
-      usd0,
-      usd1,
-      amount0: share0,
-      amount1: share1,
-    };
-  } catch (_) {
-    return empty;
-  }
-}
 
 /** Load or fetch + cache the HODL baseline for a position. */
 async function _resolveBaseline(
@@ -165,7 +106,14 @@ function _curHodl(baseline, putIn) {
   );
 }
 
-/** Compute current-epoch P&L from baseline + prices. */
+/**
+ * Compute current-epoch P&L from baseline + prices.
+ *
+ * An unmanaged position has no LP Position Accounting Ledger, so which of
+ * the wallet's coins are its own is not known: its Wallet Residual and
+ * its Fees Left Over, the fees its compounds left in the wallet, show a
+ * dash, and its Net P&L counts neither.
+ */
 function _currentPnl(
   baseline,
   value,
@@ -173,12 +121,9 @@ function _currentPnl(
   feesUsd,
   price0,
   price1,
-  residuals,
   compoundedUsd,
   putIn,
-  feesLeftUsd = 0,
 ) {
-  const rUsd = residuals?.usd || 0;
   const pgl = entryValue > 0 ? value - entryValue : null;
   /*-
    *  Through `ilFigures` (src/bot/bot-pnl-il.js), the one expression of the
@@ -188,14 +133,12 @@ function _currentPnl(
    *  coin in the wallet, and adding the wallet's coins its compounds took
    *  in since its mint to the coins it measures against.
    *
-   *  Only the current-NFT figure is asked for here; the lifetime one
-   *  needs a chain scan this fast path does not make, and
-   *  `computeLifetimeDetails` supplies it.
+   *  Only the current-NFT figure is asked for here: an unmanaged position
+   *  shows no Lifetime panel.
    */
   const il = baseline
     ? (ilFigures({
         lpValue: value,
-        residualValueUsd: rUsd,
         price0,
         price1,
         curHodl: _curHodl(baseline, putIn),
@@ -208,15 +151,12 @@ function _currentPnl(
     value,
     priceGainLoss: pgl,
     il,
-    /*- With the fees this NFT's compounds left in the wallet, earned but
-     *  outside Current Value, as the dashboard counts them for a managed
-     *  position (`_resolveKpiTotals`, src/client/web/js/dashboard-data-kpi.js). */
-    netPnl: entryValue > 0 ? (pgl || 0) + feesUsd + feesLeftUsd : null,
-    residualValueUsd: rUsd,
-    residualUsd0: residuals?.usd0 || 0,
-    residualUsd1: residuals?.usd1 || 0,
-    residualAmount0: residuals?.amount0 || 0,
-    residualAmount1: residuals?.amount1 || 0,
+    netPnl: entryValue > 0 ? (pgl || 0) + feesUsd : null,
+    residualValueUsd: null,
+    residualUsd0: null,
+    residualUsd1: null,
+    residualAmount0: null,
+    residualAmount1: null,
   };
 }
 
@@ -419,23 +359,6 @@ async function computeQuickDetails(
     resolved.typedIn || resolved.entryValue <= 0
       ? resolved.entryValue
       : resolved.entryValue + added.usd;
-  const residuals = await _walletResiduals(
-    provider,
-    ethersLib,
-    position,
-    ps,
-    price0,
-    price1,
-    body.walletAddress || "",
-  );
-  const feesLeftUsd = savedFeesLeftUsd(
-    diskConfig,
-    posKey,
-    position.tokenId,
-    ps,
-    price0,
-    price1,
-  );
   const cur = _currentPnl(
     baseline,
     value,
@@ -443,10 +366,8 @@ async function computeQuickDetails(
     feesUsd,
     price0,
     price1,
-    residuals,
     savedNftCompoundedUsd(diskConfig, posKey, position.tokenId, price0, price1),
     savedWalletCoinsPutIn(diskConfig, posKey, position.tokenId, ps),
-    feesLeftUsd,
   );
   const poolState = {
     tick: ps.tick,
@@ -492,5 +413,4 @@ module.exports = {
   _currentPnl,
   _applyPriceOverrides,
   _baselineSummary,
-  _walletResiduals,
 };

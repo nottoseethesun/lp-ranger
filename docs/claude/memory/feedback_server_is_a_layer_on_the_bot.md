@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: feedback
   originSessionId: b6a0b30e-9cd6-4560-a6cd-597053c26378
-  modified: 2026-11-24T06:01:42.500Z
+  modified: 2026-12-04T17:44:21.022Z
 ---
 
 LP Ranger's design keeps concerns apart. Running the bot is one concern,
@@ -80,7 +80,11 @@ only the server. Do not propose splitting it.
 
 **How to apply:** judge by use, not by kind: a logging module only the
 bot loads is the bot's. Check each export, not just the module, and
-follow a `src/lib/` importer to its own users. A part used by one of the
+follow a `src/lib/` importer to its own users. Run that check before the
+commit that adds or grows a `src/lib/` module, listing each export's
+users: the ledger files module (2026-12-03) went in with eight functions
+only the bot calls, and the user had to ask why an audit was showing
+them a misplaced module ([[feedback_audit_same_as_previous]]). A part used by one of the
 three and a `util/` tool may stay. My first pass put modules in `src/lib/`
 by kind (logging, generic) and left three bot-only modules and two
 server-only functions there; the user's rule caught them. Moving a figure

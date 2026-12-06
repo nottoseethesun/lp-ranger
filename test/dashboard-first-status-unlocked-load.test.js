@@ -11,7 +11,7 @@
  *   would be scanned by the dashboard as well as the bot
  *   (`pendingFetchStep`, src/client/web/js/dashboard-unmanaged.js).
  *
- *   The load's own lock check, finding the wallet unlocked, used to send
+ *   The load's own lock check, finding the wallet unlocked, must not send
  *   it at once, before any answer. Driven through the page's own poll,
  *   in a process of its own, so no answer is read before.
  */

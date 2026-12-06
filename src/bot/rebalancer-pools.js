@@ -111,9 +111,8 @@ async function _ensureAllowance(
   if (current >= requiredAmount) return 0n;
   /*-
    *  Every caller passes the saved setting or its shipped default. A
-   *  value saved by an older release, before the server checked it, can
-   *  still be on disk, so anything but a positive number approves the
-   *  amount itself.
+   *  value on disk that the server never checked can be anything, so
+   *  anything but a positive number approves the amount itself.
    */
   const m =
     typeof multiple === "number" && multiple > 0
@@ -480,9 +479,8 @@ async function removeLiquidity(
   });
   /*-
    *  The wallet's balance of both coins before the drain goes back with
-   *  the amounts collected. A rebalance's Activity Log figure caps the
-   *  deposit it sets aside at what the wallet held here, since a deposit
-   *  that was not in the wallet before the drain cannot be part of it.
+   *  the amounts collected: one of the readings the rebalance keeps for
+   *  its log (`_walletReadings`, src/bot/rebalancer-execute.js).
    */
   return {
     amount0,

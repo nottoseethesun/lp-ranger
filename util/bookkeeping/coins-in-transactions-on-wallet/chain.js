@@ -40,8 +40,8 @@ const {
   readBotConfigDefaults,
 } = require("../../../src/lib/bot-config-defaults");
 const {
-  drainBefore,
   collectBeforeDeposit,
+  chainOrder,
 } = require("../../../src/bot/nft-move-rules");
 
 /** bot-config-defaults.json as LP Ranger resolves it, overrides applied. */
@@ -178,11 +178,32 @@ function asMoveEvent(log) {
 }
 
 /**
- * The block of a rebalance's drain, by the rule in src/bot/nft-move-rules.js
- * (`drainBefore`): the latest `DecreaseLiquidity` of the replaced NFT at
- * or before the mint. Searched back to the block that NFT was minted in
- * when the event cache knows it, else across the spans a month of blocks
- * fills.
+ * The drain that began a rebalance: the old NFT's latest
+ * `DecreaseLiquidity` at or before the block of the new NFT's mint. LP
+ * Ranger drains an NFT whole, in one transaction that also collects, so
+ * its last `DecreaseLiquidity` is the drain, whether this rebalance sent
+ * it or an earlier attempt that stopped after it did. Two events in one
+ * block are ordered as LP Ranger orders an NFT's events (`chainOrder`,
+ * src/bot/nft-move-rules.js).
+ *
+ * @param {Array<{blockNumber: number, logIndex?: number}>} decreases  The
+ *   old NFT's `DecreaseLiquidity` events, in any order.
+ * @param {number} mintBlock  The block of the new NFT's mint.
+ * @returns {object|null}  That event, or null when the NFT has none at or
+ *   before the mint.
+ */
+function drainBefore(decreases, mintBlock) {
+  if (!Array.isArray(decreases)) return null;
+  const before = decreases.filter((e) => e.blockNumber <= mintBlock);
+  if (before.length === 0) return null;
+  return [...before].sort(chainOrder).at(-1);
+}
+
+/**
+ * The block of a rebalance's drain (`drainBefore`): the latest
+ * `DecreaseLiquidity` of the replaced NFT at or before the mint. Searched
+ * back to the block that NFT was minted in when the event cache knows it,
+ * else across the spans a month of blocks fills.
  *
  * @param {object} provider  A paced provider.
  * @param {{positionManager: string, nftId: string, mintBlock: number,
@@ -354,6 +375,7 @@ module.exports = {
   markRpcFailure,
   pacedProvider,
   nftLogsBefore,
+  drainBefore,
   drainBlockBefore,
   collectBlockBefore,
   walletTransactionsIn,

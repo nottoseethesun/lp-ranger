@@ -27,6 +27,7 @@ const {
   computeQuickDetails: _defaultComputeQuickDetails,
   computeLifetimeDetails: _defaultComputeLifetimeDetails,
 } = require("./position-details");
+const { detailsShowClosed } = require("../lib/details-show-closed");
 
 /** Whether a details request names its position fully. */
 function _namesPosition(body) {
@@ -65,7 +66,64 @@ function createPositionViews(deps) {
   }
 
   /**
-   * An unmanaged position's quick details.
+   * The position's key as the bot holds it now. A phase's reads take
+   * seconds, and a rebalance meanwhile can move the key, which would leave
+   * the key the request named pointing at a dead NFT; a state written
+   * under it would then make a phantom entry.
+   * @param {object} body  The request, its owner filled (`_fillOwner`).
+   * @returns {string}  The live composite key.
+   */
+  function _liveKeyOf(body) {
+    const pk = compositeKey(
+      config.CHAIN_NAME,
+      body.walletAddress,
+      body.contractAddress,
+      body.tokenId,
+    );
+    return resolveLiveKey(positionMgr, pk, (k) =>
+      getAllPositionBotStates().get(k),
+    );
+  }
+
+  /**
+   * Mark on a stopped position's bot state whether the page's read of its
+   * details has ended, the state created if there is none.
+   *
+   * A saved slot with status `stopped` and no bot state gets a terminal
+   * sync state in the status answer (`buildStatusPositions`,
+   * src/bot/build-status-positions.js), meant for a stopped position with
+   * nothing left to read. While the page reads one, that state would paint
+   * the Sync badge Synced over the page's own "Syncing…"
+   * (src/client/web/js/dashboard-unmanaged.js). Marked here, the slot is
+   * built from its bot state instead, so the badge reads Syncing until the
+   * read ends. Only a stopped slot is marked: a running position's loop
+   * owns the flag, and a position with no saved slot gets no terminal
+   * state, so it reads Syncing until phase two ends already.
+   * @param {object} body  The request, its owner filled (`_fillOwner`).
+   * @param {boolean} ended  Whether the read has ended.
+   */
+  function _markRead(body, ended) {
+    let pk;
+    try {
+      pk = _liveKeyOf(body);
+    } catch {
+      /*- A request whose wallet or position manager is no address names
+       *  no saved slot, so there is no stopped position to mark; the read
+       *  itself goes on, and fails as it would. */
+      return;
+    }
+    if (diskConfig.positions?.[pk]?.status !== "stopped") return;
+    const states = getAllPositionBotStates();
+    const s = states.get(pk) || {};
+    s.rebalanceScanComplete = ended;
+    if (!states.has(pk)) states.set(pk, s);
+  }
+
+  /**
+   * An unmanaged position's quick details. The page's read of the position
+   * starts here, and ends when phase two does, or here when the position
+   * turns out closed, since the page then shows its history and asks for
+   * no phase two (`detailsShowClosed`, src/lib/details-show-closed.js).
    * @param {object} body  `tokenId`, `token0`, `token1`, `fee`, and
    *   optionally `walletAddress` and `contractAddress`.
    * @returns {Promise<object>}  The result (src/server/bot-result.js).
@@ -85,13 +143,16 @@ function createPositionViews(deps) {
     try {
       const prov = sendTx.getManagedReadProvider();
       _fillOwner(body);
-      return await computeQuickDetails(
+      _markRead(body, false);
+      const result = await computeQuickDetails(
         prov,
         ethers,
         body,
         diskConfig,
         getPrivateKey(),
       );
+      if (detailsShowClosed(result)) _markRead(body, true);
+      return result;
     } catch (err) {
       log.error("[bot] Position details error:", err.message);
       return { ok: false, reason: "failed", error: err.message };
@@ -175,29 +236,20 @@ function createPositionViews(deps) {
         body,
         diskConfig,
       );
-      // Mark scan complete in the position's state so the poll cycle
-      // reports it — same path as managed positions.  This is the ONLY
-      // way the dashboard detects "Synced" (no separate client flag).
-      const pk = compositeKey(
-        config.CHAIN_NAME,
-        body.walletAddress,
-        body.contractAddress,
-        body.tokenId,
-      );
-      /*- Resolve to the LIVE composite key.  computeLifetimeDetails
-       *  awaits multi-second on-chain event scans; during that window
-       *  a parallel rebalance can migrate the key, leaving the stale
-       *  `pk` pointing at a dead tokenId.  _syncLifetimeState would
-       *  then create or update a phantom bot-state entry under that
-       *  stale key (because `if (!states.has(pk)) states.set(pk, s)`
-       *  inside it creates the entry on first access). */
-      const livePk = resolveLiveKey(positionMgr, pk, (k) =>
-        getAllPositionBotStates().get(k),
-      );
-      _syncLifetimeState(livePk, result);
+      /*- Mark scan complete in the position's state so the poll cycle
+       *  reports it — same path as managed positions.  This is the ONLY
+       *  way the dashboard detects "Synced" (no separate client flag).
+       *  Resolved to the LIVE key once the reads are done
+       *  (`_liveKeyOf`), since `_syncLifetimeState` creates an entry on
+       *  first access. */
+      _syncLifetimeState(_liveKeyOf(body), result);
       return result;
     } catch (err) {
       log.error("[bot] Lifetime details error:", err.message);
+      /*- A failed phase two ends the read as well: nothing more is
+       *  coming, and a stopped position's badge must not stay on
+       *  Syncing for good. */
+      _markRead(body, true);
       return { ok: false, reason: "failed", error: err.message };
     }
   }

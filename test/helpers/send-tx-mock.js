@@ -18,7 +18,7 @@
  *   - `resetSendTx()`     — call in `afterEach` to clear module state.
  *   - `withPopulate(fn, populated)` — wrap an existing test mock fn so
  *     it exposes `.populateTransaction(args)` for the new sendTx flow
- *     while keeping the original direct-call shape for legacy code.
+ *     while keeping the direct-call shape for code that calls it directly.
  *   - `POPULATED`         — default `{to, data, gasLimit}` populated TX.
  */
 

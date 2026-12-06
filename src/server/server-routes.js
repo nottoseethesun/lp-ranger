@@ -575,9 +575,8 @@ function createRouteHandlers(deps) {
    * or has failed, each failure logged, so a caller that waits for it,
    * as the launch, the unlock and the import do before the bot takes the
    * key, starts no position until Telegram and the price services' keys
-   * are set up or their decrypt has failed (the user's ruling,
-   * 2026-11-25: "In finance, reliability is more important than
-   * responsiveness"). The price services' keys are opened as every
+   * are set up or their decrypt has failed: in finance, reliability comes
+   * before responsiveness. The price services' keys are opened as every
    * program opens them (`openPriceServiceKeys`,
    * src/lib/price-service-keys.js).
    * @param {string} password  The wallet's password.

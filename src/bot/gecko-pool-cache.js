@@ -38,6 +38,7 @@
 "use strict";
 
 const { log } = require("../lib/log");
+const { replyForLog } = require("../lib/http-error-reply");
 const { tellFileProblem } = require("../lib/file-problem");
 const config = require("../lib/config");
 const { retryOn429 } = require("./price-source-backoff");
@@ -77,13 +78,15 @@ function _key(poolAddress) {
  * Perform a single pool-info HTTP request: to GeckoTerminal, or with the
  * operator's key to CoinGecko's own api, each at its pace
  * (./coingecko-request.js).
- * Returns `{ ok: boolean, status: number, baseAddr: string|null }`.
+ * Returns `{ ok: boolean, status: number, baseAddr: string|null }`, and
+ * with an error status the service's `reply`, for the log.
  */
 async function _fetchPoolInfoOnce(network, poolAddress) {
   const r = await coinGeckoPoolsRequest(
     `/networks/${network}/pools/${poolAddress}`,
   );
-  if (!r.ok) return { ok: false, status: r.status, baseAddr: null };
+  if (!r.ok)
+    return { ok: false, status: r.status, baseAddr: null, reply: r.body };
   const baseId = r.body?.data?.relationships?.base_token?.data?.id || "";
   const baseAddr = baseId.split("_").pop().toLowerCase() || null;
   return { ok: true, status: r.status, baseAddr };
@@ -107,13 +110,18 @@ async function _fetchPoolInfoOnce(network, poolAddress) {
  * is every call.
  *
  * @param {string} label            What is being looked up, for the log.
- * @param {() => Promise<{ok: boolean, status: number}>} fetchOnce
+ * @param {() => Promise<{ok: boolean, status: number, reply?: *}>} fetchOnce
  * @returns {Promise<object>} The final response, ok or not.
  */
 async function _with429Retry(label, fetchOnce) {
   const res = await retryOn429({ source: "gecko", label, fetchOnce });
   if (!res.ok)
-    log.warn("[gecko-pool-cache] %s status=%d (final)", label, res.status);
+    log.warn(
+      "[gecko-pool-cache] %s status=%d, its reply: %s (final)",
+      label,
+      res.status,
+      replyForLog(res.reply),
+    );
   return res;
 }
 
@@ -243,12 +251,15 @@ function _sideOf(pool, tokenAddress) {
   return null;
 }
 
-/** One GeckoTerminal token-pools request. Returns `{ok, status, pools}`. */
+/**
+ * One GeckoTerminal token-pools request. Returns `{ok, status, pools}`,
+ * and with an error status the service's `reply`, for the log.
+ */
 async function _fetchTokenPoolsOnce(network, tokenAddress) {
   const r = await coinGeckoPoolsRequest(
     `/networks/${network}/tokens/${tokenAddress.toLowerCase()}/pools`,
   );
-  if (!r.ok) return { ok: false, status: r.status, pools: [] };
+  if (!r.ok) return { ok: false, status: r.status, pools: [], reply: r.body };
   const pools = (r.body?.data || []).map((p) => ({
     address: p?.attributes?.address || "",
     name: p?.attributes?.name || "",

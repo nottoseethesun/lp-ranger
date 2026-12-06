@@ -8,9 +8,9 @@
  * shared by every path that records a charge.
  *
  * `_handleSwapError` is covered by test/aggregator-nonce-settlement.test.js,
- * which drives all three of its answers rather than the one revert case that
- * used to live here — it is a decision about nonce ownership, not a pure
- * helper, and its outcomes only make sense beside each other.
+ * which drives all three of its answers — it is a decision about nonce
+ * ownership, not a pure helper, and its outcomes only make sense beside
+ * each other.
  *
  * The chain's gas limit multiple and its gas for a quote that names none
  * are an operator's own here, 1.25 and 280000, not the 2 and 300000 that

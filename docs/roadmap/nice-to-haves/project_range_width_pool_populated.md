@@ -91,9 +91,6 @@ because of that other LP).
 
 ## Related
 
-- Session that surfaced this design (2026-07-18): the discussion that
-  led to renaming the misnamed "Range Width" input to "Price Range
-  Extension" also produced this concept as a future feature. See the
-  Manual section "Price Range Extension, Range Width, and Position
-  Offset" and the circle-i on the Price Range Extension input for
-  the user-facing framing.
+- See the Manual section "Price Range Extension, Range Width, and
+  Position Offset" and the circle-i on the Price Range Extension input
+  for the user-facing framing.

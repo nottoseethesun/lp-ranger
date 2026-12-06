@@ -27,6 +27,13 @@
  *   (`dashboard-rebalance-log.js`), what started it included, the same
  *   as the live check's.
  *
+ *   The pass draws only the position on screen, so each entry is filed
+ *   under that position's pool: the pool key its status names, or, for a
+ *   status that names none, as an unmanaged position's does when the
+ *   browser's rebalance cache gives it entries, the pool on screen
+ *   (`_filedUnder`). The Activity Log's "Current Pair Only" box shows
+ *   entries by it (`dashboard-activity-filter.js`).
+ *
  *   Extracted from `dashboard-data.js` for line-count compliance.
  */
 
@@ -38,9 +45,23 @@ import {
   compoundFigures,
   canDrawPositionEntries,
 } from "./dashboard-activity-figures.js";
+import { activityPoolInView } from "./dashboard-activity-filter.js";
 
 let _rebalanceHistoryPopulated = false;
 let _compoundHistoryPopulated = false;
+
+/**
+ * The state the pass's entries are drawn and filed with: the position's
+ * own, with the pool on screen as its pool key when it names none.
+ * @param {object} data  Flattened `/api/status` response for the active
+ *   position.
+ * @returns {object}
+ */
+function _filedUnder(data) {
+  if (typeof data.poolKey === "string" && data.poolKey !== "") return data;
+  const pool = activityPoolInView();
+  return pool === null ? data : { ...data, poolKey: pool };
+}
 
 /** Reset both latches — called on position-switch and wallet-switch. */
 export function resetPopulateHistoryFlags() {
@@ -64,6 +85,7 @@ export function populateRebalanceHistoryOnce(data, posLabel) {
   if (data.running && data.rebalanceScanComplete !== true) return;
   _rebalanceHistoryPopulated = true;
   const ctx = posLabel ? "\n" + posLabel : "";
+  const st = _filedUnder(data);
   const _s = [...data.rebalanceEvents].sort(
     (a, b) => a.timestamp - b.timestamp,
   );
@@ -76,7 +98,7 @@ export function populateRebalanceHistoryOnce(data, posLabel) {
       detail,
       when,
       ev.txHash,
-      rebalanceFigures(ev, data),
+      rebalanceFigures(ev, st),
     );
   }
 }
@@ -100,6 +122,7 @@ export function populateCompoundHistoryOnce(data, posLabel, fallbackTokenId) {
   if (data.running && data.lifetimeScanComplete !== true) return;
   _compoundHistoryPopulated = true;
   const ctx = posLabel ? "\n" + posLabel : "";
+  const st = _filedUnder(data);
   const _s = [...data.compoundHistory].sort(
     (a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime(),
   );
@@ -113,7 +136,7 @@ export function populateCompoundHistoryOnce(data, posLabel, fallbackTokenId) {
       entry.detail,
       entry.when,
       entry.txHash,
-      compoundFigures(ev, data),
+      compoundFigures(ev, st),
     );
   }
 }

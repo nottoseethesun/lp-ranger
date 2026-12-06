@@ -3,13 +3,15 @@
 /**
  * @file test/position-details-current-deposit.test.js
  * @description An unmanaged position's Current panel counts its deposit
- *   and its Net P&L as the dashboard does for a managed one
- *   (`computeQuickDetails`, src/bot/position-details-quick.js): Initial
- *   Deposit for This LP is the minted coins with the wallet's coins its
- *   compounds took in beyond their fees, each at its compound's prices
+ *   as the dashboard does for a managed one (`computeQuickDetails`,
+ *   src/bot/position-details-quick.js): Initial Deposit for This LP is the
+ *   minted coins with the wallet's coins its compounds took in beyond
+ *   their fees, each at its compound's prices
  *   (src/bot/current-lp-deposit.js), from the compound list the bot saved
- *   while it managed the position, and Net P&L adds the fees those
- *   compounds left in the wallet.
+ *   while it managed the position. Its Net P&L counts no fees those
+ *   compounds left in the wallet: without the LP Position Accounting
+ *   Ledger a managed position has, which of them later left the position
+ *   is not known, so its Fees Left Over shows a dash.
  *
  *   The pool and its prices are stubbed, as in
  *   test/position-details-saved-override.test.js: token0 at $1, token1 at
@@ -130,24 +132,24 @@ const details = (saved) =>
   );
 
 describe("an unmanaged position's Current deposit and Net P&L", () => {
-  it("count the wallet's coins its compounds took in, and the fees they left in the wallet", async () => {
+  it("count the wallet's coins its compounds took in, and not the fees they left in the wallet", async () => {
     const d = await details({
       hodlBaseline: BASELINE,
       compoundHistory: [COMPOUND],
     });
     assert.equal(d.entryValue, 100 + 6, "$100 minted, 3 coins at $2");
     assert.equal(d.priceGainLoss, 30 - 106);
-    assert.equal(d.netPnl, 30 - 106 + 5, "with 2.5 of token1 at $2 left");
+    assert.equal(d.netPnl, 30 - 106, "the 2.5 of token1 left counts for none");
   });
 
-  it("take a figure the operator typed in whole, the fees left still added", async () => {
+  it("take a figure the operator typed in whole", async () => {
     const d = await details({
       hodlBaseline: BASELINE,
       compoundHistory: [COMPOUND],
       initialDepositUsd: 50,
     });
     assert.equal(d.entryValue, 50);
-    assert.equal(d.netPnl, 30 - 50 + 5);
+    assert.equal(d.netPnl, 30 - 50);
   });
 
   it("count liquidity another wallet added to the NFT, from the pool's deposit list the bot's scans saved", async () => {
@@ -189,7 +191,7 @@ describe("an unmanaged position's Current deposit and Net P&L", () => {
         compoundHistory: [COMPOUND],
       });
       assert.equal(d.entryValue, 100 + 6 + 9, "and $9 another wallet added");
-      assert.equal(d.netPnl, 30 - 115 + 5);
+      assert.equal(d.netPnl, 30 - 115);
     } finally {
       setCachedLifetimeHodl(pool, null);
     }

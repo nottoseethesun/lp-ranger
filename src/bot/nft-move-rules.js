@@ -4,30 +4,31 @@
  * @file src/bot/nft-move-rules.js
  * @module nft-move-rules
  * @description
- * Which of an NFT's events began a move. A move is a rebalance or a
- * compound, and each sends its transactions in a set order: a rebalance
- * drains the old NFT, swaps, and mints a new one; a compound collects an
- * NFT's fees, may swap, and deposits them back into the same NFT. The
- * position manager's events for an NFT (`IncreaseLiquidity`,
- * `DecreaseLiquidity` and `Collect`, each naming the NFT) are enough to
- * find the transaction a move began with, given the one it ended with.
+ * Which of an NFT's events began a compound. A compound sends its
+ * transactions in a set order: it collects an NFT's fees, may swap, and
+ * deposits them back into the same NFT. The position manager's events
+ * for an NFT (`IncreaseLiquidity` and `Collect`, each naming the NFT) are
+ * enough to find the transaction a compound began with, given the one it
+ * ended with.
  *
- * Two rules answer that, and two parts of the app need them. The bot
- * applies them to the NFT events its lifetime scan has already read, to
- * work out each Activity Log entry's figures; the bookkeeping report in
- * `util/bookkeeping` applies them to the logs it searches the chain for.
- * Keeping the rules here gives both one definition.
+ * One rule answers that, and two programs need it. The bot applies it to
+ * the NFT events its lifetime scan has already read, to work out a
+ * Compound entry's Activity Log figures; the bookkeeping report in
+ * `util/bookkeeping` applies it to the logs it searches the chain for.
+ * Keeping the rule here gives both one definition, with the order of two
+ * events on the chain and the comparison of two hashes, which both use
+ * too.
  *
- * - **A rebalance's drain** is the old NFT's latest `DecreaseLiquidity`
- *   at or before the new NFT's mint. LP Ranger drains an NFT whole, in
- *   one transaction that also collects, so its last `DecreaseLiquidity`
- *   is the drain, whether this rebalance sent it or an earlier attempt
- *   that failed after it did.
  * - **A compound's collect** is the event just before its deposit,
  *   provided that event is a `Collect` within one span of log blocks.
  *   When the event just before is another deposit, or there is none in
  *   the span, nothing was collected for this deposit: the coins came
  *   from the owner, not from fees.
+ *
+ * The rule for a rebalance's drain is the bookkeeping report's alone
+ * (`drainBefore`, util/bookkeeping/coins-in-transactions-on-wallet/chain.js):
+ * a Rebalance entry's figures come from the position's LP Position
+ * Accounting Ledger, which needs no such search.
  *
  * The module reads nothing itself. Each event is a plain object with
  * `blockNumber`, `txHash` and, when the caller knows it, `logIndex`, its
@@ -69,23 +70,6 @@ function sameHex(a, b) {
     typeof b === "string" &&
     a.toLowerCase() === b.toLowerCase()
   );
-}
-
-/**
- * The drain that began a rebalance: the old NFT's latest
- * `DecreaseLiquidity` at or before the block of the new NFT's mint.
- *
- * @param {Array<{blockNumber: number, logIndex?: number}>} decreases  The
- *   old NFT's `DecreaseLiquidity` events, in any order.
- * @param {number} mintBlock  The block of the new NFT's mint.
- * @returns {object|null}  That event, or null when the NFT has none at or
- *   before the mint.
- */
-function drainBefore(decreases, mintBlock) {
-  if (!Array.isArray(decreases)) return null;
-  const before = decreases.filter((e) => e.blockNumber <= mintBlock);
-  if (before.length === 0) return null;
-  return [...before].sort(chainOrder).at(-1);
 }
 
 /**
@@ -143,7 +127,6 @@ function collectBeforeDeposit(events, deposit, span) {
 }
 
 module.exports = {
-  drainBefore,
   collectBeforeDeposit,
   chainOrder,
   sameHex,

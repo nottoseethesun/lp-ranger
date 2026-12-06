@@ -9,8 +9,8 @@
  * (`priceVolatile`, step 6c of src/bot/rebalancer.js), with the old position
  * already emptied and its coins swapped in the wallet.
  *
- * The bot does not try again on its own, the user's ruling (2026-10-23):
- * a rebalance made at the price then would lock in impermanent loss the
+ * The bot does not try again on its own: a rebalance made at the price
+ * then would lock in impermanent loss the
  * owner has not weighed. It holds the position for the owner instead
  * (`rebalancePaused`, with the advice as `rebalanceError`), which the
  * dashboard shows as a yellow warning (src/client/web/js/dashboard-alerts.js), and

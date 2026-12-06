@@ -11,6 +11,7 @@
 
 "use strict";
 const { log } = require("../lib/log");
+const { replyForLog } = require("../lib/http-error-reply");
 const ethers = require("ethers");
 const config = require("../lib/config");
 const rpcRequestManager = require("./rpc-request-manager");
@@ -190,9 +191,10 @@ async function _sendWaitingOutRateLimits(url, send, method, params) {
       if (!_is429(err) || i >= delays.length) throw err;
       _note429(url, delays[i]);
       log.warn(
-        "[rpc-429] %s refused %s — waiting %ds (retry %d/%d)",
+        "[rpc-429] %s refused %s, its reply: %s — waiting %ds (retry %d/%d)",
         url,
         method,
+        replyForLog(err.info?.responseBody),
         Math.round(delays[i] / 1000),
         i + 1,
         delays.length,

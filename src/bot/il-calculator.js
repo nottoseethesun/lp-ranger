@@ -78,12 +78,13 @@ function estimateLiveValue(entryValue, priceRatio, ilFactor = 0.38) {
  *
  * Negative = loss vs holding, positive = gain vs holding.
  *
- * `residualValueUsd` is the current pool-scoped wallet residual in USD
- * (the "Wallet Residual (Pool)" figure surfaced in the dashboard's
- * Lifetime panel): the position's part of the wallet's balance of its
- * pool's two coins (src/bot/wallet-coin-share.js), such as a rebalance's
- * leftovers or a deposit still waiting, which the next rebalance mints
- * into the position.  Crediting it to the LP side counts the coins the
+ * `residualValueUsd` is the position's Wallet Residual in USD (the
+ * "Wallet Residual (Pool)" figure surfaced in the dashboard's Lifetime
+ * panel): the position's own coins in the wallet, from its LP Position
+ * Accounting Ledger (src/bot/lp-position-accounting-ledger-figures.js),
+ * such as a rebalance's leftovers, which the next rebalance mints into
+ * the position. A deposit still waiting is no position's, so in no
+ * Wallet Residual.  Crediting it to the LP side counts the coins the
  * position has in the wallet, which matters on low-liquidity pairs whose
  * rebalance swaps leave material residuals, and little on high-liquidity
  * pairs whose swaps absorb everything. The Lifetime IL/G passes it; the
@@ -91,13 +92,10 @@ function estimateLiveValue(entryValue, priceRatio, ilFactor = 0.38) {
  * Current IL/G, since they compare only the coins the NFT was minted with
  * and those put into it since (src/bot/bot-pnl-il.js).
  *
- * Per the user's "simple a vs b" mandate, the initial-mint residual is
- * NOT subtracted here.  Accepted edge case: the coins the first mint left
- * in the wallet are never counted as put in, so the Lifetime IL/G shows
- * about +$X, their value at today's prices: first as Wallet Residual
- * credit, and, once a rebalance mints them into the position, inside its
- * LP value.  The dashboard surfaces the initial residual as a separate
- * Lifetime panel line item so users can see it.
+ * The comparison is a simple "a vs b". Both sides come from one read of
+ * the position's ledger, so they balance: a coin is credited to the LP
+ * side only once it is the position's, and then it is among the coins
+ * put in too.
  *
  * @param {object} opts
  * @param {number} opts.lpValue        Current LP position value (USD).

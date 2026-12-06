@@ -384,7 +384,7 @@
             "description": "Config saved. An answer to a request that named a position names it too: positionKey is the key the request named, and livePositionKey the key the values were saved under when a rebalance had moved it, so a dashboard that has moved to another position since it asked can keep the answer off its screen."
           },
           "400": {
-            "description": "Missing or invalid positionKey for position-specific keys, or a dashboard-settable value outside its range. The route takes settings only: the bot's own records (hodlBaseline, residuals, compoundHistory and the rest) are not saved through it. The two refusals are told apart by the response's invalidValueForKey field, which names the setting whose value was refused and is absent on a malformed request. Values are refused, never corrected, and nothing in the request is applied. Each setting's rule is in src/lib/config-bounds.js and its range in setting-bounds.json; null clears a setting rather than being checked. Names the position as the 200 does."
+            "description": "Missing or invalid positionKey for position-specific keys, or a dashboard-settable value outside its range. The route takes settings only: the bot's own records (hodlBaseline, compoundHistory and the rest) are not saved through it. The two refusals are told apart by the response's invalidValueForKey field, which names the setting whose value was refused and is absent on a malformed request. Values are refused, never corrected, and nothing in the request is applied. Each setting's rule is in src/lib/config-bounds.js and its range in setting-bounds.json; null clears a setting rather than being checked. Names the position as the 200 does."
           }
         }
       }
@@ -2099,7 +2099,7 @@
       "post": {
         "summary": "Re-value a position at freshly fetched prices",
         "tags": ["Positions"],
-        "description": "Asks the position's next lifetime scan to rebuild every stored dollar figure at freshly fetched prices: Fees Compounded, the lifetime deposit, and the HODL baseline's entry value. The token amounts behind them are re-read from the chain but never re-derived from the pool's history, which is what makes this cheaper than a reload. Nothing is deleted: each figure is overwritten once its replacement exists, so a scan that fails leaves the old figure in place. Only a managed position has a running bot loop to pick the re-scan up, so an unmanaged one is rejected with 409 \"not-managed\" rather than silently doing nothing.",
+        "description": "Asks the position's next lifetime scan to rebuild stored dollar figures at freshly fetched prices: Fees Compounded, the additions another wallet paid for in the lifetime deposit, the HODL baseline's entry value, and each amount of the position's LP Position Accounting Ledger, which make up the rest of the lifetime deposit, each at its own block. The token amounts behind them are re-read from the chain but never re-derived from the pool's history, which is what makes this cheaper than a reload. Nothing is deleted: each figure is overwritten once its replacement exists, so a scan that fails leaves the old figure in place. Only a managed position has a running bot loop to pick the re-scan up, so an unmanaged one is rejected with 409 \"not-managed\" rather than silently doing nothing.",
         "requestBody": {
           "required": true,
           "content": {

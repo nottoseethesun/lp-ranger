@@ -153,7 +153,6 @@ describe("Current panel composition", () => {
       "pnlFeesLeft",
       "pnlGas",
       "pnlPrice",
-      "pnlRealized",
       "curProfit",
       "curIL",
     ]
@@ -166,11 +165,9 @@ describe("Current panel composition", () => {
 
   it("shows unclaimed fees and counts compounded exactly once in Profit", () => {
     /*-
-     *  The shipped defect, at the site it was visible. `liveEpoch.fees`
-     *  is unclaimed + compounded (pnl-tracker.js builds it that way), so
-     *  rendering it as Fees Earned and then adding Fees Compounded
-     *  charged the compounded figure to Profit twice. On a real position
-     *  that was $40.76 of a reported $79.78.
+     *  `liveEpoch.fees` is unclaimed + compounded (pnl-tracker.js builds
+     *  it that way), so rendering it as Fees Earned and then adding Fees
+     *  Compounded would charge the compounded figure to Profit twice.
      *
      *  Profit = Fees Earned + Fees Compounded - Gas +/- IL/G
      *         = 0.27 + 40.76 - 0.28 + (-1.72) = 39.03
@@ -181,12 +178,12 @@ describe("Current panel composition", () => {
           liveEpoch: { fees: 41.03, gas: 0 },
           currentFeesUsd: 0.27,
           currentCompoundedUsd: 40.76,
+          currentFeesLeftUsd: 0,
           currentGasUsd: 0.28,
           currentValue: 3143.94,
           totalIL: -1.72,
         },
       },
-      0,
       0,
     );
     assert.equal(usd("pnlFees"), 0.27, "Fees Earned is unclaimed only");
@@ -194,11 +191,10 @@ describe("Current panel composition", () => {
     assert.equal(usd("curProfit"), 39.03, "compounded counted once");
   });
 
-  it("leaves Net P&L unchanged by the fix", () => {
-    /*- The old form reached the same total as unclaimed + compounded -
-     *  compounded. Only the decomposition changed, so a shift here would
-     *  mean the fix moved a number it had no business moving.
-     *  total = (currentValue - deposit) + unclaimed + realized
+  it("leaves Net P&L unmoved by the decomposition", () => {
+    /*- unclaimed + compounded - compounded gives the same total. The
+     *  decomposition must not move it.
+     *  total = (currentValue - deposit) + unclaimed + fees left over
      *        = (3143.94 - 3000) + 0.27 + 0 = 144.21 */
     kpi._applySnapshotKpis(
       {
@@ -206,13 +202,13 @@ describe("Current panel composition", () => {
           liveEpoch: { fees: 41.03, gas: 0 },
           currentFeesUsd: 0.27,
           currentCompoundedUsd: 40.76,
+          currentFeesLeftUsd: 0,
           currentGasUsd: 0.28,
           currentValue: 3143.94,
           totalIL: -1.72,
         },
       },
       3000,
-      0,
     );
     const bd = kpi.getCurBreakdown();
     assert.equal(Number(bd.total.toFixed(2)), 144.21, "Net P&L must not move");
@@ -221,15 +217,15 @@ describe("Current panel composition", () => {
 
   it("adds the fees a compound left in the wallet to Profit and to Net P&L, on their own line", () => {
     /*-
-     *  The user, 2026-10-23: "The Compound knows the total of coins so of
-     *  course, that should show up in Current." They are in neither fee
+     *  A compound knows the total of its coins, so they show in Current.
+     *  They are in neither fee
      *  row nor the IL/G, which counts no coin in the wallet, and outside
      *  Current Value, so Net P&L adds them too: once a later compound
      *  sweeps them in, Initial Deposit for This LP counts them among the
      *  wallet's coins it took (src/bot/current-lp-deposit.js), so they
      *  still count once.
      *  Profit = 0.27 + 40.76 + 5.00 - 0.28 + (-1.72) = 44.03
-     *  Net P&L = (3143.94 - 3000) + 0.27 + 0 + 5.00 = 149.21
+     *  Net P&L = (3143.94 - 3000) + 0.27 + 5.00 = 149.21
      */
     const snap = {
       liveEpoch: { fees: 41.03, gas: 0 },
@@ -240,7 +236,7 @@ describe("Current panel composition", () => {
       currentValue: 3143.94,
       totalIL: -1.72,
     };
-    kpi._applySnapshotKpis({ pnlSnapshot: snap }, 3000, 0);
+    kpi._applySnapshotKpis({ pnlSnapshot: snap }, 3000);
     assert.equal(usd("pnlFeesLeft"), 5);
     assert.equal(usd("pnlCompounded"), 40.76, "Fees Compounded unchanged");
     assert.equal(usd("curProfit"), 44.03);
@@ -253,12 +249,37 @@ describe("Current panel composition", () => {
     kpi._applySnapshotKpis(
       { pnlSnapshot: { currentFeesUsd: 0.27, currentFeesLeftUsd: 0 } },
       0,
-      0,
     );
     assert.equal(
       document.getElementById("pnlFeesLeft").textContent.includes("—"),
       true,
     );
+  });
+
+  it("shows no Fees Left Over, no Profit and no Net P&L while the position's ledger is behind", () => {
+    /*- The server sends null when the NFT's compounds left fees and no
+     *  current ledger says what of them left since: no figure counts
+     *  them as zero. */
+    kpi._applySnapshotKpis(
+      {
+        pnlSnapshot: {
+          liveEpoch: { fees: 41.03, gas: 0 },
+          currentFeesUsd: 0.27,
+          currentCompoundedUsd: 40.76,
+          currentFeesLeftUsd: null,
+          currentGasUsd: 0.28,
+          currentValue: 3143.94,
+          totalIL: -1.72,
+        },
+      },
+      3000,
+    );
+    const dash = (id) => document.getElementById(id).textContent.includes("—");
+    assert.equal(dash("pnlFeesLeft"), true);
+    assert.equal(dash("curProfit"), true);
+    const bd = kpi.getCurBreakdown();
+    assert.equal(bd.total, null, "no Net P&L in the dialog");
+    assert.equal(bd.feesLeft, null);
   });
 });
 
@@ -292,10 +313,15 @@ describe("the Current panel's Initial Deposit for This LP", () => {
   });
 
   it("keeps those coins out of Net P&L, and adds the fees left in the wallet", () => {
-    // (3600 - 3500) + 0.50 unclaimed + 0 realized + 5.00 left = 105.50
+    // (3600 - 3500) + 0.50 unclaimed + 5.00 left = 105.50
     const t = kpi._resolveKpiTotals(status());
     assert.equal(t.curDep, 3500);
     assert.equal(Number(t.curTotal.toFixed(2)), 105.5);
+  });
+
+  it("gives no Net P&L while the fees left in the wallet are not known", () => {
+    const t = kpi._resolveKpiTotals(status({ currentFeesLeftUsd: null }));
+    assert.equal(t.curTotal, null);
   });
 
   it("adds them to the minted coins at the prices when the bot started, where the mint's are missing", () => {
@@ -313,9 +339,9 @@ describe("the Current panel's Initial Deposit for This LP", () => {
 
 describe("an unmanaged position's Profit", () => {
   /*-
-   *  The user, 2026-10-23: "An Unmanaged Position should not show any
-   *  Profit figure, because it simply can never have the required info."
-   *  Profit needs LP Ranger's record of each compound, kept only while
+   *  An unmanaged position shows no Profit figure: it can never have the
+   *  information. Profit needs LP Ranger's record of each compound, kept
+   *  only while
    *  LP Ranger manages the position.
    */
   let kpi;
@@ -338,7 +364,6 @@ describe("an unmanaged position's Profit", () => {
       "kpiPnl",
       "curProfit",
       "curIL",
-      "pnlRealized",
     ]
       .map((id) => '<div id="' + id + '"></div>')
       .join("");
@@ -397,7 +422,6 @@ describe("Lifetime Net P&L", () => {
       currentFeesUsd: 0,
       totalGas: 0,
       residualValueUsd: 0,
-      initialResidualUsd: 0,
       ...over,
     },
   });
@@ -414,5 +438,84 @@ describe("Lifetime Net P&L", () => {
   it("still adds the fees not yet compounded, which Current Value lacks", () => {
     const t = kpi._resolveKpiTotals(snapshot({ currentFeesUsd: 20 }));
     assert.equal(t.ltTotal, 170);
+  });
+
+  it("is none while the position's ledger is behind, so its Wallet Residual is not known", () => {
+    const t = kpi._resolveKpiTotals(snapshot({ residualValueUsd: null }));
+    assert.equal(t.ltTotal, null);
+    assert.equal(t.ltResidual, null, "the Wallet Residual row shows a dash");
+    assert.equal(t.ltPriceChange, 150, "Price Change is still known");
+  });
+
+  it("is none, with no Price Change, while Total Lifetime Deposit is not known", () => {
+    const t = kpi._resolveKpiTotals(snapshot({ totalLifetimeDeposit: null }));
+    assert.equal(t.ltDep, null);
+    assert.equal(t.ltPriceChange, null);
+    assert.equal(t.ltTotal, null);
+  });
+});
+
+describe("the Lifetime IL/G card", () => {
+  let kpi;
+
+  before(async () => {
+    kpi = await import("../src/client/web/js/dashboard-data-kpi.js");
+  });
+
+  beforeEach(() => {
+    document.body.innerHTML = ["netIL", "netILPct", "netILApr"]
+      .map((id) => '<div id="' + id + '"></div>')
+      .join("");
+  });
+
+  it("shows a dash while there is no Lifetime IL/G, never the Current one, and clears its percentages", () => {
+    document.getElementById("netILPct").textContent = "+1.00%";
+    document.getElementById("netILApr").textContent = "APR 2.00%";
+    const il = kpi._updateIL({ pnlSnapshot: { totalIL: -12 } }, 1000);
+    assert.equal(il, null);
+    assert.equal(
+      document.getElementById("netIL").textContent.trim().charAt(0),
+      "—",
+    );
+    assert.equal(document.getElementById("netILPct").textContent, "");
+    assert.equal(document.getElementById("netILApr").textContent, "—");
+  });
+
+  it("shows the Lifetime IL/G when there is one", () => {
+    const il = kpi._updateIL(
+      { pnlSnapshot: { lifetimeIL: -5, totalIL: -12 } },
+      1000,
+    );
+    assert.equal(il, -5);
+  });
+});
+
+describe("lifetimeNetPnl", () => {
+  let lifetimeNetPnl;
+
+  before(async () => {
+    ({ lifetimeNetPnl } =
+      await import("../src/client/web/js/dashboard-data-kpi-lifetime.js"));
+  });
+
+  const parts = (over) => ({
+    priceChange: 100,
+    currentFees: 5,
+    gas: 1,
+    residual: 10,
+    ...over,
+  });
+
+  it("adds the Price Change, the unclaimed fees and the Wallet Residual, less the gas", () => {
+    assert.equal(lifetimeNetPnl(parts({})), 100 + 5 - 1 + 10);
+  });
+
+  it("is none while the Price Change or the Wallet Residual is not known", () => {
+    assert.equal(lifetimeNetPnl(parts({ priceChange: null })), null);
+    assert.equal(lifetimeNetPnl(parts({ residual: null })), null);
+  });
+
+  it("counts a Wallet Residual of nothing as nothing, not as not known", () => {
+    assert.equal(lifetimeNetPnl(parts({ residual: 0 })), 100 + 5 - 1);
   });
 });

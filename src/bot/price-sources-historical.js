@@ -9,7 +9,7 @@
  *
  * LP Ranger knows the moment of a transaction, so what it wants is the
  * price at that minute, and anything coarser only when no service has
- * that. A lookup therefore goes in three steps, and within each step it
+ * that. A lookup therefore goes in four steps, and within each step it
  * asks the services in the operator's order (`pastPriceOrder`,
  * ./price-order.js), stopping at the first price above zero:
  *
@@ -26,6 +26,18 @@
  *    record, when it is within six hours of the moment.
  * 3. The day's closing price, only when no service has an estimate: the
  *    close of the pool's day candle.
+ * 4. The last-known price, only when no service has a price of the
+ *    moment's day: the close of the pool's newest day candle before the
+ *    moment, of the last day it traded. A pool's price moves only with a
+ *    trade, so that is the price it still held at the moment, valued in
+ *    dollars as of that day. A figure needs a price, as a Rebalance
+ *    entry's in the Activity Log does, and this is the last one known. A
+ *    pool that never traded before the moment gives none; a position's
+ *    first deposit then has Edit Initial Deposit.
+ *
+ * The day candle is asked for once per lookup, for each side of each
+ * pool it reads, and the third step and the fourth read that one answer
+ * (`dayCandle`).
  *
  * A service has a part in a step only where the table below gives it
  * one. A service is asked only where the chain has an id for it; Moralis
@@ -46,8 +58,14 @@
 const { log } = require("../lib/log");
 const { MORALIS_API } = require("../lib/price-service-urls");
 const { _moralisKey } = require("./price-sources-current");
-const { noteKeyAnswer } = require("./price-key-rest");
-const { candleCloseAt } = require("./gecko-candles");
+const { noteKeyAnswer, isKeyRefusal } = require("./price-key-rest");
+const { readErrorReply, replyForLog } = require("../lib/http-error-reply");
+const {
+  candleCloseAt,
+  readCandleAt,
+  closeOfMomentsDay,
+  lastKnownClose,
+} = require("./gecko-candles");
 const { listedCoinPriceNear } = require("./coingecko-listed-history");
 const {
   defiLlamaRecordsNear,
@@ -63,7 +81,12 @@ const { pastPriceOrder } = require("./price-order");
 const { formatToken } = require("./price-source-cascade");
 
 /** The steps of a lookup, in the order they are taken. */
-const _STEPS = Object.freeze(["atTheMinute", "estimate", "dayClose"]);
+const _STEPS = Object.freeze([
+  "atTheMinute",
+  "estimate",
+  "dayClose",
+  "lastKnown",
+]);
 
 /** No price for either token of a pair. */
 const _NEITHER = Object.freeze({ p0: 0, p1: 0 });
@@ -94,6 +117,25 @@ function _once(lookup) {
   };
 }
 
+/**
+ * A lookup's day candle of one side of one pool, asked for at most once
+ * however many steps read it: the day's close reads it, and the
+ * last-known price reads the same answer.
+ *
+ * @param {number} ts  Unix seconds of the moment.
+ * @param {string} network  GeckoTerminal's id for the chain.
+ * @returns {(pool: string, side: string) => Promise<object>}
+ */
+function _dayCandleOnce(ts, network) {
+  const answers = new Map();
+  return (pool, side) => {
+    const key = `${pool} ${side}`;
+    if (!answers.has(key))
+      answers.set(key, readCandleAt(pool, ts, side, network, "day"));
+    return answers.get(key);
+  };
+}
+
 // ── Moralis (at the block) ──────────────────────────────────────────────────
 
 /**
@@ -120,8 +162,20 @@ async function _fetchMoralisHistorical(tokenAddress, blockNumber, chain) {
       // A redirect to another address would carry the key there.
       redirect: "error",
     });
-    noteKeyAnswer("moralis", res.status);
-    if (!res.ok) return 0;
+    const reply = res.ok ? null : await readErrorReply(res);
+    noteKeyAnswer("moralis", res.status, reply);
+    if (!res.ok) {
+      // A refusal of the key is logged as its rest begins.
+      if (!isKeyRefusal(res.status))
+        log.warn(
+          "[price-fetcher] Moralis historical price of %s at block %s status=%d, its reply: %s",
+          formatToken(tokenAddress),
+          blockNumber,
+          res.status,
+          replyForLog(reply, [apiKey]),
+        );
+      return 0;
+    }
     const json = await res.json();
     const price = Number(json?.usdPrice ?? 0);
     return Number.isFinite(price) && price > 0 ? price : 0;
@@ -177,7 +231,7 @@ async function _moralisToken(ask) {
 // ── CoinGecko, through GeckoTerminal (a pool's candles) ─────────────────────
 
 /**
- * The close of one candle size for each token of a pair still needed.
+ * The close a candle reader gives for each token of a pair still needed.
  *
  * GeckoTerminal prices a pool's base token or its quote token, and its
  * base/quote ordering is NOT guaranteed to match a Uniswap v3 pool's
@@ -191,19 +245,15 @@ async function _moralisToken(ask) {
  * taken from the candles at all. Guessing would be right for most pools
  * and would swap the two prices for the rest, and a historical price is
  * cached with no expiry, so a wrong one would stand until Re-scan Prices.
+ *
+ * @param {object} ask  The lookup's ask.
+ * @param {Function} closeOf  `(ask, pool, side) => Promise<number>`.
  */
-async function _candlePair(ask, timeframe) {
+async function _candlePair(ask, closeOf) {
   const orientation = await ask.orientation();
   if (orientation === null) return _NEITHER;
   const flipped = orientation === "flipped";
-  const close = (side) =>
-    candleCloseAt(
-      ask.poolAddr,
-      ask.ts,
-      side,
-      ask.ids.geckoTerminalNetwork,
-      timeframe,
-    );
+  const close = (side) => closeOf(ask, ask.poolAddr, side);
   return {
     p0: ask.need0 ? await close(flipped ? "quote" : "base") : 0,
     p1: ask.need1 ? await close(flipped ? "base" : "quote") : 0,
@@ -211,30 +261,56 @@ async function _candlePair(ask, timeframe) {
 }
 
 /**
- * The close of one candle size for one token, read from the pool
+ * The close a candle reader gives for one token, read from the pool
  * GeckoTerminal ranks best for it, on the side of that pool the token is
  * on (`getBestPoolForToken`, ./gecko-pool-cache.js). `ask.bestPool` gives
  * the pool, asked once per lookup.
+ *
+ * @param {object} ask  The lookup's ask.
+ * @param {Function} closeOf  `(ask, pool, side) => Promise<number>`.
  */
-async function _candleToken(ask, timeframe) {
+async function _candleToken(ask, closeOf) {
   const best = await ask.bestPool();
   if (best === null) return 0;
-  return candleCloseAt(
-    best.pool,
-    ask.ts,
-    best.side,
-    ask.ids.geckoTerminalNetwork,
-    timeframe,
-  );
+  return closeOf(ask, best.pool, best.side);
 }
 
-/** One candle size as a part of a lookup: its name, and how it is asked. */
-function _candlePart(timeframe, what) {
+/**
+ * A candle size's close of the moment's own day, read by a request of
+ * its own.
+ *
+ * @param {'hour'|'minute'} timeframe
+ * @returns {Function}  `(ask, pool, side) => Promise<number>`.
+ */
+function _sizeClose(timeframe) {
+  return (ask, pool, side) =>
+    candleCloseAt(pool, ask.ts, side, ask.ids.geckoTerminalNetwork, timeframe);
+}
+
+/** The day's close: the lookup's day candle, when of the moment's day. */
+async function _dayClose(ask, pool, side) {
+  const candle = await ask.dayCandle(pool, side);
+  return closeOfMomentsDay(candle, ask.ts, "day", pool);
+}
+
+/** The last-known price: the lookup's day candle, of whatever day. */
+async function _lastKnown(ask, pool, side) {
+  return lastKnownClose(await ask.dayCandle(pool, side), ask.ts, pool);
+}
+
+/**
+ * A pool's candles as a part of a lookup: its name, and how it is asked.
+ *
+ * @param {Function} closeOf  `(ask, pool, side) => Promise<number>`.
+ * @param {string} what  The words a log line names the answer with.
+ * @returns {object}
+ */
+function _candlePart(closeOf, what) {
   return Object.freeze({
     what,
     covers: (ids) => _covers(ids.geckoTerminalNetwork),
-    pair: (ask) => _candlePair(ask, timeframe),
-    token: (ask) => _candleToken(ask, timeframe),
+    pair: (ask) => _candlePair(ask, closeOf),
+    token: (ask) => _candleToken(ask, closeOf),
   });
 }
 
@@ -329,16 +405,25 @@ function _llamaPart(window, what) {
 const _SERVICES = Object.freeze({
   coingecko: Object.freeze({
     atTheMinute: [
-      _candlePart("minute", "GeckoTerminal, the pool's minute candle"),
+      _candlePart(
+        _sizeClose("minute"),
+        "GeckoTerminal, the pool's minute candle",
+      ),
     ],
     estimate: [
-      _candlePart("hour", "GeckoTerminal, the pool's hour candle"),
+      _candlePart(_sizeClose("hour"), "GeckoTerminal, the pool's hour candle"),
       _LISTED_PART,
     ],
     dayClose: [
       _candlePart(
-        "day",
+        _dayClose,
         "GeckoTerminal, the pool's day candle, the day's close",
+      ),
+    ],
+    lastKnown: [
+      _candlePart(
+        _lastKnown,
+        "GeckoTerminal, the pool's last-known price, the close of the last day it traded",
       ),
     ],
   }),
@@ -418,8 +503,8 @@ function _logUnpriced(o, p0, p1) {
 /**
  * What the parts of a pair lookup share: what was asked, and each lookup
  * a service needs first, made at most once however many parts read it:
- * the pool's orientation at GeckoTerminal, and DefiLlama's records for
- * the tokens the caller wants a price of.
+ * the pool's orientation at GeckoTerminal, its day candles, and
+ * DefiLlama's records for the tokens the caller wants a price of.
  *
  * @param {object} o  What `historicalPairPrices` was asked.
  * @param {boolean} wanted0  Whether token0's price is wanted.
@@ -444,6 +529,7 @@ function _pairAsk(o, wanted0, wanted1) {
         );
       return orientation;
     }),
+    dayCandle: _dayCandleOnce(o.ts, o.ids.geckoTerminalNetwork),
     llamaRecords: _llamaRecords(
       o.ids.defiLlamaChain,
       [wanted0 ? o.t0 : undefined, wanted1 ? o.t1 : undefined],
@@ -522,6 +608,7 @@ async function historicalTokenPrice(o) {
       flushGeckoPoolCache();
       return best;
     }),
+    dayCandle: _dayCandleOnce(o.ts, o.ids.geckoTerminalNetwork),
     llamaRecords: _llamaRecords(o.ids.defiLlamaChain, [o.token], o.ts),
   };
   for (const part of _partsInOrder(o.ids)) {

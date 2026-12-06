@@ -12,7 +12,9 @@
  * src/bot/position-history-mint.js, src/bot/pool-creation-block.js,
  * src/bot/lp-position-cache.js), which a full disk or a process killed
  * mid-write would otherwise leave cut short, for the next start to stop
- * on; and today's rebalance counts (src/bot/pool-daily-counts-file.js).
+ * on; today's rebalance counts (src/bot/pool-daily-counts-file.js); and
+ * each position's LP Position Accounting Ledger
+ * (src/bot/lp-position-accounting-ledger-writes.js).
  * The text goes first into a folder of its own, which `fs.mkdtempSync`
  * makes beside the file. Node asks the operating system for it, which
  * adds six random characters to the name and creates the folder in the

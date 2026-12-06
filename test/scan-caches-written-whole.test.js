@@ -7,7 +7,7 @@
  *   short leaves the last copy whole: a cache cut short could not be read,
  *   and a file LP Ranger cannot read stops it (src/lib/file-problem.js).
  *   The diagnostic log and the rebalance log are not caches, and stay
- *   written in place (the user's rulings, 2026-11-27).
+ *   written in place.
  *
  *   The caches a test can drive without the chain are driven: a write
  *   that lands part of its text and then fails, as on a full disk, leaves

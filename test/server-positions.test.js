@@ -115,10 +115,10 @@ describe("createPerPositionBotState", () => {
     assert.deepStrictEqual(state.hodlBaseline, { amount0: "10" });
   });
 
-  it("restores residuals from saved config", () => {
+  it("restores no running tally of the wallet's coins: the position's ledger gives its Wallet Residual", () => {
     const saved = { residuals: { token0: 5 } };
     const state = createPerPositionBotState({}, saved);
-    assert.deepStrictEqual(state.residuals, { token0: 5 });
+    assert.strictEqual(state.residuals, undefined);
   });
 
   it("restores the compounded coins from saved config", () => {
@@ -446,11 +446,9 @@ describe("createPositionRoutes", () => {
     });
 
     it("rolls back disk config when startPosition throws", async () => {
-      // Regression: prior behavior wrote `status=running` BEFORE the
-      // bot loop validated the position.  An RPC failure during
-      // detect left a phantom managed entry on disk that the dashboard
-      // showed as "Being Actively Managed" forever.  See
-      // PR fix-no-nft-found-error.
+      // Manage saves `status=running` first; when the start then fails,
+      // the undo puts the slot back on disk, so no phantom managed entry
+      // stays for the dashboard to show as "Being Actively Managed".
       const dc = makeDiskConfig();
       const deps = makeRouteDeps({
         diskConfig: dc,
@@ -491,7 +489,9 @@ describe("createPositionRoutes", () => {
       const cfg = require("../src/lib/config");
       const stoppedKey = `pulsechain-${WALLET}-${cfg.POSITION_MANAGER}-77`;
       const dc = makeDiskConfig({
-        positions: { [stoppedKey]: { status: "stopped", residuals: { x: 1 } } },
+        positions: {
+          [stoppedKey]: { status: "stopped", compoundedAmount0: 2 },
+        },
       });
       const deps = makeRouteDeps({
         diskConfig: dc,
@@ -509,8 +509,8 @@ describe("createPositionRoutes", () => {
       await routes["POST /api/position/manage"]({}, res);
       assert.strictEqual(res._status, 500);
       assert.strictEqual(dc.positions[stoppedKey].status, "stopped");
-      // Existing config (residuals) survived
-      assert.deepStrictEqual(dc.positions[stoppedKey].residuals, { x: 1 });
+      // An existing record survived
+      assert.strictEqual(dc.positions[stoppedKey].compoundedAmount0, 2);
     });
 
     it("returns alreadyRunning for duplicate position", async () => {
@@ -527,9 +527,9 @@ describe("createPositionRoutes", () => {
       assert.strictEqual(res._body.alreadyRunning, true);
     });
 
-    // ── Stale-key race regression tests ────────────────────────────────
+    // ── Stale-key race tests ───────────────────────────────────────────
 
-    /*- Stale-key race regression tests live in a dedicated file
+    /*- Stale-key race tests live in a dedicated file
      *  (`test/server-positions-stale-key-races.test.js`) — keeps this
      *  file under the 500-line cap. */
   });

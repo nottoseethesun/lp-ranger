@@ -13,11 +13,20 @@
 
 "use strict";
 
+const fs = require("fs");
+const path = require("path");
+const { getAddress } = require("ethers");
 const { log } = require("../lib/log");
 const { Mutex } = require("async-mutex");
 const config = require("../lib/config");
 const { scanRebalanceHistory, buildCacheKey } = require("./event-scanner");
-const { createCacheStore, eventCachePath } = require("../lib/cache-store");
+const {
+  createCacheStore,
+  eventCachePath,
+  walletScopeKey,
+} = require("../lib/cache-store");
+const { scanCacheDir } = require("../lib/scan-cache-dir");
+const { tellFileProblem } = require("../lib/file-problem");
 const { readBotConfigDefaults } = require("../lib/bot-config-defaults");
 const { poolKey } = require("../lib/pool-key");
 const {
@@ -437,6 +446,73 @@ async function updateCachedEvents(position, wallet, finished) {
   }
 }
 
+/**
+ * The pool's history as its event cache holds it for one wallet, or null
+ * when it holds none: what the pool's scans have found. Read without the
+ * pool's lock, since every write replaces the file whole, and read only:
+ * an expired history counts as none and stays where it is.
+ *
+ * @param {{token0: string, token1: string, fee: number}} position  The
+ *   pool's pair and fee.
+ * @param {string} wallet  The wallet.
+ * @returns {object|null}  `events`, `lastBlock` and the first-mint fields
+ *   the scanner writes (src/bot/event-scanner.js).
+ */
+function cachedPoolHistory(position, wallet) {
+  const key = _eventCacheKey(position, wallet);
+  const found = _eventCacheFor(position, wallet)
+    .entries()
+    .find(([k]) => k === key);
+  return found === undefined ? null : found[1];
+}
+
+/**
+ * Every pool's history the wallet's event caches hold on the active chain,
+ * each with its pair and fee as the entry's own key names them in full.
+ * A cache file's name gives the wallet and the coins in short, so the
+ * files are found by name and each entry kept by its key. Read only.
+ *
+ * @param {string} wallet  The wallet.
+ * @returns {Array<{token0: string, token1: string, fee: number,
+ *   history: object}>}  The coins as EIP-55 addresses.
+ */
+function walletPoolHistories(wallet) {
+  const dir = scanCacheDir();
+  const prefix = `event-cache-${walletScopeKey({
+    blockchain: config.CHAIN_NAME,
+    factory: config.POSITION_MANAGER,
+    wallet,
+  })}-`;
+  const base = `${buildCacheKey(wallet, config.POSITION_MANAGER)}:`;
+  let names;
+  try {
+    names = fs.readdirSync(dir);
+  } catch (err) {
+    if (err.code === "ENOENT") return [];
+    tellFileProblem({ doing: "read", file: dir, err });
+    throw err;
+  }
+  const out = [];
+  for (const name of names) {
+    if (!name.startsWith(prefix) || !name.endsWith(".json")) continue;
+    const store = createCacheStore({
+      filePath: path.join(dir, name),
+      defaultTtlMs: _EVENT_CACHE_TTL_MS,
+    });
+    for (const [key, history] of store.entries()) {
+      if (!key.startsWith(base)) continue;
+      const [token0, token1, fee] = key.slice(base.length).split("-");
+      out.push({
+        token0: getAddress(token0),
+        token1: getAddress(token1),
+        fee: Number(fee),
+        history,
+      });
+    }
+  }
+  return out;
+}
+
 module.exports = {
   scanPoolHistory,
   getPoolScanLock,
@@ -444,10 +520,12 @@ module.exports = {
   clearPoolCache,
   appendToPoolCache,
   updateCachedEvents,
+  cachedPoolHistory,
+  walletPoolHistories,
   /*- Test-only window onto the module-private `_recentScans` Map so the
-   *  regression test for appendToPoolCache's cache-invalidation
-   *  behaviour can seed and inspect entries without going through a
-   *  full mocked scanPoolHistory run.  Mirrors the test-only-export
+   *  test of appendToPoolCache's cache-invalidation behaviour can seed
+   *  and inspect entries without going through a full mocked
+   *  scanPoolHistory run.  Mirrors the test-only-export
    *  pattern used by `_withTimestamp` / `_setSinkForTests` in
    *  `src/lib/log.js`. */
   _recentScansForTests: _recentScans,

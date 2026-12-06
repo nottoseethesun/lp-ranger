@@ -49,7 +49,7 @@ describe("halting every position at once, as a Clear and an import do", () => {
     /*-
      *  A Clear and an import are refused while a rebalance or compound
      *  is under way, so a check still running is only reading: they
-     *  wait for nothing (the user's design, 2026-11-27).
+     *  wait for nothing.
      */
     const mgr = makeMgr();
     const held = heldStart();

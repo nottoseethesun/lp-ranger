@@ -5,8 +5,25 @@
  */
 
 import { g, cloneTpl } from "./dashboard-helpers.js";
+import { log } from "./dashboard-log.js";
+import { readErrorReply, replyForLog } from "../../../lib/http-error-reply.js";
 
 const _GH_API = "https://api.github.com/repos/nottoseethesun/lp-ranger";
+
+/**
+ * Log an error GitHub answered with, and its reply, which says why (a
+ * rate limit, most often).
+ * @param {string} what  What was asked.
+ * @param {Response} res  The answer.
+ */
+async function _logRefusal(what, res) {
+  log.warn(
+    "[lp-ranger] [update-check] GitHub answered %s with HTTP %d, its reply: %s",
+    what,
+    res.status,
+    replyForLog(await readErrorReply(res)),
+  );
+}
 
 /**
  * Compare two semver-ish version strings (e.g. "2.0.1" vs "2.1.0").
@@ -55,6 +72,7 @@ export async function checkForUpdate() {
   try {
     const relRes = await fetch(_GH_API + "/releases/latest");
     if (!relRes.ok) {
+      await _logRefusal("the latest release", relRes);
       row.textContent = "";
       return;
     }
@@ -107,7 +125,10 @@ async function _isLatestNewer({
 }) {
   if (haveCommit) {
     const tagRes = await fetch(_GH_API + "/commits/" + tag);
-    if (!tagRes.ok) return null;
+    if (!tagRes.ok) {
+      await _logRefusal("the release's commit", tagRes);
+      return null;
+    }
     const tagCommit = await tagRes.json();
     const tagDate = tagCommit.commit?.committer?.date;
     if (!tagDate) return null;

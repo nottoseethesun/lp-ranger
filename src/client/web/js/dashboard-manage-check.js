@@ -20,6 +20,7 @@
  */
 
 import { log } from "./dashboard-log.js";
+import { readErrorReply, replyForLog } from "../../../lib/http-error-reply.js";
 import { compositeKey } from "./dashboard-helpers.js";
 import { activeChainId } from "./dashboard-chain.js";
 import { setPositionManaged } from "./dashboard-positions-store.js";
@@ -55,15 +56,16 @@ export async function checkManagedOnSwitch(active) {
     const res = await fetch(
       "/api/is-position-managed?key=" + encodeURIComponent(key),
     );
-    const body = await res.json();
-    if (res.ok && typeof body.managed === "boolean") {
+    // An error's reply is read as text, so one that is not JSON is logged too.
+    const body = res.ok ? await res.json() : await readErrorReply(res);
+    if (res.ok && typeof body?.managed === "boolean") {
       setPositionManaged(active.tokenId, body.managed);
     } else {
       log.warn(
-        "[lp-ranger] [manage] the server gave no answer to whether #%s is managed: HTTP %d %s",
+        "[lp-ranger] [manage] the server gave no answer to whether #%s is managed: HTTP %d, its reply: %s",
         active.tokenId,
         res.status,
-        body.error ?? "",
+        replyForLog(body),
       );
     }
   } catch (err) {

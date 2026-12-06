@@ -2,8 +2,8 @@
  * @file test/token-symbols.test.js
  * @description Tests that token symbols are never displayed as raw contract
  * addresses.  Covers the scan → store → display pipeline and guards against
- * regressions where `token0Symbol` / `token1Symbol` are missing or fall back
- * to full `0x…` addresses.
+ * a `token0Symbol` / `token1Symbol` that is missing or falls back to a full
+ * `0x…` address.
  *
  * Run with: npm test
  */
@@ -182,7 +182,7 @@ describe("token-symbols — bot activePosition lacks symbols", () => {
     const symbol = bp.token0Symbol || bp.token0 || "";
     assert.ok(
       looksLikeAddress(symbol),
-      "fallback to bp.token0 produces a raw address — this is the bug pattern",
+      "fallback to bp.token0 produces a raw address, the pattern guarded against",
     );
   });
 });

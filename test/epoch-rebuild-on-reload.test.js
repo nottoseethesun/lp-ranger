@@ -224,8 +224,8 @@ describe("reconstructEpochs — forced rebuild after a reload", () => {
   });
 
   it("rebuilds from chain when forced, despite a complete history", async () => {
-    /*- The regression: 132 held vs 132 on chain short-circuited, so a
-     *  corrected fee derivation could never reach an existing install. */
+    /*- 132 held vs 132 on chain must not short-circuit, or a corrected
+     *  fee derivation can never reach an existing install. */
     reset();
     const tracker = mockTracker([{ id: 1 }, { id: 2 }]);
     const st = botState({ _needsEpochRebuild: true });

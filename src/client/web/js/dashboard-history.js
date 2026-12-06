@@ -276,9 +276,9 @@ function _setRebPagBtns(page, totalPages) {
   if (first) first.disabled = prevDis;
   if (next) next.disabled = nextDis;
   if (last) last.disabled = nextDis;
-  /*- Diagnostic: catch the stuck-Next bug where label says "Page 1 of 6"
-      but Next is disabled. If page+1 == 1 and totalPages > 1, Next must
-      be enabled; any mismatch means state diverged somewhere upstream. */
+  /*- Diagnostic: if page+1 == 1 and totalPages > 1, Next must be
+      enabled; a disabled Next beside a label such as "Page 1 of 6" means
+      state diverged somewhere upstream. */
   if (page + 1 === 1 && totalPages > 1 && nextDis) {
     log.warn(
       "[lp-ranger] [reb-pag] stuck-Next detected: page=%d totalPages=%d",

@@ -91,7 +91,6 @@ describe("the rebalance-succeeded alert", () => {
       [LOG]: { appendLog: () => {} },
       [RECORDER]: {
         _closePnlEpoch: async () => {},
-        _recordResidual: () => {},
         _applyRebalanceResult: () => {},
       },
       [PNL]: { fetchTokenPrices: async () => ({ price0: 1, price1: 1 }) },
@@ -109,17 +108,17 @@ describe("the rebalance-succeeded alert", () => {
 
 describe("the Activity Log figures of a successful rebalance", () => {
   /*-
-   *  The wallet held 1,100 and 50 after the drain and 600 and 545 before
-   *  the mint: at $1 each, the swaps cost $5 of the $1,145 left.
+   *  What the rebalance read of the wallet: before the drain, after it,
+   *  and before the mint. It goes into the rebalance log. The entry's
+   *  figures come from the position's ledger, at the scan that follows.
    */
   const READINGS = Object.freeze({
     beforeDrain: { amount0: 100, amount1: 50 },
     afterDrain: { amount0: 1100, amount1: 50 },
     beforeMint: { amount0: 600, amount1: 545 },
   });
-  const PCT = ((1145 - 1150) / 1145) * 100;
 
-  it("are stored before the rebalance log is written, and handed on", async () => {
+  it("are left for the scan that follows: the record is marked before the rebalance log is written, and handed on", async () => {
     const logged = [];
     const applied = [];
     const { _executeAndRecord } = loadCycleWith({
@@ -133,32 +132,30 @@ describe("the Activity Log figures of a successful rebalance", () => {
           gasCostWei: 0n,
           walletReadings: READINGS,
         }),
-        // The prices fetched after the mint, with none for token0.
         enrichResultUsd: async (result) => {
-          result.token0UsdPrice = 0;
+          result.token0UsdPrice = 1;
           result.token1UsdPrice = 1;
         },
       },
       [LOG]: { appendLog: (result) => logged.push(structuredClone(result)) },
       [RECORDER]: {
         _closePnlEpoch: async () => {},
-        _recordResidual: () => {},
         _applyRebalanceResult: (_deps, result) => applied.push(result),
       },
       [PNL]: { fetchTokenPrices: async () => ({ price0: 1, price1: 1 }) },
       [TELEGRAM]: { notify: () => {} },
     });
-    // The operator's own price for token0 stands in, as on the panels.
-    const out = await _executeAndRecord(cycleDeps({ priceOverride0: 1 }), {});
+    const out = await _executeAndRecord(cycleDeps(), {});
     assert.equal(out.rebalanced, true);
     // The log entry, the bot's event, and the event cache's entry.
     for (const record of [logged[0], applied[0], out]) {
-      assert.deepEqual(record.walletReadings, READINGS);
-      assert.ok(
-        Math.abs(record.historical.impermanentLossGainPct - PCT) < 1e-9,
-        JSON.stringify(record.historical),
-      );
       assert.equal(record.figuresDue, true);
+      assert.equal("historical" in record, false);
     }
+    // The log keeps what the rebalance read of the wallet, and its prices.
+    assert.deepEqual(logged[0].walletReadings, READINGS);
+    assert.equal(logged[0].token0UsdPrice, 1);
+    // The answer the event records are made from carries no readings.
+    assert.equal("walletReadings" in out, false);
   });
 });

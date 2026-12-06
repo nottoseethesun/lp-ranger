@@ -71,12 +71,11 @@ function createPositionManager(opts) {
 
   /*- Shared wallet singleton — app-wide, one chain + one wallet at a
    *  time.  All managed positions sign through the SAME NonceManager so
-   *  per-position counters cannot drift against each other (the root
-   *  cause of the 2026-04-24 "nonce too low" storm on #159064 after
-   *  #159065's rebalance bumped the chain nonce ~16 positions ahead of
-   *  #159064's stale per-position NonceManager counter).  The
-   *  rebalance-lock serialises TX submission, so a shared NonceManager
-   *  is race-free.  First call wins; subsequent calls return the cached
+   *  per-position counters cannot drift against each other: one
+   *  position's rebalance moves the chain's nonce ahead of every other
+   *  position's counter, and their next sends fail as "nonce too low".
+   *  The rebalance-lock serialises TX submission, so a shared
+   *  NonceManager is race-free.  First call wins; subsequent calls return the cached
    *  {provider, signer, address}. */
   let _sharedPromise = null;
   async function getSharedSigner(signerOpts) {
@@ -96,8 +95,7 @@ function createPositionManager(opts) {
        *  When no endpoint answers, the signer is made all the same: it
        *  and its nonce counter need no endpoint until the first read or
        *  send, which the failover carries to one that answers. So no
-       *  position is left to sign through a counter of its own (the
-       *  user's ruling, 2026-11-25).
+       *  position is left to sign through a counter of its own.
        */
       sendTx.init({ urls: config.RPC_URLS }, ethersLib);
       try {

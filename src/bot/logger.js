@@ -1,7 +1,7 @@
 /**
  * @file logger.js
  * @description Per-log-line formatting helpers (`emojiId`, `abbrAddr`,
- *   `logCtx`).  The actual colorization + console wrapping was folded
+ *   `logCtx`, `scanLogCtx`).  The actual colorization + console wrapping was folded
  *   into `src/lib/log.js` so the opt-in `log.*` chain handles every
  *   cross-cutting concern (timestamp, color, sink injection) in one
  *   place — see Core Essentials in `docs/claude/CLAUDE-BEST-PRACTICES.md`.
@@ -67,4 +67,22 @@ function logCtx(opts) {
   return `${chain} ${wallet} ${factory} #${tokenId} ${emoji} ${s0}/${s1}`;
 }
 
-module.exports = { emojiId, abbrAddr, logCtx };
+/**
+ * Build a logging-context bundle (symbols + tokenId + emoji) for a
+ * position's scan log lines.
+ *
+ * @param {object} position  Live position.
+ * @returns {{t0Sym: string, t1Sym: string, tokenIdStr: string,
+ *   tokenEmoji: string}}
+ */
+function scanLogCtx(position) {
+  const tokenIdStr = String(position.tokenId ?? "");
+  return {
+    t0Sym: position.token0Symbol || "Token0",
+    t1Sym: position.token1Symbol || "Token1",
+    tokenIdStr,
+    tokenEmoji: emojiId(tokenIdStr),
+  };
+}
+
+module.exports = { emojiId, abbrAddr, logCtx, scanLogCtx };

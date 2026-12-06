@@ -55,10 +55,10 @@ describe("mintPosition", () => {
   });
 
   it("runs the two approvals serially (never overlapping)", async () => {
-    // Regression test: parallel Promise.all approvals submit
-    // adjacent-nonce TXs that can be routed into the RPC's `queued`
-    // sub-pool under load, triggering "queued sub-pool is full"
-    // rejections.  The fix in rebalancer.js serialises them.
+    // Parallel Promise.all approvals would submit adjacent-nonce TXs
+    // that can be routed into the RPC's `queued` sub-pool under load,
+    // triggering "queued sub-pool is full" rejections, so rebalancer.js
+    // serialises them.
     let inFlight = 0;
     let maxInFlight = 0;
     const gated = (tag) => async () => {

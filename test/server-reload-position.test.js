@@ -217,12 +217,6 @@ describe("CHAIN_DERIVED_POSITION_KEYS", () => {
       "nftGasWeiByTokenId",
       "hodlBaseline",
       "lifetimeHodlAmounts",
-      "totalLifetimeDepositUsd",
-      /*-
-       *  Travels with the deposit total. Left behind, it would mislabel
-       *  the freshly rebuilt deposit as fallback-priced.
-       */
-      "depositUsedFallback",
     ];
     assert.deepStrictEqual(
       [...CHAIN_DERIVED_POSITION_KEYS].sort(),
@@ -242,15 +236,13 @@ describe("_resetBotState", () => {
       _needsFullRescan: false,
       lifetimeScanComplete: true,
       rebalanceScanComplete: true,
-      totalLifetimeDepositUsd: 999.99,
-      depositUsedFallback: true,
       compoundHistory: [{ tokenId: "1" }],
       compoundedAmount0: 100,
       compoundedAmount1: 50,
       nftCompoundedAmountsByTokenId: { 1: { amount0: 42, amount1: 0 } },
       nftGasWeiByTokenId: { 1: "abc" },
       hodlBaseline: { mintDate: "2026-01-01" },
-      lifetimeHodlAmounts: { amount0: 1, amount1: 2 },
+      lifetimeHodlAmounts: { deposits: [] },
       /*- Fields that should NOT be touched (settings, not on-chain-derived). */
       slippagePctToken0: 0.75,
       autoCompoundEnabled: true,
@@ -262,10 +254,9 @@ describe("_resetBotState", () => {
     assert.strictEqual(state._needsFullRescan, true);
     /*- Raised alongside it, and not the same request. "Recompute the saved
      *  figures" is what a rebalance also asks for; "re-value them at fresh
-     *  prices" is what only a repair asks for. One stored figure reads the
-     *  second — the first deposit's leftover, written once and returned
-     *  ever after — so Reload has to raise it or that figure is the one
-     *  thing a reload leaves alone. */
+     *  prices" is what only a repair asks for. The HODL baseline's price
+     *  reads the second, and is otherwise kept as saved, so Reload has to
+     *  raise it or that price is a thing a reload leaves alone. */
     assert.strictEqual(
       state._needsPriceRevalue,
       true,
@@ -273,8 +264,6 @@ describe("_resetBotState", () => {
     );
     assert.strictEqual(state.lifetimeScanComplete, false);
     assert.strictEqual(state.rebalanceScanComplete, false);
-    assert.strictEqual(state.totalLifetimeDepositUsd, 0);
-    assert.strictEqual(state.depositUsedFallback, false);
     /*-
      *  Kept for the rebuild to replace, so a compound's Auto or Manual
      *  and its Activity Log figures survive the reload.
@@ -292,21 +281,6 @@ describe("_resetBotState", () => {
     /*- Settings preserved. */
     assert.strictEqual(state.slippagePctToken0, 0.75);
     assert.strictEqual(state.autoCompoundEnabled, true);
-  });
-
-  it("drops the deposit count's interim count and the wallet reading it compared", () => {
-    /*-
-     *  Both describe the results the reload clears. With them gone, the
-     *  first poll after the rebuild counts the deposits since the current
-     *  NFT's mint again, as a first poll after a start does.
-     */
-    const state = {
-      _depositOverlay: { through: 400, entries: [{ txHash: "0xa" }] },
-      _depositWalletSeen: { raw0: 1n, raw1: 2n },
-    };
-    _resetBotState(state);
-    assert.strictEqual(state._depositOverlay, null);
-    assert.strictEqual(state._depositWalletSeen, null);
   });
 });
 

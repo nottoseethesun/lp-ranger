@@ -9,9 +9,10 @@
  *   and the server holds no wallet.
  *
  *   The other tests build these routes over trackers of their own, so a
- *   server that gave one route a tracker of its own, or kept the old
- *   Clear, passes them all. Starts the server on a port of its own, over
- *   a wallet this process saves, and sends real requests.
+ *   server that gave one route a tracker of its own, or sent
+ *   `DELETE /api/wallet` anywhere but the Clear route, passes them all.
+ *   Starts the server on a port of its own, over a wallet this process
+ *   saves, and sends real requests.
  */
 
 "use strict";

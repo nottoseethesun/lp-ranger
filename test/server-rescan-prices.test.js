@@ -32,7 +32,6 @@ test("requestPriceRevalue — asks for the re-value, deletes nothing", () => {
     compoundedAmount0: 240.1,
     compoundedAmount1: 12,
     nftCompoundedAmountsByTokenId: { 1: { amount0: 2, amount1: 1 } },
-    totalLifetimeDepositUsd: 2500,
     lifetimeScanComplete: true,
     hodlBaseline: { hodlAmount0: 1 },
   };
@@ -47,7 +46,6 @@ test("requestPriceRevalue — asks for the re-value, deletes nothing", () => {
   assert.deepEqual(st.nftCompoundedAmountsByTokenId, {
     1: { amount0: 2, amount1: 1 },
   });
-  assert.equal(st.totalLifetimeDepositUsd, 2500);
   assert.deepEqual(st.hodlBaseline, { hodlAmount0: 1 });
   /*-
    *  _needsFullRescan would also re-derive the token amounts from the
@@ -148,10 +146,9 @@ test("handler — success asks for the re-value and keeps every figure", async (
 });
 
 test("handler — accepts a managed position (status lives on config)", async () => {
-  /*- Regression guard for the 409-on-every-managed-position bug: the
-   *  handler read `state.status`, which is always undefined.  A bot
-   *  state with no `status` at all must still be accepted when the
-   *  disk config says "running". */
+  /*- `state.status` is always undefined, so a bot state with no
+   *  `status` at all must still be accepted when the disk config says
+   *  "running". */
   const h = harness({ state: {}, posConfig: { status: "running" } });
   await h.handler({}, {});
   assert.equal(h.sent[0].code, 200, "a managed position must not be refused");

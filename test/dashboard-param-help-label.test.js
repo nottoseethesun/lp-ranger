@@ -2,20 +2,19 @@
 
 /**
  * @file test/dashboard-param-help-label.test.js
- * @description Regression test for the info-icon-inside-a-label bug.
+ * @description No info icon sits inside a label.
  *
- * The bug: the circle-i beside "No Override" in Bot Settings → Range sat
- * inside the toggle's `<label>`, and a click anywhere in a label
- * activates the control it wraps.  So opening the help dialog ALSO
- * flipped the toggle — silently changing how the position rebalances,
- * on a click the user made in order to *read about* the setting.
+ * A click anywhere in a `<label>` activates the control it wraps, so a
+ * circle-i inside the "No Override" toggle's label in Bot Settings →
+ * Range would flip the toggle as it opened the help dialog — silently
+ * changing how the position rebalances, on a click the user made in
+ * order to *read about* the setting.
  *
- * The fix is structural: the icon is now a sibling of the `<label>`,
- * which wraps only the checkbox and its track.  `preventDefault()` in
- * the delegated `[data-param-help]` handler was tried first and
- * rejected — it suppresses label activation in some engines and not
- * others (jsdom flips the box regardless), so it would have shipped a
- * guard that only appeared to work.
+ * The guard is structural: the icon is a sibling of the `<label>`, which
+ * wraps only the checkbox and its track.  `preventDefault()` in the
+ * delegated `[data-param-help]` handler would not do: it suppresses
+ * label activation in some engines and not others (jsdom flips the box
+ * regardless), a guard that only appears to work.
  *
  * These tests assert the structure, over the shipped `src/client/web/index.html`
  * itself, so a future edit that nests an info icon back inside a label

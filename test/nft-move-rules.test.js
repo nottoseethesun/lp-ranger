@@ -1,60 +1,21 @@
 /**
  * @file test/nft-move-rules.test.js
- * @description The two rules that find the transaction a move began
- * with: a rebalance's drain and a compound's collect. The bot applies
- * them to the NFT events its lifetime scan reads, for the Activity Log's
- * figures, and the bookkeeping report in util/bookkeeping applies them
- * to the logs it searches for (its own suite covers that wiring).
+ * @description The rule that finds the transaction a compound began
+ * with: its collect. The bot applies it to the NFT events its lifetime
+ * scan reads, for a Compound entry's Activity Log figures, and the
+ * bookkeeping report in util/bookkeeping applies it to the logs it
+ * searches for (its own suite covers that wiring, and the rule for a
+ * rebalance's drain, which is the report's alone).
  */
 
 "use strict";
 
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
-const {
-  drainBefore,
-  collectBeforeDeposit,
-} = require("../src/bot/nft-move-rules");
+const { collectBeforeDeposit } = require("../src/bot/nft-move-rules");
 
 const hash = (n) => "0x" + String(n).padStart(64, "0");
 const SPAN = 9000;
-
-describe("drainBefore", () => {
-  it("is the latest DecreaseLiquidity at or before the mint", () => {
-    const decreases = [
-      { blockNumber: 900, txHash: hash(900) },
-      { blockNumber: 950, txHash: hash(950) },
-      { blockNumber: 1200, txHash: hash(1200) },
-    ];
-    assert.equal(drainBefore(decreases, 1000).blockNumber, 950);
-    assert.equal(drainBefore(decreases, 950).blockNumber, 950);
-  });
-
-  it("takes the given events in any order", () => {
-    const decreases = [
-      { blockNumber: 950, txHash: hash(950) },
-      { blockNumber: 900, txHash: hash(900) },
-    ];
-    assert.equal(drainBefore(decreases, 1000).blockNumber, 950);
-  });
-
-  it("orders events in one block by their place in it when known", () => {
-    const decreases = [
-      { blockNumber: 950, logIndex: 7, txHash: hash(7) },
-      { blockNumber: 950, logIndex: 2, txHash: hash(2) },
-    ];
-    assert.equal(drainBefore(decreases, 1000).txHash, hash(7));
-  });
-
-  it("is null when the NFT has none at or before the mint", () => {
-    assert.equal(
-      drainBefore([{ blockNumber: 1200, txHash: hash(1) }], 1000),
-      null,
-    );
-    assert.equal(drainBefore([], 1000), null);
-    assert.equal(drainBefore(undefined, 1000), null);
-  });
-});
 
 describe("collectBeforeDeposit", () => {
   const deposit = { blockNumber: 105, txHash: hash(105) };

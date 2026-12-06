@@ -26,8 +26,7 @@
  * removing the log with every other cache and log
  * (`npm run build-and-start -- --delete-all-caches-and-logs`, or
  * `npm run delete-all-caches-and-logs` for the headless bot, which starts
- * nothing after; scripts/delete-all-caches-and-logs.js) (the user's
- * designs, 2026-11-27 and 2026-11-28).
+ * nothing after; scripts/delete-all-caches-and-logs.js).
  * Nothing here repairs the log. Until the stop ends the process, a log
  * that could not be read is never written, so its entries are not written
  * over, and a read answers no entries.

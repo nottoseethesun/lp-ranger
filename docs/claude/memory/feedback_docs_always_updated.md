@@ -2,13 +2,34 @@
 name: docs-always-updated
 description: "A doc a change makes stale is updated in the same change; a setting's meaning and range are stated once, with no lists of refused values; user-facing rules live in the manual and the other docs point there"
 metadata:
+  node_type: memory
   type: feedback
+  originSessionId: 35edc9ed-ea8c-4ae2-b7a2-7bb7baface35
+  modified: 2026-12-05T04:28:15.736Z
 ---
 
 # Docs
 
 Merged from: feedback_docs_dont_restate_checks, feedback_doc_set_one_home_per_fact — those slugs no longer exist
 separately; search this one.
+
+## "doc" includes the code comments
+
+When the user says "doc" or "docs", the code comments (JSDoc, file
+headers, inline comments) are always included, with the Markdown, the
+User Manual and the help text, and so are test titles, log and report
+text, error messages and the names of things (identifiers). A rule for
+the docs is a rule for all of them.
+
+**Why:** the user, 2026-12-04, after a sweep that cleaned the Markdown
+and left the comments: "When I say 'doc' I always mean the code
+comments as well. Fix those now." Then, of the history wording left in
+test titles, log strings and identifiers: "that is part of doc,
+actually."
+
+**How to apply:** a docs sweep, audit or update greps `src/`, `scripts/`,
+`util/`, `test/` and the lint rules' comments too. Related:
+[[no-history-in-docs]].
 
 ## docs always updated
 

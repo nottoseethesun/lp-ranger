@@ -165,8 +165,8 @@ function _readDefaults(filename) {
 /*- Read + parse the optional user override file.  Returns `undefined`
  *  if the file is absent (normal case).  A read or parse failure is told
  *  as every file failure is (src/lib/file-problem.js), with its cause,
- *  which stops LP Ranger (the user's ruling, 2026-11-27: "LP Ranger
- *  always exits gracefully ... if any json file is not valid"); until the
+ *  which stops LP Ranger, gracefully, as any JSON file that is not valid
+ *  does; until the
  *  exit the consumer goes on with the shipped defaults.  The startup
  *  check refuses such a file before this runs at a start. */
 function _readUserOverride(filename) {

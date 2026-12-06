@@ -18,6 +18,7 @@ require("global-jsdom/register");
 
 const { describe, it, before, beforeEach } = require("node:test");
 const assert = require("node:assert/strict");
+const { format } = require("node:util");
 const { learnActiveChain } = require("./helpers/active-chain");
 
 const W = "0x1111111111111111111111111111111111111111";
@@ -192,6 +193,27 @@ describe("checkManagedOnSwitch", () => {
       assert.equal(button().textContent, managed ? "Stop Managing" : "Manage");
       assert.equal(button().disabled, false);
     }
+  });
+
+  it("logs the server's reply when it answers the question with an error", async (t) => {
+    const warned = t.mock.method(console, "warn", () => {});
+    const server = holdAnswer(urlFor(11));
+    const done = switchTo(nft(11));
+    server.resolve({
+      ok: false,
+      status: 503,
+      text: async () => '{"error":"the server is starting"}',
+    });
+    await done;
+    const lines = warned.mock.calls.map((c) => format(...c.arguments));
+    assert.ok(
+      lines.some((l) =>
+        l.includes(
+          'whether #11 is managed: HTTP 503, its reply: {"error":"the server is starting"}',
+        ),
+      ),
+      lines.join("\n"),
+    );
   });
 
   it("asks nothing about a position that is not an NFT", async () => {

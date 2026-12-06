@@ -6,11 +6,10 @@
  * `main()` is gated behind `require.main === module` so it does not
  * start an RPC scan when this test file requires the tool.
  *
- * The fixtures are the real HEX / eHEX numbers from the 2026-08-04
- * compound on NFT #162980 that motivated the tool: 978.7011 HEX +
- * 1925.0556 eHEX deposited, both tokens 8 decimals, priced at
- * $0.00209314 and $0.00111662 — about $4.20 of fees, reported by the
- * bot as $240.10.
+ * The fixtures are a HEX / eHEX compound: 978.7011 HEX + 1925.0556 eHEX
+ * deposited, both tokens 8 decimals, priced at $0.00209314 and
+ * $0.00111662 — about $4.20 of fees, which the tool must not report as
+ * $240.10.
  */
 
 "use strict";

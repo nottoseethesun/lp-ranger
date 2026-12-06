@@ -6,9 +6,8 @@
  *   install runs on: the shipped file, the operator's override on top,
  *   and `.env` on top of both for the settings it can set.
  *
- *   The user, 2026-10-17: "All help text should just quote whatever is the
- *   final resolved json value, which means, of course, it should include
- *   overrides done by the user", and "include .env too". Each layer is set
+ *   All help text quotes the final resolved value, the operator's
+ *   overrides and `.env` included. Each layer is set
  *   here before anything under `src/lib/` loads: an override file of the
  *   test's own, and an environment variable, set over any value the shell
  *   exports (under `node --test` no `.env` is read).

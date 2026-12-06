@@ -2,7 +2,10 @@
 name: feedback-minimize-caching
 description: "No new caching layers, reuse existing resolvers; key chain caches generically so every position shares them; every cache key leads with the chain (cacheKey)"
 metadata:
+  node_type: memory
   type: feedback
+  originSessionId: 35edc9ed-ea8c-4ae2-b7a2-7bb7baface35
+  modified: 2026-12-06T17:45:09.344Z
 ---
 
 # Caches
@@ -22,6 +25,28 @@ When a value can be fetched live, fetch it live. Don't introduce new caching unl
 - Don't add a new cache layer to skip the resolver. Even if the resolver doesn't cache, prefer re-resolving on next call over introducing a cache.
 - If you genuinely cannot avoid caching (quota cliff, latency hard requirement), call it out explicitly when proposing the change.
 - The exception: caching that's already there (e.g. `getTokenSymbol` / `setTokenSymbol` in `src/lib/token-symbol-cache.js`, `resolveSymbolMap` in `src/bot/wallet-scan.js`, disk caches in `src/lib/cache-store.js`) is fine to *read from* — just don't add additional write sites.
+
+## chain reads that cost hours are read once and kept
+
+The exception to "fetch it live": what the chain recorded never changes, so a
+read of past blocks that costs real time (a wallet's coin moves, a pool's
+history) is read once, kept in `app-data/scan-cache/`, and only new blocks
+are read after that. A rebuild then re-runs its rules over what is kept,
+instead of reading the chain again.
+
+**Why:** the user, 2026-12-06, after a Reload rebuilt every LP Position
+Accounting Ledger from the chain three times over on expired-certificate
+failures and took eight hours: "It seems that we aren't caching everything
+about all nfts, managed or not, from the initial scan ... If we did, then a
+lot of time would be saved." The approved plan reads the wallet's moves for
+every coin and NFT, managed or not, and keeps them (the plan file
+`ticklish-yawning-duckling-...md`, PROJECT-STATE).
+
+**How to apply:** before planning work that reads past blocks again, ask
+whether the facts are already kept, and if not, whether reading them once,
+for every position at once (managed or not), and keeping them, would serve
+the later reads. Write a long read as it goes, so a failure keeps what was
+read. Key it generically, as below.
 
 ## generic chain cache keys
 

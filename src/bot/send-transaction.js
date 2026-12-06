@@ -49,6 +49,7 @@
 "use strict";
 
 const { log } = require("../lib/log");
+const { errorWithReply } = require("../lib/http-error-reply");
 const ethers = require("ethers");
 const config = require("../lib/config");
 const { buildProvider } = require("./bot-provider");
@@ -189,8 +190,8 @@ function _endpointCount() {
 
 /*- Error codes / response statuses that indicate the active RPC is the
  *  problem (rather than the request).  Match the shapes ethers v6
- *  surfaces for upstream/CDN failures we observed in production logs
- *  (Cloudflare 502 / 522, network timeouts, server-side errors). */
+ *  surfaces for upstream/CDN failures (Cloudflare 502 / 522, network
+ *  timeouts, server-side errors). */
 const _READ_FAILOVER_CODES = new Set([
   "SERVER_ERROR",
   "TIMEOUT",
@@ -198,14 +199,13 @@ const _READ_FAILOVER_CODES = new Set([
   /*- A TLS socket reset arrives as a bare Node system error rather than
    *  one of ethers' own codes, so it is listed explicitly.  Without it a
    *  reset mid-scan is read as the REQUEST being at fault and rethrown
-   *  on the first occurrence, which ends the scan; observed doing
-   *  exactly that after 3h26m of walking on 2026-09-15. A peer closing
-   *  the connection says nothing about the request. */
+   *  on the first occurrence, which ends a scan hours long. A peer
+   *  closing the connection says nothing about the request. */
   "ECONNRESET",
   /*- Connection-level refusals, which ethers passes through as the bare
-   *  Node code rather than folding into one of its own.  Measured, not
-   *  assumed: a closed port surfaces `ECONNREFUSED` and a name that
-   *  does not resolve surfaces `ENOTFOUND`, both with no
+   *  Node code rather than folding into one of its own: a closed port
+   *  surfaces `ECONNREFUSED` and a name that does not resolve surfaces
+   *  `ENOTFOUND`, both with no
    *  `responseStatus` at all.  Without these an endpoint that is wholly
    *  down is not failover-eligible — the read is read as the REQUEST
    *  being at fault and rethrown. */
@@ -691,7 +691,7 @@ async function _estimateWithFailover(populated, label) {
         label,
         _urls[startIdx],
         _urls[i],
-        curErr.shortMessage || curErr.message,
+        errorWithReply(curErr),
       );
       try {
         const gas = await _providers[i].estimateGas(populated);
@@ -710,7 +710,7 @@ async function _estimateWithFailover(populated, label) {
           "[send-tx] %s: estimateGas on %s also failed. Inner: %s",
           label,
           _urls[i],
-          nextErr.shortMessage || nextErr.message,
+          errorWithReply(nextErr),
         );
       }
     }
@@ -760,7 +760,7 @@ async function _resolveGasLimit(populated, floor, label) {
       "[send-tx] %s: estimateGas failed on every endpoint — using floor %s. Inner: %s",
       label,
       String(floor),
-      err.shortMessage || err.message,
+      errorWithReply(err),
     );
     return floor;
   }

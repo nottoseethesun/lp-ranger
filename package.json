@@ -58,6 +58,8 @@
     "api-doc": "node scripts/api-doc.js",
     "show-gallery": "node scripts/show-gallery.js",
     "clear-blockchain-scan-cache": "node scripts/clear-blockchain-scan-cache.js",
+    "export-blockchain-scan-cache": "node util/end-user/blockchain-scan-cache-transfer export",
+    "import-blockchain-scan-cache": "node util/end-user/blockchain-scan-cache-transfer import",
     "delete-all-caches-and-logs": "node scripts/delete-all-caches-and-logs.js"
   },
   "dependencies": {

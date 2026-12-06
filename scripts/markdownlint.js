@@ -6,12 +6,10 @@
  * `scripts/lint-targets.js`. Backs both `npm run lint` (check) and
  * `npm run lint:fix` (`--fix`).
  *
- * Why a script rather than an inline npm script: the list was written
- * out by hand in three places and drifted. `lint:fix` was missing
- * `docs/architecture.md`, `docs/configuration.md` and
- * `docs/engineering.md`, so the check pass reported violations in files
- * the fix pass would never touch. Imported once, the two passes cannot
- * cover different files. Mirrors `scripts/format.js` and
+ * Why a script rather than an inline npm script: a list written out by
+ * hand in three places drifts, and the check pass then reports
+ * violations in files the fix pass never touches. Imported once, the
+ * two passes cannot cover different files. Mirrors `scripts/format.js` and
  * `scripts/audit.js`, which centralise their lists the same way.
  *
  * Usage:

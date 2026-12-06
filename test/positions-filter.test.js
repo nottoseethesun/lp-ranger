@@ -40,11 +40,11 @@ describe("matchesPosFilter", () => {
     };
   }
 
-  it("matches by token symbol (token0Symbol) — REGRESSION", () => {
+  it("matches by token symbol (token0Symbol)", () => {
     assert.equal(matchesPosFilter(entry(), "cro"), true);
   });
 
-  it("matches by token symbol (token1Symbol) — REGRESSION", () => {
+  it("matches by token symbol (token1Symbol)", () => {
     assert.equal(matchesPosFilter(entry(), "dickwifbutt"), true);
   });
 

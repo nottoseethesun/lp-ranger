@@ -1181,11 +1181,10 @@ export function buildParamHelp(f) {
     },
 
     /*-
-     *  The `inPM` and `inFactory` entries are gone along with their
-     *  fields.  Both promised "Restart the app for the change to take
-     *  effect", which was never true: the addresses come from .env /
-     *  chains.json, and nothing ever read the saved values back.  They
-     *  are not editable from the dashboard by design — both scope the
+     *  There are no `inPM` and `inFactory` entries: the position
+     *  manager's and the factory's addresses come from .env /
+     *  chains.json, and are not editable from the dashboard by design —
+     *  both scope the
      *  on-disk caches, so changing one mid-life orphans every cache keyed
      *  to the old address.  docs/configuration.md documents where they live
      *  and why changing them means a fresh install.
@@ -1541,14 +1540,34 @@ export function buildParamHelp(f) {
             "its own mint.",
         },
         {
-          heading: "When it reads zero",
+          heading: "Coins that leave the position",
           body:
-            "A compound that put every fee back leaves nothing over. A " +
-            "compound recorded before LP Ranger kept this figure counts " +
-            "none, nor does one whose own transactions could not be read " +
-            "back, since without them a deposit that reached the wallet " +
-            "while it ran could be taken for fees. Each figure is the coins " +
-            "valued at this poll&rsquo;s prices.",
+            "When some of this position&rsquo;s coins leave it afterward, " +
+            "because another managed position&rsquo;s rebalance or compound " +
+            "takes them or you send them out of the wallet, they come off " +
+            "this figure first, since the wallet cannot tell one of the " +
+            "position&rsquo;s coins from another. It never goes below zero. " +
+            "The figure is the coins valued at this poll&rsquo;s prices.",
+        },
+        {
+          heading: "When it shows a dash",
+          body:
+            "The line shows a dash when this NFT&rsquo;s compounds left no " +
+            "fees in the wallet. A compound that put every fee back leaves " +
+            "nothing over. A compound whose record names no fees left " +
+            "counts none, such as one whose own transactions could not be " +
+            "read back, since without them a deposit that reached the " +
+            "wallet while it ran could be taken for fees. " +
+            "<strong>Profit</strong> and <strong>Net Profit and Loss " +
+            "Return</strong> then show their figures as usual.<br><br>" +
+            "It also shows a dash while LP Ranger cannot yet tell what of " +
+            "those fees left the position since. To know that, it reads " +
+            "the position&rsquo;s LP Position Accounting Ledger, and it " +
+            "reads the ledger only while it is up to date. Right after a " +
+            "move, a deposit or coins sent by hand, Profit and Net Profit " +
+            "and Loss Return show a dash too, until the next scan brings " +
+            "the ledger up to date, usually within minutes. A position LP " +
+            "Ranger does not manage has no ledger, so the line shows a dash.",
         },
       ],
     },
@@ -1588,9 +1607,9 @@ export function buildParamHelp(f) {
           heading: "How it differs from Net P&L",
           body:
             "<strong>Net P&amp;L</strong> includes Price Change (how much " +
-            "the position&rsquo;s value moved due to token prices) and " +
-            "Realized Gains (tokens you sold). Profit excludes both &mdash; " +
-            "it isolates the fee-earning performance from market movements.",
+            "the position&rsquo;s value moved due to token prices). Profit " +
+            "excludes it &mdash; it isolates the fee-earning performance " +
+            "from market movements.",
         },
         {
           heading: "For a position LP Ranger does not manage",
@@ -1637,8 +1656,8 @@ export function buildParamHelp(f) {
           heading: "How it differs from Net P&L",
           body:
             "<strong>Lifetime Net P&amp;L</strong> adds Price Change " +
-            "(Current Value &minus; Total Lifetime Deposit), Wallet " +
-            "Residual, and Realized Gains. Profit excludes those, showing " +
+            "(Current Value &minus; Total Lifetime Deposit) and Wallet " +
+            "Residual. Profit excludes those, showing " +
             "how the pool performed purely as a fee-generating instrument. " +
             "Click the (i) next to the Net P&amp;L figure above for the " +
             "full breakdown.",
@@ -1687,7 +1706,8 @@ export function buildParamHelp(f) {
           body:
             "Net P&amp;L does not add Fees Compounded: the fees " +
             "re-deposited are already inside Current Value, and Total " +
-            "Lifetime Deposit counts only fresh deposits, so Price Change " +
+            "Lifetime Deposit counts only money put in from outside the " +
+            "position, never fees, so Price Change " +
             "carries them; the fees a compound left in the wallet are in " +
             "the Wallet Residual, which Net P&amp;L adds. Adding them " +
             "again would count them twice. Current Fees, still " +
@@ -1774,7 +1794,7 @@ export function buildParamHelp(f) {
           heading: "How it affects P&L",
           body:
             "Net P&amp;L = Current Position Value + Fees Earned + Fees Left " +
-            "Over + Realized Gains &minus; Initial Deposit for This LP. " +
+            "Over &minus; Initial Deposit for This LP. " +
             "Fees Compounded are not added in: they were reinvested as " +
             "additional liquidity, so they are already inside the Current " +
             "Position Value, and <strong>Fees Earned</strong> counts only " +
@@ -1790,72 +1810,41 @@ export function buildParamHelp(f) {
       ],
     },
 
-    curRealizedInput: {
-      title: "Realized Gains (This Position)",
-      sections: [
-        {
-          heading: "What it does",
-          body:
-            "The USD value of tokens you have sold or withdrawn from this " +
-            "specific LP position. These are gains that have left the " +
-            "position and are no longer reflected in its on-chain value.",
-        },
-        {
-          heading: "When to edit",
-          body:
-            "Update this whenever you sell tokens that came from this " +
-            "position&rsquo;s residuals (tokens left in the wallet after " +
-            "rebalance). This is always a manual entry.",
-        },
-        {
-          heading: "How it affects P&L",
-          body:
-            "Realized gains entered here are added to this position&rsquo;s " +
-            "Net P&amp;L in the Current panel: Net P&amp;L = Current Value " +
-            "+ Fees Earned + Realized Gains &minus; Initial Deposit for " +
-            "This LP. The Lifetime panel does not read this figure, so " +
-            "update <strong>Lifetime Realized Gains</strong> there " +
-            "separately.",
-        },
-        {
-          heading: "Buttons on the edit dialog",
-          body:
-            "<strong>Save</strong> stores the amount you typed.  " +
-            "<strong>Return to Automatic Detection</strong> clears the " +
-            "value back to $0 (there is no on-chain auto-detection for " +
-            "realized gains, so the default state is zero).  " +
-            "<strong>Cancel</strong> just closes the dialog without " +
-            "changing anything.",
-        },
-      ],
-    },
-
     initialDepositInput: {
       title: "Total Lifetime Deposit",
       sections: [
         {
           heading: "What it does",
           body:
-            "The total USD value of <strong>all</strong> your deposits " +
-            "into this pool from this wallet, across every NFT in its " +
-            "rebalance chain (up to " +
+            "The USD value of the money put into this position, less the " +
+            "money taken out of it, across every NFT in its rebalance chain " +
+            "(up to " +
             f.historyLookback +
             " of history).",
         },
         {
           heading: "When to edit",
           body:
-            "The bot detects this from the chain: the first NFT&rsquo;s " +
-            "minting deposit, coins that reached the wallet from outside, " +
-            "and any liquidity another wallet added to the position, each " +
-            "valued at the historical price of its own block. Coins that " +
-            "reach the wallet are counted at the bot&rsquo;s next check, " +
-            "and again before each rebalance and compound. Rebalance " +
-            "re-mints and compounds are not counted. A deposit of a coin " +
-            "another managed position&rsquo;s pool also contains counts here " +
-            "only for the part that went into this position, or that its " +
-            "Wallet Residual (Pool) line credits it while the coins wait in " +
-            "the wallet. Edit manually only if auto-detection is inaccurate.",
+            "The bot works this out from the position&rsquo;s LP Position " +
+            "Accounting Ledger, a record built from the blockchain of every " +
+            "move of the position&rsquo;s coins into and out of the wallet. " +
+            "Money put in is a deposit one of its rebalances or compounds " +
+            "used, coins it took from another managed position, and coins " +
+            "in the wallet that were no position&rsquo;s when one of its " +
+            "moves used them, such as the coins of its first mint. Money " +
+            "taken out is coins another position took from it, and coins " +
+            "of its own that left the wallet by hand. Liquidity another " +
+            "wallet added to the position counts as put in too. Each " +
+            "amount is valued at the historical price of the block it went " +
+            "in or came out. A deposit still waiting in the wallet counts " +
+            "for no position until a rebalance or compound uses it; the " +
+            "fees the position collects and the swaps it makes count for " +
+            "nothing here. While the ledger catches up after a move, a " +
+            "deposit or coins sent by hand, usually a few minutes, or while " +
+            "an amount has no price yet, the figure shows a dash. Edit " +
+            "manually only if the figure is wrong once it shows: what you " +
+            "save stays in place of the bot&rsquo;s figure until you return " +
+            "to automatic detection.",
         },
         {
           heading: "Buttons on the edit dialog",
@@ -1877,7 +1866,7 @@ export function buildParamHelp(f) {
             "figure; a lower value inflates it." +
             "<br><br>" +
             "For the full breakdown of how Price Change combines with " +
-            "Current Fees, Fees Compounded, Gas, and Realized Gains to " +
+            "Current Fees, Gas and the Wallet Residual to " +
             "produce the Net P&amp;L figure, click the (i) button next to " +
             "the <strong>Net Profit and Loss Return</strong> value at the " +
             "top of this Lifetime panel.",
@@ -1928,43 +1917,6 @@ export function buildParamHelp(f) {
             "clears the override and lets the auto-detected start date take " +
             "over again.  <strong>Cancel</strong> just closes the dialog " +
             "without changing anything.",
-        },
-      ],
-    },
-
-    realizedGainsInput: {
-      title: "Lifetime Realized Gains",
-      sections: [
-        {
-          heading: "What it does",
-          body:
-            "The total USD value of all tokens sold or withdrawn from this " +
-            "pool across the entire position history. This is a " +
-            "pool-level (not per-NFT) figure.",
-        },
-        {
-          heading: "When to edit",
-          body:
-            "Update whenever you sell residual tokens from any position in " +
-            "this pool. This is always a manual entry &mdash; the bot " +
-            "cannot detect off-chain sales.",
-        },
-        {
-          heading: "How it affects P&L",
-          body:
-            "Added to Lifetime Net P&amp;L. Without this entry, sold " +
-            "tokens appear as &ldquo;missing&rdquo; value, understating " +
-            "your true returns.",
-        },
-        {
-          heading: "Buttons on the edit dialog",
-          body:
-            "<strong>Save</strong> stores the amount you typed.  " +
-            "<strong>Return to Automatic Detection</strong> clears the " +
-            "value back to $0 (there is no on-chain auto-detection for " +
-            "realized gains, so the default state is zero).  " +
-            "<strong>Cancel</strong> just closes the dialog without " +
-            "changing anything.",
         },
       ],
     },
@@ -2144,7 +2096,7 @@ export function buildParamHelp(f) {
 
     ltResidual: {
       title: "Wallet Residual (Pool)",
-      subtitle: "Pool tokens sitting in the wallet between rebalances",
+      subtitle: "The position's own coins in the wallet, outside the LP",
       sections: [
         {
           heading: "What it is",
@@ -2165,102 +2117,48 @@ export function buildParamHelp(f) {
             "when the mint TX confirms, the tick can shift &mdash; so the " +
             "ratio the Position Manager actually accepts differs from what " +
             "we offered, leaving the surplus token in the wallet.<br>" +
-            "LP Ranger tracks these per-pool as your <strong>wallet " +
-            "residual</strong>, valued at today&rsquo;s prices.",
+            "LP Ranger records which coins in the wallet are this " +
+            "position&rsquo;s own in its <strong>LP Position Accounting " +
+            "Ledger</strong>, built from the blockchain at each scan, and " +
+            "shows them here at today&rsquo;s prices.",
+        },
+        {
+          heading: "Whose coins count",
+          body:
+            "Only the position&rsquo;s own: what its moves left in the " +
+            "wallet, and coins it took from another position. A deposit " +
+            "you send to the wallet counts for no position until a " +
+            "rebalance or compound uses it. Then it is money put into that " +
+            "position. Another managed position&rsquo;s coins in the wallet " +
+            "count for that position, not this one.",
         },
         {
           heading: "Why it appears in Lifetime P&L",
           body:
             "Current Value in P&amp;L is LP-only (it doesn&rsquo;t know about " +
-            "wallet balances). Between rebalances, residual is real value you " +
-            "hold but isn&rsquo;t reflected in the position&rsquo;s Price " +
-            "Change. Counting it here keeps Lifetime P&amp;L complete without " +
-            "double-counting: on the next rebalance the residual is folded " +
-            "back into the mint, Price Change rises by the same amount, and " +
-            "this row drops to zero.",
+            "wallet balances). Between rebalances, these coins are real value " +
+            "you hold but isn&rsquo;t reflected in the position&rsquo;s Price " +
+            "Change. Counting them here keeps Lifetime P&amp;L complete " +
+            "without double-counting: on the next rebalance they are minted " +
+            "into the position, Price Change rises by the same amount, and " +
+            "this row falls by it.",
         },
         {
-          heading: "Capping",
+          heading: "Coins sent out of the wallet",
           body:
-            "The value shown is <strong>capped to the wallet&rsquo;s current " +
-            "balance</strong> of each token. If you sold or transferred one " +
-            "of the pool&rsquo;s tokens out, that portion won&rsquo;t be " +
-            "double-counted here &mdash; use <strong>Edit Realized Gains</strong> " +
-            "to record sales.",
+            "Coins of this position you send out of the wallet leave its " +
+            "Wallet Residual. They count as money taken out of the position " +
+            "in Total Lifetime Deposit, at their price when they left, so " +
+            "sending them out does not change Lifetime Net P&amp;L.",
         },
         {
-          heading: "Related",
+          heading: "While it shows a dash",
           body:
-            "See also <strong>Initial Wallet Residual (Pool)</strong> &mdash; the " +
-            "subtraction that removes the post-first-mint baseline from " +
-            "Lifetime Net P&amp;L so the unavoidable leftover from the " +
-            "initial LP creation doesn&rsquo;t inflate profit.",
-        },
-      ],
-    },
-
-    // ── Initial Wallet Residual ────────────────────────────────────────────
-
-    ltInitialResidual: {
-      title: "Initial Wallet Residual (Pool)",
-      subtitle:
-        "What the wallet was left holding right after the very first LP " +
-        "mint for this pool — the baseline that subsequent residuals are " +
-        "measured against",
-      sections: [
-        {
-          heading: "What it is",
-          body:
-            "What the wallet held of <strong>token0</strong> and " +
-            "<strong>token1</strong> right after the very first mint for " +
-            "this pool on this wallet, at the <em>end</em> of that " +
-            "mint&rsquo;s block: what the initial LP mint left behind, " +
-            "before any other LP action (rebalance, compound, second " +
-            "deposit).<br><br>" +
-            "Valued in USD at historical prices for that same block " +
-            "(frozen &mdash; see &ldquo;Frozen valuation&rdquo; below).",
-        },
-        {
-          heading: "Why it’s subtracted from Lifetime P&L",
-          body:
-            "The live <strong>Wallet Residual (Pool)</strong> figure reads " +
-            "the wallet&rsquo;s current balances and counts every coin sitting " +
-            "there as LP-adjacent value. The leftover from the initial mint " +
-            "(tick-spacing remainder, plus anything the wallet happened to " +
-            "be holding that the mint didn&rsquo;t touch) is part of that " +
-            "starting line, not LP-derived earnings. Subtracting the " +
-            "post-first-mint snapshot isolates the residual contributed by " +
-            "subsequent rebalances and compounds, which is what should " +
-            "actually count toward Lifetime Net P&amp;L.",
-        },
-        {
-          heading: "Frozen valuation",
-          body:
-            "Both the token amounts <em>and</em> the USD prices are captured " +
-            "once at the first-mint block and never change. If we revalued " +
-            "the post-first-mint balances at current prices, the subtracted " +
-            "dollar amount would shift with the market and erase any " +
-            "price-appreciation credit on those very tokens. Freezing the " +
-            "valuation means: the baseline coins still earn you the benefit " +
-            "of any subsequent price moves, but the bot doesn&rsquo;t claim " +
-            "credit for them as LP-derived gains.",
-        },
-        {
-          heading: "When it’s zero",
-          body:
-            "If the wallet held no token0 or token1 immediately after the " +
-            "first mint (i.e. the mint consumed essentially everything and " +
-            "the wallet had no unrelated leftover of these tokens), this " +
-            "subtraction is $0 and the line just shows as such. The same " +
-            "applies before the first historical scan has completed for a " +
-            "managed position, or for unmanaged positions where the cache " +
-            "hasn&rsquo;t been populated yet.",
-        },
-        {
-          heading: "Related",
-          body:
-            "See also <strong>Wallet Residual (Pool)</strong> &mdash; the " +
-            "live, current-price figure that this subtraction adjusts.",
+            "After a deposit, a move of another position, or coins sent out " +
+            "by hand, the ledger is behind the wallet until the next scan of " +
+            "the position builds it. Until then this row shows a dash, and " +
+            "so do Lifetime Net P&amp;L and the Lifetime Impermanent " +
+            "Loss/Gain. LP Ranger asks for that scan at its next check.",
         },
       ],
     },
@@ -2309,7 +2207,7 @@ export function buildParamHelp(f) {
                 "the V3 Router."
               : "LP Ranger uses one aggregator, the " +
                 f.aggregatorName +
-                " (formerly the 9mm DEX Aggregator). There are other good " +
+                ". There are other good " +
                 'ones as well, such as <a href="https://switch.win/" ' +
                 'target="_blank" rel="noopener noreferrer">Switch</a> and ' +
                 '<a href="https://piteas.io/" target="_blank" ' +

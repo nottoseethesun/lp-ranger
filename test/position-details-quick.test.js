@@ -30,11 +30,34 @@ describe("_currentPnl", () => {
     assert.strictEqual(r.il, null);
   });
 
+  it("sends no Wallet Residual, and counts no Fees Left Over in Net P&L, since an unmanaged position has no ledger", () => {
+    /*-
+     *  Which of the wallet's coins are the position's own is in its LP
+     *  Position Accounting Ledger, which only a managed position has. A
+     *  compound list saved while it was managed names fees left in the
+     *  wallet, but not which of them later left it, so they count for
+     *  nothing here: Net P&L is the price change and the unclaimed fees.
+     */
+    const baseline = { hodlAmount0: 1000, hodlAmount1: 500 };
+    const r = _currentPnl(baseline, 120, 100, 3, 1, 1, 0, {
+      amount0: 0,
+      amount1: 0,
+    });
+    for (const k of [
+      "residualValueUsd",
+      "residualUsd0",
+      "residualUsd1",
+      "residualAmount0",
+      "residualAmount1",
+    ])
+      assert.strictEqual(r[k], null, k);
+    assert.strictEqual(r.netPnl, 23, "the price change and the fees alone");
+  });
+
   it("sends no Profit, since an unmanaged position can never have its records", () => {
     /*-
-     *  The user, 2026-10-23: "An Unmanaged Position should not show any
-     *  Profit figure, because it simply can never have the required
-     *  info." Profit needs LP Ranger's record of each compound.
+     *  An unmanaged position shows no Profit figure: it can never have
+     *  the information. Profit needs LP Ranger's record of each compound.
      */
     const baseline = { hodlAmount0: 1000, hodlAmount1: 500 };
     const r = _currentPnl(baseline, 100, 110, 2, 0.05, 0.04);
@@ -62,9 +85,9 @@ describe("_currentPnl", () => {
      *  report the entire LP value as gain — "+$200" for a position whose
      *  deposit is simply unknown yet.
      *
-     *  So the figure is withheld and the dashboard shows a dash, which
-     *  is what the managed path has always done: the same guard in
-     *  `_ilFor` (src/bot/bot-pnl-il.js) is now the one both tiers use.
+     *  So the figure is withheld and the dashboard shows a dash, as on
+     *  the managed path: the same guard in `_ilFor`
+     *  (src/bot/bot-pnl-il.js) is the one both tiers use.
      */
     const baseline = { hodlAmount0: 0, hodlAmount1: 0 };
     const r = _currentPnl(baseline, 200, 200, 10, 1, 1);
@@ -77,7 +100,7 @@ describe("_currentPnl", () => {
     assert.strictEqual(r.netPnl, -15); // -20 + 5
   });
 
-  // ── REGRESSION GUARD: unmanaged old LPs ────────────────────────────────
+  // ── Unmanaged old LPs ──────────────────────────────────────────────────
   // When a user views an unmanaged position whose mint date is too old for
   // GeckoTerminal to have OHLCV (or pre-pool-creation), the historical price
   // fetch returns 0 → entryValue = 0. But the on-chain mint amounts are still

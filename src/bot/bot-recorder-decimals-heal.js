@@ -119,8 +119,8 @@ function _classifyHealError(err, position, override) {
  * RPCs) — decoupled from the price-gated init in `bot-loop-detect.js`,
  * which skips caching decimals for a token that has no price at startup.
  * Undefined decimals make `10 ** d` NaN and poison every amount derived
- * from them, leaving the deposit total at `$0` and the badge on
- * "Syncing…".  See the "getPoolState Validation" section in
+ * from them, the additions another wallet paid for and the compounded
+ * coins among them.  See the "getPoolState Validation" section in
  * docs/engineering.md.
  *
  * Honors the operator's manual override (`{ d0, force0, d1, force1 }`):

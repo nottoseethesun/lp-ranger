@@ -24,14 +24,14 @@ const { describe, it } = require("node:test");
 const assert = require("assert");
 const { _needsLifetimeRescan, _countRescan } = require("../src/bot/bot-loop");
 
-/*- A settled position: scan finished, history complete, deposits found.
- *  Every case below is this with one thing changed, so the assertions
- *  name the trigger rather than the fixture. */
+/*- A settled position: scan finished, with the position's ledger able to
+ *  give its Lifetime figures, and history complete. Every case below is
+ *  this with one thing changed, so the assertions name the trigger rather
+ *  than the fixture. */
 const settled = () => ({
   _needsFullRescan: false,
   lifetimeScanComplete: true,
   _epochHistoryIncomplete: false,
-  totalLifetimeDepositUsd: 1234.56,
 });
 
 describe("_needsLifetimeRescan()", () => {
@@ -60,7 +60,7 @@ describe("_needsLifetimeRescan()", () => {
     assert.strictEqual(r.reason, "needsPriceRevalue=true");
   });
 
-  it("fires when the lifetime scan has not completed", () => {
+  it("fires when the lifetime scan has not completed, as while the position's ledger waits for a price", () => {
     const r = _needsLifetimeRescan({
       ...settled(),
       lifetimeScanComplete: false,
@@ -82,23 +82,11 @@ describe("_needsLifetimeRescan()", () => {
     assert.strictEqual(r.reason, "epochHistoryIncomplete=true");
   });
 
-  it("fires when no deposit total has been resolved yet", () => {
-    /*- The scan is how that total gets filled in, so a zero is a reason
-     *  on its own even with every other condition settled. */
-    const r = _needsLifetimeRescan({
-      ...settled(),
-      totalLifetimeDepositUsd: 0,
-    });
-    assert.strictEqual(r.needed, true);
-    assert.strictEqual(r.reason, "deposit-total=$0");
-  });
-
   it("names every condition that is true, not just the first", () => {
     const r = _needsLifetimeRescan({
       _needsFullRescan: true,
       lifetimeScanComplete: false,
       _epochHistoryIncomplete: true,
-      totalLifetimeDepositUsd: 500,
     });
     assert.strictEqual(r.needed, true);
     assert.strictEqual(
@@ -107,21 +95,27 @@ describe("_needsLifetimeRescan()", () => {
     );
   });
 
-  it("lets a specific cause outrank a zero deposit total", () => {
-    /*- A position that has never scanned has BOTH a zero total and an
-     *  incomplete scan. Reporting the total would name the symptom and
-     *  bury the cause. */
-    const r = _needsLifetimeRescan({
-      _needsFullRescan: false,
-      lifetimeScanComplete: false,
-      _epochHistoryIncomplete: false,
-      totalLifetimeDepositUsd: 0,
+  it("fires while a Rebalance entry still waits for its Activity Log figures, and says so", () => {
+    /*- Its figures come from the position's ledger. The pass after the
+     *  rebalance can end with that ledger short of the mint, when its
+     *  build failed, wrote nothing or waited, and nothing else here would
+     *  start another once this position's own figures are settled. */
+    const waiting = _needsLifetimeRescan({
+      ...settled(),
+      rebalanceEvents: [
+        { txHash: "0xdone" },
+        { txHash: "0xdue", figuresDue: true },
+      ],
     });
-    assert.strictEqual(r.reason, "lifetimeScanComplete=false");
-    assert.ok(
-      !r.reason.includes("deposit-total"),
-      "the zero total must not crowd out the real cause",
-    );
+    assert.strictEqual(waiting.needed, true);
+    assert.strictEqual(waiting.reason, "rebalanceFiguresDue=true");
+    // Finished entries, and a position with no rebalance yet, ask for none.
+    for (const rebalanceEvents of [[{ txHash: "0xdone" }], [], undefined, null])
+      assert.strictEqual(
+        _needsLifetimeRescan({ ...settled(), rebalanceEvents }).needed,
+        false,
+        JSON.stringify(rebalanceEvents),
+      );
   });
 
   it("treats absent flags as settled, not as triggers", () => {
@@ -129,9 +123,17 @@ describe("_needsLifetimeRescan()", () => {
      *  missing flag as "true" would have every position rescanning from
      *  the moment it starts, which is why each test is an explicit
      *  `=== true` / `=== false` rather than a truthiness check. */
-    const r = _needsLifetimeRescan({ totalLifetimeDepositUsd: 10 });
+    const r = _needsLifetimeRescan({});
     assert.strictEqual(r.needed, false);
     assert.strictEqual(r.reason, "");
+  });
+
+  it("asks nothing of a Total Lifetime Deposit: the position's ledger gives it at each poll", () => {
+    const r = _needsLifetimeRescan({
+      ...settled(),
+      totalLifetimeDepositUsd: 0,
+    });
+    assert.strictEqual(r.needed, false);
   });
 });
 

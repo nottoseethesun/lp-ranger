@@ -120,18 +120,18 @@ test("/api/status publishes the position defaults in `global`", async () => {
 test("/api/status names the error log as logging.json sets it", async () => {
   /*-
    *  The Reload Current Position dialog tells the operator where a
-   *  failure's details go; the user ruled it must name the configured
-   *  path, as written, rather than the default.
+   *  failure's details go, naming the configured path, as written,
+   *  rather than the default.
    */
   const body = await statusPayload();
   assert.equal(configuredErrorLogPath(), _MOVED_ERROR_LOG);
   assert.equal(body.global.errorLogPath, _MOVED_ERROR_LOG);
 });
 
-test("/api/status no longer publishes the removed settings", async () => {
+test("/api/status publishes no single slippage and no Gas Strategy", async () => {
   /*-
-   *  `SLIPPAGE_PCT` and Gas Strategy are gone, and so are the status
-   *  fields they fed, which nothing on the page read.
+   *  Neither is a setting, and nothing on the page reads such a status
+   *  field.
    */
   const body = await statusPayload();
   for (const k of ["slippagePct", "defaultSlippagePct", "gasStrategy"])
@@ -232,7 +232,7 @@ test("/api/status says why a Clear or an import would be refused, while a move i
    *  these are set, the reason their tooltip
    *  (src/client/web/js/dashboard-wallet-import.js): the same refusals a
    *  Clear and an import are answered with, at once rather than waiting
-   *  for the move (the user's design, 2026-11-27).
+   *  for the move.
    */
   const idle = await statusPayload();
   assert.equal(idle.global.importWalletRefusal, null);

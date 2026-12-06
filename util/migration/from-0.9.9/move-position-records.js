@@ -3,16 +3,15 @@
 /**
  * @file util/migration/from-0.9.9/move-position-records.js
  * @description
- * A migration step: move each position's records out of bot-config.json,
- * where releases before the records file kept them beside the settings,
- * into `app-data/position-records.json` (src/lib/util/position-records.js). A
+ * A migration step: move each position's records found in bot-config.json,
+ * beside the settings, into `app-data/position-records.json`
+ * (src/lib/util/position-records.js). A
  * record is what the bot worked out or logged about a position, such as
  * its HODL baseline or compound history (`RECORD_POSITION_KEYS`); what is
  * left in bot-config.json is the operator's settings and each position's
  * status.
  *
- * A record already in the records file was written by this release and
- * is kept. Before anything is written, bot-config.json is copied into
+ * A record already in the records file is kept. Before anything is written, bot-config.json is copied into
  * `tmp/`, so the move can be undone even on an install updated in place.
  * The records file is written before bot-config.json, so a run stopped
  * between the two leaves every record in at least one of them.
@@ -23,6 +22,18 @@
 const fs = require("fs");
 const path = require("path");
 const { RECORD_POSITION_KEYS } = require("../../../src/lib/bot-config-keys");
+
+/*-
+ *  Records an install of 0.9.9 keeps in bot-config.json that LP Ranger
+ *  keeps no more. They move with the rest, so bot-config.json holds
+ *  settings alone; the scan-cache wipe the update asks for then drops
+ *  them from the records file (README, Step Ten).
+ */
+const _NO_LONGER_KEPT = Object.freeze([
+  "residuals",
+  "totalLifetimeDepositUsd",
+  "depositUsedFallback",
+]);
 
 /** Whether `v` is a plain object. */
 const _isGroup = (v) =>
@@ -56,7 +67,7 @@ function _takeRecords(cfg, records) {
   let moved = 0;
   for (const [key, slot] of Object.entries(cfg.positions)) {
     if (!_isGroup(slot)) continue;
-    for (const k of RECORD_POSITION_KEYS) {
+    for (const k of [...RECORD_POSITION_KEYS, ..._NO_LONGER_KEPT]) {
       if (!(k in slot)) continue;
       if (!_isGroup(records[key])) records[key] = {};
       if (records[key][k] === undefined) records[key][k] = slot[k];

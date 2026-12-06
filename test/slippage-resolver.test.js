@@ -7,11 +7,9 @@
  * value.  When the destination side is unset, it returns the shipped
  * `slippagePct` default (0.75%) from bot-config-defaults.json.
  *
- * It is the ONLY answer to the question, for every swap the app makes.
- * There used to be a second: a single `slippagePct` saved per position,
- * which rebalances ignored and compounds honoured — so one position
- * could swap at two different slippages depending on which move it was
- * making. That key is retired and both paths come here now.
+ * It is the ONLY answer to the question, for every swap the app makes,
+ * so one position never swaps at two different slippages depending on
+ * which move it is making.
  */
 
 "use strict";
@@ -61,11 +59,10 @@ describe("resolveSlippagePct — destination-token rule", () => {
     assert.strictEqual(resolveSlippagePct(opts, false), 2);
   });
 
-  it("a retired single slippagePct is not consulted", () => {
-    /*- A config file written before the key was retired can still
-     *  carry it on disk until the next save. Even then it must not
-     *  reach a swap: the two per-token settings are the whole of
-     *  slippage. */
+  it("a single slippagePct is not consulted", () => {
+    /*- A config file can carry it on disk until the next save drops
+     *  it. Even then it must not reach a swap: the two per-token
+     *  settings are the whole of slippage. */
     const opts = { slippagePct: 5 };
     assert.strictEqual(resolveSlippagePct(opts, true), 0.75);
     assert.strictEqual(resolveSlippagePct(opts, false), 0.75);

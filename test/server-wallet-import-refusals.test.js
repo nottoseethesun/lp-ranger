@@ -4,7 +4,7 @@
  * @file test/server-wallet-import-refusals.test.js
  * @description A wallet import (`POST /api/wallet`,
  *   src/server/server-routes.js) and the moves it must not land among
- *   (the user's design, 2026-11-27: refuse, never wait). It is refused at
+ *   (refuse, never wait). It is refused at
  *   once while a rebalance or compound is under way or a position is
  *   starting (src/bot/under-way.js), naming it, and changes nothing. Once
  *   taken, it holds every rebalance and compound from its first step

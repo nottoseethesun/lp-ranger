@@ -131,8 +131,8 @@ const { createStopOnFileProblem } = require("./lib/stop-on-file-problem");
 
 /*-
  *  A file LP Ranger cannot read or write stops it, from the first file
- *  it reads (src/lib/stop-on-file-problem.js; the user's ruling,
- *  2026-11-27): the alert, if Telegram holds its keys and the Other Error
+ *  it reads (src/lib/stop-on-file-problem.js): the alert, if Telegram
+ *  holds its keys and the Other Error
  *  alert is on, then the server stops answering, then the bot stops once
  *  each position's check has ended, then the process exits. The server
  *  keeps its port until the exit, refusing every request (`refusing`,
@@ -232,8 +232,8 @@ logVersionBanner("[server]");
 
 // ── app-config migration ─────────────────────────────
 /*-
- *  One-time move of legacy root-level config files into app-config/.
- *  Idempotent: a no-op after the first successful run. See
+ *  Move runtime files found at the project root into app-config/ and
+ *  app-data/. Idempotent: a no-op once none is left at the root. See
  *  src/lib/migrate-app-config.js and "The app-config Directory" in
  *  docs/engineering.md.
  */
@@ -299,8 +299,8 @@ if (_managedAtStartup.length > 0)
  *  while a slot with no status was never managed at all.  Saving a
  *  setting from the dashboard creates that position's slot whether or
  *  not the bot ever ran it, so such a slot is settings waiting for a
- *  position that may yet be managed.  It used to print as "MISSING",
- *  which reads as something absent that ought to be present. */
+ *  position that may yet be managed.  Printed as "MISSING", it would
+ *  read as something absent that ought to be present. */
 for (const [k, v] of Object.entries(_diskConfig.positions || {})) {
   const parsed = parseCompositeKey(k);
   /*- A key that does not parse is reported as what it is rather than
@@ -404,10 +404,10 @@ function serveStatic(urlPath, res) {
 
 /**
  * Write a JSON response. Each BigInt in the body goes out as its decimal
- * text, every digit kept, since the format has none. A position's bot
- * state, which the status answer sends whole, keeps some, such as the
- * wallet's readings the deposit count compares. The rule is the one the
- * rebalance log is written by (src/lib/bigint-json.js).
+ * text, every digit kept, since the format has none: a position's bot
+ * state, which the status answer sends whole, may hold an amount read
+ * from the chain as one. The rule is the one the rebalance log is written
+ * by (src/lib/bigint-json.js).
  * @param {http.ServerResponse} res
  * @param {number}              status
  * @param {object}              body
@@ -661,10 +661,9 @@ _stopParts.server = server;
  *  Verified: a 3-second handler under a 1-second requestTimeout still
  *  returns its response intact.
  *
- *  It was previously raised to two hours "so lifetime P&L scans don't
- *  get cut off", which it cannot do. Raising it only weakened the
- *  guard. A scan that runs for hours is unaffected either way, so
- *  there is nothing here to tune. */
+ *  Raising it cannot keep a lifetime P&L scan from being cut off, and
+ *  only weakens the guard. A scan that runs for hours is unaffected
+ *  either way, so there is nothing here to tune. */
 
 /**
  * Start the server on the configured port and host.

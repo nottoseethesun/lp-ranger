@@ -47,6 +47,7 @@ const {
   fetchWithinTimeLimit,
 } = require("crypto-price-fetchers/lib/time-limited-fetch");
 const { log } = require("./log");
+const { readAnswerBody, replyForLog } = require("./http-error-reply");
 const { loadMergedDefaults } = require("./load-merged-defaults");
 const { getApiKey, getApiKeyType, setApiKey } = require("./api-key-holder");
 const { priceServiceBaseUrl } = require("./price-service-urls");
@@ -150,7 +151,9 @@ function _endTurn() {
 
 /**
  * An answer as the callers read it: its http status, whether that is a
- * success, and its body parsed, or null for a body that is not JSON.
+ * success, and its body: a success parsed, or null when it is not JSON;
+ * an error's reply parsed when it is JSON, else its text, so it can be
+ * logged (`readAnswerBody`, src/lib/http-error-reply.js).
  * @typedef {{ok: boolean, status: number, body: *}} DexToolsAnswer
  */
 
@@ -180,12 +183,7 @@ async function _send(plan, path, key) {
       name: "DexTools",
     },
   );
-  let body = null;
-  try {
-    body = await res.json();
-  } catch {
-    // A body that is not JSON holds nothing to read.
-  }
+  const body = await readAnswerBody(res);
   return { ok: res.ok, status: res.status, body };
 }
 
@@ -236,14 +234,18 @@ function dexToolsRequest({ plan, path, key, figures }) {
 
 /**
  * The error for an answer that says neither that a plan takes a key nor
- * that it refuses it. Its `status` holds the answer's http status.
+ * that it refuses it. Its `status` holds the answer's http status, and
+ * its `reply` what DexTools answered; its message, which the operator
+ * may be shown, names the status alone.
  *
  * @param {number} status  The http status of the answer.
+ * @param {*} reply  The answer's body.
  * @returns {Error}
  */
-function _unanswered(status) {
+function _unanswered(status, reply) {
   return Object.assign(new Error(`DexTools answered with status ${status}`), {
     status,
+    reply,
   });
 }
 
@@ -256,20 +258,35 @@ function _unanswered(status) {
  * @param {{requestsPerSecond: number, requestsAtOnce: number}} [figures]
  *   The pace to keep to; left out, the plan's own.
  * @returns {Promise<boolean>}  false when the address refuses the key
- *   (http 401 or 403).
+ *   (http 401 or 403), which is logged with DexTools's reply.
  * @throws {Error} When DexTools does not answer, or answers with any
  *   other status, which is then the error's `status`.
  */
 async function _planTakes(plan, key, figures) {
-  const { status } = await dexToolsRequest({
+  const { status, body } = await dexToolsRequest({
     plan,
     path: _PLAN_CHECK_PATH,
     key,
     figures,
   });
   if (status === 200) return true;
-  if (status === 401 || status === 403) return false;
-  throw _unanswered(status);
+  const reply = replyForLog(body, [key]);
+  if (status === 401 || status === 403) {
+    log.info(
+      "[dextools] The %s plan's address does not take the key (status %d, its reply: %s)",
+      plan,
+      status,
+      reply,
+    );
+    return false;
+  }
+  log.warn(
+    "[dextools] The %s plan's address answered status %d, its reply: %s",
+    plan,
+    status,
+    reply,
+  );
+  throw _unanswered(status, body);
 }
 
 /**
@@ -375,7 +392,10 @@ async function pingDexTools() {
     return "valid";
   } catch (err) {
     if (err.status !== 429) throw err;
-    log.warn("[dextools] Key has had too many requests for now (status 429)");
+    log.warn(
+      "[dextools] Key has had too many requests for now (status 429, its reply: %s)",
+      replyForLog(err.reply, [key]),
+    );
     return "quota";
   }
 }

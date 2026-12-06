@@ -20,12 +20,10 @@
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const Module = require("node:module");
-const ethers = require("ethers");
 const {
   depositAndCollect,
   feeCoinsAfterSwaps,
   feeFieldsOf,
-  walletSwapsBetween,
   feesFromChain,
 } = require("../src/bot/compound-fees-on-chain");
 const {
@@ -33,7 +31,7 @@ const {
   namesNoFeesOn,
   compoundedCoinsByNft,
   walletCoinsPutIn,
-  feesLeftInWallet,
+  feesLeftOver,
 } = require("../src/bot/compounded-coins");
 
 /*-
@@ -52,10 +50,6 @@ delete require.cache[require.resolve("../src/bot/compound-activity-figures")];
 const { compoundHistoryFrom } = require("../src/bot/compound-activity-figures");
 Module.prototype.require = _origRequire;
 
-const WALLET = "0x00000000000000000000000000000000000000aa";
-const TOKEN0 = "0x00000000000000000000000000000000000000c0";
-const TOKEN1 = "0x00000000000000000000000000000000000000c1";
-const ROUTER = "0x00000000000000000000000000000000000000ee";
 const COMPOUND_TX = "0x" + "c1".repeat(32);
 const SPAN = 9000;
 
@@ -210,62 +204,6 @@ describe("feesFromChain", () => {
   });
 });
 
-describe("walletSwapsBetween", () => {
-  const TRANSFER = ethers.id("Transfer(address,address,uint256)");
-  const pad = (a) => ethers.zeroPadValue(a, 32).toLowerCase();
-  const transfer = (coin, from, to, value) => ({
-    address: coin,
-    topics: [TRANSFER, pad(from), pad(to)],
-    data: ethers.toBeHex(value, 32),
-  });
-  /*- The wallet sent token0 in the swap and in the deposit, and token1
-   *  to another wallet in a transaction of its own. */
-  const RECEIPTS = {
-    "0xswap": {
-      logs: [
-        transfer(TOKEN0, WALLET, ROUTER, 4),
-        transfer(TOKEN1, ROUTER, WALLET, 6),
-      ],
-    },
-    "0xsend": { logs: [transfer(TOKEN1, WALLET, ROUTER, 3)] },
-  };
-  function provider(receipts = RECEIPTS) {
-    const asked = [];
-    return {
-      asked,
-      getLogs: async (f) =>
-        f.address === TOKEN0
-          ? [{ transactionHash: "0xSWAP" }, { transactionHash: COMPOUND_TX }]
-          : [{ transactionHash: "0xsend" }],
-      getTransactionReceipt: async (tx) => {
-        asked.push(tx);
-        return receipts[tx] ?? null;
-      },
-    };
-  }
-  const range = (p) => ({
-    provider: p,
-    ethersLib: ethers,
-    wallet: WALLET,
-    token0: TOKEN0,
-    token1: TOKEN1,
-    fromBlock: 5000,
-    toBlock: 5005,
-    skip: ["0xcollect", COMPOUND_TX],
-  });
-
-  it("is each transaction that sent one of the coins from the wallet and paid it the other", async () => {
-    const p = provider();
-    assert.deepEqual(await walletSwapsBetween(range(p)), [SWAP]);
-    assert.deepEqual(p.asked, ["0xswap", "0xsend"], "the deposit is left out");
-  });
-
-  it("is null when a transaction's receipt cannot be read", async () => {
-    const p = provider({ "0xswap": RECEIPTS["0xswap"] });
-    assert.equal(await walletSwapsBetween(range(p)), null);
-  });
-});
-
 describe("compoundHistoryFrom, for a compound whose record names no fees", () => {
   const events = () => new Map([["7", nftEvents()]]);
   const opts = (over = {}) => ({
@@ -339,9 +277,9 @@ describe("the counts, once the entry names the fees", () => {
       amount0: 2,
       amount1: 0,
     });
-    assert.deepEqual(feesLeftInWallet([ENTRY], "7", 0, 0), {
-      amount0: 0,
-      amount1: 10,
+    assert.deepEqual(feesLeftOver([ENTRY], "7", []), {
+      raw0: 0n,
+      raw1: 10n,
     });
   });
 

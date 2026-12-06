@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: feedback
   originSessionId: 01dbcc05-c2af-4091-ac37-493cbfdfa591
-  modified: 2026-12-02T04:17:32.913Z
+  modified: 2026-12-05T19:23:33.662Z
 ---
 
 # Explaining to the user
@@ -125,6 +125,20 @@ written could not happen.
   complaint, not the user's words: "names", "includes" and "that
   midnight" each stood for a step the reader had to rebuild.
 
+- An item that asks for a ruling carries its own explanation
+  (2026-12-03). In a list headed "Waiting for your word" I put three
+  items in two sentences each, in my own shorthand: "Another position's
+  move makes the entry fall back to its own swaps. It is not subtracted
+  so the figure could still run from the emptying."; "Another position's
+  own abandoned try, still waiting for its mint, is not seen."; "Entries
+  made before this change keep their figures". The user: *"Gibberish -
+  explain that again much better"*, and the same for the other two. What
+  each needed: the figure and the screen it is on, the terms defined
+  once, a worked example with times and amounts in numbered steps, what
+  the entry shows each way, then the choice. When that does not fit a
+  list, the item gets a section of its own. My reading, not the user's
+  words: I had asked them to decide things I had not let them see.
+
 Related: [[feedback_operator_sees_ui_not_logs]] (answer in badge and
 dialog terms, not log terms), [[feedback_no_internal_constants_in_design_talk]]
 (describe operator-facing behavior, not implementation constants),
@@ -227,3 +241,36 @@ visibly absent. When a log-only signal matters operationally, that is a
 sign the UI is missing something, not that the operator should learn to
 grep. Related: [[feedback_no_internal_constants_in_design_talk]],
 [[project_unmanaged_na_principle]], [[feedback_keep_browser_logs]].
+
+## a decision put to the user explains itself
+
+A choice offered in a plan says, in operator terms: what the thing is,
+what happens on the user's install if nothing is done, and what each
+option means for them. Internal names (`UNUSED_POSITION_KEYS`, "the
+records check") are evidence for after that, never the explanation.
+
+**Why:** the user, 2026-12-04, on a plan's decision about the old
+`residuals` record ("the startup check would refuse every records file
+that still holds one ... list it as an unused record"): "You'll have to
+explain much better." The second draft said what the file is, that LP
+Ranger checks it at every start, that the start would then refuse on
+every install that ever rebalanced, and what each option does; the user
+then ruled.
+
+**How to apply:** before offering options, write the consequence of
+doing nothing as a step the operator would see. If an option needs an
+internal name to make sense, the explanation is not done yet.
+
+## a pending change is named by the problem it fixes
+
+Never give a proposed change a label of my own ("the scan-request
+change") and keep using it: name it by the symptom the user saw ("the
+fix for the repeated scans"). When the user asks "what is X?" a second
+time, the first answer failed: answer in a few lines, symptom first,
+then the change, then what the user will see, nothing else.
+
+**Why:** the user, 2026-12-05, asked three times what "the scan-request
+change" was ("I've asked twice now: What is this?"). Two long, abstract
+answers (checks, marks, passes) did not land; the third, which opened
+with the positions scanning nonstop, then gave the two rules and the
+result, did, and they ruled at once.

@@ -22,8 +22,8 @@
  * The toggle is deliberately **non-destructive**: flipping it ON leaves
  * every saved Range value on disk (the dashboard greys the fields out
  * rather than emptying them), so flipping it back OFF restores the
- * user's settings exactly.  That is the whole reason it replaced the old
- * one-way "No Override" button, which cleared the keys outright.
+ * user's settings exactly, which a one-way button that cleared the keys
+ * outright could not.
  *
  * `resolveRangeOverrideEnabled` is the ONLY place the unset-slot default
  * is decided.  Both its callers are the bot's: `bot-cycle-opts.js` (what

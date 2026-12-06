@@ -3,16 +3,16 @@
 /**
  * @file test/config-record-checks.test.js
  * @description The records the bot keeps per position, the HODL
- *   baseline, the wallet residuals and the compound tallies among them,
- *   are each held to the shape the bot writes.
+ *   baseline and the compound tallies among them, are each held to the
+ *   shape the bot writes.
  *
- *   The user, 2026-10-18: "just ensure that the server/bot always
- *   validates any incoming values against the same datatype and range
- *   checks that the test suite uses." Each record's rule is built from
+ *   The server and the bot check every incoming value against the same
+ *   kind and range checks the test suite uses. Each record's rule is
+ *   built from
  *   the kinds the shipped-values test uses (src/lib/value-kinds.js), and the
  *   startup check holds the records file, app-data/position-records.json,
- *   to it, so a record the next start cannot read, such as a residual
- *   whose `BigInt("abc")` throws, stops startup rather than the bot.
+ *   to it, so a record the next start cannot read, such as a compound's
+ *   amount whose `BigInt("abc")` throws, stops startup rather than the bot.
  *   `POST /api/config` takes settings only, so a request cannot write a
  *   record at all. These cases check, through the startup check of the
  *   records file, that every record has a check, that what the bot
@@ -26,10 +26,8 @@ const assert = require("node:assert/strict");
 const { RECORD_CHECKS } = require("../src/lib/config-record-checks");
 const { positionRecordsProblems } = require("../src/lib/bot-config-checks");
 const { RECORD_POSITION_KEYS } = require("../src/lib/bot-config-keys");
-const { createResidualTracker } = require("../src/bot/residual-tracker");
 const { createRouteHandlers } = require("./_bot-route-adapters");
 
-const POOL = "0x" + "ab".repeat(20);
 const KEY =
   "pulsechain-0x1111111111111111111111111111111111111111-" +
   "0xCC05bf158202b4F461Ede8843d76dcd7Bbad07f2-157149";
@@ -42,8 +40,6 @@ const problemsWith = (records) =>
  *  Each record as the bot writes it; the writers are named beside each
  *  rule in src/lib/config-record-checks.js.
  */
-const residualTracker = createResidualTracker();
-residualTracker.addDelta(POOL, 100n, 0n);
 const AS_WRITTEN = {
   hodlBaseline: {
     entryValue: 1234.5,
@@ -55,7 +51,6 @@ const AS_WRITTEN = {
     mintTimestamp: 1767312000,
     mintGasWei: "123456789",
   },
-  residuals: residualTracker.serialize(),
   compoundHistory: [
     {
       timestamp: "2026-10-18T07:00:00.000Z",
@@ -74,8 +69,8 @@ const AS_WRITTEN = {
       // The fees the deposit could not take, left in the wallet.
       amount0FeesLeft: "100",
       amount1FeesLeft: "0",
-      /*- The deposit's block and the wallet's coins before the collect
-       *  (src/bot/deposit-attribution.js). */
+      /*- The deposit's block, and the wallet's coins before the collect,
+       *  which a saved record may still hold though nothing reads them. */
       blockNumber: 27900000,
       amount0WalletBefore: "5000",
       amount1WalletBefore: "0",
@@ -110,8 +105,6 @@ const AS_WRITTEN = {
   nftGasWeiByTokenId: { 157149: "21000000000000" },
   nftCompoundedAmountsByTokenId: { 157149: { amount0: 4, amount1: 1 } },
   lastCompoundAt: "2026-10-18T07:00:00.000Z",
-  totalLifetimeDepositUsd: 500.25,
-  depositUsedFallback: false,
   // As recordSpentGas writes it (src/bot/spent-gas.js).
   failedMoveGas: [
     { at: "2026-10-19T15:00:00.000Z", wei: "3000000000000000", usd: 0.12 },
@@ -130,13 +123,28 @@ describe("the records the bot keeps", () => {
       RECORD_POSITION_KEYS.toSorted(),
     );
     assert.deepEqual(problemsWith(AS_WRITTEN), []);
-    // A price the mint lookup could not find, and an older release's date.
+    // A price the mint lookup could not find, and an ISO date.
     const older = {
       ...AS_WRITTEN.hodlBaseline,
       token0UsdPrice: null,
       mintTimestamp: "2026-01-02T00:00:00.000Z",
     };
     assert.deepEqual(problemsWith({ hodlBaseline: older }), []);
+  });
+
+  it("hold no Wallet Residual and no Total Lifetime Deposit: the position's ledger gives them at each poll", () => {
+    for (const key of [
+      "residuals",
+      "totalLifetimeDepositUsd",
+      "depositUsedFallback",
+    ]) {
+      assert.equal(RECORD_POSITION_KEYS.includes(key), false, key);
+      const problems = problemsWith({ [key]: 1 });
+      assert.equal(problems.length, 1, problems.join("\n"));
+      assert.match(problems[0], /is not a record LP Ranger keeps/);
+      // The update's way out (README, Step Ten), named where it is needed.
+      assert.match(problems[0], /npm run clear-blockchain-scan-cache/);
+    }
   });
 });
 
@@ -155,11 +163,6 @@ describe("a record of the wrong kind", () => {
       /hodlBaseline\.entryValue must be a number of dollars, at least 0; it is "12"\./,
     );
     refused("hodlBaseline", { entryValue: 12 }, /hodlAmount0 is missing/);
-    refused(
-      "residuals",
-      { [POOL]: { token0: "abc", token1: "1" } },
-      /residuals\.0x[a-f0-9]+\.token0 must be a whole number written in digits/,
-    );
     refused("compoundHistory", "x", /compoundHistory must be a list/);
     refused(
       "compoundHistory",
@@ -211,8 +214,6 @@ describe("a record of the wrong kind", () => {
       /\.1\.amount0 must be a number of coins/,
     );
     refused("lastCompoundAt", 1771200000000, /ISO 8601/);
-    refused("totalLifetimeDepositUsd", -5, /number of dollars/);
-    refused("depositUsedFallback", "true", /must be true or false/);
     refused(
       "failedMoveGas",
       [{ ...AS_WRITTEN.failedMoveGas[0], wei: 3e15 }],
@@ -231,7 +232,7 @@ describe("a record of the wrong kind", () => {
       jsonResponse: (r, status, body) => Object.assign(r, { status, body }),
       readJsonBody: async () => ({
         positionKey: "pulsechain-0x1-0x2-100",
-        residuals: { [POOL]: { token0: "1", token1: "1" } },
+        hodlBaseline: AS_WRITTEN.hodlBaseline,
       }),
       getAllPositionBotStates: () => new Map(),
       createPerPositionBotState: () => ({}),
@@ -239,6 +240,6 @@ describe("a record of the wrong kind", () => {
       updatePositionState: () => {},
     })._handleApiConfig({}, res);
     assert.deepEqual(diskConfig.positions, {}, "no slot created");
-    assert.equal(res.body.applied?.residuals, undefined, "nothing applied");
+    assert.equal(res.body.applied?.hodlBaseline, undefined, "nothing applied");
   });
 });

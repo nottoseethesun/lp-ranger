@@ -2,14 +2,15 @@
 
 /**
  * @file test/manage-key-migration.test.js
- * @description Manage marks the position it started as managed under the
- *   key the position holds once its loop is up, not the key the request
- *   named (`_start`, src/bot/position-lifecycle.js). A re-open's first
- *   poll can rebalance at once, minting a new NFT and moving the
- *   position's key (`updatePositionState`, src/bot/position-states.js)
- *   before the start returns. Marked under the old key, the position
- *   would leave behind a slot holding only `status: "running"`, which the
- *   dashboard reads as a managed position that never runs.
+ * @description A position Manage started is managed under the key it
+ *   holds once its loop is up, not the key the request named. Manage
+ *   saves it as managed under the requested key before its loop starts
+ *   (`_start`, src/bot/position-lifecycle.js), and a re-open's first poll
+ *   can rebalance at once, minting a new NFT and moving the saved slot to
+ *   the new key (`updatePositionState`, src/bot/position-states.js)
+ *   before the start returns. Left under the old key, the slot would hold
+ *   only `status: "running"`, which the dashboard reads as a managed
+ *   position that never runs.
  *
  *   Driven through the real Manage, with the bot loop stood in for
  *   through Manage's `startBotLoop` seam: its first poll reports the new

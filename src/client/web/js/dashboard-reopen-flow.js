@@ -31,13 +31,6 @@ import { _postRebalance } from "./dashboard-rebalance-confirm.js";
  */
 export async function runReopenFlow(active, opts) {
   const { formatPositionSpec, handleManageFailure } = opts;
-  /*- The legacy lazy-import of `openRebalanceRangeModal` used to
-   *  break a circular dependency between the reopen flow and the old
-   *  Rebalance-with-Updated-Range modal.  That modal is deleted in a
-   *  follow-up commit; the intro modal now POSTs
-   *  `/api/position/manage` directly via the shared `_postRebalance`
-   *  helper in `dashboard-rebalance-confirm.js`.  No cycle remains. */
-
   let res;
   try {
     res = await fetchWithCsrf("/api/position/can-reopen", {
@@ -59,8 +52,8 @@ export async function runReopenFlow(active, opts) {
     /*- Server returns 503 + `wallet-read-unavailable` when the RPC /
      *  Moralis read couldn't complete after the retry budget was
      *  exhausted.  Surface in a dedicated modal that tells the user
-     *  to try again in 10+ minutes (per the user-approved wording)
-     *  rather than the generic alert, so the failure mode is
+     *  to try again in 10+ minutes rather than the generic alert, so
+     *  the failure mode is
      *  recoverable without a restart. */
     if (res.status === 503 && body.error === "wallet-read-unavailable") {
       _showWalletReadUnavailableModal(body, active, formatPositionSpec);

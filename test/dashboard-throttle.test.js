@@ -11,18 +11,14 @@
  *   module, so any edit to `src/client/web/js/dashboard-throttle.js` that changes
  *   behaviour is observed by these assertions.
  *
- *   Regression under test (`dblWindowLabel`): commit e22536c deleted
- *   both writers of `#dblWindowLabel` in a "remove-dead-throttle-UI"
- *   cleanup pass.  The `#dblWindowLabel` element was NOT removed from
- *   `src/client/web/index.html`, so it lived on as a hardcoded `"40 min"`
- *   string.  The doubling trigger window is `triggerWindowMultiple`
- *   times the minimum interval, the rule `src/bot/throttle.js` enforces from
- *   bot-config-defaults.json → `throttleDoubling` — anyone changing Min
- *   Time Between
- *   Rebalances from the default 10 min saw a wrong window label.  Silent
- *   because the element existed (no null-ref crash), and because most
- *   users never touched the setting.  These tests pin the derivation and
- *   the DOM sync so a repeat deletion trips CI.
+ *   Under test (`dblWindowLabel`): the doubling trigger window is
+ *   `triggerWindowMultiple` times the minimum interval, the rule
+ *   `src/bot/throttle.js` enforces from bot-config-defaults.json →
+ *   `throttleDoubling`. With no writer, `#dblWindowLabel` in
+ *   `src/client/web/index.html` would show its markup's hardcoded text,
+ *   wrong for anyone who changes Min Time Between Rebalances from the
+ *   default 10 min, and silently, since the element exists. These tests
+ *   pin the derivation and the DOM sync.
  */
 
 require("global-jsdom/register");
@@ -139,9 +135,9 @@ describe("canRebalance()", () => {
   });
 });
 
-// ── Tests: dblWindowLabel — THE REGRESSION PIN ─────────────────────────────
+// ── Tests: dblWindowLabel ──────────────────────────────────────────────────
 
-describe("dblWindowLabel — regression pin for e22536c", () => {
+describe("dblWindowLabel — the doubling window from the minimum interval", () => {
   it("renders '40 min' at the 10-min default minIntervalMs (baseline)", () => {
     mod.throttle.minIntervalMs = 10 * 60 * 1000;
     mod.updateThrottleUI();
@@ -151,7 +147,7 @@ describe("dblWindowLabel — regression pin for e22536c", () => {
     );
   });
 
-  it("renders '60 min' when minIntervalMs is 15 min (the user-reported case)", () => {
+  it("renders '60 min' when minIntervalMs is 15 min", () => {
     mod.throttle.minIntervalMs = 15 * 60 * 1000;
     mod.updateThrottleUI();
     assert.strictEqual(
@@ -308,7 +304,7 @@ describe("typing must NOT move the saved-value displays", () => {
   it(
     "typing 15 into #inMinInterval WITHOUT clicking Save leaves " +
       "throttle.minIntervalMs and #dblWindowLabel unchanged " +
-      "(the user-reported contract: label updates only on Save)",
+      "(the label updates only on Save)",
     () => {
       document.getElementById("inMinInterval").value = "15";
       mod.updateThrottleUI();
@@ -367,7 +363,7 @@ describe("applySavedMinInterval() — per-position seed from saved config", () =
     assert.strictEqual(mod.throttle.minIntervalMs, 20 * 60 * 1000);
   });
 
-  it("countdown KPI renders the SAVED value, not the raw input (audit fix)", () => {
+  it("countdown KPI renders the SAVED value, not the raw input", () => {
     document.getElementById("inMinInterval").value = "60"; // unsaved typing
     mod.applySavedMinInterval(20);
     assert.strictEqual(

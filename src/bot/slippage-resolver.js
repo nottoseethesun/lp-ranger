@@ -10,11 +10,9 @@
  * which an operator's copy under `app-config/user-configurable/`
  * overrides, and not a per-position setting.
  *
- * **Every swap asks this, rebalance and compound alike.** The single
- * per-position `slippagePct` that the old Slippage row saved is
- * retired: it was dormant for rebalances and still honoured by
- * compounds, so one position could swap at two different slippages
- * depending on which move it was making.
+ * **Every swap asks this, rebalance and compound alike**, so one
+ * position never swaps at two different slippages depending on which
+ * move it is making. A per-position `slippagePct` is read by nothing.
  *
  * Destination-token rule:
  *   - A `token0 → token1` swap uses `slippagePctToken1`.

@@ -16,12 +16,10 @@
  *   "0" state is the "auto-detection kicks in" signal every
  *   downstream consumer honours.
  *
- *   Five inline-edit dialogs are covered:
+ *   Three inline-edit dialogs are covered:
  *     1. Total Lifetime Deposit          → `9mm_deposit_pool_`
  *     2. Total Lifetime Days             → `9mm_lt_start_pool_`
- *     3. Lifetime Realized Gains         → `9mm_realized_pool_`
- *     4. Initial Deposit (this position) → `9mm_deposit_pos_`
- *     5. Realized Gains (this position)  → `9mm_realized_pos_`
+ *     3. Initial Deposit (this position) → `9mm_deposit_pos_`
  */
 
 require("global-jsdom/register");
@@ -49,22 +47,18 @@ function _mountWrap(id) {
   return wrap;
 }
 
-/*- Shared invariant: after reset the load helper returns 0 (or 0 for
- *  allowZero-true — same sentinel), wrap loses `open`, callback fires. */
-function assertResetReturnsToAutomatic(key, wrapId, allowZero) {
+/*- Shared invariant: after reset the load helper returns 0, wrap loses
+ *  `open`, callback fires. */
+function assertResetReturnsToAutomatic(key, wrapId) {
   localStorage.setItem(key, "42");
-  assert.strictEqual(
-    mod._loadNum(key, allowZero),
-    42,
-    "override present before reset",
-  );
+  assert.strictEqual(mod._loadNum(key), 42, "override present before reset");
   const wrap = _mountWrap(wrapId);
   let cbCalled = false;
   mod._resetInput(key, wrapId, () => {
     cbCalled = true;
   });
   assert.strictEqual(
-    mod._loadNum(key, allowZero),
+    mod._loadNum(key),
     0,
     "load returns 0 after reset (auto-detection state)",
   );
@@ -86,7 +80,7 @@ function assertResetReturnsToAutomatic(key, wrapId, allowZero) {
 describe("Return to Automatic Detection — Total Lifetime Deposit", () => {
   const key = "9mm_deposit_pool_pulsechain_0xw_0xc_0xt0_0xt1_10000";
   it("removes the localStorage override and the load helper returns 0", () => {
-    assertResetReturnsToAutomatic(key, "lifetimeDepositInputWrap", false);
+    assertResetReturnsToAutomatic(key, "lifetimeDepositInputWrap");
   });
   it("collapses the input wrap so the user sees the edit dialog close", () => {
     localStorage.setItem(key, "500");
@@ -116,29 +110,10 @@ describe("Return to Automatic Detection — Total Lifetime Days", () => {
   });
 });
 
-describe("Return to Automatic Detection — Lifetime Realized Gains", () => {
-  const key = "9mm_realized_pool_pulsechain_0xw_0xc_0xt0_0xt1_10000";
-  it("removes the override; realized gains have no on-chain source, so the default is $0", () => {
-    /*- Realized gains cannot be auto-detected from chain data (they
-     *  reflect off-chain wallet sales the app has no visibility into).
-     *  "Return to Automatic Detection" therefore means "revert to the
-     *  default state" which is $0.  The load helper enforces that when
-     *  the localStorage key is missing. */
-    assertResetReturnsToAutomatic(key, "realizedGainsInputWrap", true);
-  });
-});
-
 describe("Return to Automatic Detection — Initial Deposit (this position)", () => {
   const key = "9mm_deposit_pos_pulsechain_0xw_0xc_162249";
   it("removes the override and the load helper returns 0 (historical-price auto-detection resumes)", () => {
-    assertResetReturnsToAutomatic(key, "curDepositInputWrap", false);
-  });
-});
-
-describe("Return to Automatic Detection — Realized Gains (this position)", () => {
-  const key = "9mm_realized_pos_pulsechain_0xw_0xc_162249";
-  it("removes the override; per-position realized gains have no auto-source, default is $0", () => {
-    assertResetReturnsToAutomatic(key, "curRealizedInputWrap", true);
+    assertResetReturnsToAutomatic(key, "curDepositInputWrap");
   });
 });
 
@@ -146,27 +121,25 @@ describe("Return to Automatic Detection — Realized Gains (this position)", () 
 
 describe("Round-trip: save then Return to Automatic Detection is equivalent to never editing", () => {
   const cases = [
-    ["initial deposit (lifetime)", "9mm_deposit_pool_x", false],
-    ["realized gains (lifetime)", "9mm_realized_pool_x", true],
-    ["initial deposit (position)", "9mm_deposit_pos_x", false],
-    ["realized gains (position)", "9mm_realized_pos_x", true],
+    ["initial deposit (lifetime)", "9mm_deposit_pool_x"],
+    ["initial deposit (position)", "9mm_deposit_pos_x"],
   ];
-  for (const [label, key, allowZero] of cases) {
+  for (const [label, key] of cases) {
     it(label, () => {
       /*- Baseline: load without any override is 0. */
-      const before = mod._loadNum(key, allowZero);
+      const before = mod._loadNum(key);
       assert.strictEqual(before, 0);
       /*- User saves an override — write directly to localStorage since
        *  _saveInput reads an input DOM element the round-trip test does
        *  not need to model.  The critical assertion is the load path
        *  before AND after reset. */
       localStorage.setItem(key, "17.25");
-      assert.strictEqual(mod._loadNum(key, allowZero), 17.25);
+      assert.strictEqual(mod._loadNum(key), 17.25);
       /*- User clicks Return to Automatic Detection. */
       _mountWrap("wrap-" + label);
       mod._resetInput(key, "wrap-" + label, null);
       /*- Post-reset state equals the baseline. */
-      const after = mod._loadNum(key, allowZero);
+      const after = mod._loadNum(key);
       assert.strictEqual(
         after,
         before,
@@ -181,9 +154,8 @@ describe("Round-trip: save then Return to Automatic Detection is equivalent to n
 describe("Cancel button is not a reset — it never touches the stored value", () => {
   it("closes the wrap without deleting the localStorage key", () => {
     /*- Cancel exists purely for visual reassurance / dialog collapse
-     *  (see feedback-inline-edit-dialog-button-set memory).  Regression
-     *  guard: a future refactor must not silently make Cancel do a
-     *  reset. */
+     *  (see feedback-inline-edit-dialog-button-set memory), and must
+     *  never reset. */
     const key = "9mm_deposit_pool_x";
     localStorage.setItem(key, "500");
     const wrap = _mountWrap("cancel-test-wrap");
@@ -203,28 +175,22 @@ describe("Cancel button is not a reset — it never touches the stored value", (
 
 describe("_loadNum() edge cases", () => {
   it("returns 0 for null / missing key", () => {
-    assert.strictEqual(mod._loadNum(null, false), 0);
-    assert.strictEqual(mod._loadNum("", false), 0);
+    assert.strictEqual(mod._loadNum(null), 0);
+    assert.strictEqual(mod._loadNum(""), 0);
   });
 
   it("returns 0 for a stored non-numeric string", () => {
     localStorage.setItem("k", "not-a-number");
-    assert.strictEqual(mod._loadNum("k", false), 0);
+    assert.strictEqual(mod._loadNum("k"), 0);
   });
 
-  it("allowZero=false rejects 0 → returns 0 (sentinel)", () => {
+  it("reads a stored 0 as no override (the sentinel)", () => {
     localStorage.setItem("k", "0");
-    assert.strictEqual(mod._loadNum("k", false), 0);
-  });
-
-  it("allowZero=true accepts 0 → returns 0", () => {
-    localStorage.setItem("k", "0");
-    assert.strictEqual(mod._loadNum("k", true), 0);
+    assert.strictEqual(mod._loadNum("k"), 0);
   });
 
   it("rejects negative values", () => {
     localStorage.setItem("k", "-5");
-    assert.strictEqual(mod._loadNum("k", false), 0);
-    assert.strictEqual(mod._loadNum("k", true), 0);
+    assert.strictEqual(mod._loadNum("k"), 0);
   });
 });

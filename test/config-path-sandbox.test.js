@@ -3,12 +3,11 @@
  * @description A test run must never write the operator's bot-config.json,
  *   and must leave no temp folder behind.
  *
- *   `saveConfig(cfg)` with no directory used to resolve to
- *   `app-config/user-configurable/`, so any test driving a route handler
- *   or a started server wrote the live file. That is not hypothetical:
- *   it is how a test fixture's position key came to be sitting in a real
- *   operator config, and `scripts/check.js` only has to back the file up
- *   because of it.
+ *   Resolved to `app-config/user-configurable/`, `saveConfig(cfg)` with
+ *   no directory would have any test driving a route handler or a
+ *   started server write the live file, and a test fixture's position
+ *   key would end up in a real operator config. `scripts/check.js` backs
+ *   the file up besides.
  *
  *   The redirect keys off `NODE_TEST_CONTEXT`, which Node sets in every
  *   `node --test` worker. A per-file redirect would be a convention the

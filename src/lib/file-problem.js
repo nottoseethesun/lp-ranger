@@ -5,17 +5,17 @@
  * @module file-problem
  * @description
  * The one place a file failure LP Ranger catches is told: a file it could
- * not read or write, copy or delete, whatever the file (the user's design,
- * 2026-11-27). Each is told in the log, with the error, and handed to the
+ * not read or write, copy or delete, whatever the file. Each is told in
+ * the log, with the error, and handed to the
  * handler the program sets as it starts (`handleFileProblemsWith`). LP
  * Ranger cannot go on without its files, so the server and the headless
- * bot each stop at the first one (src/lib/stop-on-file-problem.js; the
- * user's ruling, 2026-11-27). The words say what LP Ranger could not do
+ * bot each stop at the first one (src/lib/stop-on-file-problem.js). The
+ * words say what LP Ranger could not do
  * to which file and why, from the error itself: a file error's code as
  * Node gives it (its permissions, a full or read-only disk, a folder where
  * the file should be), or JSON that is not valid; and what to do about
- * that cause, with any further steps the caller gives (the user's ruling,
- * 2026-11-27: no "permissions or disk full" where that is not the case).
+ * that cause, with any further steps the caller gives: never "permissions
+ * or disk full" where that is not the case.
  * A missing file is no failure of a read, a copy or a delete, and is not
  * told, unless the caller says the file must be there, as one LP Ranger
  * ships.

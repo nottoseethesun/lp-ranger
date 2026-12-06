@@ -48,8 +48,8 @@ const { createStopOnFileProblem } = require("./lib/stop-on-file-problem");
 
 /*-
  *  A file LP Ranger cannot read or write stops it, from the first file
- *  it reads (src/lib/stop-on-file-problem.js; the user's ruling,
- *  2026-11-27): the bot stops once each position's check has ended, then
+ *  it reads (src/lib/stop-on-file-problem.js): the bot stops once each
+ *  position's check has ended, then
  *  the process exits. The headless bot has no server to close, and sends
  *  no Telegram alert. The bot it stops is filled in once main() has built
  *  it; before then there is nothing to stop.
@@ -132,8 +132,8 @@ const { readShutdownTimings } = require("./lib/shutdown-timing");
 const { writePidFile, BOT_PID_FILE } = require("./lib/pid-file");
 const { createStopWhenAllClear } = require("./lib/stop-when-all-clear");
 
-// One-time migration of legacy root-level config files into app-config/.
-// Idempotent: a no-op after the first successful run.
+// Move runtime files found at the project root into app-config/ and
+// app-data/. Idempotent: a no-op once none is left at the root.
 migrateAppConfig();
 
 // ── Main entry ───────────────────────────────────────────────────────────────

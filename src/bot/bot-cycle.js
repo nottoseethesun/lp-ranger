@@ -16,7 +16,6 @@ const {
   gatesFromGuard,
   snapForGuard,
 } = require("./bot-cycle-gates");
-const { countDeposits } = require("./deposit-count");
 const { duringMoveInitiation } = require("./scan-state");
 const { buildRebalanceOpts } = require("./bot-cycle-opts");
 const { endIlGuardBlock } = require("./il-guard");
@@ -24,13 +23,12 @@ const {
   _isTimeoutExpired,
   _isBeyondThreshold,
 } = require("./bot-cycle-triggers");
-// key-store is retained for api-key-store.js; no longer used here directly.
 const { emojiId, logCtx } = require("./logger");
 const { log } = require("../lib/log");
 const { isThisPositionDrained } = require("./position-drained");
 const { getPoolState } = require("./rebalancer-pools");
 const { executeRebalance, enrichResultUsd } = require("./rebalancer");
-const { figuresAtCreation } = require("./rebalance-activity-figures");
+const { applyEarlierDrain } = require("./earlier-drain");
 const { getTokenSymbol } = require("../lib/token-symbol-cache");
 const { notify } = require("../lib/telegram-notifications/telegram");
 const { readBotConfigDefaults } = require("../lib/bot-config-defaults");
@@ -43,7 +41,6 @@ const {
 } = require("./bot-pnl-updater");
 const {
   _closePnlEpoch,
-  _recordResidual,
   _applyRebalanceResult,
   _activePosSummary,
 } = require("./bot-recorder");
@@ -61,10 +58,11 @@ const {
 } = require("./bot-cycle-drain");
 const {
   checkResidualCleanup: _checkResidualCleanup,
+  confirmResidualCleanup: _confirmResidualCleanup,
+  cancelResidualCleanup: _cancelResidualCleanup,
   classifyTrigger: _classifyTrigger,
   triggerReason: _triggerReason,
   updateCleanupState: _updateCleanupState,
-  computeWalletResidualUsd: _computeWalletResidualUsd,
 } = require("./bot-cycle-residual");
 const { holdAfterPriceMove } = require("./price-moved-stop");
 const {
@@ -180,6 +178,14 @@ async function _handleRebalanceSuccess(deps, result, state, throttle, pos) {
       !!deps._poolKey,
     );
   }
+  /*-
+   *  A rebalance that found the NFT already empty reports the wallet as
+   *  what it collected. What the NFT gave back at its drain goes in
+   *  first, so the dollar values and every record below are worked out
+   *  from it (src/bot/earlier-drain.js).
+   */
+  const ctx = _rebalanceCtx(deps, pos);
+  await applyEarlierDrain(result, { events: deps._rebalanceEvents, ctx });
   try {
     await enrichResultUsd(
       result,
@@ -190,27 +196,18 @@ async function _handleRebalanceSuccess(deps, result, state, throttle, pos) {
   } catch (_) {
     /* prices unavailable */
   }
-  // The Activity Log entry's Historical figure, before the log is written.
-  const activityFigures = figuresAtCreation(result, deps._getConfig);
-  Object.assign(result, activityFigures);
-  _recordResidual(deps, result);
-  /*- Enrich the residualWarning payload with the total tracked wallet
-   *  residual USD (the same number the Lifetime panel shows) so the
-   *  post-rebalance dialog can display it as the primary "Residual value"
-   *  figure.  `imbalanceUsd` (the corrective-swap loop's last uncorrected
-   *  swap amount) is kept on the payload as supporting technical detail. */
-  if (result.residualWarning)
-    result.residualWarning.walletResidualUsd = await _computeWalletResidualUsd(
-      deps,
-      result,
-      pos.token0,
-      pos.token1,
-    );
+  /*-
+   *  The Activity Log entry's figures come from the position's LP
+   *  Position Accounting Ledger, which holds this rebalance's swaps only
+   *  once the scan that follows has read them. So the record is marked,
+   *  and that scan finishes it (src/bot/rebalance-activity-figures.js).
+   */
+  result.figuresDue = true;
   // Never throws: a failure is told to the operator (src/bot/rebalance-log.js).
   appendLog(result);
   log.info(
     "[rebalance] %s: Rebalance OK — new tokenId: #%s %s",
-    _rebalanceCtx(deps, pos),
+    ctx,
     String(result.newTokenId),
     emojiId(String(result.newTokenId)),
   );
@@ -231,21 +228,29 @@ async function _handleRebalanceSuccess(deps, result, state, throttle, pos) {
 /**
  * Make a rebalance and record it.
  *
- * Its first step counts the deposits the owner made since the last count
- * (src/bot/deposit-count.js), so the rebalance's records hold them as money
- * put in.
- *
  * @param {object} deps  Poll-cycle deps.
  * @param {object} ethersLib  ethers.
+ * @param {() => Promise<boolean>} [confirmCleanup]  Asked, once the
+ *   rebalance holds the lock, whether an Automatic Residual Cleanup still
+ *   has coins to sweep (`confirmResidualCleanup`,
+ *   src/bot/bot-cycle-residual.js); a cleanup is not sent when it answers
+ *   false.
  * @returns {Promise<object>}  The poll's result.
  */
-async function _executeAndRecord(deps, ethersLib) {
+async function _executeAndRecord(deps, ethersLib, confirmCleanup) {
   const { signer, position, throttle } = deps;
   const prepared = await _prepareRebalance(deps);
   if (prepared === null) return { rebalanced: false, stopped: true };
   const { release, state, trigger } = prepared;
   try {
-    await countDeposits(deps, "move");
+    if (
+      trigger === "residual-cleanup" &&
+      typeof confirmCleanup === "function" &&
+      !(await confirmCleanup())
+    ) {
+      _cancelResidualCleanup(state, deps.updateBotState);
+      return { rebalanced: false, cleanupSkipped: true, trigger };
+    }
     /*- Re-open detection: if the position is at zero liquidity when the
      *  rebalance starts, this attempt is a re-open of a previously
      *  retired position (user clicked Manage on a closed NFT, OR
@@ -327,8 +332,6 @@ async function _executeAndRecord(deps, ethersLib) {
       txHashes: result.txHashes,
       blockNumber: result.blockNumber,
       swapSources: result.swapSources,
-      walletReadings: result.walletReadings,
-      historical: result.historical,
       figuresDue: result.figuresDue,
       trigger,
     };
@@ -489,9 +492,9 @@ async function _refreshPosition(position, ethersLib, provider) {
  * "Type Checks" rule in CLAUDE-BEST-PRACTICES.md) so a first-poll snapshot
  * of an uninitialised position doesn't spuriously trigger the emit.  Used
  * to gate the pollCycle `activePosition` re-emit so a chain-observed drain
- * (or re-mint) propagates to the dashboard on the next `/api/status` poll
- * — see the fix for the "Open Positions badge stale on failed rebalance"
- * bug.
+ * (or re-mint) propagates to the dashboard on the next `/api/status` poll,
+ * and the Open Positions badge does not stay stale after a failed
+ * rebalance.
  */
 function _liquidityChanged(prev, cur) {
   const p = prev !== undefined && prev !== null ? String(prev) : "0";
@@ -603,7 +606,9 @@ async function _decideRebalance(deps, ethersLib, poolState, compounded, snap) {
   const execResult = await withFreshPricesAllowed(async () => {
     if (await _isGasTooHigh(deps.provider, deps.position, poolState))
       return { rebalanced: false, gasDeferred: true };
-    return _executeAndRecord(deps, ethersLib);
+    return _executeAndRecord(deps, ethersLib, () =>
+      _confirmResidualCleanup(deps, ethersLib, poolState, snap),
+    );
   });
   if (compounded) execResult.compounded = true;
   return execResult;
@@ -615,17 +620,13 @@ async function pollCycle(deps) {
   const ethersLib = deps._ethersLib || ethers;
   const emit = deps.updateBotState || (() => {});
   throttle.tick();
-  /*- Fresh throttle snapshot every poll.  Previously `throttleState`
-   *  was emitted only at bot startup (BEFORE the first
-   *  `_reloadFromConfig` applied the saved per-position
-   *  minRebalanceIntervalMin), after a successful rebalance, and after
-   *  a history scan — so a quiet position served a stale snapshot
-   *  carrying the global default interval, and the dashboard's
-   *  Doubling Trigger Window label read 4× the wrong value after a
-   *  page refresh (user-reported).  bot-loop runs `_reloadFromConfig`
-   *  immediately before pollCycle, so this snapshot reflects the saved
-   *  config; emitting after `tick()` also surfaces doubling-expiry
-   *  without waiting for the next rebalance. */
+  /*- Fresh throttle snapshot every poll, so a quiet position never
+   *  serves a stale snapshot carrying the global default interval, and
+   *  the dashboard's Doubling Trigger Window label is right after a
+   *  page refresh.  bot-loop runs `_reloadFromConfig` immediately
+   *  before pollCycle, so this snapshot reflects the saved config;
+   *  emitting after `tick()` also surfaces doubling-expiry without
+   *  waiting for the next rebalance. */
   emit({ throttleState: throttle.getState() });
   /*- Un-healable token data (flagged by the lifetime scan's heal step)
    *  preempts everything: fire the Telegram + signal retire before any

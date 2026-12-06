@@ -12,13 +12,16 @@
  *     What epoch reconstruction reads.
  *   - `scanCollectAndDrain` — the same history for one NFT, for a caller
  *     looking at a single closed position.
+ *   - `scanNewestCollect` — one NFT's newest Collects only, read from the
+ *     chain's head down, for a caller that wants what the NFT gave back
+ *     last and nothing older.
  *   - `resolveScanFromBlock` — returns the later of the history lookback's
  *     floor (`src/bot/history-lookback.js`) and the tokenId's pool's creation
  *     block; the lookback's floor alone when the pool address can't be
  *     resolved.
  *
- * Both reads go through `nft-events-batch.js` — the single-NFT one as a
- * chain of one — so they cannot disagree about how a log is decoded,
+ * All three reads go through `nft-events-batch.js` — the single-NFT ones
+ * as a chain of one — so they cannot disagree about how a log is decoded,
  * which NFT it belongs to, or what order it comes in.
  */
 
@@ -30,6 +33,7 @@ const config = require("../lib/config");
 const sendTx = require("./send-transaction");
 const {
   fetchChainNftEvents,
+  fetchNewestNftEvents,
   scanChainNftEvents,
   eventsFor,
 } = require("./nft-events-batch");
@@ -67,6 +71,24 @@ const DRAIN_EVENTS = ["Collect", "DecreaseLiquidity"];
 function _usableHistory(entry) {
   if (entry.collectEvents.length === 0) return null;
   return { collectEvents: entry.collectEvents, dlEvents: entry.dlEvents };
+}
+
+/**
+ * An NFT's final Collect: what it gave back when it was emptied.
+ *
+ * A closed NFT's exit value is the coins this event brought out, priced
+ * at the close. A rebuilt period takes them from here
+ * (`_supplementExitFromChain`, src/bot/position-history.js), and so does a
+ * rebalance that found its NFT already empty (src/bot/earlier-drain.js),
+ * so the figure recorded live and one rebuilt from the chain agree.
+ *
+ * @param {{collectEvents: object[]}} history  One NFT's history, in chain
+ *   order, as `scanCollectAndDrain` and `scanChainCollectAndDrain` give it.
+ * @returns {object|undefined}  The event, or undefined when the history
+ *   holds no Collect.
+ */
+function finalCollectOf(history) {
+  return history.collectEvents[history.collectEvents.length - 1];
 }
 
 /**
@@ -151,6 +173,44 @@ async function scanCollectAndDrain(tokenId, provider, fromBlock = 0) {
 }
 
 /**
+ * One NFT's newest Collects: the events in the newest window of blocks
+ * that holds any, read from the chain's head down to `fromBlock`.
+ *
+ * For a caller that wants what the NFT gave back last and nothing older:
+ * a rebalance that found its NFT already empty
+ * (src/bot/earlier-drain.js), which reads while it holds the rebalance
+ * lock. `scanCollectAndDrain` reads the NFT's whole life, oldest first,
+ * to reach the same event at its end; from a pool's creation that is
+ * minutes of requests. `finalCollectOf` answers the same event from
+ * either read, because the newest window that holds a Collect holds the
+ * newest one.
+ *
+ * Not a whole history: a caller that needs every Collect, as the
+ * lifetime fees do, uses `scanCollectAndDrain`.
+ *
+ * @param {string} tokenId   NFT token ID.
+ * @param {object} provider  ethers.js provider.
+ * @param {number} [fromBlock=0]  Lower bound of the read, the NFT's floor.
+ * @returns {Promise<{collectEvents: Array}|null>}  Null when the NFT has
+ *   no Collect at or above the floor: a closed NFT always emitted one, so
+ *   none means the read did not see its history (see `_usableHistory`).
+ * @throws When the read fails, so the caller can say why.
+ */
+async function scanNewestCollect(tokenId, provider, fromBlock = 0) {
+  const entry = await fetchNewestNftEvents({
+    tokenId,
+    fromBlock,
+    eventNames: ["Collect"],
+    provider,
+    iface: IFACE,
+    address: config.POSITION_MANAGER,
+    parseLogs,
+  });
+  if (entry.collectEvents.length === 0) return null;
+  return { collectEvents: entry.collectEvents };
+}
+
+/**
  * Every closed NFT's Collect and DecreaseLiquidity history for a whole
  * rebalance chain, read in one pass.
  *
@@ -227,7 +287,9 @@ async function resolveScanFromBlock(prov, ethers, tokenId) {
 
 module.exports = {
   scanCollectAndDrain,
+  scanNewestCollect,
   scanChainCollectAndDrain,
   collectAndDrainOf,
+  finalCollectOf,
   resolveScanFromBlock,
 };

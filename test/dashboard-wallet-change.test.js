@@ -256,7 +256,7 @@ describe("a page loading anew", () => {
     /*-
      *  The address takes priority, however the browser came to it: typed,
      *  from a bookmark or a link, or by Back or Forward, which the browser
-     *  reports as a load like this one (the user's ruling, 2026-11-25).
+     *  reports as a load like this one.
      */
     await loadsAt(OLD, opened);
     assert.equal(walletMod.wallet.address, null);

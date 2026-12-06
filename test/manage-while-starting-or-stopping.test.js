@@ -225,11 +225,17 @@ describe("a Manage request and a wallet import", () => {
     assert.equal(getAllPositionBotStates().has(KEY), false);
   });
 
-  it("is refused when a Clear lands while it waits for the signer, leaving nothing behind", async () => {
+  /*-
+   *  Manage saves the position as managed before it asks for the signer,
+   *  so a refusal there undoes the save: the slot is left stopped, which
+   *  no part of LP Ranger takes for a managed position.
+   */
+  it("is refused when a Clear lands while it waits for the signer, leaving no managed position behind", async () => {
     const keys = { current: "0xpk123" };
     const t = routesThroughPoolCheck({
       keys,
       onSigner: () => {
+        assert.equal(t.diskConfig.positions[KEY].status, "running");
         keys.current = null;
       },
     });
@@ -237,10 +243,10 @@ describe("a Manage request and a wallet import", () => {
     assert.equal(res.status, 409);
     assert.match(res.body.error, /was removed while this Manage/);
     assert.deepEqual(t.calls.started, [], "no loop started");
-    assert.deepEqual(t.diskConfig.positions, {}, "no slot left");
+    assert.deepEqual(t.diskConfig.positions, { [KEY]: { status: "stopped" } });
   });
 
-  it("is refused when an import begins while it waits for the signer, leaving nothing behind", async () => {
+  it("is refused when an import begins while it waits for the signer, leaving no managed position behind", async () => {
     const keys = { current: "0xpk123" };
     const t = routesThroughPoolCheck({
       keys,
@@ -250,7 +256,7 @@ describe("a Manage request and a wallet import", () => {
     assert.equal(res.status, 409);
     assert.match(res.body.error, /importing a wallet/);
     assert.deepEqual(t.calls.started, [], "no loop started");
-    assert.deepEqual(t.diskConfig.positions, {}, "no slot left");
+    assert.deepEqual(t.diskConfig.positions, { [KEY]: { status: "stopped" } });
     assert.equal(getAllPositionBotStates().has(KEY), false);
   });
 });

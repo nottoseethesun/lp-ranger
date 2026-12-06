@@ -359,7 +359,6 @@ describe("position-states compound state", () => {
         ],
         lastCompoundAt: "2026-01-01T00:00:00Z",
         hodlBaseline: { entryValue: 200 },
-        residuals: { pool: { t0: 100, t1: 200 } },
       },
     );
     assert.equal(state.compoundedAmount0, 50);

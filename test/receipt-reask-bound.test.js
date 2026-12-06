@@ -123,7 +123,7 @@ describe("what bounds a receipt re-ask", () => {
 
   it("keeps asking under the caller's signal until a receipt arrives", async (t) => {
     /*-
-     *  The regression. A loop with a clock of its own would give up
+     *  A loop with a clock of its own would give up
      *  partway and hand back the endpoint's 502 — which the phase's catch
      *  does not recognise, so the move would fail instead of being sped
      *  up. Only the signal may end the asking. Each empty answer here

@@ -59,8 +59,7 @@ function underWay(states, movesOver) {
  * Why a wallet change, a Clear or an import, is refused now, or null.
  * Each halts every position at once, waiting for nothing
  * (src/bot/position-manager.js `haltAll`), so it is refused while a
- * position has anything a halt could cut short (the user's design,
- * 2026-11-27):
+ * position has anything a halt could cut short:
  * - a rebalance or compound under way: a rebalance from the moment it
  *   holds the rebalance lock, a Rebalance Now from the moment it is
  *   asked for, and a compound from the moment it holds the lock. Each

@@ -3,7 +3,7 @@
  * @description Unit tests for the BigInt replacer the rebalance log is
  *   written with (bigIntReplacer, src/lib/bigint-json.js) and for pure
  *   helper functions in bot-recorder.js: _activePosSummary, _collectTokenIds,
- *   _pushRebalanceEvent, _recordResidual and _notifyRebalance; and for
+ *   _pushRebalanceEvent and _notifyRebalance; and for
  *   `updateHodlBaseline`, split out of it into bot-recorder-baseline.js.
  *   The rebalance log's own reads and writes are tested in
  *   test/rebalance-log.test.js.
@@ -17,7 +17,6 @@ const {
   _activePosSummary,
   _collectTokenIds,
   _pushRebalanceEvent,
-  _recordResidual,
   _notifyRebalance,
 } = require("../src/bot/bot-recorder");
 const { bigIntReplacer } = require("../src/lib/bigint-json");
@@ -168,30 +167,22 @@ describe("_pushRebalanceEvent", () => {
     assert.strictEqual(events[0].blockNumber, 27_700_123);
   });
 
-  it("carries the Activity Log figures stored when the rebalance succeeded", () => {
-    const walletReadings = {
-      beforeDrain: { amount0: 1, amount1: 2 },
-      afterDrain: { amount0: 3, amount1: 2 },
-      beforeMint: { amount0: 2, amount1: 3 },
-    };
+  it("marks the event as waiting for its Activity Log figures, and carries none", () => {
     const events = [];
     _pushRebalanceEvent(events, {
       oldTokenId: "7",
       newTokenId: "8",
       txHashes: ["0xmint"],
-      walletReadings,
-      historical: { impermanentLossGainPct: -0.2 },
+      // What the rebalance read of the wallet stays in the rebalance log.
+      walletReadings: { beforeDrain: { amount0: 1, amount1: 2 } },
       figuresDue: true,
     });
-    assert.deepStrictEqual(events[0].walletReadings, walletReadings);
-    assert.deepStrictEqual(events[0].historical, {
-      impermanentLossGainPct: -0.2,
-    });
     assert.strictEqual(events[0].figuresDue, true);
-    // A result with no figures leaves the event without them.
+    assert.strictEqual("walletReadings" in events[0], false);
+    assert.strictEqual("historical" in events[0], false);
+    // A result that is not marked leaves the event unmarked.
     _pushRebalanceEvent(events, { oldTokenId: "8", newTokenId: "9" });
     assert.strictEqual("figuresDue" in events[1], false);
-    assert.strictEqual("historical" in events[1], false);
   });
 
   it("uses ? for missing tokenIds", () => {
@@ -275,58 +266,6 @@ describe("_updateHodlBaseline", () => {
   });
 });
 
-// ── _recordResidual ─────────────────────────────────────────────────
-
-describe("_recordResidual", () => {
-  it("records delta when tracker and pool address exist", () => {
-    let addedDelta = null;
-    let statePatch = null;
-    const deps = {
-      _residualTracker: {
-        addDelta: (pool, d0, d1) => {
-          addedDelta = { pool, d0, d1 };
-        },
-        serialize: () => ({ pools: {} }),
-      },
-      updateBotState: (p) => {
-        statePatch = p;
-      },
-    };
-    _recordResidual(deps, {
-      poolAddress: "0xPOOL",
-      amount0Collected: 100n,
-      amount1Collected: 50n,
-      amount0Minted: 90n,
-      amount1Minted: 45n,
-    });
-    assert.ok(addedDelta);
-    assert.strictEqual(addedDelta.pool, "0xPOOL");
-    assert.strictEqual(addedDelta.d0, 10n);
-    assert.strictEqual(addedDelta.d1, 5n);
-    assert.ok(statePatch.residuals);
-  });
-
-  it("does nothing without residual tracker", () => {
-    // Should not throw
-    _recordResidual({}, { poolAddress: "0xP" });
-  });
-
-  it("does nothing without pool address", () => {
-    let called = false;
-    _recordResidual(
-      {
-        _residualTracker: {
-          addDelta: () => {
-            called = true;
-          },
-        },
-      },
-      {},
-    );
-    assert.ok(!called);
-  });
-});
-
 // ── _notifyRebalance ────────────────────────────────────────────────
 
 describe("_notifyRebalance", () => {
@@ -354,7 +293,7 @@ describe("_notifyRebalance", () => {
     assert.strictEqual(patch.rebalanceCount, 6);
     /*- Must be a numeric ms-since-epoch (not an ISO string) so the
      *  residual-cleanup cooldown math (`Date.now() - lastRebalanceAt`)
-     *  doesn't produce NaN.  Regression guard for the string-stomp bug. */
+     *  doesn't produce NaN. */
     assert.strictEqual(typeof patch.lastRebalanceAt, "number");
     assert.ok(patch.lastRebalanceAt > 0);
     assert.deepStrictEqual(patch.throttleState, { dailyCount: 2 });

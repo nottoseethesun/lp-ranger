@@ -5,10 +5,9 @@
  * @description Tests for the pure helpers backing the sortable modal
  *   table in `src/client/web/js/dashboard-all-positions-stats.js`:
  *   - `_computeNumerics` — Net P&L / Profit / IL formulas mirrored
- *     from `_resolveKpiTotals`.  Previously private, now exported.
+ *     from `_resolveKpiTotals`.
  *   - `_sortRows` — stable sort with null-bubbles-to-bottom.
- *     Previously private, now exported.
- *   - `daysAliveFor`, `applyPerDay`, `applyWeighted` — already exported.
+ *   - `daysAliveFor`, `applyPerDay`, `applyWeighted`.
  *
  *   Uses jsdom + direct import of the real module.  No mirror.
  */
@@ -29,20 +28,19 @@ before(async () => {
 describe("_computeNumerics()", () => {
   it("baseline formula (positive lifetime deposit)", () => {
     // Position minted at $1000, now worth $1200, fees earned $50 unclaimed +
-    // $30 compounded, gas $5, no residuals, IL of -$40, no realized gains.
+    // $30 compounded, gas $5, no residuals, IL of -$40.
     const snap = {
       currentValue: 1200,
       totalCompoundedUsd: 30,
       currentFeesUsd: 50,
       totalGas: 5,
       residualValueUsd: 0,
-      initialResidualUsd: 0,
       lifetimeIL: -40,
     };
-    const nums = mod._computeNumerics(snap, /*ltRealized*/ 0, /*ltDep*/ 1000);
+    const nums = mod._computeNumerics(snap, /*ltDep*/ 1000);
     /*-
      *  ltPc = 1200 - 1000 = 200, which already holds the $30 compounded.
-     *  ltNetPnl = 200 + 50 unclaimed + 0 - 5 + 0 - 0 = 245
+     *  ltNetPnl = 200 + 50 unclaimed - 5 + 0 = 245
      */
     assert.strictEqual(nums.ltNetPnl, 245);
     // ltProfit = 50 + 30 - 5 + (-40) = 35
@@ -63,48 +61,53 @@ describe("_computeNumerics()", () => {
       currentFeesUsd: 20,
       totalGas: 0,
       residualValueUsd: 0,
-      initialResidualUsd: 0,
       lifetimeIL: 0,
     };
-    const nums = mod._computeNumerics(snap, 0, 1000);
+    const nums = mod._computeNumerics(snap, 1000);
     assert.strictEqual(nums.ltNetPnl, 170);
     // Profit still counts both fee figures as fee earnings.
     assert.strictEqual(nums.ltProfit, 170);
   });
 
-  it("zero deposit ⇒ price-change term zeroed out", () => {
-    const snap = { currentValue: 5000, currentFeesUsd: 10 };
-    const nums = mod._computeNumerics(snap, 0, 0);
-    assert.strictEqual(nums.ltNetPnl, 10); // only the fees
+  it("no Net P&L while no lifetime deposit is known, rather than one with the price change left out", () => {
+    const snap = {
+      currentValue: 5000,
+      currentFeesUsd: 10,
+      residualValueUsd: 0,
+    };
+    const nums = mod._computeNumerics(snap, 0);
+    assert.strictEqual(nums.ltNetPnl, null);
   });
 
-  it("prefers lifetimeIL over totalIL when both present", () => {
+  it("no Net P&L while the Wallet Residual is not known: the position's ledger is behind", () => {
+    const snap = { currentValue: 1200, currentFeesUsd: 10, lifetimeIL: -4 };
+    const nums = mod._computeNumerics(snap, 1000);
+    assert.strictEqual(nums.ltNetPnl, null);
+    assert.strictEqual(nums.ltIL, -4, "a figure that is known stays");
+  });
+
+  it("uses lifetimeIL, never totalIL", () => {
     const snap = { currentValue: 100, lifetimeIL: -5, totalIL: -99 };
-    const nums = mod._computeNumerics(snap, 0, 100);
+    const nums = mod._computeNumerics(snap, 100);
     assert.strictEqual(nums.ltIL, -5);
   });
 
-  it("falls back to totalIL when lifetimeIL missing", () => {
-    const snap = { currentValue: 100, totalIL: -12 };
-    const nums = mod._computeNumerics(snap, 0, 100);
-    assert.strictEqual(nums.ltIL, -12);
+  it("no IL and no Profit while lifetimeIL is missing, never the Current totalIL in its place", () => {
+    const snap = { currentValue: 100, totalIL: -12, residualValueUsd: 0 };
+    const nums = mod._computeNumerics(snap, 100);
+    assert.strictEqual(nums.ltIL, null);
+    assert.strictEqual(nums.ltProfit, null);
+    assert.strictEqual(nums.ltNetPnl, 0, "Net P&L does not need the IL/G");
   });
 
-  it("realized gains add to Net P&L but not to Profit", () => {
-    const snap = { currentValue: 1000, currentFeesUsd: 0 };
-    const nums = mod._computeNumerics(snap, /*ltRealized*/ 100, /*ltDep*/ 1000);
-    assert.strictEqual(nums.ltNetPnl, 100); // 0 (ltPc) + 100 realized
-    assert.strictEqual(nums.ltProfit, 0); // Profit intentionally excludes realized
-  });
-
-  it("initial residual is subtracted from Net P&L", () => {
+  it("the Wallet Residual is added to Net P&L, with nothing taken off for the first mint", () => {
     const snap = {
       currentValue: 1000,
       residualValueUsd: 50,
       initialResidualUsd: 30,
     };
-    const nums = mod._computeNumerics(snap, 0, 1000);
-    assert.strictEqual(nums.ltNetPnl, 0 + 50 - 30);
+    const nums = mod._computeNumerics(snap, 1000);
+    assert.strictEqual(nums.ltNetPnl, 0 + 50);
   });
 });
 
@@ -267,6 +270,15 @@ describe("applyPerDay()", () => {
     assert.strictEqual(perDay.ltProfit, 0);
     assert.ok(perDay.ltIL > 0);
   });
+
+  it("keeps a figure that is not known as not known, never 0", () => {
+    const nums = { ltNetPnl: null, ltProfit: 50, ltIL: null };
+    assert.deepStrictEqual(mod.applyPerDay(nums, true, 10), {
+      ltNetPnl: null,
+      ltProfit: 5,
+      ltIL: null,
+    });
+  });
 });
 
 // ── applyWeighted ──────────────────────────────────────────
@@ -286,6 +298,55 @@ describe("applyWeighted()", () => {
     });
   });
 
+  it("keeps a figure that is not known as not known, never 0", () => {
+    const nums = { ltNetPnl: 100, ltProfit: null, ltIL: -10 };
+    assert.deepStrictEqual(mod.applyWeighted(nums, 25, 100), {
+      ltNetPnl: 25,
+      ltProfit: null,
+      ltIL: -2.5,
+    });
+  });
+});
+
+// ── columnTotals ──────────────────────────────────────────
+
+describe("columnTotals()", () => {
+  const row = (ltNetPnl, ltProfit, ltIL) => ({
+    ltNetPnl,
+    ltProfit,
+    ltIL,
+    _rawNums: { ltNetPnl, ltProfit, ltIL },
+  });
+
+  it("sums each column across the rows", () => {
+    const rows = [row(100, 20, -5), row(50, 10, -1)];
+    assert.deepStrictEqual(mod.columnTotals(rows, 0, "total"), {
+      ltNetPnl: 150,
+      ltProfit: 30,
+      ltIL: -6,
+    });
+  });
+
+  it("shows no total for a column while any row's figure is not known, rather than less than the whole", () => {
+    const rows = [row(100, 20, -5), row(null, 10, null)];
+    assert.deepStrictEqual(mod.columnTotals(rows, 0, "total"), {
+      ltNetPnl: null,
+      ltProfit: 30,
+      ltIL: null,
+    });
+  });
+
+  it("divides the All-Time sums by the oldest position's days in per-day mode", () => {
+    const rows = [row(100, 20, -6), row(50, 10, null)];
+    assert.deepStrictEqual(mod.columnTotals(rows, 10, "per-day"), {
+      ltNetPnl: 15,
+      ltProfit: 3,
+      ltIL: null,
+    });
+  });
+});
+
+describe("applyWeighted(), the remaining cases", () => {
   it("falls through to raw nums when days is null / undefined / 0 / negative", () => {
     const nums = { ltNetPnl: 100, ltProfit: 50, ltIL: -10 };
     assert.deepStrictEqual(mod.applyWeighted(nums, null, 100), nums);

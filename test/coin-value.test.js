@@ -219,6 +219,42 @@ describe("rebalanceIlPct", () => {
     const empty = { amount0: 0, amount1: 0 };
     assert.equal(rebalanceIlPct(BEFORE, empty, 2, 5), null);
   });
+
+  /*-
+   *  Two tries. The first sold 5 of token0 for 1.9 of token1. Then 4 of
+   *  token0 left, to another position. The second sold 0.9 of token1 for
+   *  2.2 of token0. What the swaps began with is $20 less the $8 that
+   *  left, $12; what they ended with is 3.2 of token0 and 1 of token1,
+   *  $11.40: a loss of $0.60 on $11.40.
+   */
+  const LEFT = { amount0: 4, amount1: 0 };
+  const AFTER_TWO_TRIES = { amount0: 3.2, amount1: 1 };
+
+  it("takes off the first basket the coins that left between two tries", () => {
+    const pct = rebalanceIlPct(BEFORE, AFTER_TWO_TRIES, 2, 5, LEFT);
+    assert.ok(Math.abs(pct - (-0.6 / 11.4) * 100) < 1e-9, String(pct));
+  });
+
+  it("values the coins that left at the same prices as the baskets", () => {
+    // Token0 at $3: before $30 less $12, after $9.60 + $5 = $14.60.
+    const pct = rebalanceIlPct(BEFORE, AFTER_TWO_TRIES, 3, 5, LEFT);
+    assert.ok(Math.abs(pct - (-3.4 / 14.6) * 100) < 1e-9, String(pct));
+  });
+
+  it("reads a record with no such coins, null or not there, as before", () => {
+    const plain = rebalanceIlPct(BEFORE, AFTER, 2, 5);
+    assert.equal(rebalanceIlPct(BEFORE, AFTER, 2, 5, null), plain);
+    assert.equal(rebalanceIlPct(BEFORE, AFTER, 2, 5, undefined), plain);
+  });
+
+  it("answers null when the coins that left are malformed", () => {
+    for (const bad of [{}, { amount0: -1, amount1: 0 }, "4", 4])
+      assert.equal(
+        rebalanceIlPct(BEFORE, AFTER, 2, 5, bad),
+        null,
+        JSON.stringify(bad),
+      );
+  });
 });
 
 describe("shareOfValuePct", () => {

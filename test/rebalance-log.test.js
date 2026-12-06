@@ -68,7 +68,7 @@ function assertAdvice(message) {
     /3\. If the app still does not work on restart, you will need to remove the old log: run npm run build-and-start -- --delete-all-caches-and-logs, which removes it with all of LP Ranger's other caches and logs\./,
   );
   // The way for the headless bot, which the build-and-start command
-  // would replace with the server (the user's ruling, 2026-11-28).
+  // would replace with the server.
   assert.match(
     message,
     /If you run the headless bot, run npm run delete-all-caches-and-logs instead, which starts nothing after, then npm run bot\./,

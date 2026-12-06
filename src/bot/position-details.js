@@ -36,17 +36,14 @@ const {
   computeQuickDetails,
   _currentPnl,
   _applyPriceOverrides,
-  _walletResiduals,
 } = require("./position-details-quick");
 const {
   _detectCurrentNftValues,
   savedNftCompoundedUsd,
   savedWalletCoinsPutIn,
-  savedFeesLeftUsd,
   savedDepositAdded,
 } = require("./position-details-compound");
 const { resolvePositionSymbols } = require("./resolve-position-symbols");
-const { applyInitialResidualFromCache } = require("./bot-pnl-initial-residual");
 
 /**
  * Run the pool's event scan and bring the P&L history up to date.
@@ -165,13 +162,12 @@ function _withoutPerDayRows(snap) {
 /**
  * Enrich a tracker snapshot with the fields the unmanaged view shows.
  *
- * The Current panel's figures, and the wallet's residuals with the initial
- * residual from the shared cache. No lifetime IL, lifetime compounded
- * total or lifetime HODL amounts: an unmanaged position replaces the
- * Lifetime panel with a placeholder, and resolving the HODL costs a walk
- * of the whole rebalance chain.
+ * The Current panel's figures, and no Wallet Residual. No lifetime IL,
+ * lifetime compounded total or lifetime HODL amounts: an unmanaged
+ * position replaces the Lifetime panel with a placeholder, and resolving
+ * the HODL costs a walk of the whole rebalance chain.
  */
-async function _enrichSnap(snap, cur, curComp, curGasUsd, entry, pos) {
+function _enrichSnap(snap, cur, curComp, curGasUsd, entry) {
   /*- The caller always passes an object; this only stops a future one
    *  silently writing onto nothing. */
   if (snap === undefined || snap === null) return;
@@ -179,31 +175,14 @@ async function _enrichSnap(snap, cur, curComp, curGasUsd, entry, pos) {
   snap.currentCompoundedUsd = curComp || 0;
   snap.currentGasUsd = curGasUsd || 0;
   snap.initialDeposit = entry;
-  /*- Mirror bot-pnl-updater._applyResiduals: the unmanaged path computes
-   *  residuals via _walletResiduals → _currentPnl, but they were never
-   *  copied to the snap.  Without these the Lifetime panel's "Wallet
-   *  Residual (Pool)" row reads $0 even when wallet balances are
-   *  non-zero. */
-  snap.residualValueUsd = cur.residualValueUsd || 0;
-  snap.residualUsd0 = cur.residualUsd0 || 0;
-  snap.residualUsd1 = cur.residualUsd1 || 0;
-  snap.residualAmount0 = cur.residualAmount0 || 0;
-  snap.residualAmount1 = cur.residualAmount1 || 0;
-  /*- Genesis residual: read from the shared liquidity-pair-details cache
-   *  if a managed scan has already populated it. Unmanaged details runs
-   *  don't populate the cache themselves (no historical scan path here),
-   *  so this is best-effort: present when the same (chain/factory/wallet/
-   *  token0/token1/fee) scope has been seen before, zero otherwise. */
-  if (pos.walletAddress) {
-    applyInitialResidualFromCache(snap, {
-      blockchain: config.CHAIN_NAME,
-      factory: config.POSITION_MANAGER,
-      wallet: pos.walletAddress,
-      token0: pos.token0,
-      token1: pos.token1,
-      fee: pos.fee,
-    });
-  }
+  /*- None, each written as such so the position's state, which this
+   *  snapshot replaces, keeps no figure from an earlier answer: an
+   *  unmanaged position's Wallet Residual is not known (`_currentPnl`). */
+  snap.residualValueUsd = cur.residualValueUsd;
+  snap.residualUsd0 = cur.residualUsd0;
+  snap.residualUsd1 = cur.residualUsd1;
+  snap.residualAmount0 = cur.residualAmount0;
+  snap.residualAmount1 = cur.residualAmount1;
 }
 
 async function computeLifetimeDetails(provider, ethersLib, body, diskConfig) {
@@ -248,15 +227,6 @@ async function computeLifetimeDetails(provider, ethersLib, body, diskConfig) {
   const { baseline, entryValue } = _resolveEntryValueCached(diskConfig, posKey);
   const value = positionValueUsd(position, ps, price0, price1);
   const feesUsd = body.feesUsd || 0;
-  const residuals = await _walletResiduals(
-    provider,
-    ethersLib,
-    position,
-    ps,
-    price0,
-    price1,
-    body.walletAddress || "",
-  );
   const cur = _currentPnl(
     baseline,
     value,
@@ -264,7 +234,6 @@ async function computeLifetimeDetails(provider, ethersLib, body, diskConfig) {
     feesUsd,
     price0,
     price1,
-    residuals,
     /*- The saved coins, which cost nothing to read: this NFT's own
      *  compounded fees come out of the LP value before it is compared
      *  against HODL, so `cur.il` matches what the bot reports for the
@@ -273,13 +242,6 @@ async function computeLifetimeDetails(provider, ethersLib, body, diskConfig) {
     savedNftCompoundedUsd(diskConfig, posKey, position.tokenId, price0, price1),
     savedWalletCoinsPutIn(diskConfig, posKey, position.tokenId, ps),
   );
-  // Position with the metadata the lifetime HODL needs (same as managed path)
-  const _posWithMeta = {
-    ...position,
-    walletAddress: body.walletAddress,
-    decimals0: ps.decimals0,
-    decimals1: ps.decimals1,
-  };
   /*-
    *  No shared chain read for epoch reconstruction: nothing else in this
    *  request reads the whole chain of NFTs, so `reconstructEpochs` reads
@@ -346,30 +308,18 @@ async function computeLifetimeDetails(provider, ethersLib, body, diskConfig) {
    *  placeholder, and resolving the HODL walks the whole rebalance
    *  chain — minutes, for a figure with no reader.
    */
-  await _enrichSnap(
-    snap,
-    cur,
-    curCompounded,
-    curGasUsd,
-    entryValue,
-    _posWithMeta,
-  );
+  _enrichSnap(snap, cur, curCompounded, curGasUsd, entryValue);
   /*- The managed bot path sets `currentFeesUsd` via
    *  bot-pnl-updater.overridePnlWithRealValues; the unmanaged details
    *  path needs the same field so _syncLifetimeState and the dashboard
    *  Lifetime panel see live unclaimed fees (not undefined). */
   if (snap) snap.currentFeesUsd = feesUsd;
   /*- And `currentFeesLeftUsd`, the fees this NFT's compounds left in the
-   *  wallet, which the bot sets in src/bot/bot-pnl-current-nft.js. */
-  if (snap)
-    snap.currentFeesLeftUsd = savedFeesLeftUsd(
-      diskConfig,
-      posKey,
-      position.tokenId,
-      ps,
-      price0,
-      price1,
-    );
+   *  wallet, which the bot works out from the position's LP Position
+   *  Accounting Ledger (src/bot/lp-position-accounting-ledger-figures.js):
+   *  none, since without a ledger the coins of those fees that later left
+   *  the position are not known (`_currentPnl`). */
+  if (snap) snap.currentFeesLeftUsd = null;
   /*- And what Initial Deposit for This LP adds for the wallet's coins the
    *  NFT's compounds took in, which the bot sets beside it. */
   if (snap) {

@@ -136,21 +136,16 @@ describe("module exports", () => {
   });
 });
 
-describe("appendToPoolCache — recent-scan invalidation (auto-follow fix)", () => {
-  /*- Regression test for the pool-scanner cache invalidation bug.
-   *
-   *  Before this fix, appendToPoolCache wrote to disk but left the
-   *  60-second `_recentScans` in-memory cache populated.  If a scan
-   *  queued behind a long-held lock acquired the lock AFTER a
-   *  rebalance had completed and called appendToPoolCache, it would
-   *  short-circuit to the stale `_recentScans` events at line 141 of
-   *  pool-scanner.js — returning the events list from BEFORE the
-   *  rebalance, missing the new oldTokenId/newTokenId pair.
-   *
-   *  Symptom: dashboard's Rebalance Events table and the
-   *  `_resolveManagedTid` auto-follow miss the just-completed
-   *  rebalance until the 60s TTL expires.  Workaround the user found:
-   *  close + reopen the tab.
+describe("appendToPoolCache — recent-scan invalidation, for auto-follow", () => {
+  /*- appendToPoolCache writes to disk and must also drop the matching
+   *  60-second `_recentScans` in-memory entry.  Left in place, a scan
+   *  queued behind a long-held lock that acquires the lock AFTER a
+   *  rebalance has completed and called appendToPoolCache would
+   *  short-circuit to the stale `_recentScans` events — the events list
+   *  from BEFORE the rebalance, missing the new oldTokenId/newTokenId
+   *  pair — and the dashboard's Rebalance Events table and the
+   *  `_resolveManagedTid` auto-follow would miss the rebalance until the
+   *  60s TTL expires.
    *
    *  This test seeds the `_recentScans` map directly via the
    *  test-only export, runs appendToPoolCache, and asserts the
@@ -375,9 +370,9 @@ describe("the Activity Log figures in the event cache", () => {
     beforeMint: { amount0: 600, amount1: 545 },
   };
   const FINISHED = {
-    walletReadings: READINGS,
     beforeRebalance: { amount0: 1020, amount1: 50 },
     afterRebalance: { amount0: 558, amount1: 507 },
+    leftBetweenTries: { amount0: 30, amount1: 0 },
     historical: { impermanentLossGainPct: -0.44 },
   };
   let cachePath;
@@ -412,20 +407,20 @@ describe("the Activity Log figures in the event cache", () => {
     }
   });
 
-  it("come with a new rebalance's entry, its coin figures still due", async () => {
+  it("are still due in a new rebalance's entry, which carries none", async () => {
     await appendToPoolCache(pos, wallet, {
       oldTokenId: "6",
       newTokenId: "7",
       txHashes: ["0xdrain", "0xmint"],
       blockNumber: 1000,
+      // What the rebalance read of the wallet stays in the rebalance log.
       walletReadings: READINGS,
-      historical: { impermanentLossGainPct: -0.44 },
       figuresDue: true,
     });
     const [ev] = cached();
-    assert.deepEqual(ev.walletReadings, READINGS);
-    assert.deepEqual(ev.historical, { impermanentLossGainPct: -0.44 });
     assert.equal(ev.figuresDue, true);
+    assert.equal("walletReadings" in ev, false);
+    assert.equal("historical" in ev, false);
   });
 
   it("are finished in the entry with the same transaction, and nowhere else", async () => {
@@ -442,6 +437,8 @@ describe("the Activity Log figures in the event cache", () => {
     assert.equal(first.figuresDue, undefined);
     assert.deepEqual(first.beforeRebalance, FINISHED.beforeRebalance);
     assert.deepEqual(first.afterRebalance, FINISHED.afterRebalance);
+    assert.deepEqual(first.leftBetweenTries, FINISHED.leftBetweenTries);
+    assert.deepEqual(first.historical, FINISHED.historical);
     assert.equal(first.newTokenId, "7", "the rest of the entry is kept");
     assert.equal(second.txHash, "0xlater");
     assert.equal("beforeRebalance" in second, false);

@@ -4,7 +4,7 @@
  * @file src/server/wallet-change.js
  * @module wallet-change
  * @description Tells every open dashboard when the server's wallet has
- *   been replaced by another (the user's design, 2026-11-25): a tab still
+ *   been replaced by another: a tab still
  *   on the old wallet can do nothing right for it, and reloads
  *   (src/client/web/js/dashboard-wallet-change.js). The change is worked
  *   out from the wallet each `GET /api/status` answer reports, by the

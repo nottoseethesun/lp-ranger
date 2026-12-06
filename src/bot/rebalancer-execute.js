@@ -40,8 +40,10 @@ async function _walletBalances(ethersLib, provider, token0, token1, owner) {
   if (bal0 === 0n && bal1 === 0n)
     throw new Error("Position drained and wallet has 0 balance of both tokens");
   /*-
-   *  Nothing is drained here, so the wallet before the drain is this same
-   *  reading, returned as `removeLiquidity` returns its own.
+   *  Nothing is drained here. This reading is handed back where
+   *  `removeLiquidity` hands back the wallet before its drain, and stands
+   *  in for it only until the drain an earlier attempt made is found, or
+   *  for good when it is not (src/bot/earlier-drain.js).
    */
   return {
     amount0: bal0,
@@ -186,7 +188,19 @@ async function _verifyOwnership(ethersLib, provider, pmAddr, tokenId, signer) {
   log.info("[rebalance] Step 2 done: owner=%s signer=%s", owner, signer);
 }
 
-/** Remove liquidity or use wallet balances if already drained. */
+/**
+ * Remove the NFT's liquidity, or read the wallet when the NFT is already
+ * empty.
+ *
+ * An NFT an earlier attempt drained has nothing left to remove, so the
+ * amounts handed back for it are the wallet's whole balance of the two
+ * coins, which is what the rebalance then works with. They are not what
+ * the NFT gave back: the step that records the rebalance puts that in
+ * from the chain (src/bot/earlier-drain.js).
+ *
+ * @returns {Promise<object>}  `amount0`, `amount1`, `walletBefore`, and
+ *   `txHash`, null when nothing was drained.
+ */
 async function _removeLiquidityStep(signer, ethersLib, provider, opts) {
   const { positionManagerAddress, position, signerAddress } = opts;
   log.info("[rebalance] Step 3: reading on-chain liquidity…");
@@ -380,17 +394,29 @@ function _mergeSwapSources(primary, corrective) {
  * whole coins: before the drain, after it, and just before the mint.
  *
  * The rebalance reads all three as it goes, because the mint uses the
- * wallet's whole balance. Kept on the result, they become the Activity
- * Log entry's figures: the two around the swaps are what the rebalance
- * had before its swaps and after them, and the one before the drain caps
- * the deposit set aside from them (src/bot/rebalance-activity-figures.js).
+ * wallet's whole balance. Kept on the result, they go into the rebalance
+ * log as what LP Ranger read at the time. The Activity Log entry's
+ * figures do not come from them: the wallet can hold a deposit and
+ * another position's coins, so those come from the position's LP
+ * Position Accounting Ledger (src/bot/rebalance-activity-figures.js).
  *
- * @param {object} removed  The removal step's result, with `walletBefore`.
+ * A rebalance that found the NFT already empty drained nothing itself:
+ * its removal step sent no transaction (`txHash` null) and read the
+ * wallet in place of a drain. Its reading after that step is then also
+ * kept as `atStart`, the wallet as the rebalance began. That reading is
+ * how the step that records the rebalance knows to look for what the
+ * NFT gave back when an earlier attempt, or the owner, emptied it
+ * (src/bot/earlier-drain.js).
+ *
+ * @param {object} removed  The removal step's result, with `walletBefore`,
+ *   and `txHash` null when it drained nothing.
  * @param {object} [readings]  `afterDrain` and `beforeMint`, each a pair
  *   of amounts in each token's smallest unit.
  * @param {object} poolState  For each token's decimals.
  * @returns {{beforeDrain: object|null, afterDrain: object|null,
- *   beforeMint: object|null}}  Each a coin pair, or null when missing.
+ *   beforeMint: object|null, atStart?: object|null}}  Each a coin pair, or
+ *   null when missing; `atStart` only for a rebalance that drained
+ *   nothing.
  */
 function _walletReadings(removed, readings, poolState) {
   const coins = (r) =>
@@ -402,11 +428,13 @@ function _walletReadings(removed, readings, poolState) {
           poolState.decimals0,
           poolState.decimals1,
         );
-  return {
+  const out = {
     beforeDrain: coins(removed.walletBefore),
     afterDrain: coins(readings?.afterDrain),
     beforeMint: coins(readings?.beforeMint),
   };
+  if (removed.txHash === null) out.atStart = coins(readings?.afterDrain);
+  return out;
 }
 
 /**

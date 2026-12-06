@@ -3,10 +3,10 @@
  * @file util/diagnostic/rescan-pool-history.js
  * @description
  * One-shot recovery tool that forces a from-pool-creation rescan of a
- * managed position's lifetime compound + deposit history.  Use when
- * `compoundHistory` and/or `totalLifetimeDepositUsd` on disk are wrong
- * and you want the bot to rebuild them from on-chain
- * `IncreaseLiquidity` + `Collect` events on the next restart.  The
+ * managed position's lifetime compound history.  Use when
+ * `compoundHistory` on disk is wrong and you want the bot to rebuild it
+ * from on-chain `IncreaseLiquidity` + `Collect` events on the next
+ * restart.  The
  * lifetime scan keeps a saved total rather than recompute it (the
  * disk-as-source-of-truth gate in `src/bot/bot-recorder-lifetime.js`).  A
  * wrong one stays until something clears it.
@@ -30,15 +30,15 @@
  *      on anything other than `y` / `yes`.
  *   4. Writes a timestamped backup of each file it will change,
  *      alongside the original (`.pre-rescan.<ISO>.json` suffix).
- *   5. Removes `totalCompoundedUsd`, `compoundHistory`, `lastCompoundAt`,
- *      `totalLifetimeDepositUsd`, `depositUsedFallback` from the
- *      position's records in `app-data/position-records.json` (and any
- *      left in bot-config.json) → `hasCompoundData=false` and `hasDepositData=
- *      false` so the gate in `_scanLifetimePoolData` does not
+ *   5. Removes `totalCompoundedUsd`, `compoundHistory` and
+ *      `lastCompoundAt` from the position's records in
+ *      `app-data/position-records.json` (and any left in
+ *      bot-config.json), so the gate in `_scanLifetimePoolData` does not
  *      short-circuit, and the scan reads the chain from the pool's
  *      creation block.
  *   6. With `--clear-hodl`, deletes `lifetimeHodlAmounts` from the pool's
- *      epoch entry, so that scan recomputes the lifetime HODL too.
+ *      epoch entry, so that scan works out the pool's Lifetime results,
+ *      the additions another wallet paid for, again too.
  *   7. Prints the restart command.
  *
  * What it does NOT touch:
@@ -142,8 +142,8 @@ function buildProgram() {
       .option("--fee <int>", "script lists the candidates and refuses")
       .option(
         "--clear-hodl",
-        "ALSO drop the pool's cached lifetimeHodlAmounts, forcing a HODL " +
-          "recompute — slower restart",
+        "ALSO drop the pool's cached lifetimeHodlAmounts, forcing its " +
+          "Lifetime results to be worked out again — slower restart",
       )
       .option("--yes", "skip the y/N prompt, for scripted recovery")
       .addHelpText(
@@ -335,17 +335,11 @@ function _printPlan(posKey, pos, poolKeys, flags) {
     (pos.compoundHistory || []).length,
   );
   console.log("  lastCompoundAt:           %s", pos.lastCompoundAt ?? "—");
-  console.log(
-    "  totalLifetimeDepositUsd:  %s",
-    pos.totalLifetimeDepositUsd ?? "—",
-  );
   console.log("");
   console.log("Will be cleared (so the rescan can rebuild from chain):");
   console.log("  - position.totalCompoundedUsd");
   console.log("  - position.compoundHistory");
   console.log("  - position.lastCompoundAt");
-  console.log("  - position.totalLifetimeDepositUsd");
-  console.log("  - position.depositUsedFallback");
   console.log("");
   if (_clearHodlAsked(flags)) {
     console.log("Pool epoch cache key(s):");
@@ -437,8 +431,6 @@ function _applyMutations(cfg, epochCache, posKey, poolKeys, flags, paths = {}) {
     delete slot.totalCompoundedUsd;
     delete slot.compoundHistory;
     delete slot.lastCompoundAt;
-    delete slot.totalLifetimeDepositUsd;
-    delete slot.depositUsedFallback;
   }
   _writeJson(configPath, cfg);
   if (records !== null) _writeJson(recordsPath, records);

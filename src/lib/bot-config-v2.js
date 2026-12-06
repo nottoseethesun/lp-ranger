@@ -37,8 +37,8 @@ const fs = require("fs");
 const path = require("path");
 const { getAddress } = require("ethers");
 const {
-  RETIRED_POSITION_KEYS,
-  RETIRED_GLOBAL_KEYS,
+  UNUSED_POSITION_KEYS,
+  UNUSED_GLOBAL_KEYS,
 } = require("./bot-config-keys");
 const { makeTestTempFolder } = require("./test-temp-folders");
 const {
@@ -68,8 +68,7 @@ let _testConfigDir = null;
  * cannot be forgotten the way a per-file one can: a test that reaches
  * this path is one that did not ask for a directory, and no test wants
  * the operator's own config — the ones that need a config pass an
- * explicit `dir`, and `scripts/check.js` only has to back the real file
- * up because writes used to land on it.
+ * explicit `dir`. `scripts/check.js` backs the real file up besides.
  *
  * Resolved per call rather than once at load, so the answer cannot be
  * fixed before a test process has identified itself. Production is
@@ -242,10 +241,11 @@ function _loadSettingsFile(filePath) {
  * has at minimum written `nftGasWeiByTokenId` or similar.
  *
  * A phantom is a slot left under a composite key a force-rebalance has
- * migrated away from, carrying nothing but its status. Manage writes the
- * live key (`keyRef.current`, in `_start`, src/bot/position-lifecycle.js),
- * so it makes none, and the purge runs on load for any a saved file
- * already holds.
+ * migrated away from, carrying nothing but its status. Manage saves its
+ * slot before the bot loop starts, and a re-open's first rebalance moves
+ * that slot to the new key (`migratePositionKey`; `_start`,
+ * src/bot/position-lifecycle.js), so it makes none, and the purge runs on
+ * load for any a saved file already holds.
  *
  * Conservative — never touches an entry with any field besides status
  * (no false positives possible for a legitimately-running position).
@@ -295,8 +295,8 @@ function _readDiskConfig(filePath) {
 }
 
 /**
- * Drop every `RETIRED_POSITION_KEYS` entry from every position slot,
- * and every `RETIRED_GLOBAL_KEYS` entry from the global section.
+ * Drop every `UNUSED_POSITION_KEYS` entry from every position slot,
+ * and every `UNUSED_GLOBAL_KEYS` entry from the global section.
  *
  * Runs on the save path rather than the load path so the file is cleaned
  * exactly once per write, and so a slot the app never touches is still
@@ -314,23 +314,23 @@ function _readDiskConfig(filePath) {
  * an operator setting or a persisted figure.
  *
  * Running, because that is the whole of what the purge takes: a
- * stopped slot is never a phantom, so holding a retired key back there
+ * stopped slot is never a phantom, so holding an unused key back there
  * would preserve it against a danger that does not exist.
  *
  * @param {object} cfg  Config object, mutated in place.
  */
-function _stripRetiredKeys(cfg) {
+function _dropUnusedKeys(cfg) {
   if (cfg.global !== undefined && cfg.global !== null)
-    for (const key of RETIRED_GLOBAL_KEYS) delete cfg.global[key];
+    for (const key of UNUSED_GLOBAL_KEYS) delete cfg.global[key];
   for (const slot of Object.values(cfg.positions || {})) {
     if (slot === undefined || slot === null) continue;
-    const retired = RETIRED_POSITION_KEYS.filter((k) => k in slot);
-    if (retired.length === 0) continue;
+    const unused = UNUSED_POSITION_KEYS.filter((k) => k in slot);
+    if (unused.length === 0) continue;
     if (slot.status === "running") {
-      const keeping = Object.keys(slot).filter((k) => !retired.includes(k));
+      const keeping = Object.keys(slot).filter((k) => !unused.includes(k));
       if (keeping.length === 1 && keeping[0] === "status") continue;
     }
-    for (const key of retired) delete slot[key];
+    for (const key of unused) delete slot[key];
   }
 }
 
@@ -357,9 +357,9 @@ function _guardRunningPositions(cfg, disk) {
 }
 
 function saveConfig(cfg, dir) {
-  delete cfg.version; // strip legacy field if present
-  delete cfg.managedPositions; // strip obsolete field
-  _stripRetiredKeys(cfg);
+  delete cfg.version; // nothing reads it
+  delete cfg.managedPositions; // nor this
+  _dropUnusedKeys(cfg);
   const posKeys = Object.keys(cfg.positions || {});
   const running = posKeys.filter(
     (k) => cfg.positions[k]?.status === "running",
@@ -527,7 +527,7 @@ function removeManagedPosition(cfg, positionKey) {
 
 /**
  * Update a position's composite key after rebalance (tokenId changes).
- * Carries over all config, HODL baseline, and residuals.
+ * Carries over all of the position's settings and records.
  * @param {object} cfg     Config object.
  * @param {string} oldKey  Previous composite key.
  * @param {string} newKey  New composite key.

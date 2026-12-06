@@ -3,21 +3,21 @@
 /**
  * @file test/dashboard-sounds-idle-gate.test.js
  * @description Tests the pure `_playSoundGate` decision extracted from
- *   `playSound` in `src/client/web/js/dashboard-sounds.js`.  Previously mirrored
- *   because `playSound` reached across modules to `isSoundsEnabled`
- *   (localStorage-backed) and `isBrowserPaused` (dashboard-idle
- *   singleton); the pure gate takes both booleans as parameters so the
- *   test can drive them directly under jsdom + real module import.
+ *   `playSound` in `src/client/web/js/dashboard-sounds.js`.  `playSound`
+ *   reaches across modules to `isSoundsEnabled` (localStorage-backed)
+ *   and `isBrowserPaused` (dashboard-idle singleton); the pure gate takes
+ *   both booleans as parameters so the test can drive them directly
+ *   under jsdom + real module import.
  *
- *   Bug the gate prevents: users observed a backlog of rebalance /
- *   compound jingles play in quick succession when they logged back
- *   into the desktop after hours away.  The polling trackers
- *   (`checkRebalanceSound`, `checkCompoundSound`) call `playSound` on
- *   every detected `lastRebalance/CompoundAt` change, so events that
- *   fired while the user was idle queue up and all play on first poll
- *   after activity.  Fix: gate on `isBrowserPaused()` — an
- *   auto-rebalance/compound that ran while the user was idle leaves
- *   `_browserHasPaused` still true, and the gate suppresses the sound.
+ *   What the gate prevents: a backlog of rebalance / compound jingles
+ *   playing in quick succession when the user comes back after hours
+ *   away.  The polling trackers (`checkRebalanceSound`,
+ *   `checkCompoundSound`) call `playSound` on every detected
+ *   `lastRebalance/CompoundAt` change, so events that fired while the
+ *   user was idle would all play on the first poll after activity.  The
+ *   gate checks `isBrowserPaused()` — an auto-rebalance/compound that
+ *   ran while the user was idle leaves `_browserHasPaused` still true,
+ *   and the gate suppresses the sound.
  */
 
 require("global-jsdom/register");
@@ -56,7 +56,7 @@ describe("_playSoundGate()", () => {
     "master toggle off short-circuits BEFORE the idle check — so the " +
       "idle flag is only consulted when the toggle is on",
     () => {
-      /*- Regression pin against reordering the branches.  If someone
+      /*- Pinned against reordering the branches.  If someone
        *  moves the idle check first, a disabled toggle would still
        *  consult the idle state — cheap now, but a foot-gun if the idle
        *  check ever grows a side effect (e.g. logging).  The pure gate

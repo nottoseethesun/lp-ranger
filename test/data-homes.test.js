@@ -9,7 +9,9 @@
  *   encrypted wallet and api keys, and the shipped defaults with the
  *   operator's copies. What is read from the blockchain or a price
  *   service, kept to save reading it again, is in `app-data/scan-cache/`
- *   (src/lib/scan-cache-dir.js). What the bot records about a position is in
+ *   (src/lib/scan-cache-dir.js), with each position's LP Position
+ *   Accounting Ledger in a folder of its own inside it
+ *   (src/lib/lp-position-accounting-ledger-files.js). What the bot records about a position is in
  *   `app-data/position-records.json` (src/lib/util/position-records.js). `tmp/`
  *   holds nothing worth keeping: the server's PID file alone of what the
  *   app writes.
@@ -64,8 +66,8 @@ const MODULES = SRC_DIRS.flatMap(jsFilesUnder).map(([f, p]) => [
 /*-
  *  The modules that own a file under app-config/, each something the
  *  operator chooses or the shipped defaults: the settings, the wallet,
- *  the api keys, the defaults and their copies, and the one-time move of
- *  an old layout's files into app-config/.
+ *  the api keys, the defaults and their copies, and the move into
+ *  app-config/ of the settings files found at the project root.
  */
 const APP_CONFIG_OWNERS = [
   "bot-config-v2.js",
@@ -133,6 +135,37 @@ describe("where each kind of data is kept", () => {
         `${file} builds a path into tmp/: nothing worth keeping goes there`,
       );
     }
+  });
+
+  it("keeps every LP Position Accounting Ledger in its one folder, inside the scan-cache folder", () => {
+    /*-
+     *  A ledger is worked out from the blockchain, so its folder is one
+     *  inside the scan-cache folder. The folder's name and the files'
+     *  prefix are spelled in one module, and one module joins the folder
+     *  to a path: a second spelling or a second join is a second home.
+     *  A module's `require` of another is no spelling of either.
+     */
+    const NAMES = "lp-position-accounting-ledger-names.js";
+    const FILES = "lp-position-accounting-ledger-files.js";
+    for (const [file, code] of MODULES) {
+      const spelled = code
+        .replace(/require\([^)]*\)/g, "")
+        .match(/["'`][^"'`\n]*lp-position-accounting-[^"'`\n]*["'`]/g);
+      if (file !== NAMES)
+        assert.deepEqual(
+          spelled ?? [],
+          [],
+          `${file} spells a ledger's folder or file name itself`,
+        );
+      if (file !== FILES)
+        assert.doesNotMatch(
+          code,
+          /path\.(join|resolve)\([^;]*LEDGERS_FOLDER/,
+          `${file} builds a path into the ledgers' folder`,
+        );
+    }
+    const files = MODULES.find(([file]) => file === FILES)[1];
+    assert.match(files, /path\.join\(scanCacheDir\(\), LEDGERS_FOLDER\)/);
   });
 
   it("makes every position key a setting or a record, never both", () => {

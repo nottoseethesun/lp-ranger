@@ -30,8 +30,7 @@
  * for one, and from its first step until the old wallet's positions are
  * halted it holds every rebalance and compound (`movesHeld`, asked with
  * the loop's own stop right before a move starts, src/bot/bot-loop.js),
- * so none begins while it saves the new wallet (the user's design,
- * 2026-11-27).
+ * so none begins while it saves the new wallet.
  *
  * The third phase is the stop for good: Ctrl+C or `npm stop`, which
  * signal the server, or the server's stop route, which

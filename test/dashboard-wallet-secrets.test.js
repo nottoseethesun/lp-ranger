@@ -5,9 +5,8 @@
  * @description Once the server holds a wallet's secrets, the browser tab
  *   keeps no copy of them. Only the server signs, so the tab has no use
  *   for the private key, the seed phrase or the password after sending
- *   them; the user, 2026-10-19: "it should be removed from the web
- *   browser memory once the server has successfully received the signing
- *   info".
+ *   them: each is removed from the browser's memory once the server has
+ *   received the signing information.
  *
  *   Driven through the page's own handlers on its markup from
  *   src/client/web/index.html, with the server's answers scripted: the import's

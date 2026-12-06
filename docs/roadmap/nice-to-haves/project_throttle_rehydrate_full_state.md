@@ -41,6 +41,4 @@ both `dailyCount` and `rebTimestamps` current at every rebalance.
 
 ## Context
 
-Surfaced 2026-06-21 during a production rebalance-frequency
-investigation, where the behaviour turned out to be fine in practice,
-because restarts are rare.
+In practice the behaviour is fine, because restarts are rare.

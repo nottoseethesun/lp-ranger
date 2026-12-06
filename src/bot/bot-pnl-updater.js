@@ -20,14 +20,17 @@ const { applyPriceOverrides } = require("./price-overrides");
 const { coinsToUsd, nftCoinsToUsd } = require("../lib/coin-value");
 const { hasCompoundedTotal } = require("../lib/bot-config-keys");
 const { _computeIL } = require("./bot-pnl-il");
-const _attribution = require("./deposit-attribution-inputs");
-const { poolCoinShares } = require("./wallet-coin-share");
+const {
+  ledgerPollFigures,
+} = require("./lp-position-accounting-ledger-figures");
+const { readWalletPoolCoins, walletCoinsUsd } = require("./wallet-pool-coins");
 const { PM_ABI } = require("./pm-abi");
+const { logCtx } = require("./logger");
+const { isAscanRunningOnThisPosition } = require("./scan-state");
 const {
   maybeNotifyBalanced,
 } = require("./telegram-notifications/balanced-notifier");
 const { readBotConfigDefaults } = require("../lib/bot-config-defaults");
-const { applyInitialResidual } = require("./bot-pnl-initial-residual");
 
 /*-
  *  The shipped default, read once at load.  `readBotConfigDefaults()`
@@ -225,22 +228,31 @@ async function addPoolShare(
 }
 
 /**
- * This position's part of the wallet's balance of each of its pool's two
- * coins, the Wallet Residual (Pool) credit. A coin the pool of another
- * running managed position also contains is divided between them by the
- * amount of it each one's NFT contains (src/bot/wallet-coin-share.js).
+ * The position's figures from its LP Position Accounting Ledger at this
+ * poll: its Wallet Residual, the coins put into it less those taken out,
+ * Total Lifetime Deposit and Fees Left Over
+ * (src/bot/lp-position-accounting-ledger-figures.js). The wallet's
+ * balances of the two coins are read here, and the ledger is read only
+ * while they are what its build saw at its last block. A ledger that is
+ * not current, or balances that cannot be read, give no figures, and the
+ * poll marks a scan pass as waiting (`_scanWaiting`), whose Lifetime scan
+ * builds the ledgers: the bot loop starts it when the poll ends, after
+ * the poll has decided its move (src/bot/scan-state.js). It asks for
+ * none while a pass runs, which is the same work, nor after a pass that
+ * ended without the Lifetime figures ready (`lifetimeScanComplete`
+ * false), as while the ledgers wait for a position not yet started: a
+ * pass after every poll could not help, and the 30-minute retry asks
+ * instead (`lifetimeRescanTimer`, src/bot/bot-loop.js).
  *
- * @returns {{ usd: number, amount0: number, amount1: number,
- *   wallet?: {raw0: bigint, raw1: bigint} }}
- *   amount0/amount1 are human-readable floats (this position's share).
- *   `fraction0`/`fraction1` are that share of each coin's balance, which
- *   a deposit still waiting in the wallet is divided by too
- *   (src/bot/deposit-attribution.js).
- *   `wallet` is the whole wallet's two coins as read, in their smallest
- *   units, which the deposit count's rise check compares with the last
- *   poll's (src/bot/deposit-count.js).
+ * The same balances, valued at the poll's prices, are kept for the rest
+ * of the poll (`deps._walletPoolCoinsUsd`): the wallet's whole balance of
+ * the pool's two coins, whoever's they are, which the Automatic Residual
+ * Cleanup measures (`checkResidualCleanup`, src/bot/bot-cycle-residual.js).
+ * So the poll reads the wallet once.
+ *
+ * @returns {Promise<object>}  `ledgerPollFigures`' answer.
  */
-async function walletResiduals(
+async function ledgerFigures(
   deps,
   ethersLib,
   provider,
@@ -249,60 +261,72 @@ async function walletResiduals(
   price0,
   price1,
 ) {
-  const empty = { usd: 0, usd0: 0, usd1: 0, amount0: 0, amount1: 0 };
+  let figures = { current: false };
+  let wallet;
+  deps._walletPoolCoinsUsd = null;
   try {
-    const addr = await deps.signer.getAddress();
-    const t0c = new ethersLib.Contract(
-      position.token0,
-      _ERC20_BAL_ABI,
+    wallet = await deps.signer.getAddress();
+    const balancesNow = await readWalletPoolCoins(
+      ethersLib,
       provider,
-    );
-    const t1c = new ethersLib.Contract(
-      position.token1,
-      _ERC20_BAL_ABI,
-      provider,
-    );
-    const [wb0, wb1] = await Promise.all([
-      t0c.balanceOf(addr),
-      t1c.balanceOf(addr),
-    ]);
-    const d0 = poolState.decimals0,
-      d1 = poolState.decimals1;
-    const wf0 = toFloat(wb0, d0),
-      wf1 = toFloat(wb1, d1);
-    // The coins this position's NFT contains at this check's price.
-    const pa = rangeMath.positionAmounts(
-      position.liquidity || 0,
-      poolState.tick,
-      position.tickLower,
-      position.tickUpper,
-      d0,
-      d1,
-    );
-    const ownValue = positionValueUsd(position, poolState, price0, price1);
-    const [fraction0, fraction1] = poolCoinShares(
-      deps._coinInOtherNfts,
+      wallet,
       position,
-      pa,
-      ownValue,
     );
-    const share0 = fraction0 * wf0;
-    const share1 = fraction1 * wf1;
-    const usd0 = share0 * price0;
-    const usd1 = share1 * price1;
-    return {
-      usd: usd0 + usd1,
-      usd0,
-      usd1,
-      amount0: share0,
-      amount1: share1,
-      fraction0,
-      fraction1,
-      wallet: { raw0: BigInt(wb0), raw1: BigInt(wb1) },
-    };
-  } catch (_) {
-    return empty;
+    deps._walletPoolCoinsUsd = walletCoinsUsd(
+      balancesNow,
+      poolState,
+      price0,
+      price1,
+    );
+    figures = ledgerPollFigures({
+      wallet,
+      position,
+      decimals0: poolState.decimals0,
+      decimals1: poolState.decimals1,
+      price0,
+      price1,
+      balancesNow,
+      botState: deps._botState,
+    });
+  } catch (err) {
+    log.warn(
+      "[bot] %s: the position's LP Position Accounting Ledger could not be read at this check, so its Lifetime figures show none: %s",
+      _ctx(position, wallet),
+      err.message,
+    );
   }
+  const state = deps._botState;
+  if (figures.current || typeof state?._triggerScan !== "function")
+    return figures;
+  if (
+    isAscanRunningOnThisPosition(state) ||
+    state.lifetimeScanComplete === false
+  )
+    return figures;
+  /*-
+   *  The pass waits for the end of this check, which decides a move
+   *  first (`_scanWaiting`, `_startWaitingScan` in src/bot/bot-loop.js):
+   *  started now, it would hold back this check's rebalance or compound
+   *  (`checkStateGates`, src/bot/bot-cycle-gates.js).
+   */
+  state._scanWaiting = true;
+  log.info(
+    "[bot] %s: the position's LP Position Accounting Ledger is behind the chain or the wallet, or the wallet could not be read, so its Wallet Residual and Lifetime figures show none, and a scan pass to build it starts when this check ends",
+    _ctx(position, wallet),
+  );
+  return figures;
+}
+
+/** The position, named in full for a log line (src/bot/logger.js). */
+function _ctx(position, wallet) {
+  return logCtx({
+    chain: config.CHAIN_NAME,
+    wallet,
+    factory: config.POSITION_MANAGER,
+    tokenId: position?.tokenId,
+    token0Symbol: position?.token0Symbol,
+    token1Symbol: position?.token1Symbol,
+  });
 }
 
 /** Pick the larger of two candidate amounts. */
@@ -314,13 +338,22 @@ const {
   totalLifetimeDeposit: _totalLifetimeDeposit,
 } = require("./bot-deposit");
 
-/** Write residual USD + per-token coin amounts onto the snapshot. */
-function _applyResiduals(snap, residuals, rUsd) {
-  snap.residualValueUsd = rUsd;
-  snap.residualUsd0 = residuals?.usd0 || 0;
-  snap.residualUsd1 = residuals?.usd1 || 0;
-  snap.residualAmount0 = residuals?.amount0 || 0;
-  snap.residualAmount1 = residuals?.amount1 || 0;
+/**
+ * Write the Wallet Residual and Fees Left Over onto the snapshot: their
+ * dollars, and the residual's coins, from the position's ledger, or null
+ * for each while it is not known, which the dashboard shows as no figure.
+ */
+function _applyResiduals(snap, ledger) {
+  const r = ledger?.current === true ? ledger.residual : null;
+  snap.residualValueUsd = r?.usd ?? null;
+  snap.residualUsd0 = r?.usd0 ?? null;
+  snap.residualUsd1 = r?.usd1 ?? null;
+  snap.residualAmount0 = r?.amount0 ?? null;
+  snap.residualAmount1 = r?.amount1 ?? null;
+  /*- The fees this NFT's compounds left in the wallet, less what of them
+   *  left the position since: from the same read, so none while the
+   *  ledger is behind, unless the compounds left no fees at all. */
+  snap.currentFeesLeftUsd = ledger?.feesLeftUsd ?? null;
 }
 
 /** Override P&L snapshot with real on-chain values and HODL-based IL. */
@@ -332,19 +365,16 @@ async function overridePnlWithRealValues(
   price0,
   price1,
   feesUsd,
-  residuals,
+  ledger,
 ) {
   const realValue = positionValueUsd(position, poolState, price0, price1);
-  const rUsd = residuals?.usd || 0;
-  _applyResiduals(snap, residuals, rUsd);
-  applyInitialResidual(snap, deps);
+  _applyResiduals(snap, ledger);
   snap.currentValue = realValue;
-  /*- New lifetime-fee model: expose `currentFeesUsd` (live unclaimed)
+  /*- The lifetime-fee model: expose `currentFeesUsd` (live unclaimed)
    *  and `totalCompoundedUsd` (historical Σ(Collect)−Σ(DL) scan) as
-   *  the two fee fields.  Old `snap.totalFees` per-epoch sum is gone
-   *  — it missed fees folded into rebalances (HEX/eHEX was off by
-   *  $100+, ~1/3 of correct value).  Consumers add the two fields
-   *  for the lifetime fee-earnings figure. */
+   *  the two fee fields. A per-epoch sum would miss the fees folded
+   *  into rebalances. Consumers add the two fields for the lifetime
+   *  fee-earnings figure. */
   snap.currentFeesUsd = feesUsd;
   const entryVal = snap.liveEpoch
     ? snap.liveEpoch.entryValue
@@ -375,18 +405,17 @@ async function overridePnlWithRealValues(
     ? compounded
     : null;
   /*-
-   *  snap.currentCompoundedUsd, snap.currentFeesLeftUsd and
-   *  snap.currentGasUsd are populated by the bot-loop-injected
-   *  `applyCurrentNftFigures` hook (see deps wiring in bot-loop.js,
-   *  implementation in bot-pnl-current-nft.js).  Kept out of
-   *  bot-pnl-updater so the heavy compounder/ethers require chain only
+   *  snap.currentCompoundedUsd and snap.currentGasUsd are populated by
+   *  the bot-loop-injected `applyCurrentNftFigures` hook (see deps wiring
+   *  in bot-loop.js, implementation in bot-pnl-current-nft.js).  Kept out
+   *  of bot-pnl-updater so the heavy compounder/ethers require chain only
    *  loads when the actual bot cycle runs, not when test mocks
    *  (bot-hodl-scan) require this module with a partial ethers stub.
    *  Default to 0 so consumers reading the snapshot before the hook runs
-   *  see a stable shape rather than `undefined`.
+   *  see a stable shape rather than `undefined`. snap.currentFeesLeftUsd
+   *  is the ledger's, written above (`_applyResiduals`).
    */
   snap.currentCompoundedUsd = 0;
-  snap.currentFeesLeftUsd = 0;
   /*-
    *  The Lifetime panel's Gas line is the whole position's gas coins
    *  priced now, the way every other lifetime figure is priced now, and
@@ -438,11 +467,6 @@ async function overridePnlWithRealValues(
     decimals0: poolState.decimals0,
     decimals1: poolState.decimals1,
   };
-  /*-
-   *  Each deposit of a coin another running position also holds counts
-   *  where its coins went (src/bot/deposit-attribution.js).
-   */
-  const shared = _attribution.depositAttribution(deps, residuals, decimals);
   _computeIL(
     snap,
     deps,
@@ -451,13 +475,14 @@ async function overridePnlWithRealValues(
     price1,
     position?.tokenId,
     decimals,
-    shared,
+    ledger,
   );
-  const deposit = _attribution.lifetimeDepositFigure(deps, decimals, shared);
-  if (deposit !== null) {
-    snap.totalLifetimeDeposit = deposit.total;
-    snap.depositUsedFallback = deposit.usedFallback;
-  }
+  /*- The money put into the position less what was taken out, each at
+   *  its own block, from the same read of the ledger; none while the
+   *  ledger is not current or an entry has no price yet. */
+  snap.totalLifetimeDeposit =
+    ledger?.current === true ? ledger.depositUsd : null;
+  snap.depositUsedFallback = ledger?.usedFallback === true;
 }
 
 /**
@@ -602,7 +627,7 @@ async function updatePnlAndStats(deps, poolState, ethersLib) {
       deps._lastUnclaimedFee1 = fee1;
       deps._lastPrice0 = price0;
       deps._lastPrice1 = price1;
-      const residuals = await walletResiduals(
+      const ledger = await ledgerFigures(
         deps,
         ethersLib,
         provider,
@@ -611,14 +636,6 @@ async function updatePnlAndStats(deps, poolState, ethersLib) {
         price0,
         price1,
       );
-      /*-
-       *  Coins that rose in the wallet since the last poll may be a
-       *  deposit, which the figures below must not read as a gain: the
-       *  deposit count runs first. Injected like the per-NFT figures
-       *  below, so this file loads no chain-scanning module.
-       */
-      if (deps._countDepositsOnRise)
-        await deps._countDepositsOnRise(deps, residuals.wallet);
       const nftCompoundedUsd = nftCoinsToUsd(
         deps._botState?.nftCompoundedAmountsByTokenId,
         position.tokenId,
@@ -647,7 +664,7 @@ async function updatePnlAndStats(deps, poolState, ethersLib) {
         price0,
         price1,
         feesUsd,
-        residuals,
+        ledger,
       );
       /*-
        *  Per-NFT Current panel figures (currentGasUsd, override of
@@ -738,7 +755,7 @@ module.exports = {
   fetchTokenPrices,
   readUnclaimedFees,
   addPoolShare,
-  walletResiduals,
+  ledgerFigures,
   overridePnlWithRealValues,
   estimateGasCostUsd,
   actualGasCostUsd,

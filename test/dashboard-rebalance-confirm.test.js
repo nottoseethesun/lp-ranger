@@ -6,9 +6,9 @@
  *   `src/client/web/js/dashboard-rebalance-confirm.js`, plus the request-body
  *   shape for the two POST call sites.  Uses jsdom (via
  *   `global-jsdom/register`) so the browser module can be imported
- *   directly; the two previously-private helpers
- *   (`_computePreservedWidthPct`, `_rangeWidthPreviewText`) were
- *   promoted to exports per the extract-for-testability rule.
+ *   directly; the two helpers (`_computePreservedWidthPct`,
+ *   `_rangeWidthPreviewText`) are exported for testing, per the
+ *   extract-for-testability rule.
  *   `compositeKey` comes from the real `dashboard-helpers.js`.
  *
  *   Covered:
@@ -341,10 +341,9 @@ describe("_rangeWidthPreviewText", () => {
 
 /*- Both rebalance-triggering call sites call `_postRebalance(url, body,
  *  active, actLabel)` — the bodies are built at the call site, not in
- *  _postRebalance itself, so this tests the shape each caller sends.
- *  Regression coverage for the plan's requirement that neither body
- *  includes `customRangeWidthPct` (range width is a persistent per-
- *  position config value the bot loop reads separately). */
+ *  _postRebalance itself, so this tests the shape each caller sends:
+ *  neither body includes `customRangeWidthPct` (range width is a
+ *  persistent per-position config value the bot loop reads separately). */
 
 function buildMissionControlBody(active) {
   return {

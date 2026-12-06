@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: feedback
   originSessionId: b6a0b30e-9cd6-4560-a6cd-597053c26378
-  modified: 2026-10-25T07:42:04.589Z
+  modified: 2026-12-03T06:00:45.546Z
 ---
 
 Never change how the work is done without the user's word. Make every
@@ -32,3 +32,20 @@ route around them with another checkout, another place or another
 order of steps. A new tool, step or place to work is the user's to
 choose. To read another revision, use `git show <rev>:<path>` or
 `git diff <rev>`, never `git stash` ([[feedback_never_stash_to_compare]]).
+
+## A clone the user asked for is theirs to test in (2026-12-03)
+
+On 2026-12-02 the user had me make a fresh clone of the branch in
+`/home/christophermbalz/code/lp-ranger-project/extra-checkouts/lp-ranger`
+and set it up (pull, `npm install`, build, its own `PORT` in `.env`), for
+their own test of the first set-up from scratch. When the test was done,
+their word for the c.i. was: "Working, as always, only from
+`/home/christophermbalz/code/lp-ranger-project/lp-ranger/`, run c.i. and
+merge to `main`."
+
+**How to apply:** the gate, every commit, the push and each step of the
+c.i. run from the main copy, also while a clone exists. In the clone I
+do what the user names and no more; while its server is up, nothing
+there but reading. My reading, not their words: their earlier "have you
+work from there to make any changes" covered fixes they would ask for
+during that test, and none came up.

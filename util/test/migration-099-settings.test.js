@@ -1,17 +1,17 @@
 /**
  * @file util/test/migration-099-settings.test.js
- * @description Tests for the migration's two steps for release 0.9.9's
- *   settings (util/migration/from-0.9.9/update-099-setting-copies.js and
- *   update-099-env.js): an install updated from 0.9.9 starts on this
- *   release once the migration has run.
+ * @description Tests for the migration's two from-0.9.9 steps
+ *   (util/migration/from-0.9.9/update-099-setting-copies.js and
+ *   update-099-env.js): an install those steps update starts once the
+ *   migration has run.
  *
- *   The install a case builds is shaped as 0.9.9 left it: a whole copy
- *   of each settings file 0.9.9 shipped, as its README suggested, with
- *   the keys 0.9.9 read and this release does not; its ui-defaults.json;
- *   and a `.env` in 0.9.9's spellings. Each is made from the files this
- *   release ships with 0.9.9's differences put back, so the test needs
- *   no copy of the old release. Each case's install is in a temp folder
- *   of its own, so no operator file is in reach.
+ *   The install a case builds holds what the steps change: a whole copy
+ *   of each shipped settings file with keys LP Ranger does not read, a
+ *   ui-defaults.json, and a `.env` in the spellings the env step
+ *   rewrites. Each is made from the shipped files with those differences
+ *   put back, so the test needs no copy of another release. Each case's
+ *   install is in a temp folder of its own, so no operator file is in
+ *   reach.
  */
 
 "use strict";
@@ -33,7 +33,7 @@ const SHIPPED = path.join(
 );
 const USER = "app-config/user-configurable";
 
-/** A file this release ships, parsed afresh, so a case may change it. */
+/** A shipped file, parsed afresh, so a case may change it. */
 const shipped = (file) =>
   JSON.parse(fs.readFileSync(path.join(SHIPPED, file), "utf8"));
 
@@ -53,11 +53,11 @@ const read = (root, rel) =>
 /** A file's lines. */
 const lines = (text) => text.split("\n");
 
-// A key a whole-file copy of 0.9.9's app-runtime.json held.
-const API_KEY = "the-aggregator-key-0.9.9-read";
+// An aggregator api key, which a whole-file copy of app-runtime.json can hold.
+const API_KEY = "the-aggregator-key-value";
 
-/** Whole copies of each settings file, as 0.9.9 shipped it. */
-function copiesFrom099() {
+/** Whole copies of each settings file, with the keys the steps change. */
+function copiesToUpdate() {
   const botDefaults = shipped("bot-config-defaults.json");
   Object.assign(botDefaults, {
     gasFeePctMin: 0.1,
@@ -67,7 +67,7 @@ function copiesFrom099() {
   });
   const runtime = shipped("app-runtime.json");
   runtime.aggregator = { url: "https://api.9mm.pro/swap/v1", apiKey: API_KEY };
-  // Retired since (util/migration/from-0.9.10/retire-price-move-retries.js).
+  // Taken out by util/migration/from-0.9.10/retire-price-move-retries.js.
   runtime.tx.retrySwapLimit = 8;
   const chains = shipped("chains.json");
   for (const chain of Object.values(chains)) {
@@ -75,7 +75,7 @@ function copiesFrom099() {
     chain.contracts.swapRouter = chain.contracts.swapRouter.address;
     chain.aggregator.blockchain = "pulsechain";
   }
-  // 0.9.9 kept a token's ids on the token itself, Moralis's as `chain`.
+  // A token's ids on the token itself, Moralis's as `chain`.
   const dust = shipped("dust-threshold.json");
   for (const t of dust.priceSourceTokens) {
     t.chain = t.priceServices.moralisChain;
@@ -102,7 +102,7 @@ function copiesFrom099() {
   };
 }
 
-const ENV_099 = [
+const ENV_TO_UPDATE = [
   "# The operator's own note stays.",
   "DRY_RUN=1",
   "VERBOSE=yes",
@@ -112,12 +112,12 @@ const ENV_099 = [
   "",
 ].join("\n");
 
-/** An install as 0.9.9 left it. */
-function installFrom099() {
+/** An install the from-0.9.9 steps update. */
+function installToUpdate() {
   const root = makeTestTempFolder("migration-099");
-  for (const [file, value] of Object.entries(copiesFrom099()))
+  for (const [file, value] of Object.entries(copiesToUpdate()))
     put(root, `${USER}/${file}`, value);
-  put(root, ".env", ENV_099);
+  put(root, ".env", ENV_TO_UPDATE);
   fs.chmodSync(path.join(root, ".env"), 0o600);
   return root;
 }
@@ -132,16 +132,16 @@ const problemsAt = (root) =>
     recordsFile: path.join(root, "app-data", "position-records.json"),
   });
 
-describe("an install updated from 0.9.9", () => {
+describe("an install the from-0.9.9 steps update", () => {
   it("would not start before the migration, and starts after it", () => {
-    const root = installFrom099();
+    const root = installToUpdate();
     assert.ok(problemsAt(root).length >= 10, problemsAt(root).join("\n"));
     runMigration({ root });
     assert.deepEqual(problemsAt(root), []);
   });
 
   it("keeps every value the operator set, in the file that reads it now", () => {
-    const root = installFrom099();
+    const root = installToUpdate();
     runMigration({ root });
     assert.deepEqual(read(root, `${USER}/ui-defaults_layout.json`), {
       dialogMaxHeightPx: 700,
@@ -161,11 +161,11 @@ describe("an install updated from 0.9.9", () => {
       address: shipped("chains.json").pulsechain.contracts.swapRouter.address,
     });
     /*-
-     *  A token keeps the two ids 0.9.9 named for it, in the group this
-     *  release reads them from. It names no other service, so each other
-     *  id is "" (util/migration/from-0.9.12/).
+     *  A token keeps the two ids it named, in the group LP Ranger reads
+     *  them from. It names no other service, so each other id is ""
+     *  (util/migration/from-0.9.12/).
      */
-    const named099 = ["dexScreenerChain", "moralisChain"];
+    const namedOnTheToken = ["dexScreenerChain", "moralisChain"];
     const tokens = read(root, `${USER}/dust-threshold.json`).priceSourceTokens;
     assert.deepEqual(
       tokens.map((t) => t.priceServices),
@@ -173,7 +173,7 @@ describe("an install updated from 0.9.9", () => {
         Object.fromEntries(
           Object.entries(t.priceServices).map(([key, id]) => [
             key,
-            named099.includes(key) ? id : "",
+            namedOnTheToken.includes(key) ? id : "",
           ]),
         ),
       ),
@@ -181,7 +181,7 @@ describe("an install updated from 0.9.9", () => {
   });
 
   it("keeps a copy of each file it changes, and moves ui-defaults.json aside", () => {
-    const root = installFrom099();
+    const root = installToUpdate();
     runMigration({ root });
     const kept = fs.readdirSync(path.join(root, "tmp"));
     for (const name of [
@@ -203,7 +203,7 @@ describe("an install updated from 0.9.9", () => {
   });
 
   it("keeps a value the operator already set in a file ui-defaults.json splits into", () => {
-    const root = installFrom099();
+    const root = installToUpdate();
     put(root, `${USER}/ui-defaults_layout.json`, { dialogMaxHeightPx: 800 });
     runMigration({ root });
     assert.deepEqual(read(root, `${USER}/ui-defaults_layout.json`), {
@@ -212,7 +212,7 @@ describe("an install updated from 0.9.9", () => {
   });
 
   it("changes nothing on a dry run, and nothing more when run again", () => {
-    const root = installFrom099();
+    const root = installToUpdate();
     const before = fs.readFileSync(path.join(root, ".env"), "utf8");
     const dry = report(runMigration({ root, dryRun: true }), true);
     assert.match(dry, /would remove gasFeePctMin/);
@@ -230,7 +230,7 @@ describe("an install updated from 0.9.9", () => {
   });
 });
 
-describe(".env, as 0.9.9 read it", () => {
+describe(".env's on/off values, and variables LP Ranger does not read", () => {
   /** `.env` after the migration, from `text`. */
   function migrated(text) {
     const root = makeTestTempFolder("migration-099-env");
@@ -239,7 +239,7 @@ describe(".env, as 0.9.9 read it", () => {
     return { text: fs.readFileSync(path.join(root, ".env"), "utf8"), said };
   }
 
-  it("writes DRY_RUN as 0.9.9 read it: on for 1, true or yes in any case", () => {
+  it("writes DRY_RUN true for 1, true or yes in any case, else false", () => {
     for (const [was, now] of [
       ["1", "true"],
       ["yes", "true"],
@@ -255,7 +255,7 @@ describe(".env, as 0.9.9 read it", () => {
       );
   });
 
-  it("writes VERBOSE as 0.9.9 read it: on for 1 alone", () => {
+  it("writes VERBOSE true for 1 alone, else false", () => {
     for (const [was, now] of [
       ["1", "true"],
       ["yes", "false"],
@@ -272,8 +272,8 @@ describe(".env, as 0.9.9 read it", () => {
     assert.equal(migrated(text).text, text);
   });
 
-  it("makes a variable it reads no more a comment, and never quotes its value", () => {
-    const { text, said } = migrated(ENV_099);
+  it("makes a variable LP Ranger does not read a comment, and never quotes its value", () => {
+    const { text, said } = migrated(ENV_TO_UPDATE);
     assert.match(text, /^# SLIPPAGE_PCT=0\.5$/m);
     assert.ok(lines(text).includes(`# AGGREGATOR_API_KEY=${API_KEY}`), text);
     assert.match(text, /^# The operator's own note stays\.$/m);
@@ -283,7 +283,7 @@ describe(".env, as 0.9.9 read it", () => {
   });
 
   it("keeps the file's permissions", () => {
-    const root = installFrom099();
+    const root = installToUpdate();
     runMigration({ root });
     assert.equal(fs.statSync(path.join(root, ".env")).mode & 0o777, 0o600);
   });

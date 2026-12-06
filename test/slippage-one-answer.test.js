@@ -5,15 +5,12 @@
  * @description Pins that slippage has ONE answer for a given swap, and
  *   that every path in the app asks for it the same way.
  *
- *   The defect this guards against was live: a position's slippage was
- *   three settings, not two. Alongside `slippagePctToken0` and
- *   `slippagePctToken1` there was a single `slippagePct` saved per
- *   position — the leftover of the Slippage row before it was split.
- *   A rebalance ignored it and used the per-token values; a compound
- *   read it and used it. So the same position, swapping the same pair
- *   through the same router, applied one slippage when it rebalanced
- *   and a different one when it compounded, and nothing on the
- *   dashboard said so.
+ *   What it guards against: a third setting beside `slippagePctToken0`
+ *   and `slippagePctToken1`, such as a single `slippagePct` saved per
+ *   position, read by one move and not the other. The same position,
+ *   swapping the same pair through the same router, would apply one
+ *   slippage when it rebalanced and a different one when it compounded,
+ *   and nothing on the dashboard would say so.
  *
  *   These tests work on the seams rather than through a live swap:
  *   `buildRebalanceOpts` and `buildCompoundOpts` are what hand the
@@ -28,7 +25,7 @@ const assert = require("node:assert/strict");
 const { resolveSlippagePct } = require("../src/bot/slippage-resolver");
 const {
   POSITION_KEYS,
-  RETIRED_POSITION_KEYS,
+  UNUSED_POSITION_KEYS,
 } = require("../src/lib/bot-config-keys");
 
 describe("slippage is two settings, and no more", () => {
@@ -40,11 +37,11 @@ describe("slippage is two settings, and no more", () => {
     ]);
   });
 
-  it("retires the single per-position slippagePct", () => {
-    /*- Retired rather than merely unlisted, so it is dropped from
-     *  bot-config.json on the next load instead of sitting there
-     *  looking like a setting. */
-    assert.ok(RETIRED_POSITION_KEYS.includes("slippagePct"));
+  it("names the single per-position slippagePct an unused key", () => {
+    /*- Listed as unused, not merely left out of the settings, so it is
+     *  dropped from bot-config.json on the next save instead of
+     *  sitting there looking like a setting. */
+    assert.ok(UNUSED_POSITION_KEYS.includes("slippagePct"));
   });
 });
 
@@ -86,22 +83,22 @@ describe("the compound path carries the same settings the rebalance does", () =>
 
   it("reads no single slippagePct in either opts builder", () => {
     /*- Matched loosely on purpose. Pinned to the exact call spelling
-     *  (`_getConfig?.("slippagePct")`), this guard would have gone
-     *  blind the moment someone dropped the optional chaining — it
-     *  would still read as coverage while the defect walked back in.
+     *  (`_getConfig?.("slippagePct")`), this guard would go blind the
+     *  moment someone dropped the optional chaining — it would still
+     *  read as coverage while the second source walked back in.
      *  Any read of that string as a config key is what matters. */
     const reads = /_getConfig\s*\??\.?\s*\(\s*["']slippagePct["']\s*\)/;
     for (const f of ["bot-cycle-compound.js", "bot-cycle-opts.js"]) {
       assert.ok(
         !reads.test(read(f)),
-        `${f} still reads the retired single slippagePct`,
+        `${f} reads the unused single slippagePct`,
       );
     }
   });
 
   it("sends the compound swap through resolveSlippagePct", () => {
-    /*- The compound swap used to take `opts.slippagePct ?? default`,
-     *  which is the fork this whole file exists to prevent. The call
+    /*- A compound swap taking `opts.slippagePct ?? default` would be
+     *  the fork this whole file exists to prevent. The call
      *  is matched by name only: pinning its argument names would fail
      *  on a rename that changes nothing. */
     const src = read("compounder-swap.js");

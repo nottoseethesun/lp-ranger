@@ -181,8 +181,8 @@ describe("position-history scan bound", () => {
   });
 
   it("scanCollectAndDrain returns blockNumber alongside amounts", async () => {
-    /*- Regression guard for the Moralis historical-price gap: the on-chain
-        scan helpers must hand the block number back to callers so
+    /*- The on-chain scan helpers must hand the block number back to
+        callers so
         _supplementAmountsFromChain can populate result.closeBlockNumber and
         unlock the Moralis branch in _fetchHistoricalPair. */
     stub = _buildEthersStub({

@@ -1,21 +1,19 @@
 /**
  * @file test/dashboard-log.test.js
  * @description Tests for the browser-side opt-in logger in
- * `src/client/web/js/dashboard-log.js`.  Covers the rules introduced to fix the
- * user-reported browser-console issues:
+ * `src/client/web/js/dashboard-log.js`.  Covers its rules:
  *
  *   1. Every browser log line MUST start with the `[lp-ranger]` app
  *      scope so iframes / extensions can't pollute the stream.  The
  *      logger auto-prefixes when the call site didn't supply it.
  *   2. The timestamp is ALWAYS last in the prefix group — after every
- *      consecutive `[tag]`.  No more `[lp-ranger] [<ts>] [subscope]
- *      msg`; the correct shape is `[lp-ranger] [subscope] [<ts>] msg`.
+ *      consecutive `[tag]`: never `[lp-ranger] [<ts>] [subscope] msg`;
+ *      the correct shape is `[lp-ranger] [subscope] [<ts>] msg`.
  *   3. Leading `%c<spec>` style directives and ANSI escapes are
  *      skipped during tag detection so styled lines route correctly.
  *   4. Format strings whose tag is hidden behind a `%s` substitution
  *      cannot be auto-fixed by the logger — callers must inline the
- *      namespace via template literal.  These tests pin the policy
- *      so we notice if a refactor regresses it.
+ *      namespace via template literal.  These tests pin the policy.
  *
  * The browser module is loaded directly via Node's ESM machinery —
  * `dashboard-log.js` has no DOM dependencies, so importing it works
@@ -147,9 +145,8 @@ test("auto-prefixes on bracket-less message (no tag at all)", () => {
 // ── _withTimestamp: timestamp LAST in the prefix group ──────────────
 
 test("timestamp comes after BOTH tags when subscope is present", () => {
-  /*- Regression for the user-reported `[lp-ranger] [2026-06-19 ...] [js heap] ...`
-   *  shape (timestamp between app + subscope).  Correct shape is
-   *  `[lp-ranger] [js heap] [<ts>] ...`. */
+  /*- Not `[lp-ranger] [<ts>] [js heap] ...` (timestamp between app +
+   *  subscope).  Correct shape is `[lp-ranger] [js heap] [<ts>] ...`. */
   const out = _withTimestamp("[lp-ranger] [js heap] 75.9 MB used");
   assert.match(
     out,
@@ -249,9 +246,8 @@ test("PIN: '%s msg' + NS-as-arg cannot be auto-fixed by the logger", () => {
   /*- This is the broken pattern that motivated the call-site fix in
    *  dashboard-unlock-log.js + server-unlock-log.js.  The logger sees
    *  `%s` (not `[`) at position 0, can't tell that NS will substitute
-   *  to a bracketed tag, and so prepends + auto-prefixes.  Pin the
-   *  behaviour with a regression test so a future refactor that tries
-   *  to "fix" the logger to peek inside `%s` doesn't ship without a
+   *  to a bracketed tag, and so prepends + auto-prefixes.  Pinned here,
+   *  so a logger that peeks inside `%s` does not ship without a
    *  matching policy update. */
   const out = _withTimestamp("%s submitUnlock ENTRY");
   /*- `%s` is content-producing, so the logger treats it as message

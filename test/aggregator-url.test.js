@@ -170,7 +170,7 @@ describe("aggregator url config", () => {
     assert.strictEqual(CHAINS["pulsechain-testnet"].aggregator.url, "");
   });
 
-  it("no chain still carries the retired slug or api key", () => {
+  it("no chain's aggregator names a blockchain slug or an api key", () => {
     for (const [name, chain] of Object.entries(CHAINS)) {
       assert.ok(!("blockchain" in chain.aggregator), `${name}: blockchain`);
       assert.ok(!("apiKey" in chain.aggregator), `${name}: apiKey`);

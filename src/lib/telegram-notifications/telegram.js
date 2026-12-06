@@ -24,8 +24,8 @@ const { EVENT_DEFAULTS, eventTitle } = require("./telegram-events");
 
 /*- Every send in this file goes through `sendMessage`, which is also
  *  what the detached `src/telegram-send.js` calls. One sender means
- *  one parse mode, one fallback and one set of log lines; two meant the
- *  shutdown path kept the legacy mode after this one had left it. */
+ *  one parse mode, one fallback and one set of log lines; with two, the
+ *  shutdown path could send in another parse mode. */
 function _send(text, plainText) {
   return sendMessage({
     botToken: _botToken,
@@ -40,9 +40,8 @@ const _hostname = os.hostname();
 
 /** Compact symbol-truncation width for the header pair lines (sym0 / sym1).
  *  The Holdings section in `balanced-notifier.js` uses its own budget,
- *  16 characters, because each symbol gets its own line there.  Widened from
- *  12 to 22 on 2026-06-21 — at 12, "Wrapped Pulse" (13 chars) was
- *  losing the final "e" in production Telegram messages. */
+ *  16 characters, because each symbol gets its own line there.  22 keeps
+ *  a name such as "Wrapped Pulse" (13 chars) whole. */
 const _SYM_TRUNC_HEADER = 22;
 
 /** In-memory Telegram config (populated from encrypted store on unlock). */

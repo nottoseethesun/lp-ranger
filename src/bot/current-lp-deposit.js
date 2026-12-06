@@ -15,7 +15,11 @@
  * coins went into the NFT after its mint, and Current Value counts them
  * from then on. Initial Deposit for This LP counts them too, so the
  * Current panel's Net P&L does not read them as the NFT's gain, as Total
- * Lifetime Deposit counts them for the Lifetime panel.
+ * Lifetime Deposit counts them for the Lifetime panel. The deposit list
+ * also holds the mint of an NFT another wallet minted and sent here
+ * (`mint: true`), as money put in for the Lifetime panel; it adds nothing
+ * here, since Initial Deposit for This LP starts from the coins the NFT
+ * was minted with.
  *
  * Each addition is valued at its own time, as the mint's coins are at the
  * mint's. A compound's coins are valued at the prices the bot recorded with
@@ -24,9 +28,10 @@
  * src/bot/compound-activity-figures.js), else today's prices, which flags
  * the figure as the mint's own missing price does. A compound whose record
  * does not tell its fees apart from the rest of its deposit adds nothing.
- * Another wallet's addition is valued at the price Total Lifetime Deposit
- * gave its entry at its block (src/bot/bot-deposit.js), and adds nothing
- * until it is priced, as it adds nothing there. The compound list holds
+ * Another wallet's addition is valued at the price its entry was given at
+ * its block (`priceAdditions`, src/bot/bot-hodl-scan.js), and adds nothing
+ * until it is priced; Total Lifetime Deposit shows none meanwhile
+ * (src/bot/lp-position-accounting-ledger-figures.js). The compound list holds
  * such an addition too, as a compound with no collect before it, so it is
  * counted once, from the deposit list (`paidForByAnotherWallet`,
  * src/bot/counted-deposits.js).
@@ -123,7 +128,9 @@ async function addedByCompounds(history, tokenId, decimals, pricesAt, today) {
  * The dollars Initial Deposit for This LP adds to an NFT's minted coins
  * for the liquidity other wallets added to it: the pool's deposit-list
  * entries for those additions that name the NFT, at the prices Total
- * Lifetime Deposit gave them. An entry not priced yet adds nothing.
+ * Lifetime Deposit gave them. An entry not priced yet adds nothing, nor
+ * does the NFT's own mint when another wallet made it (`mint: true`):
+ * its coins are the minted coins this is added to.
  *
  * @param {object[]|undefined} deposits  The pool's deposit list
  *   (`lifetimeHodlAmounts.deposits`).
@@ -135,7 +142,7 @@ function addedByOthers(deposits, tokenId) {
   let usd = 0;
   let fallback = false;
   for (const e of Array.isArray(deposits) ? deposits : []) {
-    if (!isAdditionEntry(e)) continue;
+    if (!isAdditionEntry(e) || e.mint === true) continue;
     if (String(e.tokenId) !== String(tokenId)) continue;
     if (_isPrice(e.usd)) usd += e.usd;
     if (e.fallback === true) fallback = true;

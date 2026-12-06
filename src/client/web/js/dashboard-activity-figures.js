@@ -14,13 +14,15 @@
  * today's prices, worked out here from the stored coins with the bot's
  * own formulas (src/lib/coin-value.js, bundled in), using the prices the
  * server sends for the position (`pnlSnapshot.ilInputs`, the operator's
- * price overrides already applied). A Rebalance's percents show as whole
- * numbers, a Compound's to three decimal places (`PCT_DECIMALS`).
+ * price overrides already applied). A Rebalance's percents show to one
+ * decimal place with their sign, "-" for a loss and "+" for a gain, a
+ * Compound's to three decimal places, and a figure that rounds to zero
+ * shows no sign (`PCT_FORMAT`).
  *
- * An entry written before these figures existed holds none of them, and
- * shows "Old Log: Unavailable" until a scan gives its record figures: a
- * rebuild of the compound list, such as Re-scan Prices makes, works out
- * from the chain the figures of each compound that had none. When a scan
+ * An entry whose record holds none of these figures shows "Figures: Not
+ * Recorded" until a scan gives its record figures: a rebuild of the
+ * compound list, such as Re-scan Prices makes, works out from the chain
+ * the figures of each compound that had none. When a scan
  * of the position on screen has finished, the log takes that position's
  * entries off (`removePositionActivityEntries`) and the history pass
  * draws them again from the records the scan left, so they show the
@@ -50,9 +52,12 @@
 import { rebalanceIlPct, shareOfValuePct } from "../../../lib/coin-value.js";
 import { isPlainObject } from "../../../lib/plain-object.js";
 
-/** The label line over each kind of entry's figures. */
+/**
+ * The label line over each kind of entry's figures. A Rebalance's says
+ * which sign is a loss and which a gain, so no reader has to wonder.
+ */
 const LABELS = Object.freeze({
-  rebalance: "Impermanent Loss/Gain:",
+  rebalance: "Impermanent Loss (-)/Gain (+):",
   compound: "Percent Gain for Position:",
 });
 
@@ -62,32 +67,41 @@ const DASH = "—";
 /**
  * The Rebalance and Compound entries the log shows, by kind and
  * transaction; an entry with no transaction under a key of its own. Each
- * holds its page element, whether it reads "Old Log: Unavailable", its
+ * holds its page element, whether it reads "Figures: Not Recorded", its
  * position's pool key, the two figure elements, and the texts last
  * written to them.
  */
 const _entries = new Map();
 
 /**
- * The decimal places each kind of entry's percents show. The fees one
- * compound collects are often well under 1% of the position, which a
- * whole number would show as 0%.
+ * How each kind of entry's percents show: their decimal places, and
+ * whether a gain carries a plus sign. A Rebalance's figure is a loss or
+ * a gain, so it shows one decimal and its sign either way. The fees one
+ * compound collects are always a gain, and often well under 1% of the
+ * position, which fewer places would show as 0%.
  */
-const PCT_DECIMALS = Object.freeze({ rebalance: 0, compound: 3 });
+const PCT_FORMAT = Object.freeze({
+  rebalance: Object.freeze({ decimals: 1, signed: true }),
+  compound: Object.freeze({ decimals: 3, signed: false }),
+});
 
 /**
  * A percent as the log shows it: to the given decimal places, a minus
- * sign for a loss, no sign for a gain, and no minus sign on a figure that
- * rounds to zero; a dash when it is not known.
+ * sign for a loss, a plus sign for a gain when asked, and no sign on a
+ * figure that rounds to zero, which is neither; a dash when it is not
+ * known.
  * @param {*} pct  The percent.
- * @param {number} decimals  Decimal places: 0 for a Rebalance, 3 for a
+ * @param {number} decimals  Decimal places: 1 for a Rebalance, 3 for a
  *   Compound.
+ * @param {boolean} [signed]  Whether a gain shows a plus sign, as a
+ *   Rebalance's does.
  * @returns {string}
  */
-export function fmtPct(pct, decimals) {
+export function fmtPct(pct, decimals, signed = false) {
   if (typeof pct !== "number" || !Number.isFinite(pct)) return DASH;
   const text = pct.toFixed(decimals);
-  return (Number(text) === 0 ? (0).toFixed(decimals) : text) + "%";
+  if (Number(text) === 0) return (0).toFixed(decimals) + "%";
+  return (signed && pct > 0 ? "+" : "") + text + "%";
 }
 
 /** An entry's key: its kind and lower-cased transaction, or null. */
@@ -107,10 +121,10 @@ function _prices(state) {
 /** What a Rebalance entry shows. */
 function _rebalanceView(record, state) {
   const stored = isPlainObject(record?.historical);
-  if (!stored && record?.figuresDue !== true) return { old: true };
+  if (!stored && record?.figuresDue !== true) return { notRecorded: true };
   const p = _prices(state);
   return {
-    old: false,
+    notRecorded: false,
     historical: stored ? record.historical.impermanentLossGainPct : null,
     current:
       p === null
@@ -120,16 +134,17 @@ function _rebalanceView(record, state) {
             record.afterRebalance,
             p.price0,
             p.price1,
+            record.leftBetweenTries,
           ),
   };
 }
 
 /** What a Compound entry shows. */
 function _compoundView(record, state) {
-  if (!isPlainObject(record?.historical)) return { old: true };
+  if (!isPlainObject(record?.historical)) return { notRecorded: true };
   const p = _prices(state);
   return {
-    old: false,
+    notRecorded: false,
     historical: record.historical.percentGainForPosition,
     current:
       p === null
@@ -145,12 +160,13 @@ function _compoundView(record, state) {
 
 /**
  * What an entry shows, from its stored record and its position's state:
- * `old` when the record holds no figures, otherwise the Current and
- * Historical percents, each null when not known.
+ * `notRecorded` when the record holds no figures, otherwise the Current
+ * and Historical percents, each null when not known.
  * @param {string} kind  `"rebalance"` or `"compound"`.
  * @param {object} record  The entry's record from the server.
  * @param {object} state  Its position's state from the status answer.
- * @returns {{old: boolean, current?: number|null, historical?: number|null}}
+ * @returns {{notRecorded: boolean, current?: number|null,
+ *   historical?: number|null}}
  */
 export function figuresView(kind, record, state) {
   return kind === "rebalance"
@@ -221,14 +237,14 @@ export function canDrawPositionEntries(state) {
  * for a moment, right after a rebalance.
  */
 function _paint(item, view) {
-  const decimals = PCT_DECIMALS[item.kind];
-  const cur = fmtPct(view.current, decimals);
+  const { decimals, signed } = PCT_FORMAT[item.kind];
+  const cur = fmtPct(view.current, decimals, signed);
   const keep = view.current === null && item.shown.current !== null;
   if (!keep && cur !== item.shown.current) {
     item.currentEl.textContent = cur;
     item.shown.current = cur;
   }
-  const hist = fmtPct(view.historical, decimals);
+  const hist = fmtPct(view.historical, decimals, signed);
   if (hist !== item.shown.historical) {
     item.historicalEl.textContent = hist;
     item.shown.historical = hist;
@@ -249,16 +265,16 @@ export function fillActivityFigures(entryEl, figures) {
   const item = {
     el: entryEl,
     kind: figures.kind,
-    old: view.old,
+    notRecorded: view.notRecorded,
     poolKey: isPlainObject(figures.state) ? figures.state.poolKey : undefined,
     currentEl: fin.querySelector('[data-tpl="finCurrent"]'),
     historicalEl: fin.querySelector('[data-tpl="finHistorical"]'),
     shown: { current: null, historical: null },
   };
-  if (view.old) {
+  if (view.notRecorded) {
     fin.querySelector('[data-tpl="finFigures"]').remove();
   } else {
-    fin.querySelector('[data-tpl="finOld"]').remove();
+    fin.querySelector('[data-tpl="finNotRecorded"]').remove();
     _paint(item, view);
   }
   fin.hidden = false;
@@ -269,6 +285,22 @@ export function fillActivityFigures(entryEl, figures) {
    *  position's entries.
    */
   _entries.set(figures.key !== null ? figures.key : Symbol("entry"), item);
+}
+
+/**
+ * The Rebalance and Compound entries the log shows of one pool, as page
+ * elements: what the Activity Log's "Current Pair Only" box leaves in
+ * view (dashboard-activity-filter.js).
+ * @param {string|null} poolKey  The pool's key, as the server builds it
+ *   (`poolKey`, src/lib/pool-key.js); null for none.
+ * @returns {Set<Element>}  Empty for no pool.
+ */
+export function activityEntriesOfPool(poolKey) {
+  const out = new Set();
+  if (typeof poolKey !== "string" || poolKey === "") return out;
+  for (const item of _entries.values())
+    if (item.poolKey === poolKey) out.add(item.el);
+  return out;
 }
 
 /**
@@ -324,14 +356,14 @@ function _eachWithRecord(states, visit) {
 /**
  * Bring every entry's figures up to date from a status answer: today's
  * prices for Current, and any record the server has finished since the
- * entry was drawn. An entry drawn as "Old Log: Unavailable" stays so
+ * entry was drawn. An entry drawn as "Figures: Not Recorded" stays so
  * until its position's entries are drawn again at the end of a scan.
  * @param {object} states  The answer's positions, by key
  *   (`data._allPositionStates`).
  */
 export function refreshActivityCurrent(states) {
   _eachWithRecord(states, (item, view) => {
-    if (!item.old) _paint(item, view);
+    if (!item.notRecorded) _paint(item, view);
   });
 }
 

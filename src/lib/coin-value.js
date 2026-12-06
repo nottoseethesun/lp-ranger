@@ -155,21 +155,31 @@ function coinsFromUnits(units0, units1, decimals0, decimals1) {
  * the value after, it is that effect as a share of the position the
  * rebalance left. A negative result is a loss.
  *
+ * A rebalance can take more than one try, and coins of the position can
+ * leave its coins in the wallet between two tries' swaps, to another
+ * position or by hand. Those coins were in the first basket and no swap
+ * turned them into the second, so their value is taken off the first:
+ * what remains is what the swaps began with.
+ *
  * @param {{amount0: number, amount1: number}} before  Coins before.
  * @param {{amount0: number, amount1: number}} after   Coins after.
  * @param {number} price0  USD per whole token0.
  * @param {number} price1  USD per whole token1.
+ * @param {{amount0: number, amount1: number}|null} [left]  Coins of the
+ *   first basket that left between the swaps; none when not given.
  * @returns {number|null}  The percent, or null when a price is missing or
  *   not above zero (one side valued at nothing would make the comparison
  *   meaningless), a basket is malformed, or the basket after is worth
  *   nothing.
  */
-function rebalanceIlPct(before, after, price0, price1) {
+function rebalanceIlPct(before, after, price0, price1, left = null) {
   if (!isPositiveNumber(price0) || !isPositiveNumber(price1)) return null;
   if (!isCoinPair(before) || !isCoinPair(after)) return null;
+  if (left !== null && !isCoinPair(left)) return null;
   const valueAfter = coinsToUsd(after, price0, price1);
   if (valueAfter <= 0) return null;
-  const valueBefore = coinsToUsd(before, price0, price1);
+  const valueBefore =
+    coinsToUsd(before, price0, price1) - coinsToUsd(left, price0, price1);
   return ((valueAfter - valueBefore) / valueAfter) * 100;
 }
 

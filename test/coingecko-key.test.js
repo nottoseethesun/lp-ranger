@@ -26,6 +26,8 @@
 
 const { describe, it, beforeEach, afterEach } = require("node:test");
 const assert = require("node:assert/strict");
+const { format } = require("node:util");
+const { _setSinkForTests } = require("../src/lib/log");
 
 const { COINGECKO_KEY_TYPES } = require("crypto-price-fetchers/api-key-store");
 const {
@@ -150,6 +152,36 @@ describe("asking CoinGecko whether it takes a key as a type", () => {
       globalThis.fetch = pingAnswering(() => status).fetch;
       assert.equal(await askCoinGeckoAbout(KEY, "paid"), state, String(status));
     }
+  });
+
+  it("logs CoinGecko's reply to a refusal, which says why, with the key taken out", async () => {
+    const logged = [];
+    const keep = (...a) => logged.push(format(...a));
+    const restoreLog = _setSinkForTests({ log: keep, warn: keep, error: keep });
+    globalThis.fetch = async () =>
+      new Response(
+        JSON.stringify({
+          status: { error_code: 10010, error_message: `Invalid key ${KEY}` },
+        }),
+        { status: 401 },
+      );
+    try {
+      assert.equal(await askCoinGeckoAbout(KEY, "paid"), "invalid");
+    } finally {
+      restoreLog();
+    }
+    assert.ok(
+      logged.some(
+        (l) =>
+          l.includes("as paid answered status 401, its reply:") &&
+          l.includes('"error_message":"Invalid key [key]"'),
+      ),
+      logged.join("\n"),
+    );
+    assert.ok(
+      logged.every((l) => !l.includes(KEY)),
+      logged.join("\n"),
+    );
   });
 
   it("does not call a failure of CoinGecko's own a refusal of the key", async () => {

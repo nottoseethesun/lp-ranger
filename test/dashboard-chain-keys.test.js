@@ -10,8 +10,8 @@
  *   Reload Current Position and Re-scan Prices send their key to the
  *   server, which finds the position's bot state by it: a key on the
  *   wrong chain finds nothing.
- *   The per-pool storage keys hold the operator's own entries (deposit,
- *   realized gains), which belong to one chain. So do the pool gates on
+ *   The per-pool storage keys hold the operator's own entries (the
+ *   deposit, the lifetime days), which belong to one chain. So do the pool gates on
  *   the Manage button, the flags that keep a poll from overwriting an
  *   input being edited, and the browser's copy of rebalance events.
  */

@@ -246,8 +246,7 @@ describe("bot-config-defaults.readBotConfigDefaults", () => {
 
   it("STRICT refuses a request pacing under 5 ms, so pacing cannot be turned off", () => {
     /*-
-     *  The user, 2026-10-18: "let's not allow a pacing of 0; it should
-     *  be at least 5 ms."
+     *  A pacing of 0 is not allowed: it is at least 5 ms.
      */
     const {
       readBotConfigDefaultsStrict,

@@ -4,9 +4,8 @@
  * @file test/position-answer-tag.test.js
  * @description Every answer about a position names it, by its full key,
  *   so a dashboard that has moved to another position since it asked
- *   can tell the answer is not for the one on screen. The user,
- *   2026-10-18: "responses from the server need to be tagged with the
- *   fully-qualified position identifier".
+ *   can tell the answer is not for the one on screen: each such answer
+ *   is tagged with the position's fully qualified key.
  *
  *   `positionKey` is the key the request named. A rebalance can mint the
  *   position a new NFT while the request is under way; the answer then
