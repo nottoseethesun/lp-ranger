@@ -52,9 +52,13 @@ const {
   readWaitingDeposits,
 } = require("../src/bot/lp-position-accounting-waiting-deposits");
 const {
+  buildWalletLedgers,
+} = require("../src/bot/lp-position-accounting-ledger-build");
+const {
   WALLET,
   OWNER,
   POOL_A,
+  POOL_B,
   ROUTER,
   WPLS,
   HEX,
@@ -62,6 +66,7 @@ const {
   keyOf,
   positionA,
   positionB,
+  writeRecords,
   forgetRecords,
   buildWith,
   chainToTheStops,
@@ -533,5 +538,62 @@ describe("a wallet's ledgers, built as the first step of a scan pass's Lifetime 
     assert.equal(first.built, true);
     // The second ran after the first had written, and found nothing new.
     assert.deepEqual(second, { built: false, upToDate: true });
+  });
+
+  it("asks for the managed positions once it holds the wallet's lock, so a rebalance's rename while it waits leaves it reading on under the new key", async () => {
+    const chain = chainToTheStops();
+    await build(chain, [positionA(false), positionB()]);
+    runAgain(chain);
+    let entered;
+    let letGo;
+    const inside = new Promise((r) => (entered = r));
+    const released = new Promise((r) => (letGo = r));
+    // A pass whose build holds the wallet's lock, its read of the head held.
+    const holding = build(chain, [positionA(false), positionB()], {
+      provider: {
+        ...chain.provider,
+        async getBlockNumber() {
+          entered();
+          await released;
+          return chain.provider.getBlockNumber();
+        },
+      },
+    });
+    await inside;
+    // B's pass then waits for the lock, its build asking the saved list.
+    await writeRecords(chain, [positionA(true), positionB()], { dir });
+    let saved = [keyOf("101"), keyOf("201")];
+    const waiting = buildWalletLedgers({
+      managed: () => saved,
+      own: {
+        key: keyOf("201"),
+        token0: WPLS,
+        token1: PLSX,
+        fee: 2500,
+        poolAddress: POOL_B,
+      },
+      wallet: WALLET,
+      provider: chain.provider,
+      ethersLib: chain.ethersLib,
+      dir,
+      recordsDir: dir,
+    });
+    // A's rebalance meanwhile: its key and its ledger move in one step.
+    saved = [keyOf("102"), keyOf("201")];
+    renameLedger(keyOf("101"), keyOf("102"), dir);
+    letGo();
+
+    const [first, second] = await Promise.all([holding, waiting]);
+
+    assert.deepEqual(first, { built: false, changed: true });
+    assert.equal(second.built, true, second.why);
+    assert.equal(
+      second.full,
+      false,
+      "it reads on, with no build from the first mint",
+    );
+    assert.equal(second.fromBlock, 106);
+    assert.notEqual(readLedger(keyOf("102"), dir), null, "A's ledger kept");
+    assert.equal(readLedger(keyOf("101"), dir), null, "none under the old key");
   });
 });

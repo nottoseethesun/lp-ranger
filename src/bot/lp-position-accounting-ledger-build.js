@@ -482,7 +482,8 @@ async function _entriesOf(o, w) {
  */
 async function _build(o) {
   const named = parseCompositeKey(o.own.key);
-  const keys = o.managed.length > 0 ? o.managed : [o.own.key];
+  const listed = o.managed();
+  const keys = listed.length > 0 ? listed : [o.own.key];
   const dir = o.dir ?? ledgersDir();
   const files = _readFiles(named, dir);
   const full = !_builtTogether(files, keys);
@@ -567,9 +568,14 @@ function _logNotBuilt(who, r) {
  * and the ledgers stand as they were until the next scan pass.
  *
  * @param {object} o
- * @param {string[]} o.managed  The keys of the positions saved as managed
- *   on this chain, position manager and wallet; empty for the headless
- *   bot with none saved, which covers `o.own` alone.
+ * @param {() => string[]} o.managed  The keys of the positions saved as
+ *   managed on this chain, position manager and wallet; empty for the
+ *   headless bot with none saved, which covers `o.own` alone. Asked once
+ *   the build holds the wallet's lock, just before it reads the files, so
+ *   the two agree: a rebalance moves its position's key and renames its
+ *   ledger in one step, and a list taken while the build waited could name
+ *   the old key, whose ledger is gone, and set off a build from the first
+ *   mint that deletes the renamed one.
  * @param {{key: string, token0: string, token1: string, fee: number,
  *   poolAddress: string}} o.own  The position whose scan pass this is: its
  *   key, its pool's pair and fee, and its pool's address.

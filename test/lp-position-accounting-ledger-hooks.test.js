@@ -227,8 +227,12 @@ describe("a scan pass", () => {
     // No Re-scan Prices asked: no ledger priced again in full.
     assert.equal(ran.build.repriceKey, null);
     assert.equal(ran.ready, true);
+    /*- The list is the build's to ask for, once it holds the wallet's
+     *  lock: the pass reads none of it before. */
+    assert.equal(typeof ran.build.managed, "function");
+    assert.deepEqual(asked, []);
+    assert.deepEqual(ran.build.managed(), [keyOf("300"), keyOf("400")]);
     assert.deepEqual(asked, [WALLET]);
-    assert.deepEqual(ran.build.managed, [keyOf("300"), keyOf("400")]);
     // This position's pool, from this pass, for when it has no ledger yet.
     assert.deepEqual(ran.build.own, {
       key: keyOf("300"),
@@ -257,7 +261,7 @@ describe("a scan pass", () => {
   it("builds for the position alone when it is handed no managed list, as the headless bot with none saved", async () => {
     const { scan, ran } = loadPass();
     await pass(scan, {}, {}, {});
-    assert.deepEqual(ran.build.managed, []);
+    assert.deepEqual(ran.build.managed(), []);
     assert.equal(ran.build.own.key, keyOf("300"));
   });
 

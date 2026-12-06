@@ -2541,8 +2541,11 @@ Ledger](#lifetime-figures-from-the-ledger)).
   and only if they are as the build found them: each is read again and
   compared with what it read at its start. A rebalance's rename lands in
   one step too, so one during the build makes it write nothing, and the
-  next scan pass does the work, all of it again after a build from the
-  first mint.
+  next scan pass does the work. The list of managed positions is asked
+  for once the build holds the lock, just before it reads the files, so
+  the two agree: a list taken while the build waited could name a key a
+  rebalance has just moved, whose ledger is gone, and set off a build
+  from the first mint that deletes the renamed one.
 
 Two other steps change a ledger's file:
 

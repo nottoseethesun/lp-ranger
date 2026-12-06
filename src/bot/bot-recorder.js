@@ -354,7 +354,11 @@ function _ledgersStep(provider, ethersLib, address, position, botState) {
       position.tokenId,
     );
     const r = await buildWalletLedgers({
-      managed:
+      /*- Asked by the build once it holds the wallet's lock, with the
+       *  files: a rebalance that moves a position's key while this pass
+       *  waits for the lock would otherwise leave the list naming the
+       *  old key, whose ledger is gone. */
+      managed: () =>
         typeof botState._managedKeys === "function"
           ? botState._managedKeys(address)
           : [],

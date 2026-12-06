@@ -180,7 +180,8 @@ function forgetRecords() {
  * @param {object} [o]  `dir`, the ledgers' folder; `recordsDir`, the
  *   positions' records' folder (the ledgers' unless named); `provider`,
  *   in place of the chain's; `own`; `unrecorded`, positions whose records
- *   are not written; `scannedTo`.
+ *   are not written; `scannedTo`; `managed`, what the build asks for the
+ *   managed positions' keys, in place of the positions given.
  * @returns {Promise<object>}  The build's answer.
  */
 async function buildWith(chain, positions, o = {}) {
@@ -192,7 +193,7 @@ async function buildWith(chain, positions, o = {}) {
   );
   const own = o.own ?? positions[0];
   return buildWalletLedgers({
-    managed: positions.map((p) => keyOf(p.tokenId)),
+    managed: o.managed ?? (() => positions.map((p) => keyOf(p.tokenId))),
     own: {
       key: keyOf(own.tokenId),
       token0: own.coins[0],
