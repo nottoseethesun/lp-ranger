@@ -63,6 +63,7 @@ Durable knowledge **not derivable from the code**: the rules for HOW to work (`f
 - [prose style](feedback_prose_style.md) — Short sentences, no slop words, lowercase tech initials
 - [audit English by the hand-off](feedback_audit_english_by_the_handoff.md) — Docs, help and JSDoc audits follow docs/claude/CLAUDE-ENGLISH-AUDIT.md
 - [word budget keeps every step](feedback_word_budget_keeps_every_step.md) — Cut points, never steps
+- [estimates name their scope](feedback_estimates_name_their_scope.md) — A time figure says which reads and computation it covers, and the slow work it leaves out
 - [distinct terms for distinct things](feedback_distinct_terms_for_distinct_things.md) — One word per entity; the user's names; no coined metaphors
 - [release notes style](feedback_release_notes_style.md) — Old West gunslinger + a one-line summary saying the point for the end user; Overview under 100 words, Technical under 200; consequences, not changes
 - [revert means code](feedback_revert_means_code.md) — "Revert" = repo edits only, never the plan
@@ -99,7 +100,7 @@ Durable knowledge **not derivable from the code**: the rules for HOW to work (`f
 - [KISS](feedback_kiss.md) — One clean heuristic beats layered complexity
 - [numbers stay numbers](feedback_numbers_stay_numbers.md) — Hold numbers as numbers; convert only where they leave the process
 - [logging](feedback_logging.md) — Token symbols, NFT id + emoji, full context on every move
-- [caches](feedback_minimize_caching.md) — No new caching layers, reuse resolvers; key generically (e.g. by pool) so all positions share; every key leads with the chain (`cacheKey`)
+- [caches](feedback_minimize_caching.md) — No new caching layers, reuse resolvers, except that chain reads costing hours are read once and kept; key generically (e.g. by pool) so all positions share; every key leads with the chain (`cacheKey`)
 - [never hard-code a chain](feedback_never_hard_code_a_chain.md) — Chain facts live in chains.json, no fallbacks
 - [module self-announcement](feedback_module_self_announcement.md) — A module announces itself from its own start, never its load
 - [price service order](feedback_price_service_order.md) — Every price lookup follows the operator's two rankings; no lookup has an order of its own

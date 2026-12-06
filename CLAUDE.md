@@ -27,7 +27,7 @@ Accumulated context — decisions, user preferences, open items: [docs/claude/me
 - **HTTP server:** Node built-in `http` module (`src/server.js`) — dashboard + bot auto-start
 - **Bot loop:** `src/bot/bot-loop.js` — shared rebalance logic (used by both src/server.js and src/bot.js)
 - **Bot (headless):** `src/bot.js` — standalone bot without dashboard UI
-- **Dashboard:** `src/client/web/index.html` + external CSS in `src/client/web/css/` (`style.css`, `9mm-pos-mgr.css`, `fonts.css`, generated `ui-tokens.css`) + 96 modular `dashboard-*.js` files in `src/client/web/js/` bundled by esbuild into `src/client/web/dist/bundle.js`; images in `src/client/web/images/`
+- **Dashboard:** `src/client/web/index.html` + external CSS in `src/client/web/css/` (`style.css`, `9mm-pos-mgr.css`, `fonts.css`, generated `ui-tokens.css`) + 97 modular `dashboard-*.js` files in `src/client/web/js/` bundled by esbuild into `src/client/web/dist/bundle.js`; images in `src/client/web/images/`
 - **Client-side routing:** Navigo (pushState) — bookmarkable URLs like `/<chain>/:wallet/:contract/:tokenId`
 - **Build:** esbuild bundles dashboard JS + ethers.js + navigo from npm, and the User Manual's script on its own; every script and stylesheet a page loads carries the build's `?v=` stamp; fonts self-hosted via `@fontsource` (no CDN dependencies)
 - **On-chain:** ethers.js v6 (^6.17.0), @uniswap/v3-sdk ~3.28.0 + jsbi (exact ratio math)

@@ -690,7 +690,8 @@ span[title]:not([title=""]):hover {
   cursor: not-allowed;
 }
 
-.\39 mm-pos-mgr-fullrange-label {
+.\39 mm-pos-mgr-fullrange-label,
+.\39 mm-pos-mgr-act-pair-filter {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -700,7 +701,8 @@ span[title]:not([title=""]):hover {
   color: var(--muted);
 }
 
-.\39 mm-pos-mgr-fullrange-label input[type="checkbox"] {
+.\39 mm-pos-mgr-fullrange-label input[type="checkbox"],
+.\39 mm-pos-mgr-act-pair-filter input[type="checkbox"] {
   cursor: pointer;
   margin: 0;
   width: 18px;
@@ -713,7 +715,8 @@ span[title]:not([title=""]):hover {
   place-content: center;
 }
 
-.\39 mm-pos-mgr-fullrange-label input[type="checkbox"]::before {
+.\39 mm-pos-mgr-fullrange-label input[type="checkbox"]::before,
+.\39 mm-pos-mgr-act-pair-filter input[type="checkbox"]::before {
   content: "";
   width: 10px;
   height: 10px;
@@ -722,8 +725,27 @@ span[title]:not([title=""]):hover {
   transform: scale(0);
 }
 
-.\39 mm-pos-mgr-fullrange-label input[type="checkbox"]:checked::before {
+.\39 mm-pos-mgr-fullrange-label input[type="checkbox"]:checked::before,
+.\39 mm-pos-mgr-act-pair-filter input[type="checkbox"]:checked::before {
   transform: scale(1);
+}
+
+/* The Activity Log's "Current Pair Only" box sits in a card title, so it
+   puts back what the title sets for its own text: its uppercase, its
+   weight and its tracking. */
+.\39 mm-pos-mgr-act-pair-filter {
+  font-weight: 400;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+/* The Activity Log title row's right-hand group: the "Current Pair Only"
+   box, then the circle-i. The row spreads its items apart
+   (`justify-content: space-between`), so the two make one item, kept
+   together at its right end. */
+.\39 mm-pos-mgr-card-title-tools {
+  display: inline-flex;
+  align-items: center;
 }
 
 .\39 mm-pos-mgr-range-pct-info {
@@ -4060,7 +4082,7 @@ span[title]:not([title=""]):hover {
 
 .\39 mm-pos-mgr-cloud-top {
   top: 10px;
-  background-image: url("../images/background-cloud_top.png?v=1796537201939");
+  background-image: url("../images/background-cloud_top.png?v=1796542831433");
   animation-duration: var(--cloud-top-speed);
 
   /* - ⅔-through the bottom's cycle; phase drifts over time because
@@ -4073,7 +4095,7 @@ span[title]:not([title=""]):hover {
 
 .\39 mm-pos-mgr-cloud-middle {
   top: 40%;
-  background-image: url("../images/background-cloud_middle.png?v=1796537201939");
+  background-image: url("../images/background-cloud_middle.png?v=1796542831433");
   animation-duration: var(--cloud-middle-speed);
   animation-delay: calc(-1 * var(--cloud-max-speed) / 3);
 
@@ -4083,7 +4105,7 @@ span[title]:not([title=""]):hover {
 
 .\39 mm-pos-mgr-cloud-bottom {
   top: 70%;
-  background-image: url("../images/background-cloud_bottom.png?v=1796537201939");
+  background-image: url("../images/background-cloud_bottom.png?v=1796542831433");
   animation-duration: var(--cloud-max-speed);
 
   /* - Nearest to viewer — densest for atmospheric perspective. */

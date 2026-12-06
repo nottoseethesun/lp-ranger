@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>LP Ranger User Manual</title>
   <link rel="icon" type="image/png" href="images/favicon.png">
-  <link rel="stylesheet" href="/css/style.css?v=1796537201939">
-  <link rel="stylesheet" href="/css/9mm-pos-mgr.css?v=1796537201939">
-  <link rel="stylesheet" href="/css/fonts.css?v=1796537201939">
-  <link rel="stylesheet" href="/css/help.css?v=1796537201939">
-  <script src="/dist/manual-figures.js?v=1796537201939" defer></script>
+  <link rel="stylesheet" href="/css/style.css?v=1796542831433">
+  <link rel="stylesheet" href="/css/9mm-pos-mgr.css?v=1796542831433">
+  <link rel="stylesheet" href="/css/fonts.css?v=1796542831433">
+  <link rel="stylesheet" href="/css/help.css?v=1796542831433">
+  <script src="/dist/manual-figures.js?v=1796542831433" defer></script>
 </head>
 <body>
   <h1>LP Ranger User Manual</h1>
@@ -176,6 +176,7 @@
     <li><strong>What it records.</strong> The rebalances and compounds of your <strong>managed</strong> positions, and each stuck transaction LP Ranger cancelled (<em>TX Auto-Cancelled</em>). It also records what you do in the app: a wallet loaded or unlocked, a position loaded or viewed, a setting saved, an api key refused. A position that is not managed has no Rebalance or Compound entries.</li>
     <li><strong>What a fresh page shows.</strong> For each managed position, its latest compound, and its latest rebalance if it has rebalanced since LP Ranger last started. If the position on screen is managed, every rebalance and compound in its history, once the &ldquo;Sync&rdquo; label at top right reads &ldquo;Synced&rdquo;. Each managed position you bring on screen adds its own history the same way. New rebalances and compounds on any managed position appear as they happen.</li>
     <li><strong>How long entries stay.</strong> The log lives in the page, so a page reload starts it afresh, as described above. Entries for what you did in the app, such as a setting saved, do not come back. It keeps a set number of the newest entries, <code>activityLogMaxEntries</code> in <code>ui-defaults_non-layout_for-server-up-scenario.json</code>, and drops the oldest. Loading a different wallet, or clearing the wallet, empties it.</li>
+    <li><strong>Current Pair Only.</strong> Tick the box at the top right of the log, beside its circle-i, to see only the Rebalance and Compound entries of the pair on screen: its two coins and its fee tier, across all of its positions, so you can read together what its rebalances lost and what its compounds gained. Every other entry hides: another pair&rsquo;s, and every entry that is no rebalance or compound of this pair, such as a position viewed or a setting saved. When you bring a position of another pair on screen, the log shows that pair&rsquo;s entries instead. Untick the box to see every entry again. The box stays as you left it when you reload the page. Hidden entries still count toward the number the log keeps, so while the box is ticked, the log drops the oldest entries of other pairs first, and the pair on screen keeps its history.</li>
     <li><strong>Rebalance entries</strong> read <em>NFT #old &rarr; #new</em>: the NFT the rebalance drained, and the one it minted. A rebalance also names what started it, <em>(Out of Range)</em>, <em>(Manual)</em> or <em>(Residual Cleanup)</em>, when LP Ranger has a record of it. The blockchain does not say, so a rebalance made outside LP Ranger names nothing, and so does an older one missing from LP Ranger&rsquo;s rebalance log. If an older one in the log names nothing, <a href="#reload-current-position">Reload Current Position</a> takes its label back from there.</li>
     <li><strong>Compound entries</strong> read <em>NFT #id &mdash; $usd amount reinvested</em>. A compound LP Ranger made is marked <em>(Auto)</em> or <em>(Manual)</em>. One LP Ranger found on the blockchain instead, made before it managed the position or outside it, has no marker, since the blockchain does not say what started it. LP Ranger reads the blockchain for compounds when it first scans a position, and again on <a href="#reload-current-position">Reload Current Position</a> and <a href="#re-scan-prices">Re-scan Prices</a>. A compound made outside LP Ranger in between appears after either. Historical and current prices, below, explains the prices its dollar amount uses, and the <em>(historical $usd)</em> mark after an amount at the prices of the time of the compound.</li>
   </ul>

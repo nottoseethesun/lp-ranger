@@ -76,6 +76,7 @@ import {
   refreshActivityCurrent,
   removePositionActivityEntries,
 } from "./dashboard-activity-figures.js";
+import { applyActivityPairFilter } from "./dashboard-activity-filter.js";
 import {
   populateRebalanceHistoryOnce,
   populateCompoundHistoryOnce,
@@ -517,6 +518,9 @@ function updateDashboardFromStatus(data) {
   _updateSwapSourcesBadge(data);
   logAllPositionEvents(data);
   refreshActivityCurrent(data._allPositionStates);
+  /*- The "Current Pair Only" box follows the position on screen, which a
+   *  switch to another pool changes. */
+  applyActivityPairFilter();
   _updateBotStatus(data);
   _updateThrottleKpis(data);
   updateTriggerDisplay(data);

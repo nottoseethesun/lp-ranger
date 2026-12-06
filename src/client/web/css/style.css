@@ -2208,6 +2208,13 @@ header{
   font-size:17px;
 }
 
+/* An entry the "Current Pair Only" box hides. The display above ties
+   with the user-agent [hidden] rule and wins as the author's; the
+   attribute lifts this one above it. */
+.ai[hidden]{
+  display:none;
+}
+
 .ai-ctx{
   width:100%;
   color:var(--muted);

@@ -16,8 +16,9 @@
  *   The fixture rebalance swapped 100 of token0 for 90 of token1: 1,000
  *   and 100 before, 900 and 190 after. At $1 each the coins after are
  *   worth $1,090 against $1,100, a loss of 0.92% of the position after,
- *   shown as "-1%". At $1 and $2 they are worth $1,280 against $1,200, a
- *   gain of 6.25%, shown as "6%". The fixture compound collected 10 of
+ *   shown to one decimal place with its sign as "-0.9%". At $1 and $2 they
+ *   are worth $1,280 against $1,200, a gain of 6.25%, shown as "+6.3%".
+ *   The fixture compound collected 10 of
  *   token0 and 20 of token1, 12.5% of the position at the time, shown to
  *   three decimal places as a Compound's figures are ("12.500%"); at $2
  *   and $1 against a position worth $400 today, they are "10.000%".

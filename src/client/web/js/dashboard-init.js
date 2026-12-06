@@ -62,7 +62,16 @@ import {
 import { _fmtUsd } from "./dashboard-fmt-usd.js";
 import { positionRangeVisual } from "./dashboard-data-range.js";
 import { setConfigInputDefault } from "./dashboard-config-inputs.js";
-import { injectManageUIDeps, paintManageUI } from "./dashboard-manage-ui.js";
+import {
+  injectManageUIDeps,
+  paintManageUI,
+  _poolKeyOf,
+} from "./dashboard-manage-ui.js";
+import {
+  injectActivityPoolInView,
+  bindActivityPairFilter,
+  restoreActivityPairFilter,
+} from "./dashboard-activity-filter.js";
 import {
   fetchUnmanagedDetails,
   resetLastFetchedId,
@@ -220,6 +229,7 @@ injectPosStoreForReload(posStore);
  *  paintManageUI() calls (from poll, activation, click, wallet
  *  transitions, etc.) gather their own inputs through these refs. */
 injectManageUIDeps({ posStore, getLastStatus, isSyncComplete });
+injectActivityPoolInView(() => _poolKeyOf(posStore.getActive()));
 const _refetch = (pos) => {
   resetLastFetchedId();
   fetchUnmanagedDetails(pos);
@@ -232,11 +242,13 @@ injectPriceOverrideDeps({ refetchUnmanaged: _refetch });
 bindAllEvents();
 bindParamHelpButtons();
 bindSoundsToggle();
+bindActivityPairFilter();
 bindAboutEasterEgg();
 bindTitleTune();
 bindPrivacySubform();
 restorePrivacyMode();
 restoreSoundsToggle();
+restoreActivityPairFilter();
 restorePrivacySubform();
 
 // ── Disclaimer gate (must resolve before any dashboard init) ────────────────

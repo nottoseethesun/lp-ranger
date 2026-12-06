@@ -288,6 +288,22 @@ export function fillActivityFigures(entryEl, figures) {
 }
 
 /**
+ * The Rebalance and Compound entries the log shows of one pool, as page
+ * elements: what the Activity Log's "Current Pair Only" box leaves in
+ * view (dashboard-activity-filter.js).
+ * @param {string|null} poolKey  The pool's key, as the server builds it
+ *   (`poolKey`, src/lib/pool-key.js); null for none.
+ * @returns {Set<Element>}  Empty for no pool.
+ */
+export function activityEntriesOfPool(poolKey) {
+  const out = new Set();
+  if (typeof poolKey !== "string" || poolKey === "") return out;
+  for (const item of _entries.values())
+    if (item.poolKey === poolKey) out.add(item.el);
+  return out;
+}
+
+/**
  * Take every Rebalance and Compound entry of one position off the log,
  * so the history pass can draw them again from the records a scan left.
  * Entries of other positions, and every other kind of entry, stay.

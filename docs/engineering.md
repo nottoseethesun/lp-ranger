@@ -2676,9 +2676,9 @@ operator's ledgers.
 ## Activity Log Figures
 
 Each Rebalance and Compound entry in the Activity Log shows two figures
-under its date, as percents: a Rebalance's in whole numbers, a
-Compound's to three decimal places, since the fees one compound collects
-are often well under 1% of the position (`PCT_DECIMALS`,
+under its date, as percents: a Rebalance's to one decimal place with its
+sign, a Compound's to three decimal places, since the fees one compound
+collects are often well under 1% of the position (`PCT_FORMAT`,
 `src/client/web/js/dashboard-activity-figures.js`):
 
 - **Historical** is the figure at the prices of the moment the
@@ -2963,6 +2963,52 @@ for the drain.
   rebalance's tries, counts in that rebalance's figure.
 - An entry keeps the figures it was finished with until Reload Current
   Position works it out again from the ledger.
+
+### Current Pair Only
+
+The Activity Log's title row holds a "Current Pair Only" box, just left
+of its circle-i (`src/client/web/js/dashboard-activity-filter.js`).
+Ticked, the log shows only the Rebalance and Compound entries of the
+pair of the position on screen, its two coins and fee tier, across its
+whole chain of positions, so the losses its rebalances took and the
+gains its compounds made read together. Every other entry hides:
+another pair's, one about no pair (such as Dashboard Ready), and one
+about the pair that is no rebalance or compound (such as a switch to
+one of its positions). Unticked, every entry shows.
+
+An entry's pair is the pool the log files it under to keep its figures
+up to date (`activityEntriesOfPool`,
+`src/client/web/js/dashboard-activity-figures.js`): the pool key its
+position's status names, which the server sends with a managed
+position's second data load (`attachPoolKeys`,
+`src/bot/position-states.js`). The history pass draws only the position
+on screen, so an entry it draws from a status that names no pool key, as
+an unmanaged position's does when the browser's rebalance cache gives it
+entries, is filed under the pool on screen (`_filedUnder`,
+`src/client/web/js/dashboard-populate-history.js`). The pool on screen is
+the one `_poolKeyOf` builds for the position (`dashboard-manage-ui.js`,
+with `poolKey` from `src/lib/pool-key.js`, the server's own), and the
+entry point hands it to the filter (`injectActivityPoolInView`,
+`dashboard-init.js`): `act()` loads the filter, and the position store
+loads `act()`, so the filter cannot load the store itself.
+
+`act()` draws a new entry hidden when the box hides it
+(`activityPairFilterHides`), and each status answer shows and hides the
+whole log again (`applyActivityPairFilter`, called by
+`updateDashboardFromStatus` in `src/client/web/js/dashboard-data.js`).
+The log keeps every entry across a switch of position, and the live
+event check draws every managed position's entries whichever is on
+screen, so that answer is what brings the new pool's entries into view
+after a switch. A hidden entry stays in the log and counts toward its
+cap (`activityLogMaxEntries`); while the box is ticked, the cap trims
+the oldest entry of another pair first (`activityEntryToTrim`), so the
+pair on screen keeps its history, and its own oldest goes only when no
+other is left. The browser keeps whether the box is ticked
+(`9mm_activity_pair_only` in localStorage), so a reload shows the log as
+it was left; the entry point ticks it as it starts
+(`restoreActivityPairFilter`). An entry the box hides carries the
+`hidden` attribute; `.ai[hidden]` in `src/client/web/css/style.css` puts
+back the hiding that the entry's own `display` rule would override.
 
 ---
 
