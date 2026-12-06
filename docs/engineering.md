@@ -2684,10 +2684,14 @@ are often well under 1% of the position (`PCT_DECIMALS`,
   using the prices the server sends for the position
   (`pnlSnapshot.ilInputs`, the operator's price overrides applied).
 
-A Rebalance entry's label reads "Impermanent Loss/Gain:", a Compound
-entry's "Percent Gain for Position:". A figure not yet known shows a
-dash. An entry whose record holds none of these figures shows "Old
-Log: Unavailable". Nothing rebuilds it on its own. Reload Current Position
+A Rebalance entry's label reads "Impermanent Loss (-)/Gain (+):", and
+its two figures show to one decimal place with their sign, "-" for a
+loss and "+" for a gain. A Compound entry's reads "Percent Gain for
+Position:", its figures to three decimal places, since a compound's
+fees are often well under 1% of the position. A figure that rounds to
+zero shows no sign, and one not yet known shows a dash
+(`fmtPct`, `src/client/web/js/dashboard-activity-figures.js`). An entry
+whose record holds none of these figures shows "Figures: Not Recorded". Nothing rebuilds it on its own. Reload Current Position
 rebuilds the position's records, the Activity Log's among them, and
 reloads the page once its scan has finished. Re-scan Prices rebuilds
 the compound list, working out from the chain the figures of each

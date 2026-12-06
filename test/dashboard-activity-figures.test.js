@@ -119,10 +119,21 @@ function shown() {
 }
 
 describe("fmtPct", () => {
-  it("shows a whole number, a minus sign for a loss and none for a gain", () => {
-    assert.equal(figs.fmtPct(-3.4, 0), "-3%");
+  it("shows a Rebalance's figure to one decimal place, a minus sign for a loss and a plus sign for a gain", () => {
+    assert.equal(figs.fmtPct(-3.44, 1, true), "-3.4%");
+    assert.equal(figs.fmtPct(6.93, 1, true), "+6.9%");
+    assert.equal(figs.fmtPct(-0.1916, 1, true), "-0.2%");
+    assert.equal(figs.fmtPct(12.5, 1, true), "+12.5%");
+  });
+
+  it("never puts a sign on a figure that rounds to zero, which is neither a loss nor a gain", () => {
+    for (const v of [0, -0, 0.04, -0.04])
+      assert.equal(figs.fmtPct(v, 1, true), "0.0%", String(v));
+  });
+
+  it("puts no plus sign on a gain unless asked, as a Compound's always is one", () => {
     assert.equal(figs.fmtPct(3.6, 0), "4%");
-    assert.equal(figs.fmtPct(12.5, 0), "13%");
+    assert.equal(figs.fmtPct(-3.4, 0), "-3%");
     assert.equal(figs.fmtPct(0, 0), "0%");
   });
 
@@ -231,8 +242,8 @@ describe("an entry's figures in the Activity Log", () => {
   it("show under a Rebalance entry's date", () => {
     drawRebalance(rebalanceRecord(), stateAt(1, 1));
     assert.deepEqual(shown(), [
-      "Impermanent Loss/Gain:",
-      "Current: -1% · Historical: -1%",
+      "Impermanent Loss (-)/Gain (+):",
+      "Current: -0.9% · Historical: -0.9%",
     ]);
     const side = document.getElementsByClassName("9mm-pos-mgr-act-side")[0];
     assert.deepEqual(
@@ -240,6 +251,15 @@ describe("an entry's figures in the Activity Log", () => {
       ["when", "fin"],
       "the date, then the figures, in one column",
     );
+  });
+
+  it("show a Rebalance's gain with its plus sign and its loss with its minus sign", () => {
+    // At $1 and $2 the swaps' coins are worth $1,280 against $1,200: +6.25%.
+    drawRebalance(rebalanceRecord(), stateAt(1, 2));
+    assert.deepEqual(shown(), [
+      "Impermanent Loss (-)/Gain (+):",
+      "Current: +6.3% · Historical: -0.9%",
+    ]);
   });
 
   it("show under a Compound entry's date", () => {
@@ -270,7 +290,7 @@ describe("an entry's figures in the Activity Log", () => {
   it("read Figures: Not Recorded for an entry whose record holds none", () => {
     drawRebalance({ txHash: REBALANCE_TX }, stateAt(1, 1));
     assert.deepEqual(shown(), [
-      "Impermanent Loss/Gain:",
+      "Impermanent Loss (-)/Gain (+):",
       "Figures: Not Recorded",
     ]);
     document.getElementById("actList").replaceChildren();
@@ -284,7 +304,7 @@ describe("an entry's figures in the Activity Log", () => {
   it("show a dash for each figure not yet known", () => {
     drawRebalance({ txHash: REBALANCE_TX, figuresDue: true }, undefined);
     assert.deepEqual(shown(), [
-      "Impermanent Loss/Gain:",
+      "Impermanent Loss (-)/Gain (+):",
       "Current: — · Historical: —",
     ]);
   });
@@ -303,7 +323,7 @@ describe("an entry's figures in the Activity Log", () => {
     );
     drawRebalance(finished, stateAt(1, 1));
     assert.deepEqual(shown(), [
-      "Impermanent Loss/Gain:",
+      "Impermanent Loss (-)/Gain (+):",
       "Current: — · Historical: —",
     ]);
   });
@@ -369,7 +389,7 @@ describe("refreshActivityCurrent", () => {
     figs.refreshActivityCurrent({
       [KEY]: stateAt(1, 2, { rebalanceEvents: [rebalanceRecord()] }),
     });
-    assert.equal(figuresLine(), "Current: 6% · Historical: -1%");
+    assert.equal(figuresLine(), "Current: +6.3% · Historical: -0.9%");
   });
 
   it("keeps the last Current while the position's prices are missing", () => {
@@ -377,7 +397,7 @@ describe("refreshActivityCurrent", () => {
     figs.refreshActivityCurrent({
       [KEY]: { rebalanceEvents: [rebalanceRecord()] },
     });
-    assert.equal(figuresLine(), "Current: 6% · Historical: -1%");
+    assert.equal(figuresLine(), "Current: +6.3% · Historical: -0.9%");
   });
 
   it("fills in an entry drawn while its figures were due", () => {
@@ -387,7 +407,7 @@ describe("refreshActivityCurrent", () => {
       historical: { impermanentLossGainPct: LOSS_PCT },
     };
     drawRebalance(due, stateAt(1, 1));
-    assert.equal(figuresLine(), "Current: — · Historical: -1%");
+    assert.equal(figuresLine(), "Current: — · Historical: -0.9%");
     // The rebalance moved the position to a new key; its record is there.
     figs.refreshActivityCurrent({
       [KEY]: stateAt(1, 1, { rebalanceEvents: [] }),
@@ -395,7 +415,7 @@ describe("refreshActivityCurrent", () => {
         rebalanceEvents: [rebalanceRecord()],
       }),
     });
-    assert.equal(figuresLine(), "Current: -1% · Historical: -1%");
+    assert.equal(figuresLine(), "Current: -0.9% · Historical: -0.9%");
   });
 
   it("fills in both figures of a new rebalance once the scan that follows has finished it", () => {
@@ -410,7 +430,7 @@ describe("refreshActivityCurrent", () => {
     figs.refreshActivityCurrent({
       [KEY]: stateAt(1, 1, { rebalanceEvents: [rebalanceRecord()] }),
     });
-    assert.equal(figuresLine(), "Current: -1% · Historical: -1%");
+    assert.equal(figuresLine(), "Current: -0.9% · Historical: -0.9%");
   });
 
   it("updates a compound's Current from its record", () => {

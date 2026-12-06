@@ -14,8 +14,10 @@
  * today's prices, worked out here from the stored coins with the bot's
  * own formulas (src/lib/coin-value.js, bundled in), using the prices the
  * server sends for the position (`pnlSnapshot.ilInputs`, the operator's
- * price overrides already applied). A Rebalance's percents show as whole
- * numbers, a Compound's to three decimal places (`PCT_DECIMALS`).
+ * price overrides already applied). A Rebalance's percents show to one
+ * decimal place with their sign, "-" for a loss and "+" for a gain, a
+ * Compound's to three decimal places, and a figure that rounds to zero
+ * shows no sign (`PCT_FORMAT`).
  *
  * An entry whose record holds none of these figures shows "Figures: Not
  * Recorded" until a scan gives its record figures: a rebuild of the
@@ -50,9 +52,12 @@
 import { rebalanceIlPct, shareOfValuePct } from "../../../lib/coin-value.js";
 import { isPlainObject } from "../../../lib/plain-object.js";
 
-/** The label line over each kind of entry's figures. */
+/**
+ * The label line over each kind of entry's figures. A Rebalance's says
+ * which sign is a loss and which a gain, so no reader has to wonder.
+ */
 const LABELS = Object.freeze({
-  rebalance: "Impermanent Loss/Gain:",
+  rebalance: "Impermanent Loss (-)/Gain (+):",
   compound: "Percent Gain for Position:",
 });
 
@@ -69,25 +74,34 @@ const DASH = "—";
 const _entries = new Map();
 
 /**
- * The decimal places each kind of entry's percents show. The fees one
- * compound collects are often well under 1% of the position, which a
- * whole number would show as 0%.
+ * How each kind of entry's percents show: their decimal places, and
+ * whether a gain carries a plus sign. A Rebalance's figure is a loss or
+ * a gain, so it shows one decimal and its sign either way. The fees one
+ * compound collects are always a gain, and often well under 1% of the
+ * position, which fewer places would show as 0%.
  */
-const PCT_DECIMALS = Object.freeze({ rebalance: 0, compound: 3 });
+const PCT_FORMAT = Object.freeze({
+  rebalance: Object.freeze({ decimals: 1, signed: true }),
+  compound: Object.freeze({ decimals: 3, signed: false }),
+});
 
 /**
  * A percent as the log shows it: to the given decimal places, a minus
- * sign for a loss, no sign for a gain, and no minus sign on a figure that
- * rounds to zero; a dash when it is not known.
+ * sign for a loss, a plus sign for a gain when asked, and no sign on a
+ * figure that rounds to zero, which is neither; a dash when it is not
+ * known.
  * @param {*} pct  The percent.
- * @param {number} decimals  Decimal places: 0 for a Rebalance, 3 for a
+ * @param {number} decimals  Decimal places: 1 for a Rebalance, 3 for a
  *   Compound.
+ * @param {boolean} [signed]  Whether a gain shows a plus sign, as a
+ *   Rebalance's does.
  * @returns {string}
  */
-export function fmtPct(pct, decimals) {
+export function fmtPct(pct, decimals, signed = false) {
   if (typeof pct !== "number" || !Number.isFinite(pct)) return DASH;
   const text = pct.toFixed(decimals);
-  return (Number(text) === 0 ? (0).toFixed(decimals) : text) + "%";
+  if (Number(text) === 0) return (0).toFixed(decimals) + "%";
+  return (signed && pct > 0 ? "+" : "") + text + "%";
 }
 
 /** An entry's key: its kind and lower-cased transaction, or null. */
@@ -223,14 +237,14 @@ export function canDrawPositionEntries(state) {
  * for a moment, right after a rebalance.
  */
 function _paint(item, view) {
-  const decimals = PCT_DECIMALS[item.kind];
-  const cur = fmtPct(view.current, decimals);
+  const { decimals, signed } = PCT_FORMAT[item.kind];
+  const cur = fmtPct(view.current, decimals, signed);
   const keep = view.current === null && item.shown.current !== null;
   if (!keep && cur !== item.shown.current) {
     item.currentEl.textContent = cur;
     item.shown.current = cur;
   }
-  const hist = fmtPct(view.historical, decimals);
+  const hist = fmtPct(view.historical, decimals, signed);
   if (hist !== item.shown.historical) {
     item.historicalEl.textContent = hist;
     item.shown.historical = hist;
