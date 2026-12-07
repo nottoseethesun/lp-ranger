@@ -5,6 +5,7 @@ metadata:
   node_type: memory
   type: reference
   originSessionId: e17d18d9-be7e-475d-b752-a1fab7b154c0
+  modified: 2026-12-07T05:31:17.639Z
 ---
 
 `docs/release-notes-header.md` is a tiny markdown file holding the
@@ -47,6 +48,16 @@ which moved runtime files into `app-config/user-configurable/` +
 The release AFTER a breaking one returns to the standard header
 template (the user confirmed this on 2026-06-21 for the post-0.8.2
 release).
+
+**A sentence for two releases, then out (2026-12-07).** At the user's
+word, the Updating paragraph ended "Also for this version and the
+prior:  Now needs Node 24 or later.  Also, remove
+`RPC_URL=https://rpc-pulsechain.g4mm4.io` from your `.env`, since that
+endpoint has shut down." for 0.9.12 and 1.0.0. The user: *"We can drop
+the 'Also for this version and the prior:' for later releases."* 1.0.0
+was cut the same day, so the sentence is out of the file again, which
+is back to the standard template. A release's one-time update step goes
+into that release's notes, as 1.0.0's "Important if Updating" line did.
 
 **How to apply:**
 
