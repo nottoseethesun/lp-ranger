@@ -3,7 +3,7 @@ name: Always follow full CI protocol
 description: Never skip the local merge-to-main check before pushing a branch
 type: feedback
 originSessionId: 6410b15f-f74f-4f19-a2ae-51cdd70744eb
-modified: 2026-12-07T20:54:32.256Z
+modified: 2026-12-07T21:42:29.178Z
 ---
 Always follow ALL 8 steps of the CI protocol in `docs/claude/CLAUDE-CI.md` before pushing. Most critically: after checks pass on the feature branch, merge to main LOCALLY and run `npm run check` again to catch integration issues, then `git reset --hard origin/main` to undo the local merge before pushing the branch.
 
@@ -32,6 +32,15 @@ release itself stays the user's to cut ([[feedback_git_workflow]]).
 Asking at the start cost less than stopping at a green PR. That day
 `main` had not moved, so the merge was the branch's own tree and step 3
 needed no checkout: the branch's gate was the merge check (PR #240).
+
+## Step 8 is finished before an exit
+
+Asked to save memories and exit while `main`'s runs for a merge were
+still going (PR #248, 2026-12-07), I offered to leave them for the user
+to check. The user: *"Yes, complete local c.i. of course."* How to
+apply: an exit request does not end the c.i. Watch `main`'s runs for the
+merge commit to the end, report them, and only then say it is ready to
+exit.
 
 ## When GitHub Actions fails at startup
 

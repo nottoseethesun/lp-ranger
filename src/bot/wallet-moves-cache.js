@@ -8,8 +8,12 @@
  * cache: every coin's and every NFT's transfers into and out of the
  * wallet, managed or not, and the wrapped native coin's wraps and unwraps
  * (`readWalletLogs`, src/bot/wallet-transfers.js), with the senders of the
- * transactions the LP Position Accounting Ledgers' build looked up. The
+ * transactions the LP Position Accounting Ledgers' build looked up, and
+ * what the position manager paid in the wrapped native coin in the mints
+ * it looked up (`nativePaid`: a mint made by hand can pay that side in
+ * the native coin itself, which no move of the wallet's records). The
  * ledgers are built from them (src/bot/lp-position-accounting-ledger-build.js).
+ * A file with no `nativePaid` starts it empty.
  *
  * What the blockchain recorded never changes, so a block read once is
  * never read again. The file records the blocks it covers, one unbroken
@@ -49,7 +53,12 @@ const { replaceJsonFile } = require("../lib/shared-json-file");
 const { tellFileProblem } = require("../lib/file-problem");
 const { abbrAddr } = require("./logger");
 const { _DEFAULT_CHUNK_SIZE } = require("./get-logs-chunked");
-const { readWalletLogs, movesOf, sortByPlace } = require("./wallet-transfers");
+const {
+  readWalletLogs,
+  movesOf,
+  sortByPlace,
+  nativePaidIn,
+} = require("./wallet-transfers");
 
 /** Stretches of blocks read before what was read is written. */
 const _SEGMENT_STRETCHES = 50;
@@ -82,6 +91,26 @@ function _isBlock(v) {
   return Number.isInteger(v) && v >= 0;
 }
 
+/** Whether a value is a plain object: no array, and not null. */
+function _isRecord(v) {
+  return v !== null && typeof v === "object" && !Array.isArray(v);
+}
+
+/**
+ * A transaction's payments as kept, each address's amount a bigint, or
+ * null when what is kept is not that shape, so it is read again.
+ *
+ * @param {*} known  What is kept for the transaction.
+ * @returns {Map<string, bigint>|null}
+ */
+function _keptPaid(known) {
+  if (!_isRecord(known)) return null;
+  const entries = Object.entries(known);
+  if (!entries.every(([, a]) => typeof a === "string" && /^\d+$/.test(a)))
+    return null;
+  return new Map(entries.map(([to, a]) => [to, BigInt(a)]));
+}
+
 /**
  * The moves kept for a chain and wallet, or null for none: no file, a
  * file of another key, or one whose shape is not a kept run of blocks.
@@ -89,7 +118,7 @@ function _isBlock(v) {
  * @param {string} file  The file.
  * @param {string} key  The chain's and wallet's key.
  * @returns {object|null}  `{key, fromBlock, toBlock, transfers, nfts,
- *   wraps, senders}`, amounts as bigints.
+ *   wraps, senders, nativePaid}`, the moves' amounts as bigints.
  */
 function _load(file, key) {
   let data;
@@ -118,6 +147,7 @@ function _load(file, key) {
     nfts: data.nfts,
     wraps: data.wraps.map(_restored),
     senders: { ...data.senders },
+    nativePaid: _isRecord(data.nativePaid) ? { ...data.nativePaid } : {},
   };
 }
 
@@ -139,6 +169,7 @@ function _save(file, kept) {
       nfts: kept.nfts,
       wraps: kept.wraps.map(_stored),
       senders: kept.senders,
+      nativePaid: kept.nativePaid,
     });
   } catch (err) {
     tellFileProblem({ doing: "write to", file, err });
@@ -207,6 +238,8 @@ async function _readRun(o, kept, file, from, to, way) {
  * @param {number} o.fromBlock  First block wanted.
  * @param {number} o.toBlock  Last block wanted.
  * @param {string} [o.wrappedNativeAddress]  The wrapped native coin.
+ * @param {string} [o.positionManager]  The position manager's address,
+ *   whose payments in the wrapped native coin `nativePaidOf` reads.
  * @param {string} [o.label]  Names the reader in the scan's progress
  *   lines.
  * @param {string} [o.file]  The file; the install's unless a test names
@@ -216,10 +249,14 @@ async function _readRun(o, kept, file, from, to, way) {
  * @param {number} [o.segmentStretches]  Stretches read before the file is
  *   written; 50 unless a test names another.
  * @returns {Promise<{movesOf: (coins: string[]) => object[],
- *   sendersOf: (hashes: string[]) => Promise<Map<string, string>>}>}  The
- *   moves of a set of coins in the range, by transaction
- *   (`movesOf`, src/bot/wallet-transfers.js), and who sent some
- *   transactions, from what is kept, else asked of the chain and kept.
+ *   sendersOf: (hashes: string[]) => Promise<Map<string, string>>,
+ *   nativePaidOf: (needed: Array<{txHash: string, block: number}>) =>
+ *   Promise<Map<string, Map<string, bigint>>>}>}  The moves of a set of
+ *   coins in the range, by transaction (`movesOf`,
+ *   src/bot/wallet-transfers.js); who sent some transactions; and what
+ *   the position manager paid in the wrapped native coin in some, to each
+ *   address. Each of the last two from what is kept, else asked of the
+ *   chain and kept.
  */
 async function openWalletMoves(o) {
   const file = o.file ?? walletMovesCachePath(o.chain, o.wallet);
@@ -232,6 +269,7 @@ async function openWalletMoves(o) {
     nfts: [],
     wraps: [],
     senders: {},
+    nativePaid: {},
   };
   if (o.fromBlock < kept.fromBlock)
     await _readRun(o, kept, file, o.fromBlock, kept.fromBlock - 1, "back");
@@ -241,7 +279,45 @@ async function openWalletMoves(o) {
     movesOf: (coins) =>
       movesOf(kept, coins, o.wrappedNativeAddress, o.fromBlock, o.toBlock),
     sendersOf: (hashes) => _sendersOf(o, kept, file, hashes),
+    nativePaidOf: (needed) => _nativePaidOf(o, kept, file, needed),
   };
+}
+
+/**
+ * What the position manager paid in the wrapped native coin in each of
+ * some transactions, to each address: what is kept, else read from the
+ * chain (`nativePaidIn`, src/bot/wallet-transfers.js) and kept, since what
+ * a transaction paid never changes. A transaction that paid none is kept
+ * as such, so it is not read again.
+ *
+ * @param {object} o  `openWalletMoves`' options.
+ * @param {object} kept  What is kept.
+ * @param {string} file  The file.
+ * @param {Array<{txHash: string, block: number}>} needed  The
+ *   transactions.
+ * @returns {Promise<Map<string, Map<string, bigint>>>}  By the
+ *   transaction's hash as named, what was paid to each address,
+ *   lower-cased.
+ * @throws {Error} When a read fails.
+ */
+async function _nativePaidOf(o, kept, file, needed) {
+  const paid = new Map();
+  const unread = [];
+  for (const n of needed) {
+    const known = _keptPaid(kept.nativePaid[n.txHash.toLowerCase()]);
+    if (known === null) unread.push(n);
+    else paid.set(n.txHash, known);
+  }
+  if (unread.length === 0) return paid;
+  const read = await nativePaidIn({ ...o, needed: unread });
+  for (const [hash, byTo] of read) {
+    paid.set(hash, byTo);
+    kept.nativePaid[hash.toLowerCase()] = Object.fromEntries(
+      [...byTo].map(([to, amount]) => [to, String(amount)]),
+    );
+  }
+  _save(file, kept);
+  return paid;
 }
 
 /**

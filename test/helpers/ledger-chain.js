@@ -10,7 +10,9 @@
  *   moves of coins. The chain keeps their `Transfer` logs, the wrapped
  *   native coin's `Deposit` and `Withdrawal` logs for a wrap and an
  *   unwrap, the position manager's `Transfer` of an NFT minted to the
- *   wallet (`mintNft`), each transaction's sender, and the wallet's
+ *   wallet (`mintNft`), its `Transfer` of the wrapped native coin it
+ *   wrapped from a mint's native coin and paid the pool (`paidByManager`),
+ *   each transaction's sender, and the wallet's
  *   balance of each coin after every block. `provider` answers `getLogs`,
  *   `getTransaction` and `getBlockNumber` from them, counting each
  *   request, and `ethersLib` is the slice of ethers the reads use: the
@@ -64,8 +66,8 @@ function _addressMatch(address, wanted) {
  * A faked chain for one wallet.
  *
  * @param {string} wallet  The wallet's address.
- * @returns {object}  `tx`, `holds`, `mintNft`, `hashOf`, `head`,
- *   `provider`, `ethersLib`, `requests` and `failNextRead`.
+ * @returns {object}  `tx`, `holds`, `mintNft`, `paidByManager`, `hashOf`,
+ *   `head`, `provider`, `ethersLib`, `requests` and `failNextRead`.
  */
 function fakeChain(wallet) {
   const logs = [];
@@ -162,6 +164,24 @@ function fakeChain(wallet) {
         transactionHash,
         transactionIndex: 0,
         index: 99,
+      });
+    },
+
+    /**
+     * The position manager's payment of the wrapped native coin to an
+     * address, in a transaction the test added, as a mint that paid that
+     * coin in the native coin makes: the manager wrapped what the
+     * transaction carried. No move of the wallet's, so its balance stays.
+     */
+    paidByManager(transactionHash, block, coin, manager, to, amount) {
+      logs.push({
+        address: coin,
+        topics: [TRANSFER, pad(manager), pad(to)],
+        data: word(amount),
+        blockNumber: block,
+        transactionHash,
+        transactionIndex: 0,
+        index: 98,
       });
     },
 
