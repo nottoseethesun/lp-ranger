@@ -141,7 +141,9 @@ const RECORD_CHECKS = Object.freeze({
    *  written since the Activity Log's figures began also holds the fee
    *  coins the compound collected and their share of the position at the
    *  time (src/bot/compound-activity-figures.js); either is null when it
-   *  could not be worked out, and an older entry has neither.
+   *  could not be worked out, and an older entry has neither. The share
+   *  may come with the fees' dollars at the compound's prices (`feesUsd`),
+   *  null when a price was not known.
    */
   compoundHistory: _listOf(
     _record(
@@ -177,9 +179,13 @@ const RECORD_CHECKS = Object.freeze({
           _record({ amount0: _coins, amount1: _coins }, ["amount0", "amount1"]),
         ),
         historical: _orNull(
-          _record({ percentGainForPosition: _orNull(_percent) }, [
-            "percentGainForPosition",
-          ]),
+          _record(
+            {
+              percentGainForPosition: _orNull(_percent),
+              feesUsd: _orNull(_usd),
+            },
+            ["percentGainForPosition"],
+          ),
         ),
       },
       ["amount0Deposited", "amount1Deposited"],

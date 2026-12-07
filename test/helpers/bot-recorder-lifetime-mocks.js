@@ -9,6 +9,9 @@
  * can reassign fields and the installed mocks read the new value):
  *
  *   - `cachedHodl`        what `getCachedLifetimeHodl` returns
+ *   - `cachedEpochs`      what `getCachedEpochs` returns: the pool's closed
+ *                         periods, where a Rebalance entry's figures take
+ *                         the coins the old NFT's liquidity gave back
  *   - `currentPrices`     what `fetchTokenPrices` returns
  *   - `compoundResult`    what `classifyCompounds` returns per NFT
  *   - `poolStateResult`   pool state, or an Error for `getPoolState` to throw
@@ -72,6 +75,8 @@ function resetState() {
   state.baselineRevalued = false;
   // Saved results with no addition another wallet paid for: all priced.
   state.cachedHodl = { poolAddress: "0xPOOL", deposits: [] };
+  // No closed period saved yet.
+  state.cachedEpochs = null;
   state.currentPrices = { price0: 1, price1: 1 };
   state.compoundResult = {
     compounds: [],
@@ -112,7 +117,10 @@ function _errorLogMock() {
 function _installMocks() {
   Module.prototype.require = function (id) {
     if (id === "./epoch-cache") {
-      return { getCachedLifetimeHodl: () => state.cachedHodl };
+      return {
+        getCachedLifetimeHodl: () => state.cachedHodl,
+        getCachedEpochs: () => state.cachedEpochs,
+      };
     }
     if (id === "./bot-pnl-updater") {
       return {

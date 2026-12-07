@@ -112,6 +112,8 @@ describe("compoundFiguresFromChain", () => {
     const got = await compoundFiguresFromChain(COMPOUND, nftEvents(), o);
     assert.deepEqual(got.feesCollected, { amount0: 10, amount1: 20 });
     assert.ok(close(got.historical.percentGainForPosition, 12.5));
+    // The fees' dollars at the deposit's block: 10 at $2 and 20 at $1.
+    assert.equal(got.historical.feesUsd, 40);
     assert.deepEqual(o.asked, [[WHEN, 5005]]);
   });
 
@@ -128,7 +130,7 @@ describe("compoundFiguresFromChain", () => {
     const got = await compoundFiguresFromChain(COMPOUND, nft, o);
     assert.deepEqual(got, {
       feesCollected: { amount0: 0, amount1: 0 },
-      historical: { percentGainForPosition: 0 },
+      historical: { percentGainForPosition: 0, feesUsd: 0 },
     });
     assert.deepEqual(o.asked, []);
   });
@@ -166,6 +168,7 @@ describe("compoundFiguresFromChain", () => {
       const got = await compoundFiguresFromChain(COMPOUND, nftEvents(), o);
       assert.deepEqual(got.feesCollected, { amount0: 10, amount1: 20 });
       assert.equal(got.historical.percentGainForPosition, null);
+      assert.equal(got.historical.feesUsd, null);
     }
   });
 
@@ -179,13 +182,15 @@ describe("compoundFiguresFromChain", () => {
       const got = await compoundFiguresFromChain(COMPOUND, nftEvents(), o);
       assert.deepEqual(got.feesCollected, { amount0: 10, amount1: 20 });
       assert.equal(got.historical.percentGainForPosition, null);
+      // One coin's price alone would value only the other coin.
+      assert.equal(got.historical.feesUsd, null);
     }
   });
 
   it("is unknown without the NFT's events, its deposit, or usable decimals", async () => {
     const unknown = {
       feesCollected: null,
-      historical: { percentGainForPosition: null },
+      historical: { percentGainForPosition: null, feesUsd: null },
     };
     const other = { ...COMPOUND, txHash: "0x" + "dd".repeat(32) };
     assert.deepEqual(
@@ -409,7 +414,10 @@ describe("compoundHistoryFrom", () => {
       assert.deepEqual(got.feesCollected, { amount0: 10, amount1: 20 });
       const none = opts({ compoundPrices });
       const [fresh] = await compoundHistoryFrom([COMPOUND], events(), none);
-      assert.deepEqual(fresh.historical, { percentGainForPosition: null });
+      assert.deepEqual(fresh.historical, {
+        percentGainForPosition: null,
+        feesUsd: null,
+      });
     }
   });
 
@@ -431,6 +439,7 @@ describe("compoundHistoryFrom", () => {
     const [filled] = await compoundHistoryFrom([COMPOUND], events(), o);
     assert.equal(filled.trigger, "manual");
     assert.ok(close(filled.historical.percentGainForPosition, 12.5));
+    assert.equal(filled.historical.feesUsd, 40);
     assert.equal(o.asked.length, 1, "its prices asked for again");
     const failing = opts({
       savedCompoundHistory: () => [live],
@@ -438,7 +447,10 @@ describe("compoundHistoryFrom", () => {
     });
     const [again] = await compoundHistoryFrom([COMPOUND], events(), failing);
     assert.equal(again.trigger, "manual");
-    assert.deepEqual(again.historical, { percentGainForPosition: null });
+    assert.deepEqual(again.historical, {
+      percentGainForPosition: null,
+      feesUsd: null,
+    });
     assert.deepEqual(again.feesCollected, { amount0: 10, amount1: 20 });
   });
 

@@ -5,11 +5,14 @@
  * Ledger once the ledger is built to the rebalance's mint
  * (src/bot/rebalance-activity-figures.js).
  *
- * The fixture rebalance is position A's, to NFT 102, as the ledgers'
- * rules write it (test/helpers/lp-position-accounting-ledger-rules.js):
- * its liquidity gave back 1,000 of WPLS, its swap sold 500 of them for
- * 495 of HEX, and it minted at block 201. One unit is one whole coin.
- * At $1 each the swap cost $5 of the $995 left: -0.5025%.
+ * The fixture rebalance is position A's, from NFT 101 to NFT 102, as the
+ * ledgers' rules write it (test/helpers/lp-position-accounting-ledger-rules.js):
+ * NFT 101 was minted with 1,000 of WPLS, its liquidity gave back the
+ * same 1,000, as its period in the epoch cache records, its swap sold
+ * 500 of them for 495 of HEX, and it minted at block 201. One unit is
+ * one whole coin. At $1 each the old NFT did not shift and the swap cost
+ * $5: the rebalance crystallized a loss of $5, -0.5% of the $1,000
+ * minted (`crystallizedIl`, src/lib/coin-value.js).
  */
 
 "use strict";
@@ -41,9 +44,25 @@ const {
 } = require("./helpers/lp-position-accounting-ledger-rules");
 
 const PRICES = { price0: 1, price1: 1 };
-const IL_PCT = ((995 - 1000) / 995) * 100;
+const IL_PCT = -0.5;
+const IL_USD = -5;
 const MINT = 201;
 const close = (a, b) => Math.abs(a - b) < 1e-9;
+
+/** Whether a Historical figure is these dollars and this percent. */
+function assertHistorical(historical, usd, pct) {
+  assert.ok(close(historical.impermanentLossGainUsd, usd), String(usd));
+  assert.ok(close(historical.impermanentLossGainPct, pct), String(pct));
+}
+
+/** A Historical figure that is not known. */
+const UNKNOWN = { impermanentLossGainPct: null, impermanentLossGainUsd: null };
+
+/** NFT 101's mint: 1,000 of WPLS. */
+const MINTED_101 = mint(50, "101", [[WPLS, 1000]]);
+
+/** What NFT 101's period in the epoch cache keeps of its liquidity. */
+const DRAINED_101 = { raw0: "1000", raw1: "0" };
 
 /** A's ledger after a run of transactions, built to a block. */
 const ledgerOf = (transactions, lastBlock = MINT) => ({
@@ -53,8 +72,9 @@ const ledgerOf = (transactions, lastBlock = MINT) => ({
   entries: run({ positions: [A, B], transactions }).entries[A.key],
 });
 
-/** The fixture rebalance's transactions. */
+/** The fixture rebalance's transactions, NFT 101's mint first. */
 const REBALANCE = [
+  MINTED_101,
   removal(100, "101", [[WPLS, 1000]]),
   swap(200, [WPLS, 500], [HEX, 495]),
   mint(MINT, "102", [
@@ -82,6 +102,8 @@ const context = (over = {}) => ({
   decimals1: 0,
   ledger: ledgerOf(REBALANCE),
   logged: new Map(),
+  drainedOf: (tokenId) => (String(tokenId) === "101" ? DRAINED_101 : undefined),
+  paidElsewhereInto: () => [],
   historicalPrices: async () => PRICES,
   ...over,
 });
@@ -106,10 +128,12 @@ describe("activityFieldsOf", () => {
 
 describe("withFinishedFigures", () => {
   const FIGURES = {
+    oldNftCoinsIn: { amount0: 1000, amount1: 0 },
+    oldNftCoinsOut: { amount0: 1000, amount1: 0 },
     beforeRebalance: { amount0: 1000, amount1: 0 },
     afterRebalance: { amount0: 500, amount1: 495 },
     leftBetweenTries: { amount0: 20, amount1: 0 },
-    historical: { impermanentLossGainPct: -0.5 },
+    historical: { impermanentLossGainPct: -0.5, impermanentLossGainUsd: -5 },
   };
 
   it("puts the figures in, takes the marker away, and leaves the entry alone", () => {
@@ -128,17 +152,19 @@ describe("withFinishedFigures", () => {
     assert.equal("beforeRebalance" in entry, false);
   });
 
-  it("puts null for each figure that is not known, Historical's percent included", () => {
+  it("puts null for each figure that is not known, Historical's percent and dollars included", () => {
     /*-
-     *  An unknown Historical is still an object, with its percent null:
-     *  the object tells the dashboard the record is finished, and shows
-     *  dashes, not "Figures: Not Recorded".
+     *  An unknown Historical is still an object, with its percent and
+     *  dollars null: the object tells the dashboard the record is
+     *  finished, and shows dashes, not "Figures: Not Recorded".
      */
     const done = withFinishedFigures(event(), {});
+    assert.equal(done.oldNftCoinsIn, null);
+    assert.equal(done.oldNftCoinsOut, null);
     assert.equal(done.beforeRebalance, null);
     assert.equal(done.afterRebalance, null);
     assert.equal(done.leftBetweenTries, null);
-    assert.deepEqual(done.historical, { impermanentLossGainPct: null });
+    assert.deepEqual(done.historical, UNKNOWN);
     assert.equal("figuresDue" in done, false);
   });
 
@@ -197,7 +223,7 @@ describe("loggedRebalanceFigures", () => {
 });
 
 describe("finishRebalanceFigures", () => {
-  it("finishes an event from the position's ledger, at the prices of its mint", async () => {
+  it("finishes an event from the position's ledger and the old NFT's period, at the prices of its mint", async () => {
     const asked = [];
     const finished = await finishRebalanceFigures(
       [event()],
@@ -209,12 +235,92 @@ describe("finishRebalanceFigures", () => {
       }),
     );
     const done = finished.get("0xmint");
+    assert.deepEqual(done.oldNftCoinsIn, { amount0: 1000, amount1: 0 });
+    assert.deepEqual(done.oldNftCoinsOut, { amount0: 1000, amount1: 0 });
     assert.deepEqual(done.beforeRebalance, { amount0: 1000, amount1: 0 });
     assert.deepEqual(done.afterRebalance, { amount0: 500, amount1: 495 });
     assert.equal(done.leftBetweenTries, null);
-    assert.ok(close(done.historical.impermanentLossGainPct, IL_PCT));
+    assertHistorical(done.historical, IL_USD, IL_PCT);
     assert.equal("figuresDue" in done, false);
     assert.deepEqual(asked, [MINT]);
+  });
+
+  it("counts the old NFT's shift as well as the swaps: the new mint against the old", async () => {
+    /*-
+     *  NFT 101, minted with 1,000 of WPLS, shifted while open and gave
+     *  back 900 of WPLS and 102 of HEX. The swap sold 400 of WPLS for 396
+     *  of HEX, and NFT 102 was minted with 500 and 498: $998 against the
+     *  $1,000 NFT 101 was minted with, a loss of $2.
+     */
+    const finished = await finishRebalanceFigures(
+      [event()],
+      context({
+        ledger: ledgerOf([
+          MINTED_101,
+          removal(100, "101", [
+            [WPLS, 900],
+            [HEX, 102],
+          ]),
+          swap(200, [WPLS, 400], [HEX, 396]),
+          mint(MINT, "102", [
+            [WPLS, 500],
+            [HEX, 498],
+          ]),
+        ]),
+        drainedOf: () => ({ raw0: "900", raw1: "102" }),
+      }),
+    );
+    const done = finished.get("0xmint");
+    assert.deepEqual(done.oldNftCoinsOut, { amount0: 900, amount1: 102 });
+    assertHistorical(done.historical, -2, -0.2);
+  });
+
+  it("takes an addition another wallet paid for, the mint of an NFT sent here among them, as coins into the old NFT", async () => {
+    // NFT 101 was minted in another wallet: its mint is in no ledger.
+    const finished = await finishRebalanceFigures(
+      [event()],
+      context({
+        ledger: ledgerOf(REBALANCE.slice(1)),
+        paidElsewhereInto: (tokenId) =>
+          String(tokenId) === "101"
+            ? [{ raw0: "1000", raw1: "0", tokenId: "101", mint: true }]
+            : [],
+      }),
+    );
+    const done = finished.get("0xmint");
+    assert.deepEqual(done.oldNftCoinsIn, { amount0: 1000, amount1: 0 });
+    assertHistorical(done.historical, IL_USD, IL_PCT);
+  });
+
+  it("leaves an event due while the epoch cache holds no period for the old NFT, as before the epoch rebuild has read it", async () => {
+    const failed = [];
+    const finished = await finishRebalanceFigures(
+      [event()],
+      context({
+        drainedOf: () => undefined,
+        onFinishFailure: (ev, err) => failed.push(err.message),
+      }),
+    );
+    assert.equal(finished.size, 0);
+    assert.deepEqual(failed, []);
+  });
+
+  it("finishes with the figures unknown, and says so, when the old NFT's period does not hold the coins its liquidity gave back", async () => {
+    const told = [];
+    const finished = await finishRebalanceFigures(
+      [event()],
+      context({
+        drainedOf: () => null,
+        onNoCoinsOut: (ev) => told.push(ev.oldTokenId),
+      }),
+    );
+    const done = finished.get("0xmint");
+    assert.deepEqual(done.afterRebalance, { amount0: 500, amount1: 495 });
+    assert.equal(done.oldNftCoinsIn, null);
+    assert.equal(done.oldNftCoinsOut, null);
+    assert.deepEqual(done.historical, UNKNOWN);
+    assert.equal("figuresDue" in done, false);
+    assert.deepEqual(told, ["101"]);
   });
 
   it("takes the prices and what started it from this install's log, and looks no price up", async () => {
@@ -231,13 +337,8 @@ describe("finishRebalanceFigures", () => {
       }),
     );
     const done = finished.get("0xmint");
-    // $2 and $3: 1,000 of WPLS was $2,000; 500 and 495 are $2,485.
-    assert.ok(
-      close(
-        done.historical.impermanentLossGainPct,
-        ((2485 - 2000) / 2485) * 100,
-      ),
-    );
+    // $2 and $3: 1,000 of WPLS minted was $2,000; 500 and 495 are $2,485.
+    assertHistorical(done.historical, 485, (485 / 2000) * 100);
     assert.equal(done.trigger, "manual");
   });
 
@@ -262,7 +363,7 @@ describe("finishRebalanceFigures", () => {
       restore();
     }
     const done = finished.get("0xmint");
-    assert.ok(close(done.historical.impermanentLossGainPct, IL_PCT));
+    assertHistorical(done.historical, IL_USD, IL_PCT);
   });
 
   it("looks the prices up at the mint when the log's are not above zero", async () => {
@@ -274,9 +375,7 @@ describe("finishRebalanceFigures", () => {
         ]),
       }),
     );
-    assert.ok(
-      close(finished.get("0xmint").historical.impermanentLossGainPct, IL_PCT),
-    );
+    assertHistorical(finished.get("0xmint").historical, IL_USD, IL_PCT);
   });
 
   it("keeps the event's own word on what started it over the log's", async () => {
@@ -297,7 +396,8 @@ describe("finishRebalanceFigures", () => {
       );
       const done = finished.get("0xmint");
       assert.deepEqual(done.afterRebalance, { amount0: 500, amount1: 495 });
-      assert.deepEqual(done.historical, { impermanentLossGainPct: null });
+      assert.deepEqual(done.oldNftCoinsOut, { amount0: 1000, amount1: 0 });
+      assert.deepEqual(done.historical, UNKNOWN);
       assert.equal("figuresDue" in done, false);
     }
   });
@@ -332,10 +432,12 @@ describe("finishRebalanceFigures", () => {
       context({ onNoMint: (ev) => told.push(ev.newTokenId) }),
     );
     const done = finished.get("0xmint");
+    assert.equal(done.oldNftCoinsIn, null);
+    assert.equal(done.oldNftCoinsOut, null);
     assert.equal(done.beforeRebalance, null);
     assert.equal(done.afterRebalance, null);
     assert.equal(done.leftBetweenTries, null);
-    assert.deepEqual(done.historical, { impermanentLossGainPct: null });
+    assert.deepEqual(done.historical, UNKNOWN);
     assert.equal(done.trigger, "manual");
     assert.equal("figuresDue" in done, false);
     assert.deepEqual(told, ["999"]);
@@ -348,6 +450,7 @@ describe("finishRebalanceFigures", () => {
      *  HEX for 240 of WPLS, and minted.
      */
     const ledger = ledgerOf([
+      MINTED_101,
       removal(100, "101", [[WPLS, 1000]]),
       swap(101, [WPLS, 500], [HEX, 490]),
       removal(105, "201", [
@@ -372,8 +475,8 @@ describe("finishRebalanceFigures", () => {
     assert.deepEqual(done.beforeRebalance, { amount0: 1000, amount1: 0 });
     assert.deepEqual(done.leftBetweenTries, { amount0: 500, amount1: 0 });
     assert.deepEqual(done.afterRebalance, { amount0: 240, amount1: 245 });
-    // The 500 that stayed became 485.
-    assert.ok(close(done.historical.impermanentLossGainPct, (-15 / 485) * 100));
+    // The 500 that stayed became 485: a loss of $15 on the $1,000 minted.
+    assertHistorical(done.historical, -15, -1.5);
   });
 
   it("leaves an event due when working it out throws, and finishes the rest", async () => {

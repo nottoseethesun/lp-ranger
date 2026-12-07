@@ -23,7 +23,7 @@ const {
   coinsToUsd,
   nftCoinsToUsd,
   coinsFromUnits,
-  rebalanceIlPct,
+  crystallizedIl,
   shareOfValuePct,
 } = require("../src/lib/coin-value");
 
@@ -157,45 +157,136 @@ describe("coinsFromUnits", () => {
   });
 });
 
-describe("rebalanceIlPct", () => {
+describe("crystallizedIl", () => {
   /*-
-   *  Before: 10 of token0 at $2, worth $20. After the swaps: 5 of token0
-   *  and 1.9 of token1 at $5, worth $10 + $9.50 = $19.50. The swaps lost
-   *  $0.50, which is -0.50 / 19.50 of the position after.
+   *  The old NFT was minted with 100 of each coin. While it was open the
+   *  price moved and it shifted to 80 of token0 and 125 of token1, which
+   *  its removal gave back. The swaps turned those into 101 and 99 for
+   *  the new NFT. Against the old mint, the position holds one more of
+   *  token0 and one less of token1: at $2 and $3, a loss of $1 on the
+   *  $500 the old NFT was minted with, -0.2%.
    */
-  const BEFORE = { amount0: 10, amount1: 0 };
-  const AFTER = { amount0: 5, amount1: 1.9 };
-
-  it("is the change in value as a percent of the basket after", () => {
-    const pct = rebalanceIlPct(BEFORE, AFTER, 2, 5);
-    assert.ok(Math.abs(pct - (-0.5 / 19.5) * 100) < 1e-9, String(pct));
+  const MINTED = { amount0: 100, amount1: 100 };
+  const SHIFTED = { amount0: 80, amount1: 125 };
+  const NEW_MINT = { amount0: 101, amount1: 99 };
+  const EXAMPLE = Object.freeze({
+    coinsIn: MINTED,
+    coinsOut: SHIFTED,
+    beforeRebalance: SHIFTED,
+    afterRebalance: NEW_MINT,
+    leftBetweenTries: null,
   });
 
-  it("turns to a gain when the coins bought rise against the coins sold", () => {
-    // At $6 for token1 the basket after is worth $21.40 against $20.
-    const pct = rebalanceIlPct(BEFORE, AFTER, 2, 6);
-    assert.ok(Math.abs(pct - (1.4 / 21.4) * 100) < 1e-9, String(pct));
+  /** Whether a figure is these dollars and this percent. */
+  function assertFigure(figure, usd, pct) {
+    assert.notEqual(figure, null);
+    assert.ok(Math.abs(figure.usd - usd) < 1e-9, `usd ${figure.usd}`);
+    assert.ok(Math.abs(figure.pct - pct) < 1e-9, `pct ${figure.pct}`);
+  }
+
+  it("compares the coins the new NFT is minted with against those the old one was, in dollars and as a percent of the old mint", () => {
+    assertFigure(crystallizedIl(EXAMPLE, 2, 3), -1, -0.2);
   });
 
-  it("is zero when the two baskets are the same coins", () => {
-    assert.equal(rebalanceIlPct(AFTER, AFTER, 2, 5), 0);
+  it("values every part at the prices it is given: today's for Current", () => {
+    // One more of token0 at $2, one less of token1 at $6, on $800.
+    assertFigure(crystallizedIl(EXAMPLE, 2, 6), -4, -0.5);
+  });
+
+  it("counts the old NFT's fees as no gain, though the new mint holds them", () => {
+    /*-
+     *  The removal also collected 3 of token0 in fees, which went through
+     *  the swaps into the new NFT: 104 and 99. They are in no
+     *  DecreaseLiquidity, so the old NFT's coins out are as before.
+     */
+    const withFees = {
+      ...EXAMPLE,
+      beforeRebalance: { amount0: 83, amount1: 125 },
+      afterRebalance: { amount0: 104, amount1: 99 },
+    };
+    assertFigure(crystallizedIl(withFees, 2, 3), -1, -0.2);
+  });
+
+  it("counts as no loss or gain the position's coins in the wallet that no swap touched", () => {
+    const withCoinsAside = {
+      ...EXAMPLE,
+      beforeRebalance: { amount0: 80, amount1: 130 },
+      afterRebalance: { amount0: 101, amount1: 104 },
+    };
+    assertFigure(crystallizedIl(withCoinsAside, 2, 3), -1, -0.2);
+  });
+
+  it("counts a compound's deposit as put into the old NFT, so fees reinvested are no gain", () => {
+    /*-
+     *  A compound added 2 of each coin, so 102 of each went in. The NFT
+     *  shifted as before, every amount 1.02 times as large.
+     */
+    const compounded = {
+      coinsIn: { amount0: 102, amount1: 102 },
+      coinsOut: { amount0: 81.6, amount1: 127.5 },
+      beforeRebalance: { amount0: 81.6, amount1: 127.5 },
+      afterRebalance: { amount0: 103.02, amount1: 100.98 },
+      leftBetweenTries: null,
+    };
+    assertFigure(crystallizedIl(compounded, 2, 3), -1.02, -0.2);
+  });
+
+  it("is zero for an NFT that never shifted, and a rebalance with no swap", () => {
+    const still = {
+      coinsIn: MINTED,
+      coinsOut: MINTED,
+      beforeRebalance: MINTED,
+      afterRebalance: MINTED,
+      leftBetweenTries: null,
+    };
+    assertFigure(crystallizedIl(still, 2, 3), 0, 0);
+  });
+
+  /*-
+   *  Two tries, the NFT unshifted: it gave back the 10 of token0 it was
+   *  minted with. The first try sold 5 of token0 for 1.9 of token1. Then
+   *  4 of token0 left, to another position. The second sold 0.9 of
+   *  token1 for 2.2 of token0. What the swaps began with is $20 less the
+   *  $8 that left, $12; what they ended with is 3.2 of token0 and 1 of
+   *  token1, $11.40: a loss of $0.60, -3% of the $20 minted.
+   */
+  const TWO_TRIES = Object.freeze({
+    coinsIn: { amount0: 10, amount1: 0 },
+    coinsOut: { amount0: 10, amount1: 0 },
+    beforeRebalance: { amount0: 10, amount1: 0 },
+    afterRebalance: { amount0: 3.2, amount1: 1 },
+    leftBetweenTries: { amount0: 4, amount1: 0 },
+  });
+
+  it("puts back the coins that left between two tries, at the same prices", () => {
+    assertFigure(crystallizedIl(TWO_TRIES, 2, 5), -0.6, -3);
+    // Token0 at $3: before $30 less $12, after $9.60 + $5, on $30.
+    assertFigure(crystallizedIl(TWO_TRIES, 3, 5), -3.4, (-3.4 / 30) * 100);
+  });
+
+  it("reads coins that left, null or not there, as none", () => {
+    const { leftBetweenTries: _none, ...noField } = EXAMPLE;
+    assert.deepEqual(
+      crystallizedIl(noField, 2, 3),
+      crystallizedIl(EXAMPLE, 2, 3),
+    );
   });
 
   it("does not confuse the two tokens", () => {
-    assert.notEqual(
-      rebalanceIlPct(BEFORE, AFTER, 5, 2),
-      rebalanceIlPct(BEFORE, AFTER, 2, 5),
+    assert.notDeepEqual(
+      crystallizedIl(EXAMPLE, 3, 2),
+      crystallizedIl(EXAMPLE, 2, 3),
     );
   });
 
   it("answers null when either price is missing or not above zero", () => {
     for (const bad of [0, -1, NaN, Infinity, null, undefined, "2"]) {
-      assert.equal(rebalanceIlPct(BEFORE, AFTER, bad, 5), null, String(bad));
-      assert.equal(rebalanceIlPct(BEFORE, AFTER, 2, bad), null, String(bad));
+      assert.equal(crystallizedIl(EXAMPLE, bad, 3), null, String(bad));
+      assert.equal(crystallizedIl(EXAMPLE, 2, bad), null, String(bad));
     }
   });
 
-  it("answers null for a malformed basket", () => {
+  it("answers null for a malformed pair of coins, any of the five", () => {
     const bads = [
       null,
       undefined,
@@ -205,55 +296,32 @@ describe("rebalanceIlPct", () => {
       { amount0: NaN, amount1: 1 },
       { amount0: "1", amount1: 1 },
     ];
-    for (const bad of bads) {
-      assert.equal(rebalanceIlPct(bad, AFTER, 2, 5), null, JSON.stringify(bad));
-      assert.equal(
-        rebalanceIlPct(BEFORE, bad, 2, 5),
-        null,
-        JSON.stringify(bad),
-      );
-    }
-  });
-
-  it("answers null when the basket after is worth nothing", () => {
-    const empty = { amount0: 0, amount1: 0 };
-    assert.equal(rebalanceIlPct(BEFORE, empty, 2, 5), null);
-  });
-
-  /*-
-   *  Two tries. The first sold 5 of token0 for 1.9 of token1. Then 4 of
-   *  token0 left, to another position. The second sold 0.9 of token1 for
-   *  2.2 of token0. What the swaps began with is $20 less the $8 that
-   *  left, $12; what they ended with is 3.2 of token0 and 1 of token1,
-   *  $11.40: a loss of $0.60 on $11.40.
-   */
-  const LEFT = { amount0: 4, amount1: 0 };
-  const AFTER_TWO_TRIES = { amount0: 3.2, amount1: 1 };
-
-  it("takes off the first basket the coins that left between two tries", () => {
-    const pct = rebalanceIlPct(BEFORE, AFTER_TWO_TRIES, 2, 5, LEFT);
-    assert.ok(Math.abs(pct - (-0.6 / 11.4) * 100) < 1e-9, String(pct));
-  });
-
-  it("values the coins that left at the same prices as the baskets", () => {
-    // Token0 at $3: before $30 less $12, after $9.60 + $5 = $14.60.
-    const pct = rebalanceIlPct(BEFORE, AFTER_TWO_TRIES, 3, 5, LEFT);
-    assert.ok(Math.abs(pct - (-3.4 / 14.6) * 100) < 1e-9, String(pct));
-  });
-
-  it("reads a record with no such coins, null or not there, as before", () => {
-    const plain = rebalanceIlPct(BEFORE, AFTER, 2, 5);
-    assert.equal(rebalanceIlPct(BEFORE, AFTER, 2, 5, null), plain);
-    assert.equal(rebalanceIlPct(BEFORE, AFTER, 2, 5, undefined), plain);
-  });
-
-  it("answers null when the coins that left are malformed", () => {
+    const required = [
+      "coinsIn",
+      "coinsOut",
+      "beforeRebalance",
+      "afterRebalance",
+    ];
+    for (const field of required)
+      for (const bad of bads)
+        assert.equal(
+          crystallizedIl({ ...EXAMPLE, [field]: bad }, 2, 3),
+          null,
+          `${field} ${JSON.stringify(bad)}`,
+        );
     for (const bad of [{}, { amount0: -1, amount1: 0 }, "4", 4])
       assert.equal(
-        rebalanceIlPct(BEFORE, AFTER, 2, 5, bad),
+        crystallizedIl({ ...EXAMPLE, leftBetweenTries: bad }, 2, 3),
         null,
         JSON.stringify(bad),
       );
+    for (const bad of [null, undefined, "coins", 4])
+      assert.equal(crystallizedIl(bad, 2, 3), null, String(bad));
+  });
+
+  it("answers null when what went into the old NFT is worth nothing", () => {
+    const empty = { amount0: 0, amount1: 0 };
+    assert.equal(crystallizedIl({ ...EXAMPLE, coinsIn: empty }, 2, 3), null);
   });
 });
 

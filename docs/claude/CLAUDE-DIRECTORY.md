@@ -372,6 +372,7 @@ drift: read one as scale, and re-derive it before citing it.
     ├── lp-position-accounting-ledger-build-kept-moves.test.js # A build from the first mint over the wallet's kept moves: none of the past blocks read again after Reload's mark, only the missing ones for a position older than the rest, the ledgers one read of the chain gives, prices kept for entries that come out the same
     ├── wallet-moves-cache.test.js # The wallet's kept moves: read once, extended at either end with only the missing blocks, a failed read keeping the runs before it, senders asked once, another key's file not used, a coin's moves as one read gives them
     ├── css-scrollbars.test.js # Every scrollbar in the electric blue: the thumb a darker shade of --accent at rest, --accent on hover and while dragged in Chromium and Safari; scrollbar-color only for Firefox; 3:1 contrast or more against each of the app's backgrounds
+    ├── dashboard-activity-figures-format.test.js # How an Activity Log figure is written: a percent to the decimal places asked, dollars with a plain "$", the two as "-7.5%/-$71.20", each part's sign, a dash unless both parts are known
     ├── eslint-rules/
     │   └── no-separate-contract-calls.test.js  # RuleTester cases for the custom multicall rule
     └── stylelint-rules/

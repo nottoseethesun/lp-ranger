@@ -6,11 +6,12 @@
  * @description
  * The figures a Compound entry in the Activity Log keeps on its record in
  * `compoundHistory` (app-data/position-records.json): the fee coins the
- * compound collected (`feesCollected`), and what share of the position
- * those fees were at the moment of the compound
- * (`historical.percentGainForPosition`). The dashboard shows the stored
- * share as Historical, and works out Current from the same fee coins at
- * today's prices against the position's value today
+ * compound collected (`feesCollected`), what share of the position those
+ * fees were at the moment of the compound
+ * (`historical.percentGainForPosition`), and their dollars at that
+ * moment's prices (`historical.feesUsd`). The dashboard shows the stored
+ * share and dollars as Historical, and works out Current from the same
+ * fee coins at today's prices against the position's value today
  * (`shareOfValuePct`, src/lib/coin-value.js).
  *
  * **The share.** Within one NFT, at any one price, value is proportional
@@ -118,10 +119,25 @@ function _gainPct(feesUsd, depositUsd, prices, added, before) {
 }
 
 /**
+ * The fee coins' dollars at a compound's prices, or null unless both
+ * prices are above zero and the fees are a coin pair: one coin's price
+ * alone would value only the other coin.
+ * @returns {number|null}
+ */
+function _feesUsdAt(fees, prices) {
+  if (!isPositiveNumber(prices?.price0) || !isPositiveNumber(prices?.price1))
+    return null;
+  return isCoinPair(fees)
+    ? coinsToUsd(fees, prices.price0, prices.price1)
+    : null;
+}
+
+/**
  * The figures a compound records the moment it succeeds: the fee coins
- * it collected, and their share of the position at the compound's
- * prices. Never throws: it runs inside the compound's bookkeeping, where
- * a throw would report a compound that happened as one that failed.
+ * it collected, and their share of the position and their dollars at the
+ * compound's prices. Never throws: it runs inside the compound's
+ * bookkeeping, where a throw would report a compound that happened as one
+ * that failed.
  *
  * @param {object} result  The compound's result: `feesCollected`,
  *   `collectedUsd` and `usdValue` at its prices `price0` and `price1`,
@@ -130,7 +146,8 @@ function _gainPct(feesUsd, depositUsd, prices, added, before) {
  *   `liquidity` is still the NFT's liquidity before the deposit: the bot
  *   reads it again only after the compound's bookkeeping.
  * @returns {{feesCollected: object|null,
- *   historical: {percentGainForPosition: number|null}}}
+ *   historical: {percentGainForPosition: number|null,
+ *   feesUsd: number|null}}}
  */
 function compoundFiguresAtCreation(result, position) {
   const fees = result?.feesCollected;
@@ -144,7 +161,10 @@ function compoundFiguresAtCreation(result, position) {
   );
   return {
     feesCollected: isCoinPair(fees) ? fees : null,
-    historical: { percentGainForPosition: pct },
+    historical: {
+      percentGainForPosition: pct,
+      feesUsd: _feesUsdAt(fees, prices),
+    },
   };
 }
 
@@ -216,7 +236,7 @@ async function _pricesAt(compound, blockNumber, opts) {
 async function compoundFiguresFromChain(compound, nft, opts) {
   const unknown = {
     feesCollected: null,
-    historical: { percentGainForPosition: null },
+    historical: { percentGainForPosition: null, feesUsd: null },
   };
   // The collect rule looks back one log search's span of blocks.
   const found = depositAndCollect(compound, nft, _collectSpan());
@@ -229,7 +249,10 @@ async function compoundFiguresFromChain(compound, nft, opts) {
       : coinsFromUnits(collect.amount0, collect.amount1, d0, d1);
   if (fees === null) return unknown;
   if (fees.amount0 === 0 && fees.amount1 === 0)
-    return { feesCollected: fees, historical: { percentGainForPosition: 0 } };
+    return {
+      feesCollected: fees,
+      historical: { percentGainForPosition: 0, feesUsd: 0 },
+    };
   const prices = await _pricesAt(compound, own.blockNumber, opts);
   const deposit = coinsFromUnits(own.amount0, own.amount1, d0, d1);
   const feesUsd = coinsToUsd(fees, prices?.price0, prices?.price1);
@@ -242,7 +265,13 @@ async function compoundFiguresFromChain(compound, nft, opts) {
     own.liquidity,
     liquidityBefore,
   );
-  return { feesCollected: fees, historical: { percentGainForPosition: pct } };
+  return {
+    feesCollected: fees,
+    historical: {
+      percentGainForPosition: pct,
+      feesUsd: _feesUsdAt(fees, prices),
+    },
+  };
 }
 
 /** Whether a saved entry happened after the chain read began. */

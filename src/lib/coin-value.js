@@ -144,43 +144,61 @@ function coinsFromUnits(units0, units1, decimals0, decimals1) {
 }
 
 /**
- * The impermanent loss or gain between two baskets of a pair, as a
- * percent of the second.
+ * The impermanent loss or gain a rebalance crystallized, in dollars and
+ * as a percent, valued at one set of prices.
  *
- * A rebalance's Activity Log entry stores the pair's coins as they stood
- * before its swaps and after them. Valued at any one set of prices, the
- * difference between the two is what the swaps did: at the prices of the
- * rebalance itself, roughly their cost; at later prices, also how the
- * coins they bought have moved against the coins they sold. Divided by
- * the value after, it is that effect as a share of the position the
- * rebalance left. A negative result is a loss.
+ * A rebalance ends one NFT and starts the next. While the old NFT was
+ * open, the price moved inside its range and its coins shifted: it sold
+ * the coin that rose and bought the one that fell. Emptying it turns that
+ * shift into coins, and the rebalance's swaps then trade them into the
+ * new NFT's mix. The two together are what the rebalance locks in: the
+ * position's coins as the new NFT is minted against its coins as the old
+ * one was, with the fees the old NFT earned and any money put in or
+ * taken out left aside. It is worked out from two parts, neither of
+ * which needs the fees told apart:
  *
- * A rebalance can take more than one try, and coins of the position can
- * leave its coins in the wallet between two tries' swaps, to another
- * position or by hand. Those coins were in the first basket and no swap
- * turned them into the second, so their value is taken off the first:
- * what remains is what the swaps began with.
+ * - the old NFT's shift: every coin its liquidity gave back (`coinsOut`,
+ *   its DecreaseLiquidity events) less every coin that went into it
+ *   (`coinsIn`, its mint and each addition after it). Fees leave an NFT
+ *   by Collect alone, so they are in neither;
+ * - the swaps' effect: the position's own coins as the rebalance's last
+ *   swap ended (`afterRebalance`) less those as its first began
+ *   (`beforeRebalance`), with the coins that left between two tries
+ *   (`leftBetweenTries`), to another position or by hand, put back,
+ *   since no swap turned them into the second basket. A rebalance with
+ *   no swap has the same coins before and after.
  *
- * @param {{amount0: number, amount1: number}} before  Coins before.
- * @param {{amount0: number, amount1: number}} after   Coins after.
+ * At the prices of the rebalance itself the dollars are the Historical
+ * figure, and at today's prices the Current one. The percent is the
+ * dollars over the value of what went into the old NFT at the same
+ * prices: the position against simply holding what it started with. A
+ * negative result is a loss.
+ *
+ * @param {object} f  The rebalance's coins, each `{amount0, amount1}`:
+ *   `coinsIn`, `coinsOut`, `beforeRebalance`, `afterRebalance`, and
+ *   `leftBetweenTries`, null when nothing left between two tries.
  * @param {number} price0  USD per whole token0.
  * @param {number} price1  USD per whole token1.
- * @param {{amount0: number, amount1: number}|null} [left]  Coins of the
- *   first basket that left between the swaps; none when not given.
- * @returns {number|null}  The percent, or null when a price is missing or
- *   not above zero (one side valued at nothing would make the comparison
- *   meaningless), a basket is malformed, or the basket after is worth
- *   nothing.
+ * @returns {{usd: number, pct: number}|null}  Null when a price is missing
+ *   or not above zero (one side valued at nothing would make the
+ *   comparison meaningless), a pair is malformed, or what went into the
+ *   old NFT is worth nothing.
  */
-function rebalanceIlPct(before, after, price0, price1, left = null) {
+function crystallizedIl(f, price0, price1) {
   if (!isPositiveNumber(price0) || !isPositiveNumber(price1)) return null;
-  if (!isCoinPair(before) || !isCoinPair(after)) return null;
+  if (f === null || typeof f !== "object") return null;
+  const pairs = [f.coinsIn, f.coinsOut, f.beforeRebalance, f.afterRebalance];
+  if (!pairs.every(isCoinPair)) return null;
+  const left = f.leftBetweenTries ?? null;
   if (left !== null && !isCoinPair(left)) return null;
-  const valueAfter = coinsToUsd(after, price0, price1);
-  if (valueAfter <= 0) return null;
-  const valueBefore =
-    coinsToUsd(before, price0, price1) - coinsToUsd(left, price0, price1);
-  return ((valueAfter - valueBefore) / valueAfter) * 100;
+  const value = (coins) => coinsToUsd(coins, price0, price1);
+  const valueIn = value(f.coinsIn);
+  if (valueIn <= 0) return null;
+  const shift = value(f.coinsOut) - valueIn;
+  const swaps =
+    value(f.afterRebalance) - value(f.beforeRebalance) + value(left);
+  const usd = shift + swaps;
+  return { usd, pct: (usd / valueIn) * 100 };
 }
 
 /**
@@ -208,7 +226,7 @@ module.exports = {
   coinsToUsd,
   nftCoinsToUsd,
   coinsFromUnits,
-  rebalanceIlPct,
+  crystallizedIl,
   shareOfValuePct,
   isPositiveNumber,
   isCoinPair,

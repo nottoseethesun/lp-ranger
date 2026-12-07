@@ -7,12 +7,13 @@
  *   src/bot/bot-recorder.js).
  *
  *   The event needs no read of the NFT events: its figures come from the
- *   position's LP Position Accounting Ledger, so the pass prepares no
- *   read for it. At the pass's end the figures step finishes it from the
- *   ledger once the ledger is built to its mint, and writes the finished
- *   record to the pool's event cache, the bot's own list of events and
- *   the next status answer (src/bot/bot-rebalance-figures.js; its own
- *   cases are in test/bot-rebalance-figures.test.js).
+ *   position's LP Position Accounting Ledger and from the old NFT's
+ *   closed period in the epoch cache, so the pass prepares no read for
+ *   it. At the pass's end the figures step finishes it once the ledger
+ *   is built to its mint, and writes the finished record to the pool's
+ *   event cache, the bot's own list of events and the next status answer
+ *   (src/bot/bot-rebalance-figures.js; its own cases are in
+ *   test/bot-rebalance-figures.test.js).
  *
  *   The pass's surroundings are stood in for by the shared harness
  *   (test/helpers/scan-pass-harness.js). The ledger is a real file, in
@@ -91,8 +92,8 @@ const E18 = 10n ** 18n;
 
 /*-
  *  The ledger as the scan pass's build leaves it, built to #300's mint:
- *  #200's liquidity came out, half its WPLS was swapped for HEX, and the
- *  rest went into #300.
+ *  #200 was minted with 1,000 of WPLS, its liquidity gave them back, half
+ *  its WPLS was swapped for HEX, and the rest went into #300.
  */
 function writeLedgerToTheMint() {
   const own = {
@@ -106,6 +107,7 @@ function writeLedgerToTheMint() {
   const { entries } = rulesRun({
     positions: [own],
     transactions: [
+      mint(5_000, "200", [[WPLS, 1000n * E18]]),
       removal(5_990, "200", [[WPLS, 1000n * E18]]),
       swap(5_995, [WPLS, 500n * E18], [HEX, 490n * E18]),
       mint(6_000, "300", [
@@ -181,6 +183,13 @@ describe("a rebalance waiting for its Activity Log figures", () => {
      *  and reaches the dashboard as `rebalanceEvents`.
      */
     writeLedgerToTheMint();
+    // #200's period, as the epoch rebuild leaves it: it gave back 1,000.
+    state.cachedEpochs = {
+      closedEpochs: [
+        { tokenId: "200", drained: { raw0: String(1000n * E18), raw1: "0" } },
+      ],
+      liveEpoch: null,
+    };
     const logFile = path.join(makeTestTempFolder("scan-pass-log"), "log.json");
     fs.writeFileSync(
       logFile,
@@ -212,14 +221,14 @@ describe("a rebalance waiting for its Activity Log figures", () => {
 
     const done = events.find((e) => e.txHash === "0xR2");
     assert.equal("figuresDue" in done, false, logged.join("\n"));
+    assert.deepEqual(done.oldNftCoinsIn, { amount0: 1000, amount1: 0 });
+    assert.deepEqual(done.oldNftCoinsOut, { amount0: 1000, amount1: 0 });
     assert.deepEqual(done.beforeRebalance, { amount0: 1000, amount1: 0 });
     assert.deepEqual(done.afterRebalance, { amount0: 500, amount1: 490 });
     assert.equal(done.leftBetweenTries, null);
-    assert.ok(
-      Math.abs(
-        done.historical.impermanentLossGainPct - ((990 - 1000) / 990) * 100,
-      ) < 1e-9,
-    );
+    // $990 against the $1,000 #200 was minted with: -$10, -1%.
+    assert.ok(Math.abs(done.historical.impermanentLossGainUsd + 10) < 1e-9);
+    assert.ok(Math.abs(done.historical.impermanentLossGainPct + 1) < 1e-9);
     assert.equal(done.trigger, "out-of-range");
     assert.equal(run.cacheWrites.length, 1);
     assert.deepEqual([...run.cacheWrites[0].keys()], ["0xR2"]);

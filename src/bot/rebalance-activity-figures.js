@@ -5,22 +5,33 @@
  * @module rebalance-activity-figures
  * @description
  * The figures a Rebalance entry in the Activity Log keeps on its event
- * record: the position's own coins before the rebalance's swaps and after
- * them (`beforeRebalance`, `afterRebalance`), those that left between two
- * of its tries (`leftBetweenTries`), and the impermanent loss or gain the
- * swaps left, as a percent of the position, at the rebalance's own prices
- * (`historical`). The dashboard shows that stored percent as Historical,
- * and works out Current from the same coins at today's prices
- * (`rebalanceIlPct`, src/lib/coin-value.js).
+ * record: the impermanent loss or gain the rebalance crystallized, in
+ * dollars and as a percent, at the rebalance's own prices (`historical`),
+ * and the coins it is worked out from (`crystallizedIl`,
+ * src/lib/coin-value.js). Those are every coin that went into the old NFT
+ * and every coin its liquidity gave back (`oldNftCoinsIn`,
+ * `oldNftCoinsOut`), and the position's own coins before the rebalance's
+ * swaps and after them (`beforeRebalance`, `afterRebalance`), with those
+ * that left between two of its tries (`leftBetweenTries`). The dashboard
+ * shows the stored figure as Historical, and works out Current from the
+ * same coins at today's prices.
  *
- * **Where the coins come from.** The position's LP Position Accounting
- * Ledger (src/bot/rebalance-ledger-coins.js). A rebalance mints with the
+ * **Where the coins come from.** The coins around the swaps come from the
+ * position's LP Position Accounting Ledger
+ * (src/bot/rebalance-ledger-coins.js). A rebalance mints with the
  * wallet's whole balance of its pool's two coins, and the wallet can hold
  * a deposit that waits and, of a coin two positions hold, the other
  * position's coins. The ledger holds the position's own and no other. It
  * holds every swap made on them since coins last went into the position,
  * so a rebalance that took more than one try, or that the owner finished
  * by hand, counts each try's swaps. No reading of the wallet is used.
+ * The coins into the old NFT come from the same ledger, for its mint and
+ * each addition the position's own transactions made, and from the
+ * Lifetime results for those another wallet paid for, such as the mint of
+ * an NFT sent here (src/bot/lifetime-hodl.js). The coins out come from
+ * the old NFT's closed period in the epoch cache, which the epoch rebuild
+ * of the same scan pass reads from its DecreaseLiquidity events
+ * (src/bot/epoch-reconstructor.js). Nothing here reads the chain.
  *
  * **Finishing an entry.** A Rebalance event waiting for its figures
  * carries `figuresDue: true`: one the bot made, from the moment it
@@ -30,7 +41,8 @@
  * each waiting event out right after:
  *
  * - its coins come from the ledger, once the ledger is built to the
- *   event's mint block. Until then the event stays due;
+ *   event's mint block, and from the old NFT's closed period, once the
+ *   epoch rebuild has built it. Until then the event stays due;
  * - its prices come from this install's rebalance log, with the
  *   operator's price overrides applied, else from the historical-price
  *   lookup at the new NFT's mint block, which the epoch rebuild has
@@ -38,19 +50,27 @@
  *
  * A rebalance stores no Historical figure as it is made: the ledger
  * holds its swaps only once the scan that follows has read them. A
- * ledger built past the mint that holds no mint of the new NFT, or a
- * price that does not come back, finishes the entry with those figures
+ * ledger built past the mint that holds no mint of the new NFT, an old
+ * NFT's period that does not hold the coins its liquidity gave back, or
+ * a price that does not come back, finishes the entry with those figures
  * null, which the dashboard shows as dashes, rather than asking again on
  * every pass. Reload Current Position reads every event again, so each
  * is due once more, and is worked out again from the ledger that reload
  * builds.
  */
 
-const { rebalanceIlPct, isPositiveNumber } = require("../lib/coin-value");
+const {
+  crystallizedIl,
+  coinsFromUnits,
+  isPositiveNumber,
+} = require("../lib/coin-value");
 const { sameHex } = require("./nft-move-rules");
 const { applyPriceOverrides, pricesOrZero } = require("./price-overrides");
 const { isPlainObject } = require("../lib/plain-object");
-const { rebalanceCoinsFromLedger } = require("./rebalance-ledger-coins");
+const {
+  rebalanceCoinsFromLedger,
+  coinsIntoNft,
+} = require("./rebalance-ledger-coins");
 
 /**
  * The Activity Log field a rebalance result hands on to its event
@@ -132,20 +152,26 @@ async function _pricesFor(ev, logged, ctx) {
  * (`_rebalanceView`, src/client/web/js/dashboard-activity-figures.js).
  *
  * @param {object} entry  The record to finish.
- * @param {object} figures  `beforeRebalance`, `afterRebalance` and
- *   `leftBetweenTries`, each null when unknown or, for the coins that
- *   left, when there are none; `historical`, `{impermanentLossGainPct}`,
- *   left out when the percent is not known; and `trigger`, what started
+ * @param {object} figures  `oldNftCoinsIn`, `oldNftCoinsOut`,
+ *   `beforeRebalance`, `afterRebalance` and `leftBetweenTries`, each null
+ *   when unknown or, for the coins that left, when there are none;
+ *   `historical`, `{impermanentLossGainPct, impermanentLossGainUsd}`,
+ *   left out when the figure is not known; and `trigger`, what started
  *   the rebalance, put in when it is known.
  * @returns {object}  A new record; `entry` is left as it was.
  */
 function withFinishedFigures(entry, figures) {
   const merged = {
     ...entry,
+    oldNftCoinsIn: figures.oldNftCoinsIn ?? null,
+    oldNftCoinsOut: figures.oldNftCoinsOut ?? null,
     beforeRebalance: figures.beforeRebalance ?? null,
     afterRebalance: figures.afterRebalance ?? null,
     leftBetweenTries: figures.leftBetweenTries ?? null,
-    historical: figures.historical ?? { impermanentLossGainPct: null },
+    historical: figures.historical ?? {
+      impermanentLossGainPct: null,
+      impermanentLossGainUsd: null,
+    },
   };
   if (typeof figures.trigger === "string") merged.trigger = figures.trigger;
   delete merged.figuresDue;
@@ -162,15 +188,61 @@ function _triggerOf(ev, logged) {
 }
 
 /**
+ * Every coin that went into the rebalance's old NFT and every coin its
+ * liquidity gave back, as whole coins. In: its mint and each later
+ * addition, those the position's own transactions made as its ledger
+ * records them, and those another wallet paid for as the Lifetime
+ * results keep them. Out: as the NFT's closed period keeps them.
+ * @returns {{oldNftCoinsIn: object, oldNftCoinsOut: object}|null|undefined}
+ *   Undefined while the epoch cache holds no closed period for the old
+ *   NFT; null when its period does not hold the coins out.
+ */
+function _oldNftCoins(ev, ctx) {
+  const drained = ctx.drainedOf(ev.oldTokenId);
+  if (drained === undefined || drained === null) return drained;
+  const into = coinsIntoNft(ctx.ledger.entries, ev.oldTokenId, ctx);
+  for (const addition of ctx.paidElsewhereInto(ev.oldTokenId)) {
+    into[0] += BigInt(addition.raw0);
+    into[1] += BigInt(addition.raw1);
+  }
+  const whole = (u0, u1) =>
+    coinsFromUnits(u0, u1, ctx.decimals0, ctx.decimals1);
+  return {
+    oldNftCoinsIn: whole(into[0], into[1]),
+    oldNftCoinsOut: whole(drained.raw0, drained.raw1),
+  };
+}
+
+/** The Historical figure: dollars and percent, each null when unknown. */
+function _historical(coins, nft, prices) {
+  const il = crystallizedIl(
+    {
+      coinsIn: nft.oldNftCoinsIn,
+      coinsOut: nft.oldNftCoinsOut,
+      beforeRebalance: coins.beforeRebalance,
+      afterRebalance: coins.afterRebalance,
+      leftBetweenTries: coins.leftBetweenTries,
+    },
+    prices?.price0,
+    prices?.price1,
+  );
+  return {
+    impermanentLossGainPct: il === null ? null : il.pct,
+    impermanentLossGainUsd: il === null ? null : il.usd,
+  };
+}
+
+/**
  * Work out one due event's figures, or answer null to leave it due: the
- * position has no ledger yet, or its ledger is not built to the event's
- * mint.
+ * position has no ledger yet, its ledger is not built to the event's
+ * mint, or the old NFT has no closed period yet.
  * @returns {Promise<object|null>}  The finished event record.
  */
 async function _finishOne(ev, ctx) {
   const ledger = ctx.ledger;
   if (!isPlainObject(ledger) || ledger.lastBlock < ev.blockNumber) return null;
   const logged = ctx.logged.get(String(ev.newTokenId));
+  const trigger = _triggerOf(ev, logged);
   const coins = rebalanceCoinsFromLedger(ledger.entries, {
     newTokenId: ev.newTokenId,
     token0: ctx.token0,
@@ -180,20 +252,20 @@ async function _finishOne(ev, ctx) {
   });
   if (coins === null) {
     ctx.onNoMint?.(ev);
-    return withFinishedFigures(ev, { trigger: _triggerOf(ev, logged) });
+    return withFinishedFigures(ev, { trigger });
+  }
+  const nft = _oldNftCoins(ev, ctx);
+  if (nft === undefined) return null;
+  if (nft === null) {
+    ctx.onNoCoinsOut?.(ev);
+    return withFinishedFigures(ev, { ...coins, trigger });
   }
   const prices = await _pricesFor(ev, logged, ctx);
-  const impermanentLossGainPct = rebalanceIlPct(
-    coins.beforeRebalance,
-    coins.afterRebalance,
-    prices?.price0,
-    prices?.price1,
-    coins.leftBetweenTries,
-  );
   return withFinishedFigures(ev, {
     ...coins,
-    historical: { impermanentLossGainPct },
-    trigger: _triggerOf(ev, logged),
+    ...nft,
+    historical: _historical(coins, nft, prices),
+    trigger,
   });
 }
 
@@ -210,12 +282,21 @@ async function _finishOne(ev, ctx) {
  *   position's LP Position Accounting Ledger, or null when it has none
  *   yet.
  * @param {Map} ctx.logged  From `loggedRebalanceFigures`.
+ * @param {(tokenId: string) => ({raw0: string, raw1: string}|null|undefined)}
+ *   ctx.drainedOf  The coins a closed NFT's liquidity gave back, as its
+ *   period in the epoch cache keeps them: undefined while there is no
+ *   period for it, null when its period does not hold them.
+ * @param {(tokenId: string) => Array<{raw0: string, raw1: string}>}
+ *   ctx.paidElsewhereInto  The additions to an NFT another wallet paid
+ *   for, as the Lifetime results keep them.
  * @param {(ev: object) => Promise<{price0: number, price1: number}>}
  *   ctx.historicalPrices  The two coins' prices at an event's mint.
  * @param {Function} [ctx.getConfig]  The position's settings, for the
  *   price overrides.
  * @param {Function} [ctx.onNoMint]  Told of each event whose mint the
  *   ledger, built past it, does not hold.
+ * @param {Function} [ctx.onNoCoinsOut]  Told of each event whose old
+ *   NFT's period does not hold the coins its liquidity gave back.
  * @param {Function} [ctx.onFinishFailure]  Told of each event a failure
  *   left due, such as a price lookup that threw.
  * @returns {Promise<Map<string, object>>}  Finished records by

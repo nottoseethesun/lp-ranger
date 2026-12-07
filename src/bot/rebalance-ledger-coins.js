@@ -8,7 +8,10 @@
  * the position's LP Position Accounting Ledger
  * (src/lib/lp-position-accounting-ledger-schema.js): the position's own
  * coins in the wallet before the rebalance's swaps, the same coins after
- * them, and what left in between.
+ * them, and what left in between; and every coin the position's own
+ * transactions put into the old NFT (`coinsIntoNft`). With the coins the
+ * old NFT's liquidity gave back, they make up what the rebalance
+ * crystallized (`crystallizedIl`, src/lib/coin-value.js).
  *
  * A rebalance empties its NFT, swaps, and mints a new one. It does not
  * always do so in one go. An attempt can stop after its swap, and the
@@ -42,8 +45,8 @@
  * own coins as the last swap ended; and `leftBetweenTries`, the own coins
  * that left between the first swap and the last. The value after, less
  * the value before with what left taken off it, is what the swaps did,
- * at any one set of prices (`rebalanceIlPct`, src/lib/coin-value.js). A
- * rebalance with no swap answers the same coins before and after.
+ * at any one set of prices. A rebalance with no swap answers the same
+ * coins before and after.
  *
  * Amounts are whole numbers of a coin's smallest unit until the answer,
  * as BigInt. Pure: no files, no chain, no logging.
@@ -194,6 +197,27 @@ const _APPLY = Object.freeze({
 });
 
 /**
+ * Every coin the position's own transactions put into one NFT: its mint
+ * and each addition after it, as the ledger records them
+ * (`intoPosition`). An addition another wallet paid for, such as the
+ * mint of an NFT sent here, is in no ledger; the Lifetime results keep
+ * those (src/bot/lifetime-hodl.js).
+ *
+ * @param {object[]} entries  The ledger's entries.
+ * @param {string|number} tokenId  The NFT.
+ * @param {object} o  The position's two coins, `token0` and `token1`.
+ * @returns {bigint[]}  Each coin's amount, in its smallest unit.
+ * @throws {Error} When an entry is in a coin that is neither of the two.
+ */
+function coinsIntoNft(entries, tokenId, o) {
+  const into = _none();
+  for (const e of entries)
+    if (e.kind === "intoPosition" && String(e.tokenId) === String(tokenId))
+      into[coinSide(e, o)] += BigInt(e.amount);
+  return into;
+}
+
+/**
  * The coins a Rebalance entry's figures compare, from its position's
  * ledger.
  *
@@ -245,4 +269,4 @@ function rebalanceCoinsFromLedger(entries, o) {
   };
 }
 
-module.exports = { rebalanceCoinsFromLedger };
+module.exports = { rebalanceCoinsFromLedger, coinsIntoNft };

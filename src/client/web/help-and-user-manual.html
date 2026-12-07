@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>LP Ranger User Manual</title>
   <link rel="icon" type="image/png" href="images/favicon.png">
-  <link rel="stylesheet" href="/css/style.css?v=1796603553655">
-  <link rel="stylesheet" href="/css/9mm-pos-mgr.css?v=1796603553655">
-  <link rel="stylesheet" href="/css/fonts.css?v=1796603553655">
-  <link rel="stylesheet" href="/css/help.css?v=1796603553655">
-  <script src="/dist/manual-figures.js?v=1796603553655" defer></script>
+  <link rel="stylesheet" href="/css/style.css?v=1796617574621">
+  <link rel="stylesheet" href="/css/9mm-pos-mgr.css?v=1796617574621">
+  <link rel="stylesheet" href="/css/fonts.css?v=1796617574621">
+  <link rel="stylesheet" href="/css/help.css?v=1796617574621">
+  <script src="/dist/manual-figures.js?v=1796617574621" defer></script>
 </head>
 <body>
   <h1>LP Ranger User Manual</h1>
@@ -183,7 +183,9 @@
   </ul>
 
   <h3 id="activity-log-figures">Figures under Rebalance and Compound entries</h3>
-  <p>Under its date, each Rebalance and Compound entry shows a figure twice, as Current and Historical, explained below. For a Rebalance it is the <strong>Impermanent Loss/Gain</strong> of the rebalance&rsquo;s swaps, labeled <em>Impermanent Loss (-)/Gain (+)</em>: what the position&rsquo;s own coins were worth after its swaps against the same coins before them, as a share of the position it left, to one decimal place. Its sign says which: a minus sign means a loss and a plus sign a gain, and a figure that rounds to zero has no sign. A rebalance can take more than one try: one try empties the position, swaps and stops before its mint, and a later one, LP Ranger&rsquo;s or your own by hand, swaps again and mints. The figure counts every try&rsquo;s swaps. It counts the position&rsquo;s own coins only. A deposit waiting in the wallet is no part of it, and neither are the coins of another position that holds one of the same two coins, even when the mint uses them. For a Compound it is the <strong>Percent Gain for Position</strong>: the fees it collected, as a share of the position right after it. That share is often well under 1%, so it shows to three decimal places. Coins you deposit are never counted as a gain: a rebalance&rsquo;s figure leaves out a deposit its swaps or its mint used, and a compound counts only the fees it collected.</p>
+  <p>Under its date, each Rebalance and Compound entry shows a figure twice, as Current and Historical, explained below. Each figure is a percent and a dollar amount, such as <em>-7.5%/-$71.20</em>. The percent shows to one decimal place, and the dollars say how much a small percent is.</p>
+  <p>For a Rebalance the figure is the <strong>Impermanent Loss/Gain</strong> the rebalance locked in, labeled <em>Impermanent Loss (-)/Gain (+)</em>. While a position is open and the price moves inside its range, the position sells the coin that rises and buys the one that falls, so its mix of coins shifts. A rebalance empties the position and swaps its coins into the new position&rsquo;s mix, so that shift can no longer reverse. The figure compares the coins the new NFT is minted with against the coins the old NFT was minted with, both at the same prices, and the percent is of what the old NFT was minted with. The old NFT&rsquo;s fees, compounded or collected, are left out, since they are earnings, and so are coins put in or taken out. Its sign says which: a minus sign means a loss and a plus sign a gain, on both parts, and a part that rounds to zero has no sign. A rebalance can take more than one try: one try empties the position, swaps and stops before its mint, and a later one, LP Ranger&rsquo;s or your own by hand, swaps again and mints. The figure counts every try&rsquo;s swaps. It counts the position&rsquo;s own coins only. A deposit waiting in the wallet is no part of it, and neither are the coins of another position that holds one of the same two coins, even when the mint uses them. Added up, the Current dollars of a position&rsquo;s rebalances, with the <strong>Impermanent Loss/Gain</strong> in its Current LP Position panel, come to the <strong>Impermanent Loss/Gain</strong> in its Lifetime panel, give or take rounding. That holds while the log shows every one of the position&rsquo;s rebalances with its figures.</p>
+  <p>For a Compound the figure is its <strong>Gain/Loss for Position</strong>: the fees it collected, as a share of the position right after it, and their dollars. Coins you deposit are never counted as a gain: a rebalance&rsquo;s figure leaves out a deposit its swaps or its mint used, and a compound counts only the fees it collected.</p>
 
   <!-- HELP:activityLogPrices:START -->
   <!-- Generated from src/lib/shared-help-content.json by
@@ -194,7 +196,7 @@
   <!-- HELP:activityLogPrices:END -->
 
   <h3 id="activity-log-missing-figures">Missing figures</h3>
-  <p>A dash means LP Ranger does not have the figure. A new rebalance&rsquo;s two figures fill in once the scan that follows it finishes. They fill in at a later scan of this position instead when that scan could not read the wallet&rsquo;s coin moves up to the rebalance: a read from the blockchain failed, another position rebalanced while it ran, or a position you have just started managing has not finished its first scan. A figure the blockchain or the price services could not supply stays a dash.</p>
+  <p>A dash means LP Ranger does not have the figure. A figure shows only when both its percent and its dollars are known. A new rebalance&rsquo;s two figures fill in once the scan that follows it finishes. They fill in at a later scan of this position instead when that scan could not read the wallet&rsquo;s coin moves up to the rebalance or the old NFT&rsquo;s history: a read from the blockchain failed, another position rebalanced while it ran, or a position you have just started managing has not finished its first scan. A figure the blockchain or the price services could not supply stays a dash.</p>
   <p>An entry whose record holds no figures reads <em>Figures: Not Recorded</em>. Two Settings buttons work its figures out from the blockchain: <a href="#reload-current-position">Reload Current Position</a> for every Rebalance and Compound entry, and <a href="#re-scan-prices">Re-scan Prices</a> for the Compound entries only. Each entry shows its figures once the scan finishes. Each button works on the position on screen only, so another position&rsquo;s entries keep <em>Figures: Not Recorded</em> until you bring that position on screen and run one there. <a href="#rescan-or-reload">Re-scan Prices or Reload Current Position?</a> compares the two.</p>
 
   <h2 id="fund-tracking">Fund Tracking</h2>

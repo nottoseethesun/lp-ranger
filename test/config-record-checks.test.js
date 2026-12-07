@@ -76,7 +76,7 @@ const AS_WRITTEN = {
       amount1WalletBefore: "0",
       // The Activity Log figures (src/bot/compound-activity-figures.js).
       feesCollected: { amount0: 0.5, amount1: 0.25 },
-      historical: { percentGainForPosition: 0.01 },
+      historical: { percentGainForPosition: 0.01, feesUsd: 0.04 },
     },
     {
       timestamp: null,
@@ -97,7 +97,7 @@ const AS_WRITTEN = {
       usdValue: 0.5,
       trigger: "unknown",
       feesCollected: null,
-      historical: { percentGainForPosition: null },
+      historical: { percentGainForPosition: null, feesUsd: null },
     },
   ],
   compoundedAmount0: 12.5,
@@ -130,6 +130,13 @@ describe("the records the bot keeps", () => {
       mintTimestamp: "2026-01-02T00:00:00.000Z",
     };
     assert.deepEqual(problemsWith({ hodlBaseline: older }), []);
+    // A compound written before records held the fees' dollars.
+    const compound = AS_WRITTEN.compoundHistory[0];
+    const withoutDollars = {
+      ...compound,
+      historical: { percentGainForPosition: 0.01 },
+    };
+    assert.deepEqual(problemsWith({ compoundHistory: [withoutDollars] }), []);
   });
 
   it("hold no Wallet Residual and no Total Lifetime Deposit: the position's ledger gives them at each poll", () => {
@@ -179,6 +186,16 @@ describe("a record of the wrong kind", () => {
       "compoundHistory",
       [{ ...compound, historical: {} }],
       /compoundHistory\[0\]\.historical\.percentGainForPosition is missing/,
+    );
+    refused(
+      "compoundHistory",
+      [
+        {
+          ...compound,
+          historical: { percentGainForPosition: 0.01, feesUsd: "0.04" },
+        },
+      ],
+      /compoundHistory\[0\]\.historical\.feesUsd must be a number of dollars, at least 0/,
     );
     refused(
       "compoundHistory",

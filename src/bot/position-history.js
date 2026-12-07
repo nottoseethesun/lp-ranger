@@ -28,7 +28,7 @@ const {
 } = require("./position-history-scan-helpers");
 const { nftScanFromBlock } = require("./nft-mint-blocks");
 const { supplementMintFromChain } = require("./position-history-mint");
-const { lifetimeFeeAmounts } = require("./compounder");
+const { lifetimeFeeAmounts, drainedAmounts } = require("./compounder");
 const { cacheKey } = require("../lib/cache-store");
 const { isTokenDecimals } = require("./pool-state-validate");
 const { formatToken } = require("./price-source-cascade");
@@ -328,8 +328,9 @@ function _needsExitFromChain(result, refresh) {
 
 /**
  * Extract token amounts from chain and compute USD values: the entry
- * from the mint TX receipt, the exit value and lifetime fees from the
- * NFT's Collect/DecreaseLiquidity history, and gas from the receipts.
+ * from the mint TX receipt, the exit value, lifetime fees and the coins
+ * its liquidity gave back (`drainedRaw`) from the NFT's
+ * Collect/DecreaseLiquidity history, and gas from the receipts.
  * Requires txHashes and token prices to already be populated in the result.
  *
  * @param {object} result   History result to supplement in-place.
@@ -385,10 +386,23 @@ async function _supplementAmountsFromChain(
       const ctx = { tokenId, dec0, dec1, scan };
       if (needExit) _supplementExitFromChain(result, ctx);
       if (needFees) _supplementFeesFromChain(result, ctx);
+      result.drainedRaw = _drainedRaw(scan);
     }
   }
   if (!result.gasCostWei)
     await _supplementGasFromChain(result, mintGasWei, prov);
+}
+
+/**
+ * Every coin the NFT's liquidity gave back, in each token's smallest unit
+ * and written in digits: its DecreaseLiquidity events summed, with no
+ * fees in them. The NFT's closed period keeps it (`drained`,
+ * src/bot/epoch-reconstructor.js), and its rebalance's Activity Log
+ * figures take it from there (src/bot/rebalance-activity-figures.js).
+ */
+function _drainedRaw(scan) {
+  const { drained0, drained1 } = drainedAmounts(scan.dlEvents);
+  return { raw0: drained0.toString(), raw1: drained1.toString() };
 }
 
 /** Exit value from the NFT's final Collect, valued at close prices. */
@@ -654,6 +668,7 @@ async function getPositionHistory(tokenId, opts = {}) {
     entryAmount0: null,
     entryAmount1: null,
     feesEarnedUsd: null,
+    drainedRaw: null,
     gasCostWei: null,
     mintTxHash: null,
     closeTxHash: null,
