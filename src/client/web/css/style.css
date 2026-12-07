@@ -47,6 +47,17 @@
      tuning it retunes all three at once. */
   --second-background-translucency:60%;
   --second-background-opacity:calc(100% - var(--second-background-translucency));
+
+  /* Scrollbars, in the electric blue of the buttons and controls: a
+     darker shade of --accent at rest, and --accent itself on hover or
+     while dragged. The darker shade is --accent mixed toward the page
+     background, with enough --accent kept for 3:1 contrast or more
+     against whatever the thumb is seen on through the transparent track.
+     The lightest of those is a panel with the densest part of a drifting
+     cloud behind it. Derived from --accent and --bg, so retuning them
+     retunes it. */
+  --scrollbar-thumb:color-mix(in srgb, var(--accent) 55%, var(--bg));
+  --scrollbar-thumb-active:var(--accent);
 }
 
 *{
@@ -2466,14 +2477,31 @@ tbody tr.live-row{background:rgb(0 229 255 / 2%);}
   cursor:not-allowed;
 }
 
+/* Every scrollbar in the app, in the colors set in :root. Chromium (Brave
+   and Chrome) and Safari style it by these pseudo-elements, which give
+   the thumb a hover and an active state. Chromium ignores them on a box
+   whose scrollbar-color or scrollbar-width is set, and scrollbar-color
+   is inherited, so neither is set where they are understood:
+   scrollbar-color is set only for Firefox, below. */
 ::-webkit-scrollbar{
   width:6px;
   height:6px;
 }::-webkit-scrollbar-track{background:transparent;}
 
 ::-webkit-scrollbar-thumb{
-  background:var(--border);
+  background:var(--scrollbar-thumb);
   border-radius:3px;
+}
+
+::-webkit-scrollbar-thumb:hover,
+::-webkit-scrollbar-thumb:active{
+  background:var(--scrollbar-thumb-active);
+}
+
+/* Firefox, which knows only the standard property. It has no state for a
+   thumb under the pointer, so there the thumb keeps the darker shade. */
+@supports not selector(::-webkit-scrollbar){
+  *{scrollbar-color:var(--scrollbar-thumb) transparent;}
 }
 
 /* ── DISCLAIMER MODAL ── */
