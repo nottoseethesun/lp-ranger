@@ -278,6 +278,17 @@ describe("a history already read with the rest of its chain", () => {
     assert.equal(_ctx.result.feesEarnedUsd, 3);
   });
 
+  it("supplies the coins the NFT's liquidity gave back, with no fees in them, in each coin's smallest unit", async () => {
+    await _run({
+      withClose: true,
+      extraOpts: { collectAndDrain: chainRead },
+    });
+    assert.deepEqual(_ctx.result.drainedRaw, {
+      raw0: String(6n * E18),
+      raw1: String(3n * E18),
+    });
+  });
+
   it("is not replaced by a scan when the chain read was unusable", async () => {
     /*-
      *  null says the chain read could not be trusted. The NFT's figures
@@ -290,6 +301,7 @@ describe("a history already read with the rest of its chain", () => {
     assert.deepEqual(calls, []);
     assert.equal(_ctx.result.exitValueUsd, null);
     assert.equal(_ctx.result.feesEarnedUsd, null);
+    assert.equal(_ctx.result.drainedRaw, null);
   });
 });
 

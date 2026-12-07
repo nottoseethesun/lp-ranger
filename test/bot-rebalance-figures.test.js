@@ -63,11 +63,15 @@ const {
 
 const WALLET = "0x1111111111111111111111111111111111111111";
 const MINT = 201;
-const IL_PCT = ((995 - 1000) / 995) * 100;
+/*- NFT 101 was minted with 1,000 of WPLS and gave back the same: the
+ *  swap's $5, -0.5% of the $1,000 minted. */
+const IL_PCT = -0.5;
+const IL_USD = -5;
 
 /** What the stand-ins were asked, and what they answer. */
-const calls = { hodlKeys: [], cacheWrites: [], prices: [] };
+const calls = { hodlKeys: [], epochKeys: [], cacheWrites: [], prices: [] };
 let lifetimeHodl = null;
+let epochs = null;
 let cacheWriteError = null;
 let priceError = null;
 
@@ -78,6 +82,10 @@ Module.prototype.require = function (id) {
       getCachedLifetimeHodl: (key) => {
         calls.hodlKeys.push(key);
         return lifetimeHodl;
+      },
+      getCachedEpochs: (key) => {
+        calls.epochKeys.push(key);
+        return epochs;
       },
     };
   if (id === "./pool-scanner")
@@ -129,6 +137,20 @@ const POSITION = Object.freeze({
 const WHOLE_WPLS = 10n ** 18n;
 const WHOLE_HEX = 10n ** 8n;
 
+/**
+ * The pool's closed periods in the epoch cache: NFT 101's, which gave
+ * back the 1,000 of WPLS it was minted with.
+ */
+const periods = () => ({
+  closedEpochs: [
+    {
+      tokenId: "101",
+      drained: { raw0: String(1000n * WHOLE_WPLS), raw1: "0" },
+    },
+  ],
+  liveEpoch: null,
+});
+
 /** A's ledger for the fixture rebalance, built to a block. */
 const ledger = (lastBlock = MINT) => ({
   schemaVersion: LEDGER_SCHEMA_VERSION,
@@ -137,6 +159,7 @@ const ledger = (lastBlock = MINT) => ({
   entries: run({
     positions: [A, B],
     transactions: [
+      mint(50, "101", [[WPLS, 1000n * WHOLE_WPLS]]),
       removal(100, "101", [[WPLS, 1000n * WHOLE_WPLS]]),
       swap(200, [WPLS, 500n * WHOLE_WPLS], [HEX, 495n * WHOLE_HEX]),
       mint(MINT, "102", [
@@ -191,9 +214,11 @@ describe("finishPassRebalanceFigures", () => {
 
   beforeEach(() => {
     calls.hodlKeys.length = 0;
+    calls.epochKeys.length = 0;
     calls.cacheWrites.length = 0;
     calls.prices.length = 0;
     lifetimeHodl = { poolAddress: "0xFROMCACHE" };
+    epochs = periods();
     cacheWriteError = null;
     priceError = null;
     for (const id of ["101", "102"])
@@ -221,11 +246,16 @@ describe("finishPassRebalanceFigures", () => {
     await finishPassRebalanceFigures(o);
 
     const done = events[0];
+    assert.deepEqual(done.oldNftCoinsIn, { amount0: 1000, amount1: 0 });
+    assert.deepEqual(done.oldNftCoinsOut, { amount0: 1000, amount1: 0 });
     assert.deepEqual(done.beforeRebalance, { amount0: 1000, amount1: 0 });
     assert.deepEqual(done.afterRebalance, { amount0: 500, amount1: 495 });
     assert.equal(done.leftBetweenTries, null);
     assert.ok(Math.abs(done.historical.impermanentLossGainPct - IL_PCT) < 1e-9);
+    assert.ok(Math.abs(done.historical.impermanentLossGainUsd - IL_USD) < 1e-9);
     assert.equal("figuresDue" in done, false);
+    // The old NFT's period, from the pool's epoch cache.
+    assert.deepEqual(calls.epochKeys, [{ pool: "the pool's epoch key" }]);
     // The pool's event cache, by the event's transaction.
     assert.equal(calls.cacheWrites.length, 1);
     assert.equal(calls.cacheWrites[0].wallet, WALLET);
@@ -236,9 +266,10 @@ describe("finishPassRebalanceFigures", () => {
       logged.some(
         (l) =>
           l.includes("WPLS/HEX NFT #101 → #102") &&
-          l.includes("finished from the position's ledger") &&
+          l.includes("Activity Log figures finished") &&
+          l.includes('old NFT\'s coins in {"amount0":1000,"amount1":0}') &&
           l.includes("left between tries none") &&
-          l.includes("Historical -0.5025%"),
+          l.includes("Historical -0.5000% ($-5.00)"),
       ),
       logged.join("\n"),
     );
@@ -259,10 +290,93 @@ describe("finishPassRebalanceFigures", () => {
     lifetimeHodl = null;
     await finishPassRebalanceFigures(passOpts([due()]));
     assert.equal(calls.prices[1][0], "0xFROMPOLL");
-    // With no epoch key, the cache is not asked at all.
-    await finishPassRebalanceFigures(passOpts([due()], { epochKey: null }));
+    /*-
+     *  With no epoch key, the cache is not asked at all, so the old NFT
+     *  has no period to give its coins out, and the event waits for one.
+     */
+    const waiting = [due()];
+    await finishPassRebalanceFigures(passOpts(waiting, { epochKey: null }));
     assert.equal(calls.hodlKeys.length, 2);
-    assert.equal(calls.prices[2][0], "0xFROMPOLL");
+    assert.equal(calls.epochKeys.length, 2);
+    assert.equal(calls.prices.length, 2);
+    assert.equal(waiting[0].figuresDue, true);
+  });
+
+  it("leaves the events due, and says why, while the epoch cache holds no closed period for their old NFT", async () => {
+    writeLedger(keyOf("102"), ledger());
+    epochs = { closedEpochs: [], liveEpoch: null };
+    const events = [due()];
+    const o = passOpts(events);
+    await finishPassRebalanceFigures(o);
+    assert.equal(events[0].figuresDue, true);
+    assert.deepEqual(calls.cacheWrites, []);
+    assert.deepEqual(o.published, []);
+    assert.ok(
+      logged.some((l) =>
+        l.includes(
+          "1 Rebalance entry still waits for Activity Log figures: the epoch cache holds no closed period for its old NFT yet. The next scan pass tries again.",
+        ),
+      ),
+      logged.join("\n"),
+    );
+    // Once the epoch rebuild has built it, the event is finished.
+    epochs = periods();
+    await finishPassRebalanceFigures(o);
+    assert.equal("figuresDue" in events[0], false);
+  });
+
+  it("takes the coins another wallet paid into the old NFT from the Lifetime results, the mint of an NFT sent here among them, and none paid into another NFT", async () => {
+    // NFT 101 was minted in another wallet: its mint is in no ledger.
+    writeLedger(keyOf("102"), {
+      ...ledger(),
+      entries: run({
+        positions: [A, B],
+        transactions: [
+          removal(100, "101", [[WPLS, 1000n * WHOLE_WPLS]]),
+          swap(200, [WPLS, 500n * WHOLE_WPLS], [HEX, 495n * WHOLE_HEX]),
+          mint(MINT, "102", [
+            [WPLS, 500n * WHOLE_WPLS],
+            [HEX, 495n * WHOLE_HEX],
+          ]),
+        ],
+      }).entries[A.key],
+    });
+    const raw = (n) => String(n * WHOLE_WPLS);
+    lifetimeHodl = {
+      poolAddress: "0xFROMCACHE",
+      deposits: [
+        { tokenId: "101", raw0: raw(1000n), raw1: "0", mint: true },
+        { tokenId: "88", raw0: raw(7n), raw1: "0" },
+      ],
+    };
+    const events = [due()];
+    await finishPassRebalanceFigures(passOpts(events));
+    assert.deepEqual(events[0].oldNftCoinsIn, { amount0: 1000, amount1: 0 });
+    assert.ok(
+      Math.abs(events[0].historical.impermanentLossGainUsd - IL_USD) < 1e-9,
+    );
+  });
+
+  it("finishes with unknown figures, and says why, when the old NFT's period does not hold the coins its liquidity gave back", async () => {
+    writeLedger(keyOf("102"), ledger());
+    epochs = { closedEpochs: [{ tokenId: "101" }], liveEpoch: null };
+    const events = [due()];
+    await finishPassRebalanceFigures(passOpts(events));
+    assert.deepEqual(events[0].historical, {
+      impermanentLossGainPct: null,
+      impermanentLossGainUsd: null,
+    });
+    assert.equal("figuresDue" in events[0], false);
+    assert.ok(
+      logged.some(
+        (l) =>
+          l.includes("WPLS/HEX NFT #101 → #102") &&
+          l.includes(
+            "the epoch cache's period for NFT #101 does not hold the coins its liquidity gave back, so the rebalance's Activity Log figures stay unknown; Reload Current Position works them out",
+          ),
+      ),
+      logged.join("\n"),
+    );
   });
 
   it("takes the prices and what started it from this install's rebalance log", async () => {
@@ -273,11 +387,12 @@ describe("finishPassRebalanceFigures", () => {
     );
     assert.deepEqual(calls.prices, []);
     assert.equal(events[0].trigger, "manual");
+    // $2 and $3: the $2,000 minted became $2,485.
     assert.ok(
-      Math.abs(
-        events[0].historical.impermanentLossGainPct -
-          ((2485 - 2000) / 2485) * 100,
-      ) < 1e-9,
+      Math.abs(events[0].historical.impermanentLossGainPct - 24.25) < 1e-9,
+    );
+    assert.ok(
+      Math.abs(events[0].historical.impermanentLossGainUsd - 485) < 1e-9,
     );
   });
 
@@ -301,10 +416,7 @@ describe("finishPassRebalanceFigures", () => {
     );
     assert.deepEqual(calls.prices, []);
     assert.ok(
-      Math.abs(
-        events[0].historical.impermanentLossGainPct -
-          ((2485 - 2000) / 2485) * 100,
-      ) < 1e-9,
+      Math.abs(events[0].historical.impermanentLossGainPct - 24.25) < 1e-9,
     );
   });
 
@@ -382,7 +494,10 @@ describe("finishPassRebalanceFigures", () => {
     const o = passOpts(events);
     await finishPassRebalanceFigures(o);
     assert.equal(events[0].beforeRebalance, null);
-    assert.deepEqual(events[0].historical, { impermanentLossGainPct: null });
+    assert.deepEqual(events[0].historical, {
+      impermanentLossGainPct: null,
+      impermanentLossGainUsd: null,
+    });
     assert.equal("figuresDue" in events[0], false);
     assert.equal(o.published.length, 1);
     assert.ok(

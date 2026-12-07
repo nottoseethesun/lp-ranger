@@ -635,6 +635,22 @@ function lifetimeFeeAmounts(collectEvents, dlEvents) {
   };
 }
 
+/**
+ * Every coin an NFT's liquidity gave back over its whole life, as raw
+ * token amounts: `Σ(DecreaseLiquidity)` over the removals that took
+ * liquidity out, the drained principal `lifetimeFeeAmounts` subtracts.
+ * No fees are in it, since fees leave an NFT by Collect alone. A closed
+ * NFT's period keeps it, for its rebalance's Activity Log figures
+ * (`crystallizedIl`, src/lib/coin-value.js).
+ *
+ * @param {Array<{amount0: bigint, amount1: bigint, liquidity: bigint}>} dlEvents
+ * @returns {{drained0: bigint, drained1: bigint}}
+ */
+function drainedAmounts(dlEvents) {
+  const d = _sumAmounts(dlEvents, true);
+  return { drained0: d.s0, drained1: d.s1 };
+}
+
 /** Log compound classification summary for a single NFT. */
 function _logCompoundSummary(opts, parts) {
   const {
@@ -827,6 +843,7 @@ module.exports = {
   scanNftEvents,
   classifyCompounds,
   lifetimeFeeAmounts,
+  drainedAmounts,
   _filterRebalances,
   _fetchCompoundGas,
 };

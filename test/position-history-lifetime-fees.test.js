@@ -23,7 +23,7 @@ const assert = require("node:assert/strict");
 const ethers = require("ethers");
 
 const { PM_ABI } = require("../src/bot/pm-abi");
-const { lifetimeFeeAmounts } = require("../src/bot/compounder");
+const { lifetimeFeeAmounts, drainedAmounts } = require("../src/bot/compounder");
 const {
   scanCollectAndDrain,
 } = require("../src/bot/position-history-scan-helpers");
@@ -118,6 +118,27 @@ describe("lifetimeFeeAmounts — the formula", () => {
       fees0: 0n,
       fees1: 0n,
     });
+  });
+});
+
+describe("drainedAmounts — every coin the liquidity gave back", () => {
+  it("sums each DecreaseLiquidity that took liquidity out, the drained principal the fee figure subtracts", () => {
+    /*- The case above: the drain released 130, and a second removal
+     *  earlier took out 4 of token1. */
+    const dl = [
+      { liquidity: 2n, amount0: 0n, amount1: 4n },
+      { liquidity: 9n, amount0: 130n, amount1: 0n },
+    ];
+    assert.deepEqual(drainedAmounts(dl), { drained0: 130n, drained1: 4n });
+  });
+
+  it("ignores a zero-liquidity DecreaseLiquidity poke, as the fee figure does", () => {
+    const dl = [{ liquidity: 0n, amount0: 7n, amount1: 9n }];
+    assert.deepEqual(drainedAmounts(dl), { drained0: 0n, drained1: 0n });
+  });
+
+  it("is nothing for an NFT never drained", () => {
+    assert.deepEqual(drainedAmounts([]), { drained0: 0n, drained1: 0n });
   });
 });
 
@@ -235,6 +256,22 @@ describe("epoch assembly — where the corrected fee lands", () => {
     const ep = _assembleEpoch({ ...history, feesEarnedUsd: 35 }, 0);
     assert.equal(ep.fees, 35);
     assert.equal(ep.feePnl, 35);
+  });
+
+  it("keeps its NFT, and the coins its liquidity gave back, for its rebalance's Activity Log figures", () => {
+    const drained = { raw0: "130", raw1: "0" };
+    const ep = _assembleEpoch(
+      { ...history, tokenId: 164418n, feesEarnedUsd: 35, drainedRaw: drained },
+      0,
+    );
+    assert.equal(ep.tokenId, "164418");
+    assert.deepEqual(ep.drained, drained);
+    // A history whose Collect/DecreaseLiquidity was not read keeps none.
+    const unread = _assembleEpoch(
+      { ...history, tokenId: "7", feesEarnedUsd: 35 },
+      0,
+    );
+    assert.equal(unread.drained, null);
   });
 
   it("takes the fee back out of Price P&L", () => {

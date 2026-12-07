@@ -103,6 +103,12 @@ function _assembleEpoch(h, index) {
   const gas = h.gasCostUsd;
   return {
     id: index + 1,
+    /*- The NFT, and the coins its liquidity gave back, in each token's
+     *  smallest unit (null when its Collect/DecreaseLiquidity history was
+     *  not read): its rebalance's Activity Log figures take them from
+     *  here (src/bot/bot-rebalance-figures.js). */
+    tokenId: String(h.tokenId),
+    drained: h.drainedRaw ?? null,
     color: EPOCH_COLORS[index % EPOCH_COLORS.length],
     missingPrice: !h.entryValueUsd || !h.exitValueUsd,
     entryValue,

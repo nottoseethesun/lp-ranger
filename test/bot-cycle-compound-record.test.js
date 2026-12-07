@@ -118,6 +118,8 @@ describe("recordCompound", () => {
       Math.abs(entry.historical.percentGainForPosition - 12.5) < 1e-9,
       JSON.stringify(entry.historical),
     );
+    // The fees' dollars at the compound's prices: 10 at $2 and 20 at $1.
+    assert.strictEqual(entry.historical.feesUsd, 40);
     assert.strictEqual(entry.trigger, "auto");
     /*-
      *  The prices its $usd amount was worked out at stay on the record,
@@ -129,7 +131,10 @@ describe("recordCompound", () => {
     // A liquidity it cannot read still records the compound, figure unknown.
     const unread = await record("not a number");
     assert.strictEqual(unread.txHash, "0xhash");
-    assert.deepStrictEqual(unread.historical, { percentGainForPosition: null });
+    assert.deepStrictEqual(unread.historical, {
+      percentGainForPosition: null,
+      feesUsd: 40,
+    });
   });
 
   it("drops this NFT's cached Current-panel figures so the next poll rescans", async () => {

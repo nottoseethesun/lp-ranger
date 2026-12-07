@@ -5,19 +5,23 @@
  * Activity Log, and the one record of which of those entries the log
  * already shows.
  *
- * An entry's figures come from the record the server keeps for it. A
- * Rebalance entry's event record holds the pool's coins before the
- * rebalance's swaps and after them, and the impermanent loss or gain they
- * left at the moment it happened; a Compound entry's record holds the fee
- * coins it collected, and their share of the position at that moment.
- * The stored percent shows as Historical. Current is the same figure at
+ * An entry's figures come from the record the server keeps for it, each
+ * a percent and a dollar amount, written "0.5%/$3.81". A Rebalance
+ * entry's event record holds the impermanent loss or gain the rebalance
+ * crystallized, at its own prices, with the coins it is worked out from:
+ * those that went into the old NFT and those its liquidity gave back, and
+ * the position's own coins before the rebalance's swaps and after them.
+ * A Compound entry's record holds the fee coins it collected, their share
+ * of the position at that moment, and the prices of that moment. The
+ * stored figure shows as Historical. Current is the same figure at
  * today's prices, worked out here from the stored coins with the bot's
  * own formulas (src/lib/coin-value.js, bundled in), using the prices the
  * server sends for the position (`pnlSnapshot.ilInputs`, the operator's
- * price overrides already applied). A Rebalance's percents show to one
- * decimal place with their sign, "-" for a loss and "+" for a gain, a
- * Compound's to three decimal places, and a figure that rounds to zero
- * shows no sign (`PCT_FORMAT`).
+ * price overrides already applied). Percents show to one decimal place,
+ * leaving room for the dollars. A Rebalance's figure carries its sign on
+ * both parts, "-" for a loss and "+" for a gain, and a part that rounds
+ * to zero shows no sign (`FIGURE_FORMAT`). A figure shows only when both
+ * its parts are known, and a dash otherwise.
  *
  * An entry whose record holds none of these figures shows "Figures: Not
  * Recorded" until a scan gives its record figures: a rebuild of the
@@ -49,7 +53,13 @@
  * entry when it is cleared.
  */
 
-import { rebalanceIlPct, shareOfValuePct } from "../../../lib/coin-value.js";
+import {
+  crystallizedIl,
+  shareOfValuePct,
+  coinsToUsd,
+  isCoinPair,
+  isPositiveNumber,
+} from "../../../lib/coin-value.js";
 import { isPlainObject } from "../../../lib/plain-object.js";
 
 /**
@@ -58,7 +68,7 @@ import { isPlainObject } from "../../../lib/plain-object.js";
  */
 const LABELS = Object.freeze({
   rebalance: "Impermanent Loss (-)/Gain (+):",
-  compound: "Percent Gain for Position:",
+  compound: "Gain/Loss for Position:",
 });
 
 /** What a figure that is not known shows. */
@@ -74,16 +84,19 @@ const DASH = "—";
 const _entries = new Map();
 
 /**
- * How each kind of entry's percents show: their decimal places, and
- * whether a gain carries a plus sign. A Rebalance's figure is a loss or
- * a gain, so it shows one decimal and its sign either way. The fees one
- * compound collects are always a gain, and often well under 1% of the
- * position, which fewer places would show as 0%.
+ * How each kind of entry's figures show: the percent's decimal places,
+ * and whether a gain carries a plus sign. One decimal leaves room for the
+ * dollars beside it, which say how much a figure under 0.1% is. A
+ * Rebalance's figure is a loss or a gain, so it shows its sign either
+ * way. The fees one compound collects are always a gain.
  */
-const PCT_FORMAT = Object.freeze({
+const FIGURE_FORMAT = Object.freeze({
   rebalance: Object.freeze({ decimals: 1, signed: true }),
-  compound: Object.freeze({ decimals: 3, signed: false }),
+  compound: Object.freeze({ decimals: 1, signed: false }),
 });
+
+/** Whether `n` is a finite number. */
+const _isFinite = (n) => typeof n === "number" && Number.isFinite(n);
 
 /**
  * A percent as the log shows it: to the given decimal places, a minus
@@ -91,17 +104,54 @@ const PCT_FORMAT = Object.freeze({
  * figure that rounds to zero, which is neither; a dash when it is not
  * known.
  * @param {*} pct  The percent.
- * @param {number} decimals  Decimal places: 1 for a Rebalance, 3 for a
- *   Compound.
+ * @param {number} decimals  Decimal places.
  * @param {boolean} [signed]  Whether a gain shows a plus sign, as a
  *   Rebalance's does.
  * @returns {string}
  */
 export function fmtPct(pct, decimals, signed = false) {
-  if (typeof pct !== "number" || !Number.isFinite(pct)) return DASH;
+  if (!_isFinite(pct)) return DASH;
   const text = pct.toFixed(decimals);
   if (Number(text) === 0) return (0).toFixed(decimals) + "%";
   return (signed && pct > 0 ? "+" : "") + text + "%";
+}
+
+/**
+ * A dollar amount as the log shows it: "$" and two decimal places, with
+ * the thousands separated, its sign before the "$" by the rule of
+ * `fmtPct`; a dash when it is not known. Plain "$" rather than the
+ * "$usd" of the panels, for room.
+ * @param {*} usd  The amount.
+ * @param {boolean} [signed]  Whether a gain shows a plus sign.
+ * @returns {string}
+ */
+export function fmtUsd(usd, signed = false) {
+  if (!_isFinite(usd)) return DASH;
+  const abs = Math.abs(usd);
+  if (Number(abs.toFixed(2)) === 0) return "$0.00";
+  const sign = usd < 0 ? "-" : signed ? "+" : "";
+  const text = abs.toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+  return sign + "$" + text;
+}
+
+/**
+ * A figure as the log shows it: its percent and its dollars, "0.5%/$3.81",
+ * each by the rules of `fmtPct` and `fmtUsd`; a dash unless both are
+ * known, so no figure shows half of itself.
+ * @param {{pct: number, usd: number}|null} figure
+ * @param {number} decimals  The percent's decimal places.
+ * @param {boolean} [signed]  Whether a gain shows a plus sign.
+ * @returns {string}
+ */
+export function fmtFigure(figure, decimals, signed = false) {
+  if (figure === null || figure === undefined) return DASH;
+  if (!_isFinite(figure.pct) || !_isFinite(figure.usd)) return DASH;
+  return (
+    fmtPct(figure.pct, decimals, signed) + "/" + fmtUsd(figure.usd, signed)
+  );
 }
 
 /** An entry's key: its kind and lower-cased transaction, or null. */
@@ -125,48 +175,89 @@ function _rebalanceView(record, state) {
   const p = _prices(state);
   return {
     notRecorded: false,
-    historical: stored ? record.historical.impermanentLossGainPct : null,
+    historical: stored
+      ? {
+          pct: record.historical.impermanentLossGainPct,
+          usd: record.historical.impermanentLossGainUsd,
+        }
+      : null,
     current:
       p === null
         ? null
-        : rebalanceIlPct(
-            record.beforeRebalance,
-            record.afterRebalance,
+        : crystallizedIl(
+            {
+              coinsIn: record.oldNftCoinsIn,
+              coinsOut: record.oldNftCoinsOut,
+              beforeRebalance: record.beforeRebalance,
+              afterRebalance: record.afterRebalance,
+              leftBetweenTries: record.leftBetweenTries,
+            },
             p.price0,
             p.price1,
-            record.leftBetweenTries,
           ),
   };
+}
+
+/**
+ * Fee coins at a pair of prices, in dollars: null unless both prices are
+ * above zero and the coins are a pair, since one coin's price alone
+ * would value only the other coin.
+ */
+function _feesUsd(fees, price0, price1) {
+  if (!isPositiveNumber(price0) || !isPositiveNumber(price1)) return null;
+  return isCoinPair(fees) ? coinsToUsd(fees, price0, price1) : null;
+}
+
+/**
+ * A Compound's Historical dollars: its fee coins at the prices of the
+ * compound's moment, as its record stores them (`historical.feesUsd`).
+ * A record the bot wrote as the compound happened, before records stored
+ * them, holds those prices beside its coins (`price0`, `price1`), so its
+ * fee coins are valued at them here.
+ */
+function _compoundHistoricalUsd(record) {
+  const stored = record.historical.feesUsd;
+  if (_isFinite(stored)) return stored;
+  return _feesUsd(record.feesCollected, record.price0, record.price1);
 }
 
 /** What a Compound entry shows. */
 function _compoundView(record, state) {
   if (!isPlainObject(record?.historical)) return { notRecorded: true };
   const p = _prices(state);
+  const fees = record.feesCollected;
   return {
     notRecorded: false,
-    historical: record.historical.percentGainForPosition,
+    historical: {
+      pct: record.historical.percentGainForPosition,
+      usd: _compoundHistoricalUsd(record),
+    },
     current:
       p === null
         ? null
-        : shareOfValuePct(
-            record.feesCollected,
-            p.price0,
-            p.price1,
-            state?.pnlSnapshot?.currentValue,
-          ),
+        : {
+            pct: shareOfValuePct(
+              fees,
+              p.price0,
+              p.price1,
+              state?.pnlSnapshot?.currentValue,
+            ),
+            usd: _feesUsd(fees, p.price0, p.price1),
+          },
   };
 }
 
 /**
  * What an entry shows, from its stored record and its position's state:
  * `notRecorded` when the record holds no figures, otherwise the Current
- * and Historical percents, each null when not known.
+ * and Historical figures, each its percent and dollars, null when not
+ * known.
  * @param {string} kind  `"rebalance"` or `"compound"`.
  * @param {object} record  The entry's record from the server.
  * @param {object} state  Its position's state from the status answer.
- * @returns {{notRecorded: boolean, current?: number|null,
- *   historical?: number|null}}
+ * @returns {{notRecorded: boolean,
+ *   current?: {pct: number|null, usd: number|null}|null,
+ *   historical?: {pct: number|null, usd: number|null}|null}}
  */
 export function figuresView(kind, record, state) {
   return kind === "rebalance"
@@ -237,14 +328,14 @@ export function canDrawPositionEntries(state) {
  * for a moment, right after a rebalance.
  */
 function _paint(item, view) {
-  const { decimals, signed } = PCT_FORMAT[item.kind];
-  const cur = fmtPct(view.current, decimals, signed);
+  const { decimals, signed } = FIGURE_FORMAT[item.kind];
+  const cur = fmtFigure(view.current, decimals, signed);
   const keep = view.current === null && item.shown.current !== null;
   if (!keep && cur !== item.shown.current) {
     item.currentEl.textContent = cur;
     item.shown.current = cur;
   }
-  const hist = fmtPct(view.historical, decimals, signed);
+  const hist = fmtFigure(view.historical, decimals, signed);
   if (hist !== item.shown.historical) {
     item.historicalEl.textContent = hist;
     item.shown.historical = hist;

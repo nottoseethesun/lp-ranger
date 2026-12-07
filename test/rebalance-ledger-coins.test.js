@@ -4,16 +4,19 @@
  * @file test/rebalance-ledger-coins.test.js
  * @description The coins a Rebalance entry's Activity Log figures
  *   compare, read from the position's LP Position Accounting Ledger
- *   (`rebalanceCoinsFromLedger`, src/bot/rebalance-ledger-coins.js).
+ *   (`rebalanceCoinsFromLedger`, src/bot/rebalance-ledger-coins.js): the
+ *   position's own coins around the rebalance's swaps, and every coin its
+ *   own transactions put into one NFT (`coinsIntoNft`).
  *
  *   The ledgers here are the ones the rules make of a run of
  *   transactions (test/helpers/lp-position-accounting-ledger-rules.js),
  *   so what a rebalance's figures read is what the build writes. Position
  *   A is WPLS/HEX and position B is WPLS/PLSX, in one wallet. One unit of
  *   a coin is one dollar, so the amounts are the dollars of the two
- *   examples the user was shown, and each example's percent is checked
- *   with the formula the dashboard uses (`rebalanceIlPct`,
- *   src/lib/coin-value.js).
+ *   examples the user was shown. Each example's loss is checked in
+ *   dollars with the formula the dashboard uses (`crystallizedIl`,
+ *   src/lib/coin-value.js), the old NFT taken as giving back just what
+ *   went into it, so the figure is the swaps' effect alone.
  */
 
 const { describe, it } = require("node:test");
@@ -21,8 +24,9 @@ const assert = require("node:assert/strict");
 
 const {
   rebalanceCoinsFromLedger,
+  coinsIntoNft,
 } = require("../src/bot/rebalance-ledger-coins");
-const { rebalanceIlPct } = require("../src/lib/coin-value");
+const { crystallizedIl } = require("../src/lib/coin-value");
 const {
   WPLS,
   HEX,
@@ -55,9 +59,17 @@ function coinsOf(transactions, more = {}) {
 /** A pair of whole coins: WPLS, then HEX. */
 const pair = (amount0, amount1) => ({ amount0, amount1 });
 
-/** The entry's percent at one dollar a coin, as the dashboard works it out. */
-const pctOf = (c) =>
-  rebalanceIlPct(c.beforeRebalance, c.afterRebalance, 1, 1, c.leftBetweenTries);
+/**
+ * The swaps' effect in dollars at one dollar a coin, as the dashboard
+ * works it out: the old NFT gave back just the coins before, which went
+ * into it, so its shift is nothing.
+ */
+const swapsUsdOf = (c) =>
+  crystallizedIl(
+    { coinsIn: c.beforeRebalance, coinsOut: c.beforeRebalance, ...c },
+    1,
+    1,
+  ).usd;
 
 /** A's liquidity removed: 1,000 of WPLS. */
 const REMOVED = removal(100, "101", [[WPLS, 1000]]);
@@ -65,7 +77,7 @@ const REMOVED = removal(100, "101", [[WPLS, 1000]]);
 const FIRST_TRY = swap(101, [WPLS, 500], [HEX, 490]);
 
 describe("a rebalance's coins, from its position's ledger", () => {
-  it("counts each try's swaps when another position rebalanced in between: -3%", () => {
+  it("counts each try's swaps when another position rebalanced in between: a loss of 15", () => {
     /*-
      *  B's mint uses the wallet's whole WPLS, A's 500 included. A's second
      *  try turns 245 of HEX into 240 of WPLS, and mints.
@@ -93,12 +105,11 @@ describe("a rebalance's coins, from its position's ledger", () => {
       // The 500 of WPLS that went to B, between A's two tries.
       leftBetweenTries: pair(500, 0),
     });
-    // The other 500 became 485: a loss of 15 on 485.
-    assert.equal(Math.round(pctOf(c)), -3);
-    assert.ok(Math.abs(pctOf(c) - (-15 / 485) * 100) < 1e-9);
+    // The other 500 became 485: a loss of 15.
+    assert.equal(swapsUsdOf(c), -15);
   });
 
-  it("leaves out another position's coins its mint used: -1%", () => {
+  it("leaves out another position's coins its mint used: a loss of 13", () => {
     /*-
      *  B's rebalance has stopped too, with 300 of WPLS in the wallet. A's
      *  second try sells 155 of its own WPLS, and its mint then uses the
@@ -123,7 +134,7 @@ describe("a rebalance's coins, from its position's ledger", () => {
       leftBetweenTries: null,
     });
     // A's own 1,000 became 987.
-    assert.equal(Math.round(pctOf(c)), -1);
+    assert.equal(swapsUsdOf(c), -13);
   });
 
   it("answers the same coins before and after for a rebalance with no swap", () => {
@@ -142,7 +153,7 @@ describe("a rebalance's coins, from its position's ledger", () => {
       afterRebalance: pair(600, 400),
       leftBetweenTries: null,
     });
-    assert.equal(pctOf(c), 0);
+    assert.equal(swapsUsdOf(c), 0);
   });
 
   it("gives a deposit a swap used its own share of the swap, and counts it as no gain", () => {
@@ -214,7 +225,7 @@ describe("a rebalance's coins, from its position's ledger", () => {
       leftBetweenTries: pair(490, 0),
     });
     // Of A's 1,000, 490 left; the other 510 became 495.
-    assert.ok(Math.abs(pctOf(c) - (-15 / 495) * 100) < 1e-9);
+    assert.equal(swapsUsdOf(c), -15);
   });
 
   it("takes coins that left before the first swap off the coins before, and ignores those that left after the last", () => {
@@ -398,6 +409,56 @@ describe("a rebalance's coins: what it is asked", () => {
       () =>
         rebalanceCoinsFromLedger(withIn(entry("swappedFor", HEX)), REBALANCE),
       /a swap's purchase with no sale before it/,
+    );
+  });
+});
+
+describe("the coins the position's own transactions put into one NFT", () => {
+  /*-
+   *  NFT 101 is minted with 600 of WPLS and 400 of HEX; a compound adds
+   *  6 and 4; the rebalance removes it and mints 102. B's NFT 201 gets
+   *  coins of WPLS too, which are no part of 101's.
+   */
+  const ledger = () =>
+    run({
+      positions: [A, B],
+      transactions: [
+        mint(50, "101", [
+          [WPLS, 600],
+          [HEX, 400],
+        ]),
+        mint(60, "201", [
+          [WPLS, 300],
+          [PLSX, 300],
+        ]),
+        mint(80, "101", [
+          [WPLS, 6],
+          [HEX, 4],
+        ]),
+        removal(100, "101", [
+          [WPLS, 590],
+          [HEX, 420],
+        ]),
+        mint(201, "102", [
+          [WPLS, 590],
+          [HEX, 420],
+        ]),
+      ],
+    }).entries[A.key];
+
+  it("are its mint and each addition after it, in each coin's smallest unit", () => {
+    assert.deepEqual(coinsIntoNft(ledger(), "101", REBALANCE), [606n, 404n]);
+  });
+
+  it("are none of another NFT's, and nothing for an NFT the ledger never put coins into", () => {
+    assert.deepEqual(coinsIntoNft(ledger(), "102", REBALANCE), [590n, 420n]);
+    assert.deepEqual(coinsIntoNft(ledger(), "999", REBALANCE), [0n, 0n]);
+  });
+
+  it("take the NFT's id as a number or as digits", () => {
+    assert.deepEqual(
+      coinsIntoNft(ledger(), 101, REBALANCE),
+      coinsIntoNft(ledger(), "101", REBALANCE),
     );
   });
 });

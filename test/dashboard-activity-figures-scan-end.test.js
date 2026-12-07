@@ -49,8 +49,8 @@ const OLD_COMPOUND = {
 
 /*-
  *  The same compound once a rebuild has written it again: its figures
- *  worked out, its amount at the prices of the rebuild, no prices of its
- *  own time.
+ *  worked out, the fees' dollars at the compound's prices among them, its
+ *  amount at the prices of the rebuild, no prices of its own time.
  */
 const REBUILT_COMPOUND = {
   timestamp: OLD_COMPOUND.timestamp,
@@ -59,7 +59,7 @@ const REBUILT_COMPOUND = {
   usdValue: 3.9,
   trigger: "auto",
   feesCollected: { amount0: 10, amount1: 20 },
-  historical: { percentGainForPosition: 12.5 },
+  historical: { percentGainForPosition: 12.5, feesUsd: 30 },
 };
 
 /** The scripted server: what the position's state holds at the moment. */
@@ -185,7 +185,7 @@ function compoundEntry() {
 
 const NOT_RECORDED_ENTRY = {
   line: "NFT #101 — $usd 4.33 (historical $usd) reinvested (Auto)",
-  figures: ["Percent Gain for Position:", "Figures: Not Recorded"],
+  figures: ["Gain/Loss for Position:", "Figures: Not Recorded"],
 };
 
 describe("a position's entries, once a scan of it has finished", () => {
@@ -206,8 +206,8 @@ describe("a position's entries, once a scan of it has finished", () => {
     assert.deepEqual(compoundEntry(), {
       line: "NFT #101 — $usd 3.90 reinvested (Auto)",
       figures: [
-        "Percent Gain for Position:",
-        "Current: — · Historical: 12.500%",
+        "Gain/Loss for Position:",
+        "Current: — · Historical: 12.5%/$30.00",
       ],
     });
   });

@@ -20,6 +20,11 @@
  * - the position's ledger, read once for all the waiting events
  *   (src/lib/lp-position-accounting-ledger-files.js); a ledger marked to
  *   be built again counts as none;
+ * - from the pool's epoch cache (src/bot/epoch-cache.js): each closed
+ *   NFT's period, which the epoch rebuild earlier in this same pass has
+ *   brought up to date, for the coins the old NFT's liquidity gave back;
+ *   and the Lifetime results, for the additions to an NFT another wallet
+ *   paid for, the mint of an NFT sent here among them;
  * - what this install's rebalance log holds of its own rebalances: the
  *   prices each was recorded at, and what started it (`readLog`,
  *   src/bot/rebalance-log.js, handed in by the scan pass,
@@ -36,7 +41,9 @@
  * yet stays due too: the wallet's ledgers wait while a managed position
  * has no records yet, and write nothing when a file changed while they
  * were built, and the timer that starts a position's scan again runs one
- * while an event waits (`_needsLifetimeRescan`, src/bot/bot-loop.js).
+ * while an event waits (`_needsLifetimeRescan`, src/bot/bot-loop.js). So
+ * does an event whose old NFT has no closed period in the epoch cache
+ * yet, as when the epoch rebuild could not read its history this pass.
  */
 
 const config = require("../lib/config");
@@ -80,6 +87,31 @@ function _ledgerOf(o) {
   return ledger?.rebuildRequested === true ? null : ledger;
 }
 
+/**
+ * The coins a closed NFT's liquidity gave back, as its period in the
+ * epoch cache keeps them (`drained`, src/bot/epoch-reconstructor.js):
+ * undefined while the cache holds no period for the NFT, null when its
+ * period does not hold them.
+ */
+function _drainedOf(epochs, tokenId) {
+  const list = epochs?.closedEpochs;
+  if (!Array.isArray(list)) return undefined;
+  const period = list.find((e) => e?.tokenId === String(tokenId));
+  if (period === undefined) return undefined;
+  return period.drained ?? null;
+}
+
+/**
+ * The additions to one NFT another wallet paid for, as the Lifetime
+ * results keep them (src/bot/lifetime-hodl.js), each in the tokens'
+ * smallest units.
+ */
+function _paidElsewhereInto(lifetimeHodl, tokenId) {
+  const list = lifetimeHodl?.deposits;
+  if (!Array.isArray(list)) return [];
+  return list.filter((d) => String(d?.tokenId) === String(tokenId));
+}
+
 /** What `finishRebalanceFigures` reads, from the pass and `app-data/`. */
 function _context(o, label) {
   const { position, address } = o;
@@ -92,6 +124,7 @@ function _context(o, label) {
   const lifetimeHodl = known
     ? _epochCache.getCachedLifetimeHodl(o.epochKey)
     : null;
+  const epochs = known ? _epochCache.getCachedEpochs(o.epochKey) : null;
   const poolAddress = lifetimeHodl?.poolAddress ?? o.botState?.poolAddress;
   return {
     token0: position.token0,
@@ -100,6 +133,8 @@ function _context(o, label) {
     decimals1: position.decimals1,
     ledger: _ledgerOf(o),
     logged,
+    drainedOf: (tokenId) => _drainedOf(epochs, tokenId),
+    paidElsewhereInto: (tokenId) => _paidElsewhereInto(lifetimeHodl, tokenId),
     historicalPrices: (ev) =>
       fetchHistoricalPriceGecko(poolAddress, ev.timestamp, {
         token0Address: position.token0,
@@ -116,6 +151,15 @@ function _context(o, label) {
         emojiId(String(ev.newTokenId)),
         ev.newTokenId,
       ),
+    onNoCoinsOut: (ev) =>
+      log.warn(
+        "[bot] %s NFT #%s → #%s %s: the epoch cache's period for NFT #%s does not hold the coins its liquidity gave back, so the rebalance's Activity Log figures stay unknown; Reload Current Position works them out",
+        label,
+        ev.oldTokenId,
+        ev.newTokenId,
+        emojiId(String(ev.newTokenId)),
+        ev.oldTokenId,
+      ),
     onFinishFailure: (ev, err) =>
       log.warn(
         "[bot] %s NFT #%s → #%s %s: Activity Log figures not finished this pass, left for the next: %s",
@@ -128,24 +172,79 @@ function _context(o, label) {
   };
 }
 
+/** A Historical figure for the log: percent and dollars, or "unknown". */
+function _historicalText(historical) {
+  const pct = historical?.impermanentLossGainPct;
+  const usd = historical?.impermanentLossGainUsd;
+  if (typeof pct !== "number" || typeof usd !== "number") return "unknown";
+  return `${pct.toFixed(4)}% ($${usd.toFixed(2)})`;
+}
+
 /** One log line for each finished event, with its figures. */
 function _logFinished(finished, label) {
   for (const done of finished.values()) {
-    const pct = done.historical?.impermanentLossGainPct;
     log.info(
-      "[bot] %s NFT #%s → #%s %s: Activity Log figures finished from the position's ledger: before %s, after %s, left between tries %s, Historical %s",
+      "[bot] %s NFT #%s → #%s %s: Activity Log figures finished: old NFT's coins in %s, out %s; from the position's ledger, before the swaps %s, after %s, left between tries %s; crystallized impermanent loss/gain, Historical %s",
       label,
       done.oldTokenId,
       done.newTokenId,
       emojiId(String(done.newTokenId)),
+      JSON.stringify(done.oldNftCoinsIn),
+      JSON.stringify(done.oldNftCoinsOut),
       JSON.stringify(done.beforeRebalance),
       JSON.stringify(done.afterRebalance),
       done.leftBetweenTries === null
         ? "none"
         : JSON.stringify(done.leftBetweenTries),
-      typeof pct === "number" ? pct.toFixed(4) + "%" : "unknown",
+      _historicalText(done.historical),
     );
   }
+}
+
+/**
+ * One line for the events still waiting for one reason, when any are.
+ * @param {string} label  The position, for the log.
+ * @param {number} count  How many wait.
+ * @param {(one: boolean) => string} why  The reason, for one event or
+ *   for more than one.
+ */
+function _logStillWaiting(label, count, why) {
+  if (count === 0) return;
+  const one = count === 1;
+  log.info(
+    "[bot] %s: %d Rebalance entr%s still wait%s for Activity Log figures: %s. The next scan pass tries again.",
+    label,
+    count,
+    one ? "y" : "ies",
+    one ? "s" : "",
+    why(one),
+  );
+}
+
+/**
+ * Say how many of the due events are left waiting, and for what: the
+ * position's ledger, not built to their mint yet, or the old NFT's
+ * closed period, which the epoch rebuild has not built yet.
+ */
+function _logWaiting(due, finished, ctx, label) {
+  const built = (e) =>
+    ctx.ledger !== null && ctx.ledger.lastBlock >= e.blockNumber;
+  const noPeriod = (e) =>
+    built(e) &&
+    !finished.has(e.txHash) &&
+    ctx.drainedOf(e.oldTokenId) === undefined;
+  _logStillWaiting(
+    label,
+    due.filter((e) => !built(e)).length,
+    (one) =>
+      `the position's LP Position Accounting Ledger is not built to ${one ? "its" : "their"} mint yet`,
+  );
+  _logStillWaiting(
+    label,
+    due.filter(noPeriod).length,
+    (one) =>
+      `the epoch cache holds no closed period for ${one ? "its old NFT" : "their old NFTs"} yet`,
+  );
 }
 
 /**
@@ -171,18 +270,7 @@ async function finishPassRebalanceFigures(o) {
     if (due.length === 0) return;
     const ctx = _context(o, label);
     const finished = await finishRebalanceFigures(due, ctx);
-    const waiting = due.filter(
-      (e) => ctx.ledger === null || ctx.ledger.lastBlock < e.blockNumber,
-    ).length;
-    if (waiting > 0)
-      log.info(
-        "[bot] %s: %d Rebalance entr%s still wait%s for Activity Log figures: the position's LP Position Accounting Ledger is not built to %s mint yet. The next scan pass tries again.",
-        label,
-        waiting,
-        waiting === 1 ? "y" : "ies",
-        waiting === 1 ? "s" : "",
-        waiting === 1 ? "its" : "their",
-      );
+    _logWaiting(due, finished, ctx, label);
     if (finished.size === 0) return;
     await updateCachedEvents(o.position, o.address, finished);
     o.events.forEach((e, i) => {

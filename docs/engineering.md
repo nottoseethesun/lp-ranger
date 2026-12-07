@@ -58,7 +58,7 @@ sequence.
   - [What the npm Commands Do with the Ledgers](#what-the-npm-commands-do-with-the-ledgers)
 - [Activity Log Figures](#activity-log-figures)
   - [Rebalance: Impermanent Loss/Gain](#rebalance-impermanent-lossgain)
-  - [Compound: Percent Gain for Position](#compound-percent-gain-for-position)
+  - [Compound: Gain/Loss for Position](#compound-gainloss-for-position)
   - [One Entry per Transaction](#one-entry-per-transaction)
   - [Limitations of the Figures](#limitations-of-the-figures)
 - [Per-NFT Scan Windows](#per-nft-scan-windows)
@@ -1802,8 +1802,9 @@ those rebalances; `app-data/rebalance_log.json` still holds each route
 ([Show Swap Route Even If Only Blockchain Data Available](roadmap/nice-to-haves/project_route_via_chain_scan_gap.md)).
 
 A record also holds its Activity Log entry's figures
-([Activity Log Figures](#activity-log-figures)): `beforeRebalance`,
-`afterRebalance`, `leftBetweenTries` and `historical`. A record still
+([Activity Log Figures](#activity-log-figures)): `oldNftCoinsIn`,
+`oldNftCoinsOut`, `beforeRebalance`, `afterRebalance`,
+`leftBetweenTries` and `historical`. A record still
 waiting for them carries `figuresDue: true`. A record with none of these
 fields reads "Figures: Not Recorded" in the Activity Log.
 
@@ -2743,10 +2744,10 @@ operator's ledgers.
 ## Activity Log Figures
 
 Each Rebalance and Compound entry in the Activity Log shows two figures
-under its date, as percents: a Rebalance's to one decimal place with its
-sign, a Compound's to three decimal places, since the fees one compound
-collects are often well under 1% of the position (`PCT_FORMAT`,
-`src/client/web/js/dashboard-activity-figures.js`):
+under its date, each a percent and a dollar amount, written
+"-7.5%/-$71.20": the percent to one decimal place, leaving room for the
+dollars, and a Rebalance's two parts with their sign
+(`FIGURE_FORMAT`, `src/client/web/js/dashboard-activity-figures.js`):
 
 - **Historical** is the figure at the prices of the moment the
   rebalance or compound happened. It is stored with the entry's record
@@ -2760,12 +2761,12 @@ collects are often well under 1% of the position (`PCT_FORMAT`,
   (`pnlSnapshot.ilInputs`, the operator's price overrides applied).
 
 A Rebalance entry's label reads "Impermanent Loss (-)/Gain (+):", and
-its two figures show to one decimal place with their sign, "-" for a
-loss and "+" for a gain. A Compound entry's reads "Percent Gain for
-Position:", its figures to three decimal places, since a compound's
-fees are often well under 1% of the position. A figure that rounds to
-zero shows no sign, and one not yet known shows a dash
-(`fmtPct`, `src/client/web/js/dashboard-activity-figures.js`). An entry
+both parts of its figures carry their sign, "-" for a loss and "+" for
+a gain. A Compound entry's reads "Gain/Loss for Position:". The dollars
+show with a plain "$" rather than the panels' "$usd", for room. A part
+that rounds to zero shows no sign. A figure shows only when both its
+parts are known, and a dash otherwise (`fmtFigure`, `fmtPct`, `fmtUsd`,
+`src/client/web/js/dashboard-activity-figures.js`). An entry
 whose record holds none of these figures shows "Figures: Not Recorded". Nothing rebuilds it on its own. Reload Current Position
 rebuilds the position's records, the Activity Log's among them, and
 reloads the page once its scan has finished. Re-scan Prices rebuilds
@@ -2799,20 +2800,46 @@ with one formula.
 
 ### Rebalance: Impermanent Loss/Gain
 
-A rebalance mints with the wallet's whole balance of the pool's two
-coins. That balance can hold more than the position's own coins: a
-deposit that waits, and, of a coin two positions hold, the other
-position's coins. So the entry's coins come from the position's LP
-Position Accounting Ledger, which holds the position's own coins and no
-other ([LP Position Accounting Ledgers](#lp-position-accounting-ledgers)).
-`rebalanceCoinsFromLedger` (`src/bot/rebalance-ledger-coins.js`) reads
-three pairs of whole coins from it, and the event record keeps them:
+The figure is the impermanent loss or gain the rebalance crystallized.
+While an NFT is open and the price moves inside its range, its coins
+shift: it sells the coin that rises and buys the one that falls. The
+rebalance empties it, and its swaps trade those coins into the new
+NFT's mix, so the shift can no longer reverse. The figure compares the
+position's coins as the new NFT is minted against its coins as the old
+one was, with the old NFT's fees and any money put in or taken out left
+aside, all at one set of prices (`crystallizedIl`,
+`src/lib/coin-value.js`). It is worked out from two parts, neither of
+which needs the fees told apart:
 
-| Figure | What it holds |
-| --- | --- |
-| `beforeRebalance` | The position's own coins as its first swap began, with any that came out of the position again before its last swap |
-| `afterRebalance` | The same coins as its last swap ended |
-| `leftBetweenTries` | Own coins that left between the first swap and the last, to another position or by hand; null when none did |
+- **the old NFT's shift**: every coin its liquidity gave back
+  (`oldNftCoinsOut`, its `DecreaseLiquidity` events summed) less every
+  coin that went into it (`oldNftCoinsIn`, its mint and each addition
+  after it). Fees leave an NFT by `Collect` alone, so they are in
+  neither;
+- **the swaps' effect**: the position's own coins as the rebalance's
+  last swap ended (`afterRebalance`) less those as its first began
+  (`beforeRebalance`), with the coins that left between two tries
+  (`leftBetweenTries`) put back, since no swap turned them into the
+  second basket.
+
+The event record keeps all five pairs of whole coins:
+
+| Figure | What it holds | Where it comes from |
+| --- | --- | --- |
+| `oldNftCoinsIn` | Every coin that went into the old NFT: its mint and each addition after it | The position's ledger, for its own transactions (`intoPosition`, `coinsIntoNft`, `src/bot/rebalance-ledger-coins.js`); the Lifetime results, for additions another wallet paid for, the mint of an NFT sent here among them (`src/bot/lifetime-hodl.js`) |
+| `oldNftCoinsOut` | Every coin the old NFT's liquidity gave back, with no fees in it | The old NFT's closed period in the epoch cache (`drained`, `src/bot/epoch-reconstructor.js`), which the epoch rebuild of the same scan pass reads from its `DecreaseLiquidity` events |
+| `beforeRebalance` | The position's own coins as its first swap began, with any that came out of the position again before its last swap | The position's ledger (`rebalanceCoinsFromLedger`) |
+| `afterRebalance` | The same coins as its last swap ended | The position's ledger |
+| `leftBetweenTries` | Own coins that left between the first swap and the last, to another position or by hand; null when none did | The position's ledger |
+
+Nothing reads the chain for the figure: the ledger, the epoch cache and
+the Lifetime results already hold what the scans read. A rebalance
+mints with the wallet's whole balance of the pool's two coins, and that
+balance can hold more than the position's own coins: a deposit that
+waits, and, of a coin two positions hold, the other position's coins.
+So the coins around the swaps come from the position's LP Position
+Accounting Ledger, which holds the position's own coins and no other
+([LP Position Accounting Ledgers](#lp-position-accounting-ledgers)).
 
 **The window.** A rebalance's entries are those after the last time
 coins went into the position's NFT before this mint, and before the mint
@@ -2840,24 +2867,34 @@ swaps:
   Coins that leave before the first swap are not in `beforeRebalance`,
   and coins that leave after the last swap change nothing.
 
-**The figure** is the value of `afterRebalance`, less the value of
-`beforeRebalance` with the value of `leftBetweenTries` taken off it,
-over the value of `afterRebalance`, times 100, all at one set of prices;
-negative is a loss (`rebalanceIlPct`). A rebalance with no swap holds
-the same coins before and after, and its figure is zero.
+**The figure**, at one set of prices, is the value of `oldNftCoinsOut`
+less the value of `oldNftCoinsIn`, plus the value of `afterRebalance`
+less the value of `beforeRebalance` with the value of
+`leftBetweenTries` put back. That is its dollars, and over the value of
+`oldNftCoinsIn`, times 100, its percent. Negative is a loss. An NFT that
+never shifted, rebalanced with no swap, comes to zero.
 
-An example, at one dollar a coin. Position A is WPLS/HEX and position B
-is WPLS/PLSX, in one wallet:
+An example with a shift. An NFT minted with 100 of each coin shifted
+while open to 80 of token0 and 125 of token1, which its removal gave
+back. The swaps turned those into 101 and 99 for the new NFT. At $2 and
+$3, the shift is +$35 and the swaps' effect -$36: a loss of $1, -0.2%
+of the $500 minted. The new mint holds one more of token0 and one less
+of token1 than the old one did.
 
-1. A's NFT gives back 1,000 of WPLS. A's first try sells 500 of them for
-   490 of HEX, and stops.
+An example over two tries, at one dollar a coin. Position A is
+WPLS/HEX and position B is WPLS/PLSX, in one wallet:
+
+1. A's NFT was minted with 1,000 of WPLS and gives back the same 1,000.
+   A's first try sells 500 of them for 490 of HEX, and stops.
 2. B's rebalance mints with the wallet's whole WPLS, A's 500 included.
 3. A's second try sells 245 of HEX for 240 of WPLS, and mints.
 
-`beforeRebalance` is 1,000 of WPLS, `leftBetweenTries` is 500 of WPLS,
-and `afterRebalance` is 240 of WPLS and 245 of HEX. The 500 that stayed
-became 485, so the figure is -3%. The 500 that went to B is in neither
-position's figure: it is money taken out of A and put into B.
+`oldNftCoinsIn` and `oldNftCoinsOut` are both 1,000 of WPLS, so the
+shift is nothing. `beforeRebalance` is 1,000 of WPLS,
+`leftBetweenTries` is 500 of WPLS, and `afterRebalance` is 240 of WPLS
+and 245 of HEX. The 500 that stayed became 485, so the figure is a loss
+of $15, -1.5% of the $1,000 minted. The 500 that went to B is in
+neither position's figure: it is money taken out of A and put into B.
 
 **When the figures are written.** A rebalance stores no figure as it is
 made: the ledger holds its swaps only once the scan that follows has
@@ -2868,9 +2905,12 @@ same mark (`src/bot/event-scanner.js`). At the end of each scan pass,
 after its Lifetime scan has built the wallet's ledgers, `finishPassRebalanceFigures`
 (`src/bot/bot-rebalance-figures.js`) finishes every marked record whose
 mint the position's ledger is built to, its `lastBlock` being at or past
-the mint block:
+the mint block, and whose old NFT has its closed period in the epoch
+cache, which the epoch rebuild earlier in the same pass brings up to
+date:
 
-- the coins come from the ledger, as above;
+- the coins come from the ledger, the epoch cache and the Lifetime
+  results, as above;
 - the prices come from this install's `app-data/rebalance_log.json`,
   with the operator's price overrides applied (`applyPriceOverrides`,
   `src/bot/price-overrides.js`), else from the historical-price lookup
@@ -2888,7 +2928,10 @@ history was not read, so no build ran, or its build failed on a read of
 the chain, wrote nothing because a ledger changed while it ran, or
 waited for a managed position with no records yet
 ([How the Ledgers Are Built](#how-the-ledgers-are-built)). The record
-then stays marked, and the log says how many wait. Only a pass of that position finishes its records, so the
+then stays marked, and the log says how many wait. So does a record
+whose old NFT has no closed period in the epoch cache yet, as when the
+epoch rebuild could not read that NFT's history; the log says so apart.
+Only a pass of that position finishes its records, so the
 timer that starts a position's scan again runs one while a record waits
 (`rebalanceFiguresDue=true`, `_needsLifetimeRescan`,
 `src/bot/bot-loop.js`; every `poll.lifetimeRescanCheckMs`, half an hour
@@ -2899,7 +2942,8 @@ the next pass too.
 finishes the record with its Historical figure null and its coins
 stored, so its Current figure still shows. A ledger built past the mint
 that holds no mint of the new NFT finishes it with every figure null,
-and the log says so. The Activity Log shows a null figure as a dash.
+and the log says so. So does an old NFT's period that does not hold the
+coins its liquidity gave back, keeping the swaps' coins. The Activity Log shows a null figure as a dash.
 Neither is asked for again on every pass. Reload Current Position reads
 every event again and builds the wallet's ledgers again, so each record
 is marked once more and worked out again from the new ledger.
@@ -2916,10 +2960,11 @@ what the NFT gave back at its drain as the coins collected, for the
 closing period's exit value (`applyEarlierDrain`,
 `src/bot/earlier-drain.js`).
 
-### Compound: Percent Gain for Position
+### Compound: Gain/Loss for Position
 
 The figure is the fees the compound collected, as a share of the
-position right after it. The fees and the deposit are different coins:
+position right after it, and their dollars. The fees and the deposit
+are different coins:
 the deposit takes only what fits the range, leaving the rest in the
 wallet, and a ratio swap can sweep in coins that were already there.
 Using the fees keeps a deposit the owner made from counting as a gain.
@@ -2929,11 +2974,15 @@ liquidity. So the share is the fees' value times the liquidity the
 deposit added, over the deposit's value times the NFT's liquidity after
 the deposit, times 100, and no snapshot of the position is needed
 (`src/bot/compound-activity-figures.js`). A compound records
-`feesCollected`, in whole coins, and `historical.percentGainForPosition`
-the moment it succeeds (`recordCompound`, `src/bot/bot-cycle-compound.js`).
-A figure it cannot work out is null, as is one without a price for each
-coin, and the compound is recorded all the same. Current is
-`feesCollected` at today's prices over the position's value today.
+`feesCollected`, in whole coins, `historical.percentGainForPosition`,
+and the fees' dollars at its prices, `historical.feesUsd`, the moment it
+succeeds (`recordCompound`, `src/bot/bot-cycle-compound.js`). A figure
+it cannot work out is null, as is one without a price for each coin,
+and the compound is recorded all the same. Current is `feesCollected`
+at today's prices, over the position's value today and in dollars. A
+record with no `feesUsd` has its Historical dollars from its fee coins
+at the prices it holds beside them (`price0`, `price1`), which a record
+the bot wrote as the compound happened keeps.
 
 **A rebuild of the compound list** works the figures out for every
 compound it finds. A rebuild runs on Reload Current Position, Re-scan
@@ -3881,7 +3930,7 @@ the coins again from the chain unless a rebuild of the compound list is
 asked for (`lifetimeScanPlan`, `src/bot/bot-recorder-lifetime.js`). A
 wrong coin amount therefore stays in the Lifetime figures until such a
 rebuild replaces it; Re-scan Prices and Reload Current Position each
-lead to one ([Compound: Percent Gain for Position](#compound-percent-gain-for-position)).
+lead to one ([Compound: Gain/Loss for Position](#compound-gainloss-for-position)).
 A wrong price does not stay there, since the coins are priced again at
 every poll. It stays in the compound's Activity Log $usd amount until a
 rebuild writes that amount again.
