@@ -34,9 +34,12 @@
  * answer: transfers missing from a refused query would be read as coins
  * that never moved.
  *
- * One more read serves the ledgers: which NFT the position manager minted
+ * Two more reads serve the ledgers: which NFT the position manager minted
  * to the wallet in a block (`nftsMintedIn`), for a transaction into a
- * managed position's pool that no record names yet.
+ * managed position's pool that no record names yet; and what the position
+ * manager paid in the wrapped native coin in a transaction (`nativePaidIn`),
+ * for a mint whose pool's wrapped native coin the wallet sent none of,
+ * since it may have paid that side in the native coin itself.
  */
 
 const { scanChunked } = require("./get-logs-chunked");
@@ -386,10 +389,64 @@ async function nftsMintedIn(o) {
   return out;
 }
 
+/**
+ * What the position manager paid in the chain's wrapped native coin in
+ * each of some transactions, to each address. A mint made by hand can pay
+ * the pool's wrapped native coin in the native coin itself, as the 9mm web
+ * app does: the transaction carries the native coin, and the position
+ * manager wraps it and pays the pool, so the wrapped coin's `Transfer`
+ * comes from the position manager, and no move of the wallet's records it
+ * (`nativePaidNeeded`,
+ * src/bot/lp-position-accounting-ledger-transactions.js). What it hands
+ * back unused leaves no event and is not counted. One read for each block
+ * named: the wrapped coin's `Transfer` events from the position manager.
+ *
+ * @param {object} o
+ * @param {object} o.provider  ethers provider with `getLogs`.
+ * @param {object} o.ethersLib  ethers, for `id` and `zeroPadValue`.
+ * @param {string} o.positionManager  The position manager's address.
+ * @param {string} o.wrappedNativeAddress  The chain's wrapped native coin.
+ * @param {Array<{txHash: string, block: number}>} o.needed  The
+ *   transactions.
+ * @returns {Promise<Map<string, Map<string, bigint>>>}  By the
+ *   transaction's hash as named, what was paid to each address,
+ *   lower-cased; empty for a transaction that paid none.
+ * @throws {Error} When a read fails.
+ */
+async function nativePaidIn(o) {
+  const topics = [
+    o.ethersLib.id(_TRANSFER),
+    o.ethersLib.zeroPadValue(o.positionManager, 32),
+  ];
+  const paid = new Map();
+  for (const block of new Set(o.needed.map((n) => n.block))) {
+    const logs = await o.provider.getLogs({
+      address: o.wrappedNativeAddress,
+      fromBlock: block,
+      toBlock: block,
+      topics,
+    });
+    for (const l of logs) {
+      const amount = _amountOf(l.data);
+      if (amount === null || l.topics.length !== 3) continue;
+      const hash = l.transactionHash.toLowerCase();
+      const to = _address(l.topics[2]);
+      const byTo = paid.get(hash) ?? new Map();
+      byTo.set(to, (byTo.get(to) ?? 0n) + amount);
+      paid.set(hash, byTo);
+    }
+  }
+  const out = new Map();
+  for (const { txHash } of o.needed)
+    out.set(txHash, paid.get(txHash.toLowerCase()) ?? new Map());
+  return out;
+}
+
 module.exports = {
   readWalletLogs,
   movesOf,
   sortByPlace,
   walletMovesInWindow,
   nftsMintedIn,
+  nativePaidIn,
 };

@@ -21,7 +21,13 @@
  *   coins are a position's when one managed position alone holds every
  *   coin it sent.
  * - **Coins into a position** go from the wallet to that position's
- *   pool: a mint, or a compound's deposit.
+ *   pool: a mint, or a compound's deposit. A mint made by hand can pay
+ *   the pool's wrapped native coin in the native coin itself, as the 9mm
+ *   web app does: the position manager wraps what the transaction carried
+ *   and pays the pool, and no move of the wallet's records it. That part
+ *   is what the position manager paid the pool in the transaction
+ *   (`nativePaidNeeded`), money put in by the transaction itself, and it
+ *   goes into the NFT with the rest (`native`).
  * - **A deposit** is one coin that comes in from anywhere else, in a
  *   transaction that takes nothing out and that someone other than the
  *   wallet sent (`_mayBeDeposit`): the one deposit rule. What it finds
@@ -45,9 +51,10 @@
  * minted to the wallet (`nftReadsNeeded`). Coins out of a position's pool
  * come out of the NFT it holds: the one its last mint went into.
  *
- * Two things a transaction's moves do not say, and the caller reads:
- * whether the wallet sent it (`sendersNeeded`), and which NFT it minted,
- * where no record says.
+ * Three things a transaction's moves do not say, and the caller reads:
+ * whether the wallet sent it (`sendersNeeded`), which NFT it minted,
+ * where no record says, and what it paid a pool in the native coin
+ * (`nativePaidNeeded`).
  *
  * Pure: no files, no chain, no logging.
  */
@@ -104,6 +111,51 @@ function _intoNft(pos, tx, ctx) {
       `the NFTs minted in transaction ${tx.txHash} were not read, so which NFT its coins went into is not known`,
     );
   return ctx.minted.get(hash) ?? ctx.held.get(pos.key);
+}
+
+/**
+ * Whether a transaction's coins into a position's pool leave its wrapped
+ * native coin to be paid in the native coin: the pool holds the wrapped
+ * native coin, and none of the coins the wallet sent it is that coin.
+ *
+ * @param {object} pos  The position.
+ * @param {object[]} outs  The transaction's moves out to the position's
+ *   pool.
+ * @param {object} ctx  From `_context`.
+ * @returns {boolean}
+ */
+function _nativeSideOpen(pos, outs, ctx) {
+  if (ctx.wrappedNative === null || outs.length === 0) return false;
+  const holdsIt = pos.coins.some((c) => _lower(c) === ctx.wrappedNative);
+  return holdsIt && !outs.some((m) => _lower(m.coin) === ctx.wrappedNative);
+}
+
+/**
+ * A mint or a compound's deposit into a position: the coins the wallet
+ * sent its pool, with the part paid in the native coin, which the
+ * position manager wrapped and paid in (`native`), when there is one. The
+ * position holds the NFT it names from then on.
+ *
+ * @param {object} pos  The position.
+ * @param {object[]} outs  The transaction's moves out to the position's
+ *   pool.
+ * @param {object} tx  The transaction.
+ * @param {object} ctx  From `_context`.
+ * @returns {object}  The `intoPosition` kind, without its block and hash.
+ */
+function _mintOf(pos, outs, tx, ctx) {
+  const tokenId = _intoNft(pos, tx, ctx);
+  ctx.held.set(pos.key, tokenId);
+  const native = _nativeSideOpen(pos, outs, ctx)
+    ? ctx.nativePaidInto(tx, pos)
+    : [];
+  const mint = {
+    kind: "intoPosition",
+    position: pos.key,
+    tokenId,
+    coins: [..._sums(outs), ...native],
+  };
+  return native.length > 0 ? { ...mint, native } : mint;
 }
 
 /**
@@ -223,16 +275,7 @@ function _kindsOf(tx, moves, ctx) {
         tokenId: ctx.held.get(position),
         coins: _sums(g.ins),
       });
-    if (g.outs.length > 0) {
-      const tokenId = _intoNft(pos, tx, ctx);
-      ctx.held.set(position, tokenId);
-      out.push({
-        kind: "intoPosition",
-        position,
-        tokenId,
-        coins: _sums(g.outs),
-      });
-    }
+    if (g.outs.length > 0) out.push(_mintOf(pos, g.outs, tx, ctx));
   }
   const deposit = _mayBeDeposit(moves, ctx) && ctx.sentByAnother(tx.txHash);
   for (const c of _sums(rest.filter((m) => m.dir === "in")))
@@ -243,11 +286,26 @@ function _kindsOf(tx, moves, ctx) {
 }
 
 /**
+ * The chain's wrapped native coin, lower-cased, or null for a chain that
+ * names none.
+ *
+ * @param {object} o  `ledgerTransactions`' options.
+ * @returns {string|null}
+ */
+function _wrappedNativeOf(o) {
+  const coin = o.wrappedNative;
+  return typeof coin === "string" && /^0x[0-9a-fA-F]{40}$/.test(coin)
+    ? _lower(coin)
+    : null;
+}
+
+/**
  * What the transactions are told with: the managed positions by their
  * pools, the NFT each holds as the transactions go, the position manager,
- * and what the caller read of the senders and of the NFTs minted. A
- * deposit carries no dollar value: the entry of the position that uses it
- * is priced at its own block after the build
+ * the chain's wrapped native coin, and what the caller read of the
+ * senders, of the NFTs minted and of the native coin paid. A deposit
+ * carries no dollar value: the entry of the position that uses it is
+ * priced at its own block after the build
  * (src/bot/lp-position-accounting-ledger-prices.js).
  *
  * @param {object} o  `ledgerTransactions`' options.
@@ -256,7 +314,20 @@ function _kindsOf(tx, moves, ctx) {
 function _context(o) {
   const positions = o.positions.filter((p) => typeof p.pool === "string");
   const wallet = _lower(o.wallet);
+  const wrappedNative = _wrappedNativeOf(o);
   return {
+    wrappedNative,
+    nativePaidInto(tx, pos) {
+      const paid = o.nativePaid?.get(tx.txHash);
+      if (paid === undefined)
+        throw new Error(
+          `what transaction ${tx.txHash} paid its pool in the native coin was not read, so the coins it put into the position are not known`,
+        );
+      const amount = paid.get(_lower(pos.pool)) ?? 0n;
+      if (amount <= 0n) return [];
+      const coin = pos.coins.find((c) => _lower(c) === wrappedNative);
+      return [{ coin, amount }];
+    },
     positions,
     byPool: new Map(positions.map((p) => [_lower(p.pool), p])),
     held: new Map(positions.map((p) => [p.key, String(p.nft)])),
@@ -320,6 +391,30 @@ function nftReadsNeeded(o) {
 }
 
 /**
+ * The transactions whose payment in the native coin decides the coins
+ * they put into a position: coins into a managed position's pool that
+ * holds the wrapped native coin, none of them that coin. The caller reads
+ * what the position manager paid each pool in each, from the wrapped
+ * coin's transfers out of it in the transaction's block.
+ *
+ * @param {object} o  As for `ledgerTransactions`, without `senders`,
+ *   `minted` and `nativePaid`.
+ * @returns {Array<{txHash: string, block: number}>}  Each once.
+ */
+function nativePaidNeeded(o) {
+  const ctx = _context(o);
+  const needed = new Map();
+  for (const tx of o.txs) {
+    const moves = tx.moves.filter((m) => !m.wrap);
+    if (_swapOf(moves) !== null) continue;
+    for (const [pos, g] of _sorted(moves, ctx).own)
+      if (_nativeSideOpen(pos, g.outs, ctx))
+        needed.set(tx.txHash, { txHash: tx.txHash, block: tx.block });
+  }
+  return [...needed.values()];
+}
+
+/**
  * The wallet's transactions as the ledgers' rules take them, in the
  * order given.
  *
@@ -341,12 +436,21 @@ function nftReadsNeeded(o) {
  * @param {Map<string, (string|null)>} [o.minted]  The NFT minted to the
  *   wallet in each transaction `nftReadsNeeded` names, by its hash, or
  *   null for one that minted none.
+ * @param {string} [o.wrappedNative]  The chain's wrapped native coin; none
+ *   for a chain that has none.
+ * @param {Map<string, Map<string, bigint>>} [o.nativePaid]  What the
+ *   position manager paid in the wrapped native coin in each transaction
+ *   `nativePaidNeeded` names, by its hash, then by the address paid,
+ *   lower-cased.
  * @returns {object[]}  Each with its `block`, `txHash` and `kind`, as
  *   `ledgerEntriesFor` takes them; a removal and a mint also name the
- *   position (`position`, its key) and the NFT (`tokenId`).
+ *   position (`position`, its key) and the NFT (`tokenId`), and a mint
+ *   that paid part of its coins in the native coin names that part
+ *   (`native`), which its `coins` hold too.
  * @throws {Error} When a transaction `sendersNeeded` names has no sender
- *   in `o.senders`, or one `nftReadsNeeded` names is missing from
- *   `o.minted`.
+ *   in `o.senders`, one `nftReadsNeeded` names is missing from
+ *   `o.minted`, or one `nativePaidNeeded` names is missing from
+ *   `o.nativePaid`.
  */
 function ledgerTransactions(o) {
   const ctx = _context(o);
@@ -365,4 +469,9 @@ function ledgerTransactions(o) {
   return out;
 }
 
-module.exports = { ledgerTransactions, sendersNeeded, nftReadsNeeded };
+module.exports = {
+  ledgerTransactions,
+  sendersNeeded,
+  nftReadsNeeded,
+  nativePaidNeeded,
+};

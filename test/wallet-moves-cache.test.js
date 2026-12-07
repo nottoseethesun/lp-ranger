@@ -12,8 +12,10 @@
  *   make, reads nothing it has read before. A long read is kept as it
  *   goes, a run of stretches at a time, so a read that fails keeps the
  *   runs before it and the next opening goes on from there. Who sent a
- *   transaction is asked once and kept. A coin's moves come out as one
- *   read of the chain gives them.
+ *   transaction is asked once and kept, and so is what the position
+ *   manager paid in the wrapped native coin in a mint that may have paid
+ *   that side in the native coin. A coin's moves come out as one read of
+ *   the chain gives them.
  *
  *   The chain is a faked one (test/helpers/ledger-chain.js), read through
  *   the real chunked reader; the file is the test's own.
@@ -31,6 +33,8 @@ const { fakeChain } = require("./helpers/ledger-chain");
 
 const WALLET = "0x1111111111111111111111111111111111111111";
 const OWNER = "0x2222222222222222222222222222222222222222";
+const POOL = "0x3333333333333333333333333333333333333333";
+const MANAGER = "0xCC05bf158202b4F461Ede8843d76dcd7Bbad07f2";
 const WPLS = "0xA1077a294dDE1B09bB078844df40758a5D0f9a27";
 const HEX = "0x2b591e99afE9f32eAA6214f7B7629768c40Eeb39";
 
@@ -50,6 +54,7 @@ function open(chain, fromBlock, toBlock, over = {}) {
     fromBlock,
     toBlock,
     wrappedNativeAddress: WPLS,
+    positionManager: MANAGER,
     file,
     ...over,
   });
@@ -181,6 +186,53 @@ describe("the wallet's kept moves", () => {
     const again = await open(chain, 100, 300);
     assert.equal((await again.sendersOf([hash])).get(hash), OWNER);
     assert.equal(chain.requests.getTransaction, 1, "asked once");
+  });
+
+  it("read what the position manager paid in a mint once, and keep it, a mint that paid none included", async () => {
+    const chain = fakeChain(WALLET);
+    const paid = chain.tx(110, WALLET, [[HEX, "out", 400, POOL]]);
+    chain.paidByManager(paid, 110, WPLS, MANAGER, POOL, 500);
+    const none = chain.tx(120, WALLET, [[HEX, "out", 300, POOL]]);
+    const needed = [
+      { txHash: paid, block: 110 },
+      { txHash: none, block: 120 },
+    ];
+    const first = await open(chain, 100, 300);
+    const reads = chain.requests.getLogs;
+
+    const got = await first.nativePaidOf(needed);
+
+    assert.deepEqual(got.get(paid), new Map([[POOL.toLowerCase(), 500n]]));
+    assert.deepEqual(got.get(none), new Map());
+    assert.equal(chain.requests.getLogs - reads, 2, "one read for each block");
+    const again = await open(chain, 100, 300);
+    assert.deepEqual(await again.nativePaidOf(needed), got);
+    assert.equal(chain.requests.getLogs - reads, 2, "read once");
+    const kept = JSON.parse(fs.readFileSync(file, "utf8")).nativePaid;
+    assert.deepEqual(kept, {
+      [paid]: { [POOL.toLowerCase()]: "500" },
+      [none]: {},
+    });
+  });
+
+  it("keep a file that holds no record of the position manager's payments, its moves read from it", async () => {
+    const chain = fakeChain(WALLET);
+    const paid = chain.tx(110, WALLET, [[HEX, "out", 400, POOL]]);
+    chain.paidByManager(paid, 110, WPLS, MANAGER, POOL, 500);
+    await open(chain, 100, 300);
+    const older = JSON.parse(fs.readFileSync(file, "utf8"));
+    delete older.nativePaid;
+    fs.writeFileSync(file, JSON.stringify(older));
+    const reads = chain.requests.getLogs;
+
+    const moves = await open(chain, 100, 300);
+
+    assert.equal(chain.requests.getLogs, reads, "no move read again");
+    assert.deepEqual(brief(moves.movesOf([HEX])), [
+      [110, [[HEX, "out", 400n]]],
+    ]);
+    const got = await moves.nativePaidOf([{ txHash: paid, block: 110 }]);
+    assert.deepEqual(got.get(paid), new Map([[POOL.toLowerCase(), 500n]]));
   });
 
   it("are not taken from a file another chain or wallet kept", async () => {

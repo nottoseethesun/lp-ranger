@@ -27,6 +27,12 @@
  * 5. Coins rule 2 takes from another position's ledger are entered in
  *    both: out of the one that gave them, into the one that used them.
  *
+ * A mint made by hand can pay the pool's wrapped native coin in the
+ * native coin itself, which the position manager wraps and pays in
+ * (`native`). That part is money put in by its own transaction: it comes
+ * into the position's ledger as a deposit the transaction made, used at
+ * once, before rule 2 covers the rest, so it takes no other owner's coins.
+ *
  * Coins the wallet held before its positions' first mints are in no
  * ledger either, and no position's until rule 2 uses them: a first mint
  * takes what it needs of them and leaves the rest. A wallet funded for
@@ -45,8 +51,8 @@
  * Coins that arrive by a transaction that is no deposit and no part of a
  * rebalance or compound are in no ledger until rule 2 uses them. Coins
  * that leave by such a transaction come out of the coins in no ledger
- * first, then out of the ledgers, the largest holder's first, and last
- * out of a deposit that waits.
+ * first, then out of the deposits that wait, the oldest first, and last
+ * out of the ledgers, the largest holder's first (`_left`).
  *
  * A position that is no longer managed keeps its ledger. It makes no
  * move, so no swap is its own, and its coins go on leaving it by rules 2
@@ -424,10 +430,39 @@ function _fromPosition(state, txs, i) {
 }
 
 /**
- * A mint or a compound's deposit: the coins it sends are covered by rule
- * 2, then leave the position's ledger for its NFT. The position holds that
- * NFT from the start of the transaction, so another position whose coins
- * cover the mint names it by it.
+ * The part of a mint's coins its transaction paid in the native coin,
+ * which the position manager wrapped and paid into the pool: money put in
+ * by the transaction itself, so it comes into the position's ledger as a
+ * deposit that transaction made, used at once (`fromDeposit`, naming the
+ * transaction as its deposit). It is entered before the rest of the mint
+ * is covered, so it takes nothing from a deposit that waits, from the
+ * coins in no ledger or from another position, and whatever the ledger
+ * held before stays in it.
+ *
+ * @param {object} state  From `_begin`.
+ * @param {object} pos  The position.
+ * @param {{block: number, txHash: string, native?: object[]}} tx  The
+ *   mint.
+ */
+function _paidInNative(state, pos, tx) {
+  for (const { coin, amount } of _coinsOf({ coins: tx.native ?? [] }))
+    _put(
+      state,
+      pos.key,
+      _entry(state, "fromDeposit", tx, coin, amount, {
+        depositTxHash: tx.txHash,
+        depositBlock: tx.block,
+      }),
+    );
+}
+
+/**
+ * A mint or a compound's deposit: the part paid in the native coin comes
+ * into the position's ledger first (`_paidInNative`), the rest of the
+ * coins it sends are covered by rule 2, then all leave the position's
+ * ledger for its NFT. The position holds that NFT from the start of the
+ * transaction, so another position whose coins cover the mint names it by
+ * it.
  *
  * @param {object} state  From `_begin`.
  * @param {object[]} txs  The transactions.
@@ -437,6 +472,7 @@ function _intoPosition(state, txs, i) {
   const tx = txs[i];
   const tokenId = String(tx.tokenId);
   const pos = _positionOf(state, tx);
+  _paidInNative(state, pos, tx);
   for (const { coin, amount } of _coinsOf(tx)) {
     _cover(state, pos, coin, amount, tx);
     _put(
@@ -646,7 +682,9 @@ function _waiting(state) {
  *     `position` (its key), the `tokenId` and `coins` (`coin`, `amount`
  *     each);
  *   - `intoPosition`: a mint or a compound's deposit, with the
- *     `position`, the `tokenId` and `coins`;
+ *     `position`, the `tokenId` and `coins`, and the part of `coins` its
+ *     transaction paid in the native coin (`native`, `coin` and `amount`
+ *     each), when it paid some;
  *   - `swap`: with `sold` and `bought` (`coin`, `amount` each);
  *   - `deposit`: coins from outside, with `coin` and `amount`;
  *   - `arrived` and `left`: coins that came or went by a transaction

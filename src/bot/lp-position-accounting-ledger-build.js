@@ -30,8 +30,12 @@
  * transaction names comes from those records, by the transaction; only a
  * transaction into a position's pool in a block its scan has not read
  * yet, as another position's rebalance can be, has its block's mints read
- * from the chain (`nftsMintedIn`). The headless bot with no saved managed
- * position covers the one position it runs.
+ * from the chain (`nftsMintedIn`). A mint into a pool of the wrapped native
+ * coin that sent none of it from the wallet has what the position manager
+ * paid the pool read, once, and kept with the wallet's moves
+ * (`nativePaidOf`): a mint made by hand can pay that side in the native
+ * coin itself. The headless bot with no saved managed position covers the
+ * one position it runs.
  *
  * **A wallet's ledgers are built together, to one block.** One position's
  * transaction can change another's ledger, so every ledger of the wallet,
@@ -123,6 +127,7 @@ const {
   ledgerTransactions,
   sendersNeeded,
   nftReadsNeeded,
+  nativePaidNeeded,
 } = require("./lp-position-accounting-ledger-transactions");
 const { ledgerEntriesFor } = require("./lp-position-accounting-ledger-rules");
 const {
@@ -430,7 +435,8 @@ function _writeIfUnchanged(b) {
  * @param {object} o  `buildWalletLedgers`' options.
  * @param {object} w  The build so far: `files`, `full`, `participants`,
  *   `coins`, `txs`, `toBlock` and `moves` (the wallet's kept moves, which
- *   also know who sent each transaction).
+ *   also know who sent each transaction, and what the position manager
+ *   paid in the wrapped native coin in each mint looked up).
  * @returns {Promise<{result: object, balances: Map<string, bigint>}>}
  *   The rules' answer, and the wallet's balance of each coin at the block
  *   the build reads to.
@@ -441,8 +447,10 @@ async function _entriesOf(o, w) {
     positions: w.participants,
     positionManager: config.POSITION_MANAGER,
     wallet: o.wallet,
+    wrappedNative: config.CHAIN.nativeWrappedToken,
   };
   const senders = await w.moves.sendersOf(sendersNeeded(told));
+  const nativePaid = await w.moves.nativePaidOf(nativePaidNeeded(told));
   const minted = await nftsMintedIn({
     provider: o.provider,
     ethersLib: o.ethersLib,
@@ -455,7 +463,12 @@ async function _entriesOf(o, w) {
   for (const p of w.participants)
     entries[p.key] = w.full ? [] : w.files.ledgers.get(p.key).entries;
   const deposits = w.full ? [] : w.files.waiting.deposits;
-  const transactions = ledgerTransactions({ ...told, senders, minted });
+  const transactions = ledgerTransactions({
+    ...told,
+    senders,
+    minted,
+    nativePaid,
+  });
   const result = ledgerEntriesFor({
     positions: w.participants,
     entries,
@@ -511,6 +524,7 @@ async function _build(o) {
     fromBlock,
     toBlock,
     wrappedNativeAddress: config.CHAIN.nativeWrappedToken,
+    positionManager: config.POSITION_MANAGER,
     label: "ledgers",
   });
   const txs = moves.movesOf(coins);

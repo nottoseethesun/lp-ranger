@@ -2387,7 +2387,21 @@ address they came from or went to (`ledgerTransactions`,
 - **Coins out of a position** come into the wallet from that position's
   pool: its liquidity removed, or its fees collected.
 - **Coins into a position** go from the wallet to that position's pool:
-  a mint, or a compound's deposit.
+  a mint, or a compound's deposit. A mint made by hand can pay the
+  pool's wrapped native coin in the native coin itself, as the 9mm web
+  app does with PLS: the transaction carries the PLS, and the position
+  manager wraps it and pays the pool, so no transfer of the wallet's
+  records that side. When a mint sends a pool of the wrapped native coin
+  none of it, the build reads what the position manager paid the pool in
+  that transaction (`nativePaidNeeded`; `nativePaidIn`,
+  `src/bot/wallet-transfers.js`), and that part goes into the NFT with
+  the rest (`native`). It is money put in by the mint's own transaction:
+  a `fromDeposit` entry naming that transaction as its deposit, entered
+  before rule 2 covers the rest, so it takes no other owner's coins. PLS
+  the position manager hands back unused is not counted. An addition
+  paid wholly in PLS moves none of the wallet's coins, so it is in no
+  ledger; the Lifetime results count it, as an addition another wallet
+  paid for.
 - **A deposit** is one coin that comes in from anywhere else, in a
   transaction that takes nothing out and that someone other than the
   wallet sent (`_mayBeDeposit`). It is the one deposit rule: what it
@@ -2510,9 +2524,11 @@ Ledger](#lifetime-figures-from-the-ledger)).
   chain's wrapped native coin, grouped by transaction (`movesOf`,
   `src/bot/wallet-transfers.js`), from the wallet's moves kept in the
   scan cache (**The wallet's kept moves**, below); the sender of each
-  transaction that may be a deposit, kept there too; the NFTs minted in
-  a block no record covers yet; and the wallet's balance of each coin at
-  the block it builds to. The balance, less what the transactions read
+  transaction that may be a deposit, kept there too; what the position
+  manager paid in the wrapped native coin in each mint that sent a pool
+  of that coin none of it, kept there too; the NFTs minted in a block no
+  record covers yet; and the wallet's balance of each coin at the block
+  it builds to. The balance, less what the transactions read
   brought in, less the ledgers and the deposits that wait, is the coins
   in no ledger where the build starts.
 - **It builds from the first mint when the files are not whole.** That
@@ -2615,15 +2631,20 @@ stretches at a time, so a read that fails, on a timeout or an
 endpoint's expired certificate, loses only the run it was on, and the
 next build goes on from there; each stretch is retried as every chunked
 read is. The senders the build looks up are kept with the moves, since a sender never
-changes. A file of another key is not used; one that cannot be read is
+changes, and so is what the position manager paid in the wrapped native
+coin in each mint it looks up (`nativePaid`, by the transaction, then by
+the address paid; empty for a mint that paid none), since that never
+changes either. A file with no `nativePaid` starts it empty. A file of
+another key is not used; one that cannot be read is
 told as every file failure is. `npm run clear-blockchain-scan-cache`
 removes it with the other scan caches, and the scan cache transfer tool
 carries it.
 
 So a build that reads on costs three log reads over the blocks since the
 last build, one balance read for each coin, one read for the sender of
-each transaction that may be a deposit and is not kept yet, and one for
-each block whose mints no record covers yet. A build from the first mint
+each transaction that may be a deposit and is not kept yet, one for each
+block of a mint whose payment in the native coin is not kept yet, and
+one for each block whose mints no record covers yet. A build from the first mint
 costs the same once the kept moves hold the first mint: the rules re-run
 over them, in seconds. Only the first read of the wallet's history, at
 the very first build or after the scan cache is cleared, reads every
