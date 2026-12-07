@@ -7,7 +7,7 @@ How to work (`feedback_*`); open only what you need. State, open items, new `pro
 - [branching](feedback_branching.md) — Never push to main: branch + PR, one branch at a time
 - [check before push](feedback_check_before_push.md) — Full local check before every push; again if the pass is from an earlier day
 - [check both Node versions](feedback_check_both_node_versions.md) — The gate under Node 24 and 26, as CI runs
-- [ci protocol](feedback_ci_protocol.md) — "Full c.i." = all eight steps, the merge check and the PR merge included
+- [ci protocol](feedback_ci_protocol.md) — "Full c.i." = all eight steps, the merge check and the PR merge included; a startup failure: close and reopen the PR
 - [full repo grep](feedback_full_repo_grep.md) — Renames and pattern audits grep the whole repo
 - [git workflow](feedback_git_workflow.md) — No push/merge/rebase/delete-branch/release without OK
 - [never revert cache-bust stamps](feedback_never_revert_cache_bust_stamps.md) — The `?v=` stamp is the invalidation; ship it
