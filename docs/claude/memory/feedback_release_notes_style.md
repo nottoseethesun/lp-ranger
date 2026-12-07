@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: feedback
   originSessionId: fbb9ad2b-bfb6-4113-a2f4-fcb15a7900da
-  modified: 2026-12-01T23:41:03.424Z
+  modified: 2026-12-07T05:31:17.737Z
 ---
 
 # Writing release notes
@@ -224,6 +224,41 @@ changed; every other word shipped as drafted.
 - With the new bullet, Technical was 201 words. My reading: the budget
   is for my draft, so leave about fifteen words of room in each section
   for what the user adds.
+
+## 11. Every bullet names what the reader gets, not only what changed
+
+Added 2026-12-07, drafting the release after 0.9.12. My draft read
+"Scrollbars turn electric blue". The user: *"you state that fact but
+omit the important thing: Scrollbars are now easily visible to the
+user. Re-do the release notes with that kind of writing guideline in
+mind."* Rule 2 again, broken while trimming to the word budget: the
+fact survived and the payoff did not.
+
+How to apply (my reading): before presenting, read each bullet and ask
+what the person running LP Ranger now sees, saves, avoids or can do.
+That is the bullet; the fact may stay only as the means to it ("easy to
+see, in the electric blue of the buttons"). Technical bullets too: each
+says what its mechanism buys. When over budget, cut the mechanism or a
+qualifier, never the consequence.
+
+**What the user changed before publishing 1.0.0** (2026-12-07, the
+published notes against the draft written to rule 11). Every Overview
+bullet, every Technical bullet and the PR list shipped as drafted. The
+user changed four things:
+
+- The title, an H1 heading naming a film role: "John Wayne as J.B.
+  Books in 'The Shootist' (1976)", with no number after it.
+- A long quote, theirs.
+- The release's one-time update step as its own line after the header:
+  "> **Important if Updating**: Required: run `npm run
+  clear-blockchain-scan-cache` before the first start, …", the
+  Overview's Updating bullet word for word.
+- The summary line. Mine: "See what each position really earned and
+  lost, in figures that add up." Theirs, two lines: "Now, get insight
+  into each Rebalance and Compound!" and "Also, enjoy accurate P&L
+  figures when two LP positions share the same type of coin." My
+  reading: the summary names the release's headline deliveries, each
+  as what the reader gets, spoken to them, with some warmth.
 
 ## Also
 

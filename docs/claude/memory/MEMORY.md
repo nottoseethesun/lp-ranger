@@ -60,7 +60,7 @@ How to work (`feedback_*`); open only what you need. State, open items, new `pro
 - [word budget keeps every step](feedback_word_budget_keeps_every_step.md) — Cut points, never steps
 - [estimates name their scope](feedback_estimates_name_their_scope.md) — A time figure says which reads it covers and the slow work it leaves out
 - [distinct terms for distinct things](feedback_distinct_terms_for_distinct_things.md) — One word per entity; the user's names; no coined metaphors
-- [release notes style](feedback_release_notes_style.md) — Gunslinger namesake; the point for the end user; consequences
+- [release notes style](feedback_release_notes_style.md) — Gunslinger namesake; the point for the end user; each bullet says what the reader gets
 - [revert means code](feedback_revert_means_code.md) — "Revert" = repo edits only, never the plan
 - [take up minor cleanups](feedback_take_up_minor_cleanups.md) — Small cleanups seen in review, not during audits
 - [try before commit](feedback_try_before_commit.md) — Browser-observable changes wait for sign-off
