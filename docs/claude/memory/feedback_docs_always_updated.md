@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: feedback
   originSessionId: 35edc9ed-ea8c-4ae2-b7a2-7bb7baface35
-  modified: 2026-12-05T04:28:15.736Z
+  modified: 2026-12-08T00:34:22.343Z
 ---
 
 # Docs
@@ -98,3 +98,20 @@ commands reference, mechanism to the engineering reference. Elsewhere,
 a one-line pointer to that section. After writing, read the documents
 side by side for any fact said twice. Related:
 [[docs-dont-restate-checks]], [[docs-always-updated]].
+
+## an exception rewords the claim it qualifies
+
+Rewriting the User Manual's sentence on how the Activity Log's figures
+add up (2026-12-07), I added a paragraph on why the sum can differ from
+the Lifetime figure, and left the flat claim above it: "come to the
+Lifetime panel's, give or take rounding". The user: *"Did you realize
+you'd still left the falsehood in there?"* They rewrote it as "one
+component, and almost always by far the largest component".
+
+**Why:** a passage that states a rule and then its exception says two
+things, and the reader takes the first as true.
+
+**How to apply:** when a change adds an exception or a limit, reread the
+whole passage, and the docs that repeat it, for every statement the
+exception now contradicts, and reword those in the same change. A flat
+claim becomes a qualified one ("one component of", "usually").
