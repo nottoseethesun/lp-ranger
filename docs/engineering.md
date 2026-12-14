@@ -6528,7 +6528,11 @@ every file under `test/` and `util/test/` left out. It fails on each
 `.js` file under `src/` that git tracks, or would track, and the walk
 does not reach. A file the app starts by its path rather than loading
 it, as the server starts `src/telegram-send.js`, goes in `knip.json`'s
-`entry` list, where both gates find it.
+`entry` list, where both gates find it. So does `src/bot.js`, though an
+npm script runs it: knip, as of 5.88, tests an entry it takes from an
+npm script against `.gitignore` by its full path, so in a clone kept
+under a folder named `tmp` or `scratchpad`, both of which `.gitignore`
+names, it would drop the entry and report the bot unused.
 
 ---
 
