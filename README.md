@@ -164,6 +164,7 @@ green and says "Synced". That's when the app is ready to use.
 ```bash
 git clone <repo-url>
 cd lp-ranger
+npm install --global npm@12      # npm 12, the npm LP Ranger is built with, once
 npm install                      # allows version ranges for dev flexibility
 cp .env.example .env             # edit with your values
 npm run dev                      # build + watch mode

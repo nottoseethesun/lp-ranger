@@ -111,6 +111,7 @@ sequence.
     - [End-User Install Path](#end-user-install-path)
   - [Why This Is a Security Feature](#why-this-is-a-security-feature)
   - [Security Audits](#security-audits)
+  - [npm 12](#npm-12)
   - [Lifecycle Script Controls](#lifecycle-script-controls)
   - [Node.js Engine Requirement](#nodejs-engine-requirement)
   - [Dependency Inventory](#dependency-inventory)
@@ -130,13 +131,16 @@ for consensus or validator rotation).
 ## Quick Start
 
 1. Copy `.env.example` to `.env` and fill in your values.
-2. `npm install`
-3. `npm run build-and-start` — builds the dashboard, then starts it and
+2. On a clone, install npm 12, the npm LP Ranger is built with, over the
+   npm Node comes with, once: `npm install --global npm@12`
+   ([npm 12](#npm-12)).
+3. `npm install`
+4. `npm run build-and-start` — builds the dashboard, then starts it and
    the bot (if wallet key available). On a clone, `npm start` alone
    refuses to start until `npm run build` has written the build
    (`scripts/check-build-artifacts.js`, its `prestart` step); a release
    tarball ships it built, so `npm start` is enough there.
-4. `npm run bot` — headless bot only (no dashboard)
+5. `npm run bot` — headless bot only (no dashboard)
 
 Every other command, with its flags and an example, is in
 [`docs/npm-project-commands.md`](npm-project-commands.md). Any entry point
@@ -6894,7 +6898,7 @@ v3) pins the exact resolved graph that was tested at each commit.
 **CI always uses `npm ci`**, never `npm install`, so every merge-gate
 run installs the exact tree recorded in the lockfile. That's why the
 three security-audit jobs, the pages build, and every matrix test job
-begin with `- run: npm ci`.
+install their packages with `npm ci`.
 
 One dependency is not an npm release: `crypto-price-fetchers` is named
 in `package.json` by its GitHub repository and its `main` branch. The
@@ -7063,6 +7067,31 @@ The security audits run as three independent jobs in
 `audit:security`, `audit:secrets`) so each one can be individually
 required in branch protection.
 
+### npm 12
+
+LP Ranger is built with npm 12, whose defaults limit what an install
+runs and fetches. It runs no dependency's install script unless
+`allowScripts`, in `package.json`, allows it;
+[Lifecycle Script Controls](#lifecycle-script-controls) says which
+scripts it allows and refuses, and `npm install-scripts ls` lists each
+installed package whose script `allowScripts` does not name. It fetches
+a dependency from git or from a url only where `allow-git` or
+`allow-remote` allows it, and both are `none` unless set, so it refuses
+`crypto-price-fetchers`, which comes from GitHub
+([The Main Branch](#the-main-branch-caret-ranges--committed-lockfile)).
+It also stops at a flag it does not know, given before `--`
+([Passing Flags](npm-project-commands.md#passing-flags)).
+
+npm 12 runs on Node 24 from 24.15, and on Node 26, as npm 12.0.0's
+release notes say. Node 24 and 26 come with npm 11, so a clone installs
+npm 12 over it once, as [Quick Start](#quick-start) does. Every job of
+the workflows that runs npm, but the release workflow's, installs npm 12
+before its first npm command, the major version `NPM_VERSION` names at
+the workflow's top: right after setting up Node, or, in the Pages build
+job, which runs the Node the runner image comes with, right after the
+checkout. The release workflow installs with the npm that its Node 24
+comes with.
+
 ### Lifecycle Script Controls
 
 `package.json` declares two lifecycle scripts:
@@ -7076,6 +7105,25 @@ required in branch protection.
   CI and `npm run check` gate on, rather than a parallel set of checks.
   This is developer tooling; end-user tarball installs run it
   harmlessly (no-op if `.husky/` is absent).
+
+Two of the installed dependencies have an install script of their own,
+and `allowScripts` names both ([npm 12](#npm-12)):
+
+- **`esbuild`, allowed**, by name alone, so every version of it runs its
+  script. The script makes sure the program esbuild runs for the
+  computer's system is there. The program comes in a package of
+  esbuild's own for each system, such as `@esbuild/linux-x64`; when that
+  package is missing, the script installs it from the npm registry,
+  checked against the SHA-256 that esbuild's `package.json` lists. Then,
+  except on Windows, it links the program in place of the JavaScript
+  stand-in that would otherwise start it, and checks the program's
+  version. `npm run build` bundles the dashboard with esbuild.
+- **`vue-demi`, refused.** `@scalar/api-reference`, the renderer behind
+  `npm run api-doc`, brings three copies of it. Its script loads the
+  installed Vue and copies vue-demi's build for that Vue's major version
+  over vue-demi's own files, which are already the build for the Vue 3
+  installed. `npm run api-doc` serves Scalar's prebuilt browser bundle,
+  and nothing LP Ranger runs in Node loads vue-demi.
 
 The GitHub Pages workflow installs with `npm ci --ignore-scripts`, so
 no install script of any dependency runs: it needs

@@ -4,7 +4,9 @@
 #
 # Single job
 # ──────────
-# A single `check` job per Node version runs `npm run check`, which handles
+# A single `check` job per Node version installs npm 12, the npm the repo is
+# built with, over the npm its Node comes with, installs the packages with
+# `npm ci`, and runs `npm run check`, which handles
 # lint (JS + CSS + HTML + Markdown) → tests + coverage → security audits
 # (npm audit + security-lint + secretlint) in one pass and writes a full
 # set of report artifacts under `test/report-artifacts/` (summary.txt,
@@ -41,6 +43,12 @@ on:
     branches: [main, develop]
   workflow_dispatch:
 
+env:
+  # The major version of npm each job installs over the one its Node
+  # bundles: the one value here that changes when the repo moves to a
+  # newer npm.
+  NPM_VERSION: "12"
+
 jobs:
   check:
     name: Check (Node ${{ matrix.node-version }})
@@ -65,6 +73,9 @@ jobs:
         with:
           node-version: ${{ matrix.node-version }}
           cache: "npm"
+
+      - name: Install npm ${{ env.NPM_VERSION }}
+        run: npm install --global "npm@${NPM_VERSION}"
 
       - name: Install dependencies
         run: npm ci

@@ -10,6 +10,12 @@ on:
     - cron: "55 11 * * *"
   workflow_dispatch:
 
+env:
+  # The major version of npm the job installs over the one its Node
+  # bundles: the one value here that changes when the repo moves to a
+  # newer npm.
+  NPM_VERSION: "12"
+
 jobs:
   dependency-audit-latest-release:
     name: Dependency Audit (Latest Release)
@@ -29,6 +35,7 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
+      - run: npm install --global "npm@${NPM_VERSION}"
       # The audit is spelled out here instead of calling the release's own
       # `npm run audit:deps`, and the duplication is the point: a release
       # must not define the test it is judged by. These are two rules that

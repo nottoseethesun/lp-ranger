@@ -35,11 +35,23 @@ concurrency:
   group: pages
   cancel-in-progress: true
 
+env:
+  # The major version of npm the build job installs over the one its Node
+  # bundles: the one value here that changes when the repo moves to a
+  # newer npm.
+  NPM_VERSION: "12"
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      # The job runs the Node the runner image comes with, so the npm
+      # NPM_VERSION names goes over that Node's npm before the first npm
+      # command.
+      - name: Install npm ${{ env.NPM_VERSION }}
+        run: npm install --global "npm@${NPM_VERSION}"
 
       # Assembly itself lives in scripts/build-pages-site.js so the local
       # preview (npm run show-gallery) and this deploy share ONE

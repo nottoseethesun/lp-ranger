@@ -369,7 +369,7 @@ ensureOrWrite(
 // Catches workflow-specific bugs Prettier never will: bad `uses:` versions,
 // invalid runs-on, expression syntax errors, deprecated actions, shell
 // quoting issues in `run:` blocks. Binary downloaded by github-actionlint
-// at install time. Clean output = silent; errors print to stdout.
+// the first time it runs. Clean output = silent; errors print to stdout.
 const actionlintRun = run(bin("github-actionlint"), [...listWorkflowFiles()]);
 fs.writeFileSync(
   path.join(TXT_DIR, "actionlint.txt"),

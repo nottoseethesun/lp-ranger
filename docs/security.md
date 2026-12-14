@@ -1397,7 +1397,9 @@ held to two `npm run check` gates: Prettier `--check` for shape and
 formatting, and `actionlint` for workflow correctness. The
 `actionlint` binary is installed as a devDependency
 (`github-actionlint`, an npm wrapper that downloads the official
-`rhysd/actionlint` Go binary at install time) so that every check
+`rhysd/actionlint` Go binary the first time it runs, into
+`~/.github-actionlint/` or the folder `ACTIONLINT_CACHE_DIR` names, with
+no install script) so that every check
 run on every developer machine and in CI uses the same pinned
 version. There are no rule-selection knobs — actionlint runs its
 full default rule set on every workflow file, and any new finding

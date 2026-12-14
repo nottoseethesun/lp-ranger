@@ -39,7 +39,9 @@ npm test -- --test-name-pattern="failover"
 
 The `--` is what tells npm the rest belongs to the script rather than to
 npm itself. Without it `npm run start --verbose` sets an npm config flag
-and the server never sees it.
+and the server never sees it, and npm 12 stops at a flag it does not
+know, such as `npm run start --unlock-at-terminal`, with `EUNKNOWNCONFIG`,
+before the script runs.
 
 ---
 
