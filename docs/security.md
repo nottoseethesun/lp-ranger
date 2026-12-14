@@ -1178,9 +1178,11 @@ never runs esbuild on potentially-compromised source. It leaves out
 `.git`, `node_modules`, `tmp`, `.github`, `logs`, the json files in
 `app-config/user-configurable/` and `app-data/`, and
 `app-data/scan-cache/`. Each outside action the workflow uses is pinned
-to a full commit SHA, and its checkout keeps no credentials
-(`persist-credentials: false`). The tarball users download from GitHub
-Releases is therefore byte-identical across installs on the same tag.
+to a full commit SHA, its checkout keeps no credentials
+(`persist-credentials: false`), and it restores no cache, so nothing
+another workflow's run saved can reach the tarball. The tarball users
+download from GitHub Releases is therefore byte-identical across
+installs on the same tag.
 
 The install instructions in [`README.md`](../README.md) mandate
 `npm ci` (not `npm install`) — `npm ci` verifies the lockfile's
@@ -1400,6 +1402,15 @@ run on every developer machine and in CI uses the same pinned
 version. There are no rule-selection knobs — actionlint runs its
 full default rule set on every workflow file, and any new finding
 fails `npm run check`.
+
+Every workflow names each action it uses by the full commit SHA of one
+of the action's releases, with its version in a comment
+(`actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0`).
+A tag such as `v6` is a name the action's owner can move to other code;
+a commit cannot be moved. The Pages workflow gives `pages: write` and
+`id-token: write`, the permissions a deploy to Pages uses, to its deploy
+job alone; its build job, which runs `npm ci` and the site builder, has
+none.
 
 The security-relevant checks actionlint performs are:
 

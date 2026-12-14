@@ -25,9 +25,11 @@ on:
       - "docs/**"
       - ".github/workflows/pages.yml"
 
-permissions:
-  pages: write
-  id-token: write
+# Each job is given only the permissions it uses, since a permission given
+# here would reach every job, the build job's `npm ci` and site builder
+# included. The build job checks out this public repository and uploads
+# the site, which needs none.
+permissions: {}
 
 concurrency:
   group: pages
@@ -37,7 +39,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       # Assembly itself lives in scripts/build-pages-site.js so the local
       # preview (npm run show-gallery) and this deploy share ONE
@@ -52,7 +54,7 @@ jobs:
           npm run copy-fonts
           node scripts/build-pages-site.js _site
 
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
         with:
           path: _site
 
@@ -64,9 +66,15 @@ jobs:
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    # What actions/deploy-pages uses: the right to deploy to Pages, and an
+    # OpenID Connect token, which shows Pages that the deploy comes from
+    # this workflow.
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5
