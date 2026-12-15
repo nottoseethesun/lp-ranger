@@ -6866,8 +6866,8 @@ well-vetted:
 - **Config** — `dotenv`.
 - **Validation** — `validator` (the rpc url check).
 - **Command lines** — `commander` (the `util/` tools' arguments).
-- **Api keys** — `crypto-price-fetchers`, the owner's own repository of
-  code the owner's projects share, installed from GitHub: the key store
+- **Api keys** — `crypto-price-fetchers`, the owner's own package of the
+  code his projects share: the key store
   the api-key tool calls (`util/dev/api-keys/`), the types and checks of
   a CoinGecko key (`src/lib/coingecko-key.js`), and the header of a
   request to DexTools with the function that holds one to a time limit
@@ -6899,13 +6899,6 @@ v3) pins the exact resolved graph that was tested at each commit.
 run installs the exact tree recorded in the lockfile. That's why the
 three security-audit jobs, the pages build, and every matrix test job
 install their packages with `npm ci`.
-
-One dependency is not an npm release: `crypto-price-fetchers` is named
-in `package.json` by its GitHub repository and its `main` branch. The
-lockfile records the commit that was installed, so `npm ci` installs
-that commit, fetched from GitHub over https, however far `main` has
-moved since. A newer commit comes in only when the lockfile is
-regenerated, or `npm update crypto-price-fetchers` is run.
 
 **Lockfile regeneration is mandatory during development:** The
 lockfile exists so every developer and CI run shares an identical
@@ -7075,10 +7068,10 @@ runs and fetches. It runs no dependency's install script unless
 [Lifecycle Script Controls](#lifecycle-script-controls) says which
 scripts it allows and refuses, and `npm install-scripts ls` lists each
 installed package whose script `allowScripts` does not name. It fetches
-a dependency from git or from a url only where `allow-git` or
-`allow-remote` allows it, and both are `none` unless set, so it refuses
-`crypto-price-fetchers`, which comes from GitHub
-([The Main Branch](#the-main-branch-caret-ranges--committed-lockfile)).
+no dependency from git or from a url (`allow-git` and `allow-remote` are
+`none`), so every dependency comes from the npm registry, by a range of
+versions; `test/dependencies.test.js` holds `package.json` and the
+lockfile to that, and `allowScripts` to its two entries.
 It also stops at a flag it does not know, given before `--`
 ([Passing Flags](npm-project-commands.md#passing-flags)).
 
@@ -7152,9 +7145,8 @@ Philosophy section above:
   startup (`src/lib/value-kinds.js`).
 - `async-mutex` — rebalance lock.
 - `commander` — argument parsing and `--help` for the `util/` tools.
-- `crypto-price-fetchers` — the owner's repository of shared code, the
-  one dependency installed from GitHub and not from npm
-  (`github:nottoseethesun/crypto-price-fetchers#main`). Its key store
+- `crypto-price-fetchers` — the owner's package of shared code, from npm
+  by a range of its versions from 2.2.0. Its key store
   (`crypto-price-fetchers/api-key-store`) asks for, checks, encrypts and
   reads api keys in LP Ranger's own key format; the api-key tool calls
   it, and the app takes a CoinGecko key's types and checks from it. The
@@ -7162,8 +7154,9 @@ Philosophy section above:
   (`crypto-price-fetchers/dex-prices/dextools`), and holds a request to
   DexTools to LP Ranger's own time limit with its time-limited fetch
   (`crypto-price-fetchers/lib/time-limited-fetch`).
-  It brings `@noble/hashes`, `lodash`, `zod` and a `commander` of its
-  own.
+  It brings `lodash`, `zod`, `@solana/addresses`, `@solana/keys` and a
+  `commander` of its own, beside the `ajv` and `ethers` LP Ranger takes
+  too.
 - `csrf` — CSRF token generation/verification (pillarjs).
 - `dotenv` — `.env` file loading.
 - `ethers` — EVM math, address checksumming, transaction signing.
