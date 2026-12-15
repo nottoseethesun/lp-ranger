@@ -12,7 +12,7 @@ The security audit has three independent layers:
 
 | Check | Command | What it catches |
 | ----- | ------- | --------------- |
-| **Dependency CVEs** | `npm run audit:deps` | Known vulnerabilities in npm packages (high severity) |
+| **Dependency CVEs** | `npm run audit:deps` | Known vulnerabilities in npm packages (high severity); then `npm run audit:zizmor` checks every archive of the release of zizmor, an outside project's checker of GitHub Actions workflows for security problems that the lint runs, against the SHA-256 crypto-price-fetchers pins |
 | **Security lint** | `npm run audit:security` | Unsafe code patterns via eslint-plugin-security |
 | **Secret scan** | `npm run audit:secrets` | Hardcoded service tokens (AWS, GCP, GitHub, Slack and others) and PEM-encoded private keys, via secretlint; no rule for a wallet's hex key or a seed phrase |
 
@@ -92,7 +92,8 @@ is a known ecosystem-wide issue with no available fix.
 
 ```bash
 # Individual checks
-npm run audit:deps       # Dependency CVEs (high severity)
+npm run audit:deps       # Dependency CVEs (high severity), then audit:zizmor
+npm run audit:zizmor     # zizmor's release archives against their SHA-256
 npm run audit:security   # Security lint (eslint-plugin-security)
 npm run audit:secrets    # Secret scan (secretlint)
 

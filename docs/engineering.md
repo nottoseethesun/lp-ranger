@@ -5058,6 +5058,15 @@ security audits and writes a full set of report artifacts to
 `test/report-artifacts/`. The whole directory is gitignored — timings and
 machine-specific data are noisy and not worth committing.
 
+Among the lint's tools is zizmor, an outside project's checker of GitHub
+Actions workflows for security problems, such as an action named by a
+tag its owner can move to other code. `run-zizmor`, a command of
+crypto-price-fetchers, runs it from zizmor's official release, checked
+against the SHA-256 crypto-price-fetchers pins, and only a finding of
+high severity fails the gate. `run-zizmor --check`, among the security
+audits, downloads every archive of that release and checks each, with
+the program in it, running nothing.
+
 ### Layout
 
 ```text
@@ -5075,7 +5084,11 @@ test/report-artifacts/
 │   ├── prettier-js.txt           prettier --check output for the js files
 │   ├── prettier-json.txt         prettier --check output for the json files
 │   ├── prettier-yaml.txt         prettier --check output for the yaml files
-│   └── actionlint.txt            github-actionlint output for the workflows
+│   ├── actionlint.txt            github-actionlint output for the workflows
+│   ├── zizmor.txt                run-zizmor --min-severity high output for
+│   │                              the workflows
+│   └── zizmor-check.txt          run-zizmor --check: whether zizmor's
+│                                  release archives match their SHA-256
 └── raw-data/                 Machine-readable tool outputs
     ├── eslint.json               eslint --format json-with-metadata
     ├── eslint-config.json        eslint --print-config, the rules in force
@@ -5121,8 +5134,9 @@ runs either way.
 
 1. `npm run check` runs each tool and writes its raw output into
    `raw-data/`, the text-only captures (`eslint-timing.txt`,
-   `markdownlint.txt`, the three `prettier-*.txt` files and
-   `actionlint.txt`) into `text-reports/`, and the two TAP files at the
+   `markdownlint.txt`, the three `prettier-*.txt` files,
+   `actionlint.txt`, `zizmor.txt` and `zizmor-check.txt`) into
+   `text-reports/`, and the two TAP files at the
    top of `test/report-artifacts/`. Then it runs
    `scripts/check-report.js`, which parses everything, prints the
    terminal summary, and writes `text-reports/summary.txt`,
@@ -7042,9 +7056,12 @@ the end-user install is about as tight as npm's own tooling allows.
 `npm run check` gates on `npm audit --audit-level=high --omit=dev --json`,
 and runs a second `npm audit --json`, devDependencies included and no
 threshold, whose report it writes to
-`test/report-artifacts/raw-data/npm-audit.json` (`scripts/check.js`).
-`npm run audit:deps` runs the gate's audit alone,
-`npm audit --audit-level=high --omit=dev`, and writes nothing. The
+`test/report-artifacts/raw-data/npm-audit.json` (`scripts/check.js`). It
+also gates on `run-zizmor --check`, the check of zizmor's release
+([Check Report Artifacts](#check-report-artifacts)).
+`npm run audit:deps` runs the gate's two checks alone and writes
+nothing: `npm audit --audit-level=high --omit=dev`, then
+`npm run audit:zizmor`, which runs `run-zizmor --check`. npm audit's
 threshold is `high`, so a moderate advisory does not fail CI, and
 `--omit=dev` keeps the gate to the tree that ships, so an advisory in a
 devDependency does not fail it either. The full severity breakdown
@@ -7082,8 +7099,10 @@ the workflows that runs npm, but the release workflow's, installs npm 12
 before its first npm command, the major version `NPM_VERSION` names at
 the workflow's top: right after setting up Node, or, in the Pages build
 job, which runs the Node the runner image comes with, right after the
-checkout. The release workflow installs with the npm that its Node 24
-comes with.
+checkout. zizmor reports that step, of low severity, as a package
+installed outside a lockfile (`adhoc-packages`); the lint fails only on
+a finding of high severity. The release workflow installs with the npm
+that its Node 24 comes with.
 
 ### Lifecycle Script Controls
 
@@ -7153,7 +7172,10 @@ Philosophy section above:
   app sends a DexTools key in the header its DexTools client names
   (`crypto-price-fetchers/dex-prices/dextools`), and holds a request to
   DexTools to LP Ranger's own time limit with its time-limited fetch
-  (`crypto-price-fetchers/lib/time-limited-fetch`).
+  (`crypto-price-fetchers/lib/time-limited-fetch`). Its command
+  `run-zizmor` runs zizmor on the workflows in `npm run lint` and
+  `npm run check`, and checks zizmor's release in `npm run audit:zizmor`
+  ([Check Report Artifacts](#check-report-artifacts)).
   It brings `lodash`, `zod`, `@solana/addresses`, `@solana/keys` and a
   `commander` of its own, beside the `ajv` and `ethers` LP Ranger takes
   too.

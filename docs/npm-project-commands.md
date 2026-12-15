@@ -133,7 +133,7 @@ resetting local state.
 | `format` | — | Prettier write pass over the tracked file set. | `npm run format` |
 | `knip` | — | Dead-code report, for information: also lists unused exports, which are not gated (the dashboard's modules are reached through HTML `<script>` tags knip cannot trace, and `src/lib/` exports internals for tests). | `npm run knip` |
 | `knip:files` | — | The gating dead-code check: fails on any file nothing reaches. `lint` and `check` run it. | `npm run knip:files` |
-| `lint` | — | Linters only: ESLint, stylelint, html-validate, SVG policy, openapi-sync, markdownlint, Prettier across JS/JSON/YAML, actionlint, knip's unused files, and the walk that fails on a module under `src/` no part of the app loads (`scripts/check-unused-src-modules.js`). | `npm run lint` |
+| `lint` | — | Linters only: ESLint, stylelint, html-validate, SVG policy, openapi-sync, markdownlint, Prettier across JS/JSON/YAML, actionlint, zizmor (an outside project's checker of the workflows for security problems, run from its official release by crypto-price-fetchers' `run-zizmor`, failing only on a finding of high severity), knip's unused files, and the walk that fails on a module under `src/` no part of the app loads (`scripts/check-unused-src-modules.js`). | `npm run lint` |
 | `lint:fix` | — | ESLint, stylelint, markdownlint and Prettier (json and yaml only) with autofix, then html-validate and actionlint. It runs no svg check, openapi-sync, Prettier on js, knip or unused-module walk. | `npm run lint:fix` |
 | `nuke` | — | Delete `node_modules` and `package-lock.json` for a clean reinstall. Run `npm install` afterwards. | `npm run nuke` |
 | `reset-wallet` | `--help`/`-h` | Delete `wallet.json` (and its save's temp copy, `wallet.json.tmp`) and scrub `WALLET_PASSWORD` from `.env`. See [Wallet and Scan-Cache Resets](#wallet-and-scan-cache-resets). | `npm run reset-wallet` |
@@ -165,10 +165,11 @@ Command](#before-running-any-lint-or-test-command) first.
 
 | Command | Flags | Description | Example |
 | ------- | ----- | ----------- | ------- |
-| `audit:deps` | — | `npm audit` at the `high` threshold, over the tree that **ships** (`--omit=dev`). This is the gating audit, and the narrower scope is deliberate: a dev-tool advisory is reached through glob patterns this repo writes, and can be unfixable upstream. See `docs/claude/CLAUDE-SECURITY.md` § "Advisories with no fix available". | `npm run audit:deps` |
-| `audit:deps:all` | — | The same audit over the **whole** tree, development tooling included. Reports rather than gates; `npm run check` writes this full report to `test/report-artifacts/raw-data/npm-audit.json` on every run. | `npm run audit:deps:all` |
+| `audit:deps` | — | `npm audit` at the `high` threshold, over the tree that **ships** (`--omit=dev`), then `audit:zizmor`. This npm audit is the gating one, and the narrower scope is deliberate: a dev-tool advisory is reached through glob patterns this repo writes, and can be unfixable upstream. See `docs/claude/CLAUDE-SECURITY.md` § "Advisories with no fix available". | `npm run audit:deps` |
+| `audit:deps:all` | — | The same `npm audit` over the **whole** tree, development tooling included. Reports rather than gates; `npm run check` writes this full report to `test/report-artifacts/raw-data/npm-audit.json` on every run. | `npm run audit:deps:all` |
 | `audit:secrets` | — | secretlint across the repo. | `npm run audit:secrets` |
 | `audit:security` | — | The custom security lint rules. | `npm run audit:security` |
+| `audit:zizmor` | — | `run-zizmor --check`: downloads every archive of the zizmor release crypto-price-fetchers pins and checks each, and the program in it, against the SHA-256 it pins, running nothing. `audit:deps` and `check` run it. | `npm run audit:zizmor` |
 | `check` | — | The full gate: every linter, the test suite, coverage and the audits, summarised in one table. What must pass before a commit. Writes reports to `test/report-artifacts/`. Leaves the operator's `logs/error.log` alone: a test that records a failure writes a file of its own process's. Before its tests, removes any test folder a stopped run left in the system's temp directory. | `npm run check` |
 | `format:check` | — | Prettier in check mode; fails rather than rewriting. | `npm run format:check` |
 | `test` | any `node --test` flag | Run the suite with a concurrency of 24. | `npm test -- --test-name-pattern="failover"` |

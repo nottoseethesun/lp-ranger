@@ -54,6 +54,7 @@ getting code from a feature branch into `main`. The remote must
 | **stylelint** | CSS lint (`src/client/web/css/*.css`) |
 | **markdownlint** | Markdown lint of `MARKDOWN_TARGETS` in `scripts/lint-targets.js`: `README.md`, `CLAUDE.md`, most of `docs/` and `docs/claude/`, the bookkeeping docs and `docs/roadmap/`; not `CLAUDE-CI.md`, `CLAUDE-CODE-STYLE.md` or `docs/release-notes-header.md` |
 | **lint-svg** | `src/client/web/icons/*.svg` — strict XML, no `id=` attributes (`scripts/lint-svg.js`) |
+| **zizmor** | The workflows' security problems, by zizmor, an outside project's checker of GitHub Actions workflows, which crypto-price-fetchers' `run-zizmor` runs from zizmor's official release, checked against the SHA-256 it pins — fails on a finding of high severity alone |
 | **knip (files)** | Dead files — `knip --include files`. Only the `files` issue type gates; unused *exports* are deliberate seams, not defects. `knip.json` declares every real entry point (`scripts/`, `util/`, `src/bot.js`, `src/telegram-send.js`, the dashboard bundle root, tests), without which CLI tools read as unreachable |
 | **unused-src-modules** | A module under `src/` no part of the app loads: a dependency walk (madge) from the app's entry points, the tests left out (`scripts/check-unused-src-modules.js`). knip counts the tests as entry points, so it passes a module only its own tests load |
 | **openapi-sync** | `docs/openapi.json` still matches the code — every registered route documented, every documented route still served, every `POST /api/config` key in its schema, every operation summarised, every tag declared |
@@ -61,7 +62,7 @@ getting code from a feature branch into `main`. The remote must
 | **Tests** | `node --test` on every other `*.test.js` in `test/`, `test/eslint-rules/`, `test/stylelint-rules/` and `util/test/` — all must pass |
 | **Folders kept** | After the tests, the shipped settings folder, `app-config/user-configurable/` and `app-data/` hold exactly what they held before them; each file created, removed or written is named (`scripts/_folder-snapshot.js`) |
 | **Coverage** | 80% line coverage minimum |
-| **Security: deps** | `npm run audit:deps` — no high-severity CVEs |
+| **Security: deps** | `npm run audit:deps` — no high-severity CVEs; then `npm run audit:zizmor`, every archive of zizmor's release matching the SHA-256 `run-zizmor` pins |
 | **Security: lint** | `npm run audit:security` — eslint-plugin-security |
 | **Security: secrets** | `npm run audit:secrets` — secretlint scan |
 

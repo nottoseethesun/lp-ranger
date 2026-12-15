@@ -198,6 +198,13 @@ function _lintSection(data) {
       warnings: 0,
       rules: null,
     }),
+    // zizmor's findings of high severity, the only ones that fail the gate.
+    _lintRow("zizmor", {
+      files: null,
+      errors: data.zizmor ? data.zizmor.findings : 0,
+      warnings: 0,
+      rules: null,
+    }),
     _lintRow("lint-svg", {
       files: data.lintSvg ? data.lintSvg.files : null,
       errors: data.lintSvg ? data.lintSvg.errors : 0,
@@ -310,6 +317,7 @@ function _securitySection(data) {
           `(critical ${sev.critical || 0}, high ${sev.high || 0}, ` +
           `moderate ${sev.moderate || 0}, low ${sev.low || 0})`;
   content.push({ text: auditLine });
+  content.push({ text: `zizmor --check: ${data.zizmorCheck.line}` });
   content.push({
     text:
       `security-lint: ${data.securityLint.rules} rules loaded, ` +
