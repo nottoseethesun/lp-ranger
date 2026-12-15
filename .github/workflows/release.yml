@@ -58,6 +58,14 @@ jobs:
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "24"
+          # No cache: the tarball is built from what `npm ci` installs,
+          # never from a cache another workflow's run saved. setup-node
+          # v4.4.0, pinned above, restores a cache only when given `cache:`,
+          # and does not declare this input, so GitHub warns that it is
+          # unexpected. The input states the rule for zizmor, a checker of
+          # workflows for security problems, whose cache-poisoning audit
+          # asks for it.
+          package-manager-cache: false
 
       - name: Install dependencies
         run: npm ci

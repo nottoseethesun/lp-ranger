@@ -4,7 +4,9 @@
 #
 # Single job
 # ──────────
-# A single `check` job per Node version runs `npm run check`, which handles
+# A single `check` job per Node version installs npm 12, the npm the repo is
+# built with, over the npm its Node comes with, installs the packages with
+# `npm ci`, and runs `npm run check`, which handles
 # lint (JS + CSS + HTML + Markdown) → tests + coverage → security audits
 # (npm audit + security-lint + secretlint) in one pass and writes a full
 # set of report artifacts under `test/report-artifacts/` (summary.txt,
@@ -41,6 +43,12 @@ on:
     branches: [main, develop]
   workflow_dispatch:
 
+env:
+  # The major version of npm each job installs over the one its Node
+  # bundles: the one value here that changes when the repo moves to a
+  # newer npm.
+  NPM_VERSION: "12"
+
 jobs:
   check:
     name: Check (Node ${{ matrix.node-version }})
@@ -58,13 +66,16 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Set up Node.js ${{ matrix.node-version }}
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: ${{ matrix.node-version }}
           cache: "npm"
+
+      - name: Install npm ${{ env.NPM_VERSION }}
+        run: npm install --global "npm@${NPM_VERSION}"
 
       - name: Install dependencies
         run: npm ci
@@ -93,7 +104,7 @@ jobs:
         # Upload even on failure so reviewers can download the PDF + raw
         # JSON to investigate what broke. One artifact per Node version.
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: check-report-node-${{ matrix.node-version }}
           path: test/report-artifacts/

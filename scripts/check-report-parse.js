@@ -154,6 +154,49 @@ function parseActionlintText(txt) {
 }
 
 /**
+ * Parse zizmor's output, as crypto-price-fetchers' `run-zizmor` prints it.
+ * zizmor, a checker of GitHub Actions workflows for security problems,
+ * prints each finding it reports on a header line naming the finding's
+ * level and audit, `error[unpinned-uses]: unpinned action reference`,
+ * then lines that show where it is, and ends with a line of totals whose
+ * count takes in the findings it ignored and suppressed too. So the
+ * findings are counted by their header lines. The last line is kept for
+ * a run that stopped before zizmor reported anything, as when the
+ * download of zizmor failed: it says why.
+ *
+ * @param {string} txt  Captured stdout+stderr.
+ * @returns {{ findings: number, firstLines: string[], lastLine: string }}
+ *   `lastLine` is "" when there was no output.
+ */
+function parseZizmorText(txt) {
+  if (!txt) return { findings: 0, firstLines: [], lastLine: "" };
+  const lines = txt.split("\n").filter((l) => l.trim() !== "");
+  const headers = lines.filter((l) => /^[a-z]+\[[a-z0-9-]+\]: /.test(l));
+  return {
+    findings: headers.length,
+    firstLines: headers.slice(0, 5),
+    lastLine: lines.length === 0 ? "" : lines[lines.length - 1].trim(),
+  };
+}
+
+/**
+ * Parse the output of `run-zizmor --check`, which downloads every archive
+ * of the zizmor release crypto-price-fetchers pins and checks it, and the
+ * program in it, against the SHA-256 it pins. It prints one line: that
+ * they match, or what failed.
+ *
+ * @param {string} txt  Captured stdout+stderr.
+ * @returns {{ line: string }}  Its last line, or "no output".
+ */
+function parseZizmorCheckText(txt) {
+  if (!txt) return { line: "no output" };
+  const lines = txt.split("\n").filter((l) => l.trim() !== "");
+  return {
+    line: lines.length === 0 ? "no output" : lines[lines.length - 1].trim(),
+  };
+}
+
+/**
  * Count the active rules in a resolved-config dump from either
  * `eslint --print-config` or `stylelint --print-config`. Both tools emit
  * a JSON object whose `rules` key is a map of rule-name → settings; a
@@ -355,6 +398,8 @@ module.exports = {
   parseMarkdownlintText,
   parsePrettierJsonText,
   parseActionlintText,
+  parseZizmorText,
+  parseZizmorCheckText,
   parseNpmAudit,
   parseSecretlint,
   parseTapTests,

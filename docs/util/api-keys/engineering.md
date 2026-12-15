@@ -44,10 +44,9 @@ Its tests are in `util/test/`, with every other `util/` test.
 ## The Key Store It Calls
 
 The tool does not encrypt, prompt for, or check a key itself. It calls
-the key store of crypto-price-fetchers, another of the owner's
-repositories, which holds code the owner's projects share. LP Ranger installs it
-from GitHub (`package.json`: `github:nottoseethesun/crypto-price-fetchers#main`;
-the lockfile holds the commit), and the tool loads its
+the key store of crypto-price-fetchers, the owner's package of the code
+his projects share. LP Ranger installs it from npm (`package.json`:
+`^2.2.0`; the lockfile holds the version), and the tool loads its
 `crypto-price-fetchers/api-key-store` module. That module is LP Ranger's
 own key format made into a module: an entry it writes is one LP Ranger's
 reader opens, and the reverse.
@@ -64,7 +63,7 @@ reader opens, and the reverse.
 | `COINGECKO_KEY_TYPES` | The address and header of each of CoinGecko's two apis, for the forwarder's targets. |
 
 The DexTools and Moralis targets take their address and header from the
-same repository's clients (`crypto-price-fetchers/dex-prices/dextools`,
+same package's clients (`crypto-price-fetchers/dex-prices/dextools`,
 `.../moralis`). So the tool holds no address of its own.
 
 The package is an ES module, and LP Ranger's files are CommonJS; Node

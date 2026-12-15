@@ -111,6 +111,7 @@ sequence.
     - [End-User Install Path](#end-user-install-path)
   - [Why This Is a Security Feature](#why-this-is-a-security-feature)
   - [Security Audits](#security-audits)
+  - [npm 12](#npm-12)
   - [Lifecycle Script Controls](#lifecycle-script-controls)
   - [Node.js Engine Requirement](#nodejs-engine-requirement)
   - [Dependency Inventory](#dependency-inventory)
@@ -130,13 +131,16 @@ for consensus or validator rotation).
 ## Quick Start
 
 1. Copy `.env.example` to `.env` and fill in your values.
-2. `npm install`
-3. `npm run build-and-start` — builds the dashboard, then starts it and
+2. On a clone, install npm 12, the npm LP Ranger is built with, over the
+   npm Node comes with, once: `npm install --global npm@12`
+   ([npm 12](#npm-12)).
+3. `npm install`
+4. `npm run build-and-start` — builds the dashboard, then starts it and
    the bot (if wallet key available). On a clone, `npm start` alone
    refuses to start until `npm run build` has written the build
    (`scripts/check-build-artifacts.js`, its `prestart` step); a release
    tarball ships it built, so `npm start` is enough there.
-4. `npm run bot` — headless bot only (no dashboard)
+5. `npm run bot` — headless bot only (no dashboard)
 
 Every other command, with its flags and an example, is in
 [`docs/npm-project-commands.md`](npm-project-commands.md). Any entry point
@@ -5054,6 +5058,15 @@ security audits and writes a full set of report artifacts to
 `test/report-artifacts/`. The whole directory is gitignored — timings and
 machine-specific data are noisy and not worth committing.
 
+Among the lint's tools is zizmor, an outside project's checker of GitHub
+Actions workflows for security problems, such as an action named by a
+tag its owner can move to other code. `run-zizmor`, a command of
+crypto-price-fetchers, runs it from zizmor's official release, checked
+against the SHA-256 crypto-price-fetchers pins, and only a finding of
+high severity fails the gate. `run-zizmor --check`, among the security
+audits, downloads every archive of that release and checks each, with
+the program in it, running nothing.
+
 ### Layout
 
 ```text
@@ -5071,7 +5084,11 @@ test/report-artifacts/
 │   ├── prettier-js.txt           prettier --check output for the js files
 │   ├── prettier-json.txt         prettier --check output for the json files
 │   ├── prettier-yaml.txt         prettier --check output for the yaml files
-│   └── actionlint.txt            github-actionlint output for the workflows
+│   ├── actionlint.txt            github-actionlint output for the workflows
+│   ├── zizmor.txt                run-zizmor --min-severity high output for
+│   │                              the workflows
+│   └── zizmor-check.txt          run-zizmor --check: whether zizmor's
+│                                  release archives match their SHA-256
 └── raw-data/                 Machine-readable tool outputs
     ├── eslint.json               eslint --format json-with-metadata
     ├── eslint-config.json        eslint --print-config, the rules in force
@@ -5117,8 +5134,9 @@ runs either way.
 
 1. `npm run check` runs each tool and writes its raw output into
    `raw-data/`, the text-only captures (`eslint-timing.txt`,
-   `markdownlint.txt`, the three `prettier-*.txt` files and
-   `actionlint.txt`) into `text-reports/`, and the two TAP files at the
+   `markdownlint.txt`, the three `prettier-*.txt` files,
+   `actionlint.txt`, `zizmor.txt` and `zizmor-check.txt`) into
+   `text-reports/`, and the two TAP files at the
    top of `test/report-artifacts/`. Then it runs
    `scripts/check-report.js`, which parses everything, prints the
    terminal summary, and writes `text-reports/summary.txt`,
@@ -6862,8 +6880,8 @@ well-vetted:
 - **Config** — `dotenv`.
 - **Validation** — `validator` (the rpc url check).
 - **Command lines** — `commander` (the `util/` tools' arguments).
-- **Api keys** — `crypto-price-fetchers`, the owner's own repository of
-  code the owner's projects share, installed from GitHub: the key store
+- **Api keys** — `crypto-price-fetchers`, the owner's own package of the
+  code his projects share: the key store
   the api-key tool calls (`util/dev/api-keys/`), the types and checks of
   a CoinGecko key (`src/lib/coingecko-key.js`), and the header of a
   request to DexTools with the function that holds one to a time limit
@@ -6894,14 +6912,7 @@ v3) pins the exact resolved graph that was tested at each commit.
 **CI always uses `npm ci`**, never `npm install`, so every merge-gate
 run installs the exact tree recorded in the lockfile. That's why the
 three security-audit jobs, the pages build, and every matrix test job
-begin with `- run: npm ci`.
-
-One dependency is not an npm release: `crypto-price-fetchers` is named
-in `package.json` by its GitHub repository and its `main` branch. The
-lockfile records the commit that was installed, so `npm ci` installs
-that commit, fetched from GitHub over https, however far `main` has
-moved since. A newer commit comes in only when the lockfile is
-regenerated, or `npm update crypto-price-fetchers` is run.
+install their packages with `npm ci`.
 
 **Lockfile regeneration is mandatory during development:** The
 lockfile exists so every developer and CI run shares an identical
@@ -7045,9 +7056,12 @@ the end-user install is about as tight as npm's own tooling allows.
 `npm run check` gates on `npm audit --audit-level=high --omit=dev --json`,
 and runs a second `npm audit --json`, devDependencies included and no
 threshold, whose report it writes to
-`test/report-artifacts/raw-data/npm-audit.json` (`scripts/check.js`).
-`npm run audit:deps` runs the gate's audit alone,
-`npm audit --audit-level=high --omit=dev`, and writes nothing. The
+`test/report-artifacts/raw-data/npm-audit.json` (`scripts/check.js`). It
+also gates on `run-zizmor --check`, the check of zizmor's release
+([Check Report Artifacts](#check-report-artifacts)).
+`npm run audit:deps` runs the gate's two checks alone and writes
+nothing: `npm audit --audit-level=high --omit=dev`, then
+`npm run audit:zizmor`, which runs `run-zizmor --check`. npm audit's
 threshold is `high`, so a moderate advisory does not fail CI, and
 `--omit=dev` keeps the gate to the tree that ships, so an advisory in a
 devDependency does not fail it either. The full severity breakdown
@@ -7063,6 +7077,33 @@ The security audits run as three independent jobs in
 `audit:security`, `audit:secrets`) so each one can be individually
 required in branch protection.
 
+### npm 12
+
+LP Ranger is built with npm 12, whose defaults limit what an install
+runs and fetches. It runs no dependency's install script unless
+`allowScripts`, in `package.json`, allows it;
+[Lifecycle Script Controls](#lifecycle-script-controls) says which
+scripts it allows and refuses, and `npm install-scripts ls` lists each
+installed package whose script `allowScripts` does not name. It fetches
+no dependency from git or from a url (`allow-git` and `allow-remote` are
+`none`), so every dependency comes from the npm registry, by a range of
+versions; `test/dependencies.test.js` holds `package.json` and the
+lockfile to that, and `allowScripts` to its two entries.
+It also stops at a flag it does not know, given before `--`
+([Passing Flags](npm-project-commands.md#passing-flags)).
+
+npm 12 runs on Node 24 from 24.15, and on Node 26, as npm 12.0.0's
+release notes say. Node 24 and 26 come with npm 11, so a clone installs
+npm 12 over it once, as [Quick Start](#quick-start) does. Every job of
+the workflows that runs npm, but the release workflow's, installs npm 12
+before its first npm command, the major version `NPM_VERSION` names at
+the workflow's top: right after setting up Node, or, in the Pages build
+job, which runs the Node the runner image comes with, right after the
+checkout. zizmor reports that step, of low severity, as a package
+installed outside a lockfile (`adhoc-packages`); the lint fails only on
+a finding of high severity. The release workflow installs with the npm
+that its Node 24 comes with.
+
 ### Lifecycle Script Controls
 
 `package.json` declares two lifecycle scripts:
@@ -7076,6 +7117,25 @@ required in branch protection.
   CI and `npm run check` gate on, rather than a parallel set of checks.
   This is developer tooling; end-user tarball installs run it
   harmlessly (no-op if `.husky/` is absent).
+
+Two of the installed dependencies have an install script of their own,
+and `allowScripts` names both ([npm 12](#npm-12)):
+
+- **`esbuild`, allowed**, by name alone, so every version of it runs its
+  script. The script makes sure the program esbuild runs for the
+  computer's system is there. The program comes in a package of
+  esbuild's own for each system, such as `@esbuild/linux-x64`; when that
+  package is missing, the script installs it from the npm registry,
+  checked against the SHA-256 that esbuild's `package.json` lists. Then,
+  except on Windows, it links the program in place of the JavaScript
+  stand-in that would otherwise start it, and checks the program's
+  version. `npm run build` bundles the dashboard with esbuild.
+- **`vue-demi`, refused.** `@scalar/api-reference`, the renderer behind
+  `npm run api-doc`, brings three copies of it. Its script loads the
+  installed Vue and copies vue-demi's build for that Vue's major version
+  over vue-demi's own files, which are already the build for the Vue 3
+  installed. `npm run api-doc` serves Scalar's prebuilt browser bundle,
+  and nothing LP Ranger runs in Node loads vue-demi.
 
 The GitHub Pages workflow installs with `npm ci --ignore-scripts`, so
 no install script of any dependency runs: it needs
@@ -7104,18 +7164,21 @@ Philosophy section above:
   startup (`src/lib/value-kinds.js`).
 - `async-mutex` — rebalance lock.
 - `commander` — argument parsing and `--help` for the `util/` tools.
-- `crypto-price-fetchers` — the owner's repository of shared code, the
-  one dependency installed from GitHub and not from npm
-  (`github:nottoseethesun/crypto-price-fetchers#main`). Its key store
+- `crypto-price-fetchers` — the owner's package of shared code, from npm
+  by a range of its versions from 2.2.0. Its key store
   (`crypto-price-fetchers/api-key-store`) asks for, checks, encrypts and
   reads api keys in LP Ranger's own key format; the api-key tool calls
   it, and the app takes a CoinGecko key's types and checks from it. The
   app sends a DexTools key in the header its DexTools client names
   (`crypto-price-fetchers/dex-prices/dextools`), and holds a request to
   DexTools to LP Ranger's own time limit with its time-limited fetch
-  (`crypto-price-fetchers/lib/time-limited-fetch`).
-  It brings `@noble/hashes`, `lodash`, `zod` and a `commander` of its
-  own.
+  (`crypto-price-fetchers/lib/time-limited-fetch`). Its command
+  `run-zizmor` runs zizmor on the workflows in `npm run lint` and
+  `npm run check`, and checks zizmor's release in `npm run audit:zizmor`
+  ([Check Report Artifacts](#check-report-artifacts)).
+  It brings `lodash`, `zod`, `@solana/addresses`, `@solana/keys` and a
+  `commander` of its own, beside the `ajv` and `ethers` LP Ranger takes
+  too.
 - `csrf` — CSRF token generation/verification (pillarjs).
 - `dotenv` — `.env` file loading.
 - `ethers` — EVM math, address checksumming, transaction signing.

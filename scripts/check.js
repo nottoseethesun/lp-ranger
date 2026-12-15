@@ -369,11 +369,26 @@ ensureOrWrite(
 // Catches workflow-specific bugs Prettier never will: bad `uses:` versions,
 // invalid runs-on, expression syntax errors, deprecated actions, shell
 // quoting issues in `run:` blocks. Binary downloaded by github-actionlint
-// at install time. Clean output = silent; errors print to stdout.
+// the first time it runs. Clean output = silent; errors print to stdout.
 const actionlintRun = run(bin("github-actionlint"), [...listWorkflowFiles()]);
 fs.writeFileSync(
   path.join(TXT_DIR, "actionlint.txt"),
   actionlintRun.stdout + actionlintRun.stderr,
+);
+
+// ── Lint (GitHub Actions) — zizmor ────────────────────────────────────────
+/*-
+ *  zizmor checks the workflows for security problems, such as an action
+ *  named by a tag its owner can move, or a permission given to a job
+ *  that does not use it. Only a finding of high severity fails, as in
+ *  `npm run lint`. crypto-price-fetchers' `run-zizmor` runs zizmor from
+ *  its official release, checked against the SHA-256 it pins, and keeps
+ *  it in node_modules/.cache/zizmor/ from the first run.
+ */
+const zizmorRun = run(bin("run-zizmor"), ["--min-severity", "high", "."]);
+fs.writeFileSync(
+  path.join(TXT_DIR, "zizmor.txt"),
+  zizmorRun.stdout + zizmorRun.stderr,
 );
 
 // ── Security: npm audit ───────────────────────────────────────────────────
@@ -402,6 +417,19 @@ const npmAuditRun = run("npm", [
 ]);
 const npmAuditFullRun = run("npm", ["audit", "--json"]);
 fs.writeFileSync(path.join(RAW_DIR, "npm-audit.json"), npmAuditFullRun.stdout);
+
+// ── Security: zizmor's release ────────────────────────────────────────────
+/*-
+ *  `npm run audit:zizmor`, which `npm run audit:deps` runs after npm
+ *  audit: every archive of the zizmor release run-zizmor pins is
+ *  downloaded and checked, with the program in it, against the SHA-256
+ *  it pins, and nothing is run.
+ */
+const zizmorCheckRun = run(bin("run-zizmor"), ["--check"]);
+fs.writeFileSync(
+  path.join(TXT_DIR, "zizmor-check.txt"),
+  zizmorCheckRun.stdout + zizmorCheckRun.stderr,
+);
 
 // ── Security: eslint-security rules ───────────────────────────────────────
 const securityLintRun = run(bin("eslint"), [
@@ -616,11 +644,13 @@ function reportRun({
     prettierJson: prettierJsonRun.status,
     prettierYaml: prettierYamlRun.status,
     actionlint: actionlintRun.status,
+    zizmor: zizmorRun.status,
     lintSvg: lintSvgRun.status,
     knip: knipRun.status,
     unusedSrcModules: unusedSrcModulesRun.status,
     openapiSync: openapiSyncRun.status,
     auditDeps: npmAuditRun.status,
+    zizmorCheck: zizmorCheckRun.status,
     securityLint: securityLintRun.status,
     secretlint: secretlintRun.status,
     configValues: configValuesExit,

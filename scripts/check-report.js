@@ -172,6 +172,25 @@ function _unusedSrcModulesDetail(result) {
 }
 
 /**
+ * Summarise zizmor's run on the workflows for the overview table: the
+ * findings of high severity it reported, or, for a run that failed with
+ * none reported, its last line, which says why, as a download of zizmor
+ * that failed. Its own function, as `_knipDetail` is, to keep
+ * `loadResults` under the complexity ceiling.
+ * @param {{findings: number, lastLine: string}} zizmor  parseZizmorText's
+ *   result.
+ * @param {number|undefined} exit  run-zizmor's exit code, undefined when
+ *   exit-codes.json holds none.
+ * @returns {string}
+ */
+function _zizmorDetail(zizmor, exit) {
+  if (zizmor.findings > 0)
+    return `${zizmor.findings} finding(s) of high severity`;
+  if (exit === 0) return "0 findings of high severity, workflows clean";
+  return `failed: ${zizmor.lastLine === "" ? "no output" : zizmor.lastLine}`;
+}
+
+/**
  * Load and parse all captured raw outputs into a single results object.
  * @returns {object}
  */
@@ -205,6 +224,7 @@ function loadResults() {
     _readTextReport("prettier-yaml.txt"),
   );
   const actionlint = P.parseActionlintText(_readTextReport("actionlint.txt"));
+  const zizmor = P.parseZizmorText(_readTextReport("zizmor.txt"));
   /*- Two output shapes, one line each: "N file(s) OK" on success and
    *  "N error(s) across M file(s)" on failure. */
   const lintSvg = _readJson("lint-svg.json") || {
@@ -227,6 +247,9 @@ function loadResults() {
     uiSettingCount: 0,
   };
   const npmAudit = P.parseNpmAudit(_readJson("npm-audit.json"));
+  const zizmorCheck = P.parseZizmorCheckText(
+    _readTextReport("zizmor-check.txt"),
+  );
   const securityLintRaw = _readJson("security-lint.json");
   const securityLint = P.parseEslint(securityLintRaw);
   const secretlint = P.parseSecretlint(_readJson("secretlint.json"));
@@ -327,6 +350,10 @@ function loadResults() {
           ? `0 violations, workflows clean`
           : `${actionlint.errors} workflow issues`,
     },
+    zizmor: {
+      ok: exitCodes.zizmor === 0,
+      detail: _zizmorDetail(zizmor, exitCodes.zizmor),
+    },
     configValues: {
       ok: exitCodes.configValues === 0,
       detail: `${configTests.pass}/${configTests.tests} passed, run first`,
@@ -355,6 +382,7 @@ function loadResults() {
         ? `${npmAudit.total} advisories`
         : `DID NOT RUN — ${npmAudit.reason}`,
     },
+    zizmorCheck: { ok: exitCodes.zizmorCheck === 0, detail: zizmorCheck.line },
     securityLint: {
       ok: exitCodes.securityLint === 0,
       detail: `${securityLint.errors} err, ${_rulesFrag(securityLint.rules)}, ${securityLint.files} files`,
@@ -375,6 +403,7 @@ function loadResults() {
     { name: "Prettier (JSON)", ...checks.prettierJson },
     { name: "Prettier (YAML)", ...checks.prettierYaml },
     { name: "actionlint", ...checks.actionlint },
+    { name: "zizmor", ...checks.zizmor },
     { name: "lint-svg", ...checks.lintSvg },
     { name: "knip (files)", ...checks.knip },
     { name: "unused-src-modules", ...checks.unusedSrcModules },
@@ -384,6 +413,7 @@ function loadResults() {
     { name: "Folders kept", ...checks.keptFolders },
     { name: "Coverage", ...checks.coverage },
     { name: "npm audit", ...checks.npmAudit },
+    { name: "zizmor --check", ...checks.zizmorCheck },
     { name: "security-lint", ...checks.securityLint },
     { name: "secretlint", ...checks.secretlint },
   ];
@@ -406,11 +436,13 @@ function loadResults() {
     prettierJson,
     prettierYaml,
     actionlint,
+    zizmor,
     lintSvg,
     knip,
     unusedSrcModules,
     openapiSync,
     npmAudit,
+    zizmorCheck,
     securityLint,
     secretlint,
     configTests,
@@ -587,4 +619,5 @@ module.exports = {
   writeTestsSummaryTxt,
   writeSummaryMd,
   _keptFoldersCheck, // exported for tests
+  _zizmorDetail, // exported for tests
 };

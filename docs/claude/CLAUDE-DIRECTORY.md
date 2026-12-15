@@ -345,6 +345,8 @@ drift: read one as scale, and re-derive it before citing it.
     ├── residual-cleanup-poll.test.js # The same through a whole check (`pollCycle`): an armed cleanup with the pool's coins gone from the wallet sends no rebalance, and comes down
     ├── rebalance-residual-warning.test.js # The Residual Above Threshold warning: left due by the rebalance, published once the ledger reaches the mint, with the Wallet Residual through that block
     ├── gitignore.test.js             # Ensures .gitignore covers sensitive files (wallet.json, .env, etc.)
+    ├── dependencies.test.js          # Every dependency from the npm registry by a range, crypto-price-fetchers from 2.2.0, none from git or a url (npm 12 refuses one); allowScripts' two entries
+    ├── check-report-zizmor.test.js   # The gate's two zizmor rows: findings counted by their header lines, a failed run's last line shown, run-zizmor --check's one line
     ├── wallet-manager.test.js        # Wallet import/clear + encrypted disk persistence
     ├── token-symbols.test.js         # Guards against contract addresses leaking into display names
     ├── closed-position-history.test.js # Closed position data fetch + rendering

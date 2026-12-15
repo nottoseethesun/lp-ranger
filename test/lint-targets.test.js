@@ -167,3 +167,17 @@ test("markdown lint — check and fix both delegate to the runner", () => {
 test("check.js — markdown pass uses the shared list too", () => {
   assert.match(readRoot("scripts/check.js"), /\.\.\.MARKDOWN_TARGETS/);
 });
+
+test("zizmor — npm run lint and check.js both run it on the workflows, failing on a finding of high severity, and the dependency audit checks its release", () => {
+  /*- check.js runs each lint tool itself, so the two lists are kept
+   *  alike by hand (docs/claude/CLAUDE-CI.md). */
+  assert.match(pkg.scripts.lint, /run-zizmor --min-severity high \./);
+  const check = readRoot("scripts/check.js");
+  assert.match(
+    check,
+    /run\(bin\("run-zizmor"\), \["--min-severity", "high", "\."\]\)/,
+  );
+  assert.match(check, /run\(bin\("run-zizmor"\), \["--check"\]\)/);
+  assert.equal(pkg.scripts["audit:zizmor"], "run-zizmor --check");
+  assert.match(pkg.scripts["audit:deps"], /&& npm run audit:zizmor$/);
+});

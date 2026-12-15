@@ -117,6 +117,7 @@ function _security(data) {
     "## Security",
     "",
     `- **npm audit:** ${audit}`,
+    `- **zizmor --check:** ${data.zizmorCheck.line}`,
     `- **security-lint:** ${data.securityLint.errors} errors, ` +
       `${data.securityLint.warnings} warnings, ${data.securityLint.files} files`,
     `- **secretlint:** ${data.secretlint.findings} findings, ` +

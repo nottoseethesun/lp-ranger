@@ -1140,9 +1140,10 @@ discovered and patched far faster than one in a one-off module. The
 `"dependencies"` block in `package.json` is intentionally
 small so the review surface stays tractable.
 
-One dependency does not come from npm: `crypto-price-fetchers`, the
-owner's own repository of code the owner's projects share, installed
-from GitHub. LP Ranger takes its key store from it, the module that
+`crypto-price-fetchers`, the owner's own package of the code his
+projects share, comes from npm, by a range of its versions from 2.2.0,
+as every other dependency does. LP Ranger takes its key store from it,
+the module that
 asks for, checks, encrypts and reads api keys in LP Ranger's own key
 format, which the api-key tool calls (see
 [The Api-Key Tool](#the-api-key-tool)). The app itself takes three
@@ -1150,9 +1151,9 @@ things from it: the types of a CoinGecko key with the header each goes
 in, the header a DexTools key goes in, and the function that holds a
 request to a time limit. Every address the app asks and every figure it
 runs by, each time limit included, is LP Ranger's own setting, the
-check of a CoinGecko key at its save among them. `package.json` names the
-repository's `main` branch, and the lockfile records the commit that
-was installed, so `npm ci` installs that commit and no newer one.
+check of a CoinGecko key at its save among them. The lockfile records
+the version installed, so `npm ci` installs that version and no newer
+one.
 
 When a transitive dependency has a known issue, the first response is
 to **delete `package-lock.json` and regenerate it** (`npm install`).
@@ -1178,9 +1179,11 @@ never runs esbuild on potentially-compromised source. It leaves out
 `.git`, `node_modules`, `tmp`, `.github`, `logs`, the json files in
 `app-config/user-configurable/` and `app-data/`, and
 `app-data/scan-cache/`. Each outside action the workflow uses is pinned
-to a full commit SHA, and its checkout keeps no credentials
-(`persist-credentials: false`). The tarball users download from GitHub
-Releases is therefore byte-identical across installs on the same tag.
+to a full commit SHA, its checkout keeps no credentials
+(`persist-credentials: false`), and it restores no cache, so nothing
+another workflow's run saved can reach the tarball. The tarball users
+download from GitHub Releases is therefore byte-identical across
+installs on the same tag.
 
 The install instructions in [`README.md`](../README.md) mandate
 `npm ci` (not `npm install`) — `npm ci` verifies the lockfile's
@@ -1202,6 +1205,10 @@ packages.
 fails on a high or critical advisory in the tree that ships, the
 dependencies without the development tools (why:
 [CLAUDE-SECURITY.md § Advisories with no fix available](claude/CLAUDE-SECURITY.md#advisories-with-no-fix-available)).
+It then runs `npm run audit:zizmor`, which checks the release of zizmor,
+an outside project's checker of GitHub Actions workflows for security
+problems, which the lint runs
+([GitHub Actions Workflows](#github-actions-workflows)).
 `npm run check` runs the same gate, and writes a full `npm audit --json`
 report, development tools included, to
 `test/report-artifacts/raw-data/npm-audit.json`; `npm run audit:deps:all`
@@ -1391,15 +1398,46 @@ carve-out.
 ### GitHub Actions Workflows
 
 The `.github/workflows/*.yml` files that drive CI are themselves
-held to two `npm run check` gates: Prettier `--check` for shape and
-formatting, and `actionlint` for workflow correctness. The
+held to three gates of `npm run lint` and `npm run check`: Prettier
+`--check` for shape and formatting, `actionlint` for workflow
+correctness, and zizmor for security problems. The
 `actionlint` binary is installed as a devDependency
 (`github-actionlint`, an npm wrapper that downloads the official
-`rhysd/actionlint` Go binary at install time) so that every check
+`rhysd/actionlint` Go binary the first time it runs, into
+`~/.github-actionlint/` or the folder `ACTIONLINT_CACHE_DIR` names, with
+no install script) so that every check
 run on every developer machine and in CI uses the same pinned
 version. There are no rule-selection knobs — actionlint runs its
 full default rule set on every workflow file, and any new finding
 fails `npm run check`.
+
+`run-zizmor`, a command of crypto-price-fetchers, runs zizmor from its
+official release. The first run downloads the release's archive for
+the computer's system, checks its SHA-256, and the program's in it,
+against those crypto-price-fetchers pins, and keeps the program in
+`node_modules/.cache/zizmor/`. Each later run checks the kept program's
+SHA-256 again, and downloads it again when it has changed. zizmor runs
+offline
+(`--offline`), so it asks GitHub nothing. `npm run lint` and
+`npm run check` run it with `--min-severity high`: a finding of high
+severity fails them, and one of lower severity is not reported.
+`npm run audit:zizmor` downloads every archive of the release and checks
+each, running nothing.
+
+Every workflow names each action it uses by the full commit SHA of one
+of the action's releases, with its version in a comment
+(`actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0`).
+A tag such as `v6` is a name the action's owner can move to other code;
+a commit cannot be moved. zizmor reports an action named by a tag as a
+finding of high severity (`unpinned-uses`). The Pages workflow gives
+`pages: write` and `id-token: write`, the permissions a deploy to Pages
+uses, to its deploy job alone; its build job, which runs `npm ci` and
+the site builder, has none. zizmor reports a permission broader than its
+jobs use (`excessive-permissions`): a write permission given to a whole
+workflow of more than one job, where it reaches every job, at high
+severity; a workflow with no `permissions` block, whose jobs take the
+repository's default permissions, at medium severity, which fails no
+gate.
 
 The security-relevant checks actionlint performs are:
 
@@ -1417,9 +1455,10 @@ The security-relevant checks actionlint performs are:
   `services:` and `container:` configurations (database passwords,
   registry credentials), pushing them through `${{ secrets.* }}`
   instead.
-- **Permissions and `GITHUB_TOKEN` scope sanity** — surfaces
-  workflows that grant broader token permissions than the steps
-  appear to need.
+- **Permissions** — checks that each `GITHUB_TOKEN` permission a
+  workflow names is a real scope, given an access level it takes.
+  Whether a permission is broader than its jobs use is zizmor's
+  check, above.
 
 Beyond security, actionlint also catches the everyday workflow
 bugs that would otherwise only surface as a red CI run: unknown
