@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: feedback
   originSessionId: 35edc9ed-ea8c-4ae2-b7a2-7bb7baface35
-  modified: 2026-12-08T00:34:22.343Z
+  modified: 2026-12-08T01:18:04.303Z
 ---
 
 # Docs
@@ -115,3 +115,14 @@ things, and the reader takes the first as true.
 whole passage, and the docs that repeat it, for every statement the
 exception now contradicts, and reword those in the same change. A flat
 claim becomes a qualified one ("one component of", "usually").
+
+**Not every general opener is such a claim.** I then flagged the same
+passage's first sentence, "The Activity Log and the panels measure the
+same Impermanent Loss/Gain, split up in different ways", as conflicting
+with "one component". The user: *"'the same' in English can mean the
+core idea which here is 'Impermanent Loss/Gain'. The accompanying
+sentences provide the refining clarity. This is top-down explanation
+writing style."* The test: a precise statement that is false as stated,
+such as one figure that "comes to" another, gets reworded. A general
+framing, true at its level and refined by the sentences after it, stays,
+and is not raised again. Related: feedback_general_to_specific.md.

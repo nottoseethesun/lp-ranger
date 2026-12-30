@@ -68,6 +68,7 @@ How to work (`feedback_*`); open only what you need. State, open items, new `pro
 - [never test against Production](feedback_never_test_against_production.md) — Live tests on the testnet only
 - [wait for sign-off](feedback_wait_for_signoff.md) — Offered options mean WAIT; explanations before the work
 - [instrument before inferring](feedback_instrument_before_inferring.md) — Two wrong models = add logging, stop guessing
+- [check the log first](feedback_check_the_log_first.md) — Something broken? The log, then /health; both fine means the browser
 - [grep before writing](feedback_grep_before_writing.md) — Grep existing usage before coding to a shape or API
 - [tests](feedback_always_test_a_regression.md) — User-visible contract first; prove each fails without its fix; the exact entry point
 - [checking work](feedback_verify_before_claiming.md) — Falsifying check first; trace to the screen and every writer; prove reverts
@@ -134,7 +135,7 @@ How to work (`feedback_*`); open only what you need. State, open items, new `pro
 - [validate in the core, not the UI](feedback_validate_in_the_core_not_the_ui.md) — Bounds go on the server
 - [JSON Schema for settings](feedback_json_schema_for_settings.md) — Ajv; every object refuses unnamed keys
 - [where data lives](feedback_where_data_lives.md) — bot-config.json: settings only; records and caches in `app-data/`
-- [docs](feedback_docs_always_updated.md) — A doc a change makes stale, code comments included, is updated in the same change
+- [docs](feedback_docs_always_updated.md) — A doc a change makes stale, code comments included, is updated in the same change; an exception rewords a false claim, not a top-down opener
 - **[no history in docs](feedback_no_history_in_docs.md) — Never an earlier version or a dated incident, comments included; migration and README update steps excepted**
 - [terminal secrets never shown](feedback_terminal_secrets_never_shown.md) — Secrets typed at a terminal never echo
 - [built-in before package](feedback_builtin_before_package.md) — Node's own way first; else a widely used package
