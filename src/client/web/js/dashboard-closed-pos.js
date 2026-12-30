@@ -13,6 +13,7 @@ import { g, fmtDateTime } from "./dashboard-helpers.js";
 import { _fmtUsd } from "./dashboard-fmt-usd.js";
 import { setLeadingText } from "./dashboard-kpi-dom.js";
 import { markPositionDataFresh } from "./dashboard-stale-data.js";
+import { showPoolChart } from "./dashboard-pool-chart.js";
 
 /** @type {boolean} Whether we are currently viewing a closed position. */
 let _viewingClosed = false;
@@ -50,6 +51,12 @@ export async function enterClosedPosView(posEntry) {
     statusEl.textContent = "CLOSED";
     statusEl.className = "9mm-pos-mgr-pos-status closed";
   }
+  /*-
+   *  The chart under Position Stats: the bot answers that a closed
+   *  position has nothing to chart, without reading its pool.
+   */
+  const enteredAt = Date.now();
+  showPoolChart(posEntry, { readAt: enteredAt });
 
   await _fetchAndRenderHistory(posEntry.tokenId);
 }

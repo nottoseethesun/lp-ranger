@@ -6,15 +6,10 @@
  */
 
 import { log } from "./dashboard-log.js";
-import {
-  g,
-  botConfig,
-  truncName,
-  fmtNum,
-  fmtDateTime,
-} from "./dashboard-helpers.js";
+import { g, botConfig, truncName, fmtDateTime } from "./dashboard-helpers.js";
 import {
   positionRangeVisual,
+  showRangePrice,
   updateRangePctLabels,
 } from "./dashboard-data-range.js";
 import { checkHodlBaselineDialog } from "./dashboard-data-baseline.js";
@@ -237,12 +232,7 @@ export function _apply(d, pos) {
   botConfig.upper = d.upperPrice;
   botConfig.tL = pos.tickLower;
   botConfig.tU = pos.tickUpper;
-  const sym = truncName(pos.token1Symbol || "?", 12);
-  const pml = g("pmlabel");
-  if (pml) {
-    pml.textContent = fmtNum(d.poolState.price) + " " + sym;
-    pml.title = String(d.poolState.price);
-  }
+  showRangePrice("pmlabel", d.poolState.price, pos);
   positionRangeVisual();
   updateRangePctLabels(d.poolState.price, d.lowerPrice, d.upperPrice);
   // ACTIVE/CLOSED badge

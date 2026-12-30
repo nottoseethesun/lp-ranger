@@ -1618,6 +1618,107 @@ export function buildParamHelp(f) {
       ],
     },
 
+    // ── The chart of the entire pool (Position Stats) ──────────────────────
+
+    poolLiquidityChart: {
+      title: "Your Position in the Entire Pool",
+      subtitle:
+        "Where the pool's coins are, price by price, and where yours are " +
+        "among them",
+      sections: [
+        {
+          heading: "What it shows",
+          body:
+            "A liquidity pool holds its coins spread over prices. The chart " +
+            "shows that spread. Prices run from left to right, low to " +
+            "high, and each bar is one step of price, a <em>tick</em>. A " +
+            "bar is as high as the coins in its tick are worth, so the " +
+            "highest bar is the tick that holds the most.<br><br>" +
+            "The faded bars are the entire pool: every position in it, " +
+            "yours included. The red and cyan bars are your position " +
+            "alone, drawn over the pool&rsquo;s. The light band behind " +
+            "them runs from " +
+            "where your position starts to where it stops. The dashed " +
+            "green line is the current price.",
+        },
+        {
+          heading: "The colors",
+          body:
+            "A pool holds only {{token1}} at prices below the current " +
+            "price, and only {{token0}} at prices above it. So the bars " +
+            "left of the dashed line are {{token1}}, in magenta, and the " +
+            "bars right of it are {{token0}}, in indigo. The tick the " +
+            "price is in holds some of each.<br><br>" +
+            "Your own bars have two colors of their own, so they stand " +
+            "out from the pool&rsquo;s however small your part of it is: " +
+            "red for your {{token1}}, left of the dashed line, and " +
+            "cyan for your {{token0}}, right of it.",
+        },
+        {
+          heading: "Your bars",
+          body:
+            "Your bars and the pool&rsquo;s are drawn to one scale, so " +
+            "your bar in a tick is as high as your part of that " +
+            "tick&rsquo;s coins. A position is often a small part of a " +
+            "pool, so a bar of yours is never drawn lower than a thin " +
+            "strip, and you can always see where your position is.",
+        },
+        {
+          heading: "The details of a bar",
+          body:
+            "Point at a bar, or tap it, to see its ticks and prices, the " +
+            "pool&rsquo;s coins in it with their $usd worth and their " +
+            "percent of the pool, and your own coins in it with their " +
+            "percent of that tick. Click a bar to keep its details open, " +
+            "and close them with the &#x2715; at their top right. With " +
+            "the chart selected, the left and right arrow keys step from " +
+            "bar to bar, and Escape closes the details.<br><br>" +
+            "When the pool has more ticks than the chart has room for, a " +
+            "bar stands for several ticks next to each other and shows " +
+            "the fullest of them. A note under the chart then says so.",
+        },
+        {
+          heading: "The edges of the entire pool",
+          body:
+            "A position can cover every price there is, and it then holds " +
+            "a trace of coins at prices no one trades at. To keep those " +
+            "from flattening the chart, the entire pool is taken to be the " +
+            `range of prices that holds ${f.poolChartCoveragePct}% of the ` +
+            `pool&rsquo;s coins by worth, which leaves out ` +
+            `${f.poolChartLeftOutPct}% at each end. The chart always ` +
+            "reaches as far as your own position&rsquo;s start and stop " +
+            "as well.",
+        },
+        {
+          heading: "The two measuring lines",
+          body:
+            "Under the chart, a line runs from each edge of your position " +
+            "to the edge of the entire pool on that side. The percent " +
+            "under a line is how far the price moves along it, counted " +
+            "from your position&rsquo;s edge: a <strong>drop</strong> on " +
+            "the low side, an <strong>increase</strong> on the high " +
+            "side.<br><br>" +
+            "It is the change in the $usd price of {{token0}}, with the " +
+            "$usd price of {{token1}} staying where it is. If the left " +
+            "line reads 38.21% drop, the $usd price of {{token0}} would " +
+            "have to fall 38.21% from the lower edge of your position to " +
+            "reach the lower edge of the pool.<br><br>" +
+            "A side on which your position covers every price has no " +
+            "edge, and so no line.",
+        },
+        {
+          heading: "When the pool is read",
+          body:
+            "LP Ranger reads the pool from the blockchain when the " +
+            "position comes on screen. For a position it manages, it " +
+            "reads the pool again each time it checks the position, every " +
+            `${f.checkInterval}, while you are using the dashboard. A ` +
+            "closed position holds no coins in the pool, so it has no " +
+            "chart.",
+        },
+      ],
+    },
+
     // ── Profit ─────────────────────────────────────────────────────────────
 
     curProfit: {

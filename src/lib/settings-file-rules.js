@@ -132,6 +132,12 @@ function _botConfigDefaults(shipped) {
     residualCleanup: group(
       rangedEach(["delayMs", "thresholdPct"], "residualCleanup."),
     ),
+    poolLiquidityChart: group(
+      rangedEach(
+        ["coveragePct", "maxBars", "answerBytesMaxPerRequest"],
+        "poolLiquidityChart.",
+      ),
+    ),
   });
 }
 
@@ -252,6 +258,7 @@ function _chain(shipped) {
       }),
       factory: K.addressOrNone,
       swapRouter: group({ address: K.addressOrNone, name: K.textOrNone }),
+      multicall3: K.address,
     }),
     aggregator: group({
       url: K.urlOrNone,

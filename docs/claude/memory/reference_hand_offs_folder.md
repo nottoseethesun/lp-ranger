@@ -1,16 +1,22 @@
 ---
 name: reference-hand-offs-folder
-description: "Hand-offs for Claude Code sessions in the user's other projects are kept in ~/tmp/hand-offs/, one Markdown file each"
+description: "Hand-offs for Claude Code sessions, in the user's other projects or in this one, are kept in ~/tmp/hand-offs/, one Markdown file each"
 metadata:
   node_type: memory
   type: reference
   originSessionId: fa62e5b7-150c-48d5-ad71-85648aafdf31
-  modified: 2026-12-30T03:29:31.819Z
+  modified: 2026-12-30T07:50:49.762Z
 ---
 
 A hand-off the user asks for, for a Claude Code session in another of
-their projects, is one Markdown file in `~/tmp/hand-offs/`, outside every
-repository. That is where the earlier ones were already.
+their projects or for the next one in this project, is one Markdown file
+in `~/tmp/hand-offs/`, outside every repository. That is where the
+earlier ones were already. Files it needs go in a folder beside it, named
+after it, since `/tmp` is emptied at each boot.
+
+- `pool-liquidity-chart.md` (2026-12-30, at the user's word, as they
+  changed models) is for this project: the pool liquidity chart, partway
+  through. Its files are in `pool-liquidity-chart-files/`.
 
 - `cache-busting-by-file-name.md` (2026-12-29, at the user's word) is the
   general one on the build's stamp in file names: the rationale, the

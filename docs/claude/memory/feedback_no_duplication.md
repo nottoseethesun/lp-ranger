@@ -1,11 +1,11 @@
 ---
 name: feedback_no_duplication
-description: "Never duplicate code or RPC calls — reuse the existing implementation; fetch once and pass the value down. Client/server is not an excuse: extract the pure part into a dependency-free module both tiers import"
+description: "Never duplicate code or RPC calls — reuse the existing implementation; fetch once and pass the value down. A new chain read goes through the app's own rpc layer (sendTx's providers, retryRead/boundedRead, getPoolState, Multicall3), never a provider, endpoint list, retry loop or pacing of its own. Client/server is not an excuse: extract the pure part into a dependency-free module both tiers import"
 metadata:
   node_type: memory
   type: feedback
   originSessionId: b6a0b30e-9cd6-4560-a6cd-597053c26378
-  modified: 2026-10-24T05:23:58.839Z
+  modified: 2026-12-30T10:01:14.971Z
 ---
 
 # No duplication
@@ -25,6 +25,35 @@ Never duplicate RPC calls. When multiple features need the same on-chain data, f
 **Why:** RPC calls are slow, rate-limited, and costly at scale. The user flagged this as a high priority design concern when planning the lifetime HODL baseline feature (which shares IncreaseLiquidity/Collect/DecreaseLiquidity events with compound detection).
 
 **How to apply:** Always separate data-fetching (RPC layer) from classification/business logic. Design scan functions that return raw data, then pass that data to multiple classifiers. Check existing scan functions before adding new RPC calls — the data you need may already be fetched elsewhere.
+
+## a new chain read goes through the app's own rpc layer
+
+A new read of the chain is asked through what the app already has. It
+gets no provider, endpoint list, retry loop, pacing or timeout of its
+own.
+
+**Why:** the user, 2026-12-30, while the chart of a pool's ticks was
+being built, a read no existing function gives: "Make sure to use the
+existing rpc infrastructure in the app for the rpc calls; never
+duplicate!"
+
+**How to apply:**
+
+- A provider comes only from `sendTx` (`src/bot/send-transaction.js`):
+  `getCurrentRPC()` for a read someone waits on, `getManagedReadProvider()`
+  for any other. Every request then waits its turn in the global pacing
+  queue, and the failover decides the endpoint.
+- A read someone waits on is asked through `boundedRead`
+  (`src/bot/bounded-read.js`), which hands the one retry loop
+  (`retryRead`) the shared budget. A read nobody waits on uses the
+  managed provider, which retries until an endpoint answers.
+- A pool's address, tick spacing, decimals and price come from
+  `getPoolState`, never a second reader.
+- Many small calls in one request go through Multicall3
+  (`chains.json` → `contracts.multicall3`), as `src/bot/pool-ticks.js`
+  does.
+- Check it with the three greps in
+  [[project-consolidate-rpc-retry]] before calling the work done.
 
 ## client and server can almost always share
 

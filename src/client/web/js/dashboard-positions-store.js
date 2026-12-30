@@ -23,6 +23,7 @@ import { setProviderLabelFor } from "./dashboard-lp-providers.js";
 import {
   paintTokenPair,
   paintStatTokenLogos,
+  paintRangeUnits,
 } from "./dashboard-token-logos.js";
 import {
   logStripRender,
@@ -598,6 +599,7 @@ export function _applyLocalPositionData(pos) {
   _setText("statT0Name", t0Sym);
   _setText("statT1Name", t1Sym);
   paintStatTokenLogos(pos);
+  paintRangeUnits(pos);
   // Set copy-to-clipboard addresses for all copy icons
   for (const [id, addr] of [
     ["copyT0", pos.token0],
@@ -649,7 +651,7 @@ export function _applyLocalPositionData(pos) {
   _setText("sResidual0", "\u2014");
   _setText("sResidual1", "\u2014");
   _setText("sOorDuration", "n/a");
-  _setText("pmlabel", "");
+  _setText("pmPrice", "");
   const statusEl = g("curPosStatus");
   if (statusEl) {
     const closed = isPositionClosed(pos);

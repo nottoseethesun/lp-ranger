@@ -88,11 +88,14 @@ import { loadLpProviders } from "./dashboard-lp-providers.js";
 import {
   loadTokenLogos,
   paintStatTokenLogos,
+  paintRangeUnits,
 } from "./dashboard-token-logos.js";
 import { loadChartProviders } from "./dashboard-chart-providers.js";
 import { initRpcEndpoints } from "./dashboard-rpc-endpoints.js";
 import { loadSettingLabels } from "./dashboard-setting-labels.js";
 import { bindAllEvents } from "./dashboard-events.js";
+import { bindPoolChart, renamePoolChartCoins } from "./dashboard-pool-chart.js";
+import { bindRangeHint } from "./dashboard-range-hint.js";
 import { loadHelpFigures } from "./dashboard-help-figures.js";
 import {
   restorePrivacyMode,
@@ -246,6 +249,8 @@ bindActivityPairFilter();
 bindAboutEasterEgg();
 bindTitleTune();
 bindPrivacySubform();
+bindPoolChart();
+bindRangeHint();
 restorePrivacyMode();
 restoreSoundsToggle();
 restoreActivityPairFilter();
@@ -325,11 +330,15 @@ function _afterDisclaimer() {
   /*-
    *  Read the chain's token list, then repaint the token logos in the
    *  Pool line and atop Position Stats, which show placeholders until it
-   *  lands.
+   *  lands, and the two places that name each coin by its symbol from the
+   *  list: what the range bar's prices are in, and the chart of the
+   *  position in its entire pool.
    */
   loadTokenLogos().then(() => {
     updatePosStripUI();
     paintStatTokenLogos(posStore.getActive());
+    paintRangeUnits(posStore.getActive());
+    renamePoolChartCoins(posStore.getActive());
   });
 
   /*- Fetch the per-chain Chart Links list (DexScreener / GeckoTerminal /

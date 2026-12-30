@@ -1006,6 +1006,131 @@
         }
       }
     },
+    "/api/position/pool-liquidity": {
+      "post": {
+        "tags": ["Positions"],
+        "summary": "A position in its entire pool",
+        "description": "The chart under Position Stats, Your Position in the Entire Pool: the coins of the entire pool tick by tick, with the position's own. The bot reads the pool's ticks from its contract at one block, through Multicall3, and answers with bars. A position with no liquidity is answered without a read of the chain.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "tokenId",
+                  "token0",
+                  "token1",
+                  "fee",
+                  "tickLower",
+                  "tickUpper",
+                  "liquidity"
+                ],
+                "properties": {
+                  "tokenId": {
+                    "type": "string"
+                  },
+                  "token0": {
+                    "type": "string"
+                  },
+                  "token1": {
+                    "type": "string"
+                  },
+                  "fee": {
+                    "type": "integer"
+                  },
+                  "tickLower": {
+                    "type": "integer",
+                    "description": "The tick the position starts at."
+                  },
+                  "tickUpper": {
+                    "type": "integer",
+                    "description": "The tick the position stops at."
+                  },
+                  "liquidity": {
+                    "type": "string",
+                    "description": "The position's liquidity, a whole number written in digits."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The chart, or `position: null` alone when there is nothing to chart: the position holds no liquidity, or its pool holds none at any tick. Coins are whole coins, and a price is the second coin per one of the first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "block": {
+                      "type": "integer",
+                      "description": "The block every figure was read at."
+                    },
+                    "tick": {
+                      "type": "integer",
+                      "description": "The tick the pool's price is in."
+                    },
+                    "price": {
+                      "type": "number",
+                      "description": "The pool's price."
+                    },
+                    "tickSpacing": {
+                      "type": "integer"
+                    },
+                    "coveragePct": {
+                      "type": "number",
+                      "description": "The percent of the pool's coins, by what they are worth, that `pool` holds (`poolLiquidityChart.coveragePct`)."
+                    },
+                    "poolCoins": {
+                      "type": "object",
+                      "description": "Every coin the pool's liquidity holds: `amount0` and `amount1`."
+                    },
+                    "pool": {
+                      "type": "object",
+                      "description": "The range of the entire pool: `tickLower`, `tickUpper`, `priceLower`, `priceUpper`."
+                    },
+                    "position": {
+                      "type": "object",
+                      "nullable": true,
+                      "description": "The position's range, with the same four fields; null when there is nothing to chart."
+                    },
+                    "chart": {
+                      "type": "object",
+                      "description": "The chart's range, with the same four fields: the pool's, widened to the position's start and stop and to the tick the price is in."
+                    },
+                    "toEdgePct": {
+                      "type": "object",
+                      "description": "`lower` and `upper`: how far the price moves from that edge of the position to the edge of the entire pool on its side, in percent of the price at the position's edge. Below zero is a drop. Null for a side of the position at the end of the price scale."
+                    },
+                    "bars": {
+                      "type": "array",
+                      "description": "The chart's bars, lowest first. A bar stands for the ticks `fromTick` to `toTick` and shows the fullest of them: its `tickLower`, `tickUpper`, `priceLower` and `priceUpper`, the pool's coins in it (`pool`), and the position's own (`own`), null where the position does not cover it.",
+                      "items": {
+                        "type": "object"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing required fields, or figures that are not a position of the pool; `error` says which."
+          },
+          "500": {
+            "description": "The chart could not be worked out; `error` says why."
+          },
+          "503": {
+            "description": "The pool could not be read from the chain within the budget of attempts; `error` says why. Ask again later."
+          }
+        }
+      }
+    },
     "/api/position/{tokenId}/history": {
       "get": {
         "tags": ["Positions"],

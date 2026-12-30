@@ -6,7 +6,8 @@
  * check and the managed list; Rebalance Now and Compound Now; the wallet
  * scan, its refresh and the cancel of a pool's scan; Reload Current
  * Position and Re-scan Prices; an unmanaged position's details and
- * lifetime figures, and a closed position's history. Each reads the
+ * lifetime figures, a closed position's history, and the chart of a
+ * position in its entire pool. Each reads the
  * request, asks the bot through its interface (src/bot/bot-interface.js)
  * and answers with what the bot returns: through src/server/bot-result.js,
  * which turns a refusal's reason into an http status, except the history
@@ -91,6 +92,9 @@ function createPositionRoutes(deps) {
     "POST /api/position/details": fromBody((body) => bot.positionDetails(body)),
     "POST /api/position/lifetime": fromBody((body) =>
       bot.positionLifetime(body),
+    ),
+    "POST /api/position/pool-liquidity": fromBody((body) =>
+      bot.poolLiquidity(body),
     ),
   };
 }

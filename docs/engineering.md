@@ -94,6 +94,10 @@ sequence.
 - [RPC Reachability at Startup](#rpc-reachability-at-startup)
 - [How Scans Survive RPC Failures](#how-scans-survive-rpc-failures)
 - [`getPoolState` Validation + RPC Retry](#getpoolstate-validation--rpc-retry)
+- [The Chart of a Position in Its Entire Pool](#the-chart-of-a-position-in-its-entire-pool)
+- [The Range Bar's Prices](#the-range-bars-prices)
+- [The Dashboard's Least Width](#the-dashboards-least-width)
+- [The Html Lint's Accessibility Checks](#the-html-lints-accessibility-checks)
 - [Closed-position Re-open Flow](#closed-position-re-open-flow)
 - [Error Log & Reload Current Position](#error-log--reload-current-position)
 - [Dead Code Detection](#dead-code-detection)
@@ -187,6 +191,9 @@ from. Other entry points worth knowing:
   them means a fresh install.
 - [Where Other Configuration Lives](configuration.md#where-other-configuration-lives)
   — the map from a setting to the file that holds it.
+- [The Server's Port](configuration.md#the-servers-port) — how to have the
+  server listen on another port, and what a second copy of LP Ranger on
+  the same machine needs.
 - [RPC Request Pacing and Log Chunking](configuration.md#rpc-request-pacing-and-log-chunking)
   — the two settings that govern how the app talks to an RPC endpoint.
 
@@ -4456,7 +4463,8 @@ One home for each kind of data:
 
 - **`app-defaults-for-user-configurable/chains.json`** — Tracked
   shipped default. Per-blockchain config: RPC endpoints, contract
-  addresses (PositionManager, Factory, SwapRouter), gas multipliers, the
+  addresses (PositionManager, Factory, SwapRouter, Multicall3), gas
+  multipliers, the
   aggregator (url, name, wait window, quote time limit, retry count), and
   each price service's id for the chain. Read once at
   module load by `src/lib/config.js` via the layered defaults+user-
@@ -4467,10 +4475,10 @@ One home for each kind of data:
   tarball upgrades overwrite it.
 - **`app-defaults-for-user-configurable/bot-config-defaults.json`** — Tracked. Default values
   for every user-editable Bot Configuration input, plus settings with no
-  input and four nested groups (`throttleDoubling`, `lowGasThresholds`,
-  `ilGuardRetry`, `residualCleanup`). See
+  input and five nested groups (`throttleDoubling`, `lowGasThresholds`,
+  `ilGuardRetry`, `residualCleanup`, `poolLiquidityChart`). See
   [Bot Config Defaults](#bot-config-defaults) for the keys behind the
-  dashboard's inputs, some of the keys with none, and the four groups.
+  dashboard's inputs, some of the keys with none, and the five groups.
 - **`app-defaults-for-user-configurable/dust-threshold.json`** —
   Tracked shipped default. Universal dust threshold (in abstract
   units of an inflation-resistant reference asset) plus the list of
@@ -5008,6 +5016,19 @@ per-poll retry.
 a window switch it on, and how long a quiet spell clears it. No input;
 the dashboard's Doubling Trigger Window label shows the numbers in force.
 Defaults and ranges are in [Configuration](configuration.md).
+
+**`poolLiquidityChart`** — the chart under Position Stats, Your Position
+in the Entire Pool, read by
+[`src/bot/pool-liquidity.js`](../src/bot/pool-liquidity.js) each time a
+chart is asked for. Not exposed in the UI; the chart's help quotes
+`coveragePct`. See
+[The Chart of a Position in Its Entire Pool](#the-chart-of-a-position-in-its-entire-pool).
+
+| Key | Default | Description |
+| --- | --- | --- |
+| `coveragePct` | `99` | Percent of the pool's coins, by worth, between what the chart calls the edges of the entire pool; the rest is left off, half at each end |
+| `maxBars` | `2000` | The most bars one answer holds; past it each bar stands for a group of ticks and shows the fullest |
+| `answerBytesMaxPerRequest` | `100000` | The largest answer, in bytes, an rpc endpoint is asked for in one request of the read of a pool's ticks |
 
 ---
 
@@ -5796,12 +5817,13 @@ failure rate moves selection on. `FailoverNonceManager` returns it from
 `.call()` through it, so the reads ethers takes from a signer — a
 signer-bound contract's view functions, and `queryFilter` via
 `runner.provider` — retry and report like any other. No reader keeps an
-endpoint list of its own: `getPoolState` and the can-reopen balance
-check both go through the shared retry loop in
+endpoint list of its own: `getPoolState`, the can-reopen balance check
+and the read of a pool's ticks for the chart under Position Stats all go
+through the shared retry loop in
 `src/bot/rpc-read-retry.js`, which asks the same selection and reports to
 the same rate. What each adds is a bounded attempt budget and the error
-it raises when that budget is spent, because a poll cycle and a dialog
-are both waiting on an answer rather than on an eventual one.
+it raises when that budget is spent, because a poll cycle, a dialog and
+a chart are each waiting on an answer rather than on an eventual one.
 
 ## RPC Reachability at Startup
 
@@ -6046,7 +6068,9 @@ shipped) — four attempts on the two-endpoint mainnet — and
 (3 s as shipped) waits before re-asking **the same** endpoint, and is
 skipped when the next attempt lands on a different one, which has no
 reason to wait. Both settings are in `bot-config-defaults.json`, shared
-with the re-open check's wallet read and the balance read after a swap.
+with the re-open check's wallet read, the balance read after a swap, and
+the read of a pool's ticks for
+[the chart under Position Stats](#the-chart-of-a-position-in-its-entire-pool).
 
 **Every failure is retried, validation throws included** — the loop is
 given `isFailoverable: () => true`. An endpoint answering with nonsense,
@@ -6094,6 +6118,494 @@ Each Manage click triggers a fresh full retry chain &mdash; if the
 underlying RPC issue was transient and has cleared, the next click
 succeeds; if the issue persists, the same modal appears. No app
 restart is needed.
+
+## The Chart of a Position in Its Entire Pool
+
+The first item under Position Stats, Your Position in the Entire Pool,
+is a bar chart of where the pool's coins are along its price scale. The
+position on screen is drawn over it. This section says how the bot reads
+a pool for the chart, what it answers, and how the page draws it.
+
+### What the bot reads
+
+A pool's price scale is divided into ticks. A position starts and stops
+only at every `tickSpacing`-th tick. For each of those the pool keeps a
+net change: how much the liquidity in use rises as the price crosses the
+tick going up. Adding the net changes from the lowest tick gives the
+liquidity between each tick and the next. The app's one formula for a
+position's coins (`positionAmounts`, `src/bot/range-math.js`) turns that
+liquidity into the coins each tick holds at the pool's current price.
+
+`readPoolTicks` (`src/bot/pool-ticks.js`) takes one reading, in two
+steps:
+
+1. The pool's bitmap. It has one bit for each tick a position can start
+   or stop at, set where one does. A pool with a tick spacing of 50 has
+   140 words of 256 bits, and one with a spacing of 1 has 6,932.
+2. The net change at each tick whose bit is set.
+
+That is hundreds of small reads, so they go through Multicall3
+(`chains.json` → `contracts.multicall3`), a contract that makes many
+calls in one request and hands back every answer. An endpoint refuses to
+send an answer above a size of its own. So the calls are split across as
+many requests as keep each answer within
+`poolLiquidityChart.answerBytesMaxPerRequest`: 100,000 bytes as shipped,
+which holds 624 words of the bitmap, or 260 ticks.
+
+The setting stops at 200,000 bytes, twice what ships. As ethers decodes
+Multicall3's answer, it copies the rest of the answer for each call in
+it. So an answer twice the size takes four times as long, and the bot
+does nothing else meanwhile. On a desktop computer, 100,000 bytes of
+bitmap words take about a twentieth of a second, 200,000 a fifth, and a
+megabyte several seconds.
+
+The first request also asks for the block it ran in, and for the pool's
+tick, price and liquidity in use at that block. Every later request is
+asked at that block, so the whole reading is of one moment.
+
+A reading is checked before it is used. Every position adds at its start
+what it takes away at its stop, so the net changes add up to zero. Added
+up to the pool's current tick, they equal the liquidity the pool itself
+says is in use. A reading that fails either check is thrown away and
+read again.
+
+### How the read is asked
+
+The reading goes through the app's own rpc layer and adds nothing to it.
+`boundedRead` (`src/bot/bounded-read.js`) hands the app's one retry loop
+(`retryRead`, `src/bot/rpc-read-retry.js`) the wiring of a read someone
+waits on:
+
+- Each attempt runs on the endpoint the failover holds at that moment.
+- Every request waits its turn in the global pacing queue.
+- Each attempt's outcome counts toward that endpoint's failure rate.
+- The budget of attempts is the one `getPoolState` has
+  ([Retry](#retry)).
+
+One attempt is the whole reading on one endpoint, since its requests
+share a block. A spent budget raises `PoolTicksUnavailableError`.
+
+The pool's address, tick spacing and decimals come from `getPoolState`,
+the app's one reader of a pool's state. Its tick is not the one the bars
+are worked out at: it is of an earlier block than the net changes.
+
+No reading is kept. The page asks for a chart once for each reading the
+bot has made of the pool for the position's other figures (below).
+
+### What the bot answers
+
+`poolBars` (`src/bot/pool-bars.js`) works the chart out from a reading,
+with no read of the chain:
+
+- **The bars.** One for each tick of the pool's spacing, with the pool's
+  coins in that tick and, where the position covers it, the position's
+  own. A pool holds only its second coin below its price and only its
+  first above, and both in the tick the price is in.
+- **The range of the entire pool.** A position over the full range holds
+  a few coins at prices no one trades at, and a chart that reached them
+  would show everything else as a sliver. So this range holds
+  `poolLiquidityChart.coveragePct` of the pool's coins, 99 percent as
+  shipped, and leaves the rest off, half at each end. Two coins cannot
+  be added by count, so they are compared by what they are worth: the
+  first coin at the pool's own price, in the second. The chart calls
+  this range's two ends the edges of the entire pool.
+- **The chart's own range.** That range, widened to the position's start
+  and stop and to the tick the price is in, so all three are always on
+  the chart. A side of the position at the lowest or highest tick a
+  position can have does not widen it.
+- **The percent to each edge** (`toEdgePct`). The price at the pool's
+  edge over the price at the position's edge on that side, less one:
+  below zero for a drop, above for an increase. A side of the position
+  at the end of the price scale has none.
+- **No more bars than `poolLiquidityChart.maxBars`**, 2,000 as shipped.
+  In a pool with more ticks than that, neighboring ticks are grouped and
+  each group is its fullest tick (`fullestBars`,
+  `src/lib/fullest-bars.js`). The pool's fullest tick is then still a
+  bar, at its own height. No group crosses the position's start or stop.
+
+`readPoolLiquidity` (`src/bot/pool-liquidity.js`) puts the steps
+together. `poolLiquidity` (`src/bot/position-views.js`) is the operation
+the server asks, at `POST /api/position/pool-liquidity`. The request
+names the position as a request for its details does, with where it
+starts and stops and its liquidity, as the page holds them from the bot.
+
+| Answer | When |
+| --- | --- |
+| `200` with the chart | The pool was read. |
+| `200` with `position: null` | There is nothing to chart. The position holds no liquidity, as a closed one does, and the chain is not asked. Or its pool holds none at any tick. |
+| `400` | The request does not name a position, or its ticks are not ones a position of that pool can have. |
+| `503` | The pool's state or its ticks could not be read within the budget of attempts. |
+| `500` | Any other failure. |
+
+### How the page shows it
+
+`src/client/web/js/dashboard-pool-chart.js` decides when to ask. Each of
+the dashboard's own answers about the position on screen calls
+`showPoolChart` with when the pool was read for it: a managed position's
+status answer (`poolState.readAt`), an unmanaged position's details, and
+a closed position's view. The bot is asked once for each such reading.
+A managed position's chart is therefore read again at each of the bot's
+checks (`CHECK_INTERVAL_SEC`), not at each status poll. One request is
+out at a time. An answer that arrives after the position on screen has
+changed is dropped. A tab no one is at keeps the chart it has, since a
+chart nobody sees is worth no read of the chain: 15 minutes with no
+input, the browser's idle state that pauses the price lookups too
+([Idle-Driven Price-Lookup Pause](#idle-driven-price-lookup-pause)). A
+position that comes on screen in such a tab is still read once.
+
+The item shows one of four things: a line saying the pool is being read,
+a line saying it could not be read, a line saying there is nothing to
+chart, or the chart. A chart on screen stays while its pool is read
+again. A change of the position on screen takes the chart away at once.
+
+`dashboard-pool-chart-draw.js` draws with three D3 modules: `d3-scale`
+for the one mapping from ticks to pixels, `d3-axis` for the prices under
+the bars, and `d3-selection` for the elements.
+
+- Across, a tick takes the same width anywhere on the chart, so a step
+  of price is the same percent wherever it is.
+- A bar is as high as the coins in it are worth, so the highest bar is
+  the tick holding the most.
+- The entire pool's bars are faded, and the position's own are drawn
+  over them, to the same height scale, and never lower than three
+  pixels.
+- The pool and the position each have two colors, one for each coin, all
+  four from the PulseChain logo. A position that is a small part of its
+  pool then shows against it by its color. The table below gives them.
+  The legend's keys and the keys of the coins in a bar's details take
+  the same colors.
+- In the legend, each color's key has a border one pixel wide in the gray
+  of the legend's text (`--muted`). A key is a small square on the dark
+  page, and a dark color, as the pool's indigo is, stands out from the
+  page by its border. The border goes around the color, which stays the
+  size it was. The entire pool's two colors are faded in a layer of
+  their own inside the key, so the border stays at full strength. The
+  current price's key is a dashed line and has no border.
+- The legend names its keys as labels, each word with a capital: Entire
+  Pool, Your Position, Current Price.
+- The second coin's color is left of the current price and the first
+  coin's right of it, for the pool and for the position.
+- The current price is a dashed line in the green of the banner that
+  says the price is in range (`--accent3`). Under the dashes is a dark
+  stripe in the page's background color (`--bg`), a little wider than
+  they are. The position's own bars are bright on both sides of the
+  line, and without the stripe their colors show between two dashes and
+  the line is hard to pick out.
+- The bars touch: each ends where the next starts, as prices run on with
+  no break between two ticks. A gap between two bars would be one of the
+  page's pixels. That is less than one of the screen's in a browser
+  zoomed out, and the screen then draws some of the gaps and not others.
+- A screen has fewer pixels across than a pool can have ticks. The page
+  then groups the answer's bars once more for its width, by the rule the
+  bot grouped them by, and says so under the chart.
+
+Each color is an identifier in `style.css`:
+
+| Whose coin | Identifier | Color | What it colors |
+| ---------- | ---------- | ----- | -------------- |
+| The position's second coin | `--position-token1` | red (`#fb0009`) | The position's bars left of the current price |
+| The position's first coin | `--position-token0` | cyan (`#00daf1`) | The position's bars right of the current price |
+| The pool's second coin | `--pool-token1` | magenta (`#e311e8`) | The pool's bars left of the current price |
+| The pool's first coin | `--pool-token0` | indigo (`#4618bb`) | The pool's bars right of the current price |
+
+The position's two colors are also those of the two bars over the chart
+in the Price Range Monitor, so a coin of the position has one color in
+all three. The Token Composition bar shows each coin's share in that
+coin's color. The bar of the position's price range is in one color
+from end to end, its two handles too: the second coin's, since every
+price along it is an amount of the second coin for one of the first. The
+two bars do not take the pool's colors, since indigo is too dark against
+the panel for bars that thin. The current price on the range bar, its
+line and its figure, is in `--accent3`, as the chart's dashed line is.
+
+[The Range Bar's Prices](#the-range-bars-prices) has the rest on that
+bar.
+
+The chart names the pool's two coins by their symbols, as "WPLS": beside
+its legend's colors, in the line that says what its prices are in
+("Price: WPLS per PLSX"), under its two measuring lines and in a bar's
+details.
+
+- The symbol is the token list's for the coin, found by the coin's
+  contract address, as its logo is (`coinSymbol`,
+  `dashboard-token-logos.js`; `chains.json` → `tokenList.url`, in
+  [What a Chain's Entry Describes](configuration.md#what-a-chains-entry-describes)).
+- A coin the list leaves out goes by the dashboard's own name for it,
+  which is the coin's name on the chain, as "Wrapped Pulse".
+- One over 12 characters is cut to 12 and ends in an ellipsis.
+- A coin with neither is "Token 0" or "Token 1", by which of the pool's
+  two it is.
+- The token list is read as the page starts, which may be after a chart
+  is on screen. So the page names that chart's coins again once the list
+  is read (`renamePoolChartCoins`, `dashboard-pool-chart.js`), in its
+  open details too.
+
+Under the chart are two measuring lines, each from an edge of the
+position to the edge of the entire pool on that side. Each is labeled
+with the percent the first coin's $usd price would drop or increase to
+get there, the second coin's price held where it is. A side of the
+position at the end of the price scale has no line.
+
+The label of the lower line starts where its line starts, and the label
+of the upper line ends where its line ends. A label that would leave the
+chart there stays inside it. The script gives each line where it starts
+and how long it is, in percent of the chart's width (`--measure-from`
+and `--measure-length`), and the stylesheet places the line and its
+label by the two.
+
+The two lines are side by side, each label keeping to its own half of
+the chart, where a longer label goes on to a next line. In three cases
+the second line is drawn under the first, and each label has the chart's
+whole width:
+
+- The position is wholly outside the pool's range, so the two lines
+  would cross.
+- The chart starts or ends at a current price outside both the pool's
+  range and the position. A line then does not reach its own end of the
+  chart, and its label could run into the other's.
+- The item is under 440 pixels wide, as on a phone, where half the chart
+  is too little for a label: a label's longest line is 24 characters,
+  about 206 pixels. In a window 750 pixels wide, the least the dashboard
+  must work in, the item is some 580 pixels wide, so the two lines are
+  side by side there.
+
+In an item under 600 pixels wide the drawing is 200 pixels high and not
+260, and a bar's details are in a box of their own under the plot, where
+they cover no bar.
+
+`dashboard-pool-chart-details.js` shows the details of one bar: its
+ticks and prices, the pool's coins in it with their $usd worth and their
+percent of the pool, and the position's own with their $usd worth and
+their percent of the tick. Pointing at a bar shows them, and a click or
+a tap keeps them. The arrow keys, Home and End step from bar to bar. The
+position's own amounts carry the marks Privacy Mode blurs.
+
+Each figure reads as a phrase. A worth comes after its word, as "Worth
+$usd 6.24", and a percent before what it is a part of, as "6.77% of the
+pool" and "20.00% of this tick".
+
+Details that are kept have a close button at their top right, the ✕ of
+the app's standard Close in the small form made for a pop-over
+(`.9mm-pos-mgr-popover-close`): 24 pixels each way, and answering for 44
+on a touch screen. It closes them as Escape does, and either leaves the
+keyboard with the chart. Details that only follow the pointer have no
+button: they move away as the pointer goes for it, and close when the
+pointer leaves.
+
+The button's ✕ is a drawing (`.9mm-pos-mgr-popover-close-x`), not a
+letter. A letter stands where its font puts it, each system draws ✕ from
+a font of its own, and in a button this small it shows above or below
+the middle. The drawing is a block of its own, which a button centers
+both ways. Its lines take the button's color. The button has no display
+of its own, so its `hidden` attribute hides it.
+
+## The Range Bar's Prices
+
+The bar of the position's price range, in the Price Range Monitor over
+[the chart](#the-chart-of-a-position-in-its-entire-pool), shows three
+prices: the current price over the bar, and the range's two ends under
+it. Each is a figure followed by what it is in: the second coin's logo
+and symbol, a slash, and the first coin's logo and symbol, as
+"0.64 WPLS / PLSX".
+
+- The figure has two decimal places (`rangeBarFigure`,
+  `dashboard-data-range.js`). Two decimal places would leave a price
+  under a tenth with one digit or none, so such a price shows its first
+  two digits that are not zero, as 0.0046. A price of a trillion or more
+  is written with an exponent, as 1.23e+12.
+- The symbol is the one the chart uses, from the same `coinSymbol`, with
+  the dashboard's own name for a coin the list leaves out. Here one over
+  8 characters is cut to 8, since each has its logo beside it. A coin
+  with neither is a question mark. A coin the list leaves out has the
+  transparent placeholder for its logo.
+- A logo is sized in `em`, so it is as high as the text it is in and the
+  line is no higher for it.
+- Each label has two parts in the page: the figure (`#pmPrice`,
+  `#rlLPrice`, `#rlRPrice`) and what the price is in (`#pmUnit`,
+  `#rlLUnit`, `#rlRUnit`). `paintRangeUnits`
+  (`dashboard-token-logos.js`) paints the second part when a position
+  comes on screen, and again once the token list is read. Every writer
+  of a price goes through `showRangePrice` (`dashboard-data-range.js`),
+  which writes the figure alone, so a new price leaves the second part
+  where it is.
+- The hover text of each label says the price in full, every digit, with
+  the same two symbols and the slash. The hover texts of the two
+  rebalance triggers name the two coins the same way.
+
+### Where the Prices Go
+
+The dashboard must work in a window 750 pixels wide. The bar is then
+about 620 pixels wide, and each price is a figure, two logos and two
+symbols. So the bar is three rows (`.range-visual`, a grid, in
+`style.css`; what is in the rows is in `9mm-pos-mgr.css`):
+
+1. The current price, across the bar's whole width.
+2. The bar itself: the track, the position's range with its two
+   handles, the two rebalance triggers and the current price's line.
+3. The two ends' prices, each in its own half of the width, so the two
+   never run into each other.
+
+A price is centered on its mark where there is room. Where there is
+not, it is moved just far enough to stay inside its place. No script
+measures anything for this. The script tells the stylesheet where each
+mark is, as a percent of the bar's width, in five properties on
+`.range-visual`:
+
+| Property | The mark |
+| -------- | -------- |
+| `--range-low` | The range's lower end |
+| `--range-high` | The range's upper end |
+| `--range-price` | The current price |
+| `--range-trigger-low` | The rebalance trigger below the range |
+| `--range-trigger-high` | The rebalance trigger above the range |
+
+Each price is in a flex box with an empty box on each side of it
+(`.9mm-pos-mgr-range-slot`). The two empty boxes take up the room that
+centers the price on its mark, and only they give way when the price is
+wider than that. A price too long for its place takes a second line,
+and its row grows: a row of prices is as high as its text, and no price
+is in a box that cuts off what leaves it.
+
+- What a price is in goes to the next line whole when figure and coins
+  do not fit on one line. Where even that is too wide, the line breaks
+  between the two coins and nowhere else: each coin stays with its logo,
+  and the slash with the coin before it.
+- A current price past either end of what the bar shows keeps its
+  figure at that end. Its line is cut off at the bar's end.
+- For a full-range position the two ends and the two triggers are
+  hidden, and the current price is in the middle. Under the bar a row
+  shows 0 at its left end and ∞ at its right (`#fullRangeLabels`). The
+  row is in the page for every position and shows for a full-range one
+  alone, by its `hidden` attribute and nothing else: the script takes
+  the attribute off and puts it back, and the stylesheet hides a row
+  that has it.
+
+### The Hover Texts at a Click
+
+A touch screen has no hover. So each of the five parts of the bar that
+carry a hover text is a button: the three prices and the two rebalance
+triggers. A click or a tap on one shows its hover text on a small card
+(`dashboard-range-hint.js`). So does Enter or the space bar, with the
+keyboard on the part.
+
+- The card is above the current price's figure for that part, and below
+  the two ends' prices for the other four, so it never covers the bar.
+  Across the bar it is placed as the prices are, from the same five
+  properties.
+- It closes at a second click on the same part, at its own close
+  button, at Escape and at a click anywhere else. A click on another
+  part moves it there. Closed by its button or by Escape, it leaves the
+  keyboard with the part it was about.
+- It shows the part's own hover text, and follows that text as the
+  figures come in. It closes when its part is taken off the bar, as the
+  ends and the triggers of a full-range position are.
+- A trigger is a line three pixels wide, so it answers for a strip 25
+  pixels wide around itself, and 45 on a touch screen, where each price
+  answers for 44 pixels of height.
+
+The dashboard's other hover texts still need a pointer held over them
+([Show Every Hover Text at a Tap](roadmap/nice-to-haves/project_hover_text_on_tap.md)).
+
+## The Dashboard's Least Width
+
+The dashboard must work in a window 750 pixels wide: nothing is cut
+off, runs into its neighbor or leaves its panel there. A panel then has
+about 600 pixels for what it holds.
+[The Range Bar's Prices](#the-range-bars-prices) says how the bar's
+prices fit, and
+[the chart's section](#the-chart-of-a-position-in-its-entire-pool) how
+its measuring lines do. This section has the rest of what is laid out
+for that width.
+
+### A Long Coin Name
+
+The dashboard's name for a coin is its name on the chain, which can be
+some 30 characters with no space in it. The script cuts a name before
+showing it: to 28 characters for a position LP Ranger manages
+(`_activeTokenNames`, `dashboard-data-status.js`), and to 12 or 20 for
+one it does not. A name of 28 characters is still wider than half of a
+panel 600 pixels wide, so the stylesheet places it:
+
+- Position Stats' two columns are each half of the panel, whatever they
+  hold (`.stat-grid`, `repeat(2, minmax(0, 1fr))`, in `style.css`). A
+  column of `1fr` alone cannot be narrower than its widest item. A long
+  name would widen it, and the grid, with the chart that spans it,
+  would leave the panel.
+- A coin's name over its amount is one line, cut with an ellipsis
+  (`.9mm-pos-mgr-stat-coin-name`). The copy icon keeps its place after
+  it.
+- A Pool Share label goes on to a next line between words, and a name
+  too long for a line is cut with an ellipsis
+  (`.9mm-pos-mgr-stat-share-label`).
+- A coin's residual goes under its amount where the two do not fit side
+  by side (`.9mm-pos-mgr-stat-val-row`).
+- Under the Token Composition bar, the second coin's share goes to a row
+  of its own where the two do not fit side by side. It stays at the
+  right, under its end of the bar (`.comp-labels`).
+
+The hover text of each of these labels gives the name in full.
+
+### An Entry of the Activity Log
+
+An entry is a row: its icon, its title and detail, and at the right a
+column with its date and, for a Rebalance or a Compound, its figures
+(`.ai`, `.ab` and `.9mm-pos-mgr-act-side`). The date is one line some
+470 pixels wide, and an entry is about 580 pixels wide in a window of
+750.
+
+- The title and detail take the room the column leaves, and never less
+  than 240 pixels, some 20 characters of the detail (`.ab`,
+  `flex: 1 1 240px`).
+- Where the entry has no room for both, the column goes to a row of its
+  own under the title and detail, still at the entry's right edge. It is
+  no wider than the entry.
+- A line of figures too long for its row goes on to a next line between
+  its two figures, never between a figure and its name
+  (`.9mm-pos-mgr-act-fig`).
+
+### The Header's Row
+
+Under the logo the header has a row of six things: the button that opens
+the Position Browser, All Stats, the swap route with its circle-i, the
+sync badge and the bot's status (`.header-middle`, `style.css`). Side by
+side they are about 1,090 pixels wide, more than a window of 750 has.
+
+- The row wraps (`flex-wrap: wrap`). What does not fit goes to a line
+  under the first, each item at its full width with its words on one
+  line: two lines in a window under about 1,165 pixels wide, three in
+  one of 750.
+- The swap route and its circle-i are one item of the row
+  (`.header-route`), so no line breaks between a route and the circle-i
+  that explains it. Inside the item the two take the row's own gap.
+
+`test/css-header-row.test.js` holds both.
+
+## The Html Lint's Accessibility Checks
+
+`npm run lint` runs html-validate on every page in `src/client/web/`,
+with the settings in `.htmlvalidate.json`. Two of its checks are there
+for a reader who uses a screen reader:
+
+- **A button with no words** (`text-content`). A button that shows only
+  a drawing, or whose words a script writes once the page has loaded,
+  says what it is another way. The Settings button has
+  `aria-label="Settings"`. The button that opens the Position Browser
+  has `aria-labelledby`, naming the count a script writes into it
+  (`#headerPosLabel`), so its name is the count a reader sees.
+- **Heading levels** (`heading-level`). A heading is one level under the
+  heading it belongs to, and a page has one level 1 heading. A page may
+  start at level 2 (`minInitialRank`), since the first heading in the
+  dashboard's page is the title of the Disclosure dialog. The About
+  dialog's title is a level 2 heading whose look is its class's. The
+  Disclosure's sections are level 2, right under the title of the
+  Disclosure's own page; `help.css` gives them there the look of a
+  level 3 heading, and `style.css` their look in the dashboard's dialog,
+  where the build puts the same text
+  (`test/css-disclosure-headings.test.js`).
+
+`test/html-lint-accessibility-checks.test.js` tries each check on a
+sample through the project's settings, so turning one off fails a test,
+and reads each page as the lint does.
 
 ## Closed-position Re-open Flow
 
@@ -6950,6 +7462,9 @@ well-vetted:
 - **Formatting** — `numbro` (dashboard USD figures) and
   `telegram-escape` (Telegram's MarkdownV2).
 - **Client-side routing** — `navigo` (~5 KB).
+- **Charts** — `d3-scale`, `d3-axis` and `d3-selection`, three of D3's
+  own modules, for the chart under Position Stats. The whole `d3` package
+  is not installed.
 - **Fonts** — `@fontsource/rye` (self-hosted, no CDN dependency).
 
 Rolled-in-house crypto, lock, or EVM-math implementations are almost
@@ -7245,6 +7760,13 @@ Philosophy section above:
   `commander` of its own, beside the `ajv` and `ethers` LP Ranger takes
   too.
 - `csrf` — CSRF token generation/verification (pillarjs).
+- `d3-axis`, `d3-scale`, `d3-selection` — the chart under Position
+  Stats, Your Position in the Entire Pool
+  (`src/client/web/js/dashboard-pool-chart-draw.js`): the scale from
+  ticks to pixels, the prices under the bars, and the elements drawn.
+  `d3-scale` brings seven packages of the same author's with it:
+  `d3-array`, `d3-color`, `d3-format`, `d3-interpolate`, `d3-time`,
+  `d3-time-format` and `internmap`.
 - `dotenv` — `.env` file loading.
 - `ethers` — EVM math, address checksumming, transaction signing.
 - `jsbi` — BigInt shim the Uniswap SDK requires for exact arithmetic.

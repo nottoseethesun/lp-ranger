@@ -22,6 +22,7 @@ import {
 } from "./dashboard-positions-store.js";
 import { renderPosBrowser } from "./dashboard-positions-browser.js";
 import { markPositionDataFresh } from "./dashboard-stale-data.js";
+import { showPoolChart } from "./dashboard-pool-chart.js";
 /*- The closed test the bot ends its read of a stopped position by too
  *  (src/bot/position-views.js), so the two agree on which positions get a
  *  second phase. */
@@ -262,6 +263,8 @@ async function _phase1(pos, body) {
     }
     _apply(d, pos);
     markPositionDataFresh(pos);
+    // The pool was read for these figures, so its chart is read with them.
+    showPoolChart(pos, { readAt: _t0, price0: d.price0, price1: d.price1 });
     body.feesUsd = d.feesUsd;
     log.info(
       "%c[lp-ranger] [unmanaged] phase1 DONE #%s value=%s feesUsd=%s (%dms)",

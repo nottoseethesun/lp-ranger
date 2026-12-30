@@ -3,7 +3,7 @@ name: Always follow full CI protocol
 description: Never skip the local merge-to-main check before pushing a branch
 type: feedback
 originSessionId: 6410b15f-f74f-4f19-a2ae-51cdd70744eb
-modified: 2026-12-30T02:43:04.923Z
+modified: 2026-12-30T07:04:35.223Z
 ---
 Always follow ALL 8 steps of the CI protocol in `docs/claude/CLAUDE-CI.md` before pushing. Most critically: after checks pass on the feature branch, merge to main LOCALLY and run `npm run check` again to catch integration issues, then `git reset --hard origin/main` to undo the local merge before pushing the branch.
 
@@ -81,3 +81,11 @@ for the Actions component. Wait for it to read operational, then:
   and the five required checks count.
 - `gh pr checks --watch` started before any check registers exits at
   once with "no checks reported"; wait until five are listed first.
+
+## The pull request's text
+
+Write it to a new file named for the branch, and see that the write went
+through before `gh pr create`. For PR #255 (2026-12-30) the write was
+refused, since a file of that name was left from PR #254, and the create
+sent in the same turn put #254's text on #255. It was corrected 20
+seconds later with `gh pr edit --body-file`.

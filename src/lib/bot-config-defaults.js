@@ -370,6 +370,7 @@ const _NORMALIZERS = {
   ilGuardRetry: (v) => _normalizeGroup(v, "ilGuardRetry"),
   residualCleanup: (v) => _normalizeGroup(v, "residualCleanup"),
   throttleDoubling: (v) => _normalizeGroup(v, "throttleDoubling"),
+  poolLiquidityChart: (v) => _normalizeGroup(v, "poolLiquidityChart"),
 };
 
 /*- The one read of the file, held for the life of the process. */
