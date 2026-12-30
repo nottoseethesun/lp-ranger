@@ -49,9 +49,13 @@ import { checkManagedOnSwitch } from "./dashboard-manage-check.js";
 import { forgetThrottleState } from "./dashboard-throttle.js";
 import { emptyPositionInputs } from "./dashboard-config-inputs.js";
 import { closePositionDialogs } from "./dashboard-position-dialogs.js";
-import { paintStatTokenLogos } from "./dashboard-token-logos.js";
+import {
+  paintStatTokenLogos,
+  paintRangeUnits,
+} from "./dashboard-token-logos.js";
 import { forgetILDebugData } from "./dashboard-il-debug.js";
 import { clearActivityEntries } from "./dashboard-activity-figures.js";
+import { clearPoolChart } from "./dashboard-pool-chart.js";
 
 // ── Late-bound deps ──────────────────────────────
 
@@ -175,6 +179,8 @@ function _activateCore(idx, opts) {
   if (_resetHistoryFlag) _resetHistoryFlag();
   emptyPositionInputs();
   if (_resetCurrentKpis) _resetCurrentKpis();
+  // The chart under Position Stats is the position's that is leaving.
+  clearPoolChart();
   applySyncBlur(true);
   posStore.select(idx);
   /*-
@@ -350,6 +356,7 @@ export function clearPositionDisplay() {
   _setText("statT0Name", "\u2014");
   _setText("statT1Name", "\u2014");
   paintStatTokenLogos(null);
+  paintRangeUnits(null);
   _setText("statShare0Label", "Pool Share \u2014");
   _setText("statShare1Label", "Pool Share \u2014");
   _setText("sShare0", "\u2014");
@@ -375,6 +382,7 @@ export function clearPositionDisplay() {
   botConfig.tL = 0;
   botConfig.tU = 0;
   _clearKpiElements();
+  clearPoolChart();
   updatePosStripUI();
   const actList = g("actList");
   if (actList) actList.replaceChildren();

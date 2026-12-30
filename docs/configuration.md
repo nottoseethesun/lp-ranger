@@ -30,6 +30,7 @@ For the controls protecting the wallet, see [`docs/security.md`](security.md).
 - [JSON Configuration Values](#json-configuration-values)
   - [Where each setting lives](#where-each-setting-lives)
   - [How to change one](#how-to-change-one)
+  - [The Server's Port](#the-servers-port)
   - [Checking the Settings](#checking-the-settings)
 - [Environment Variables](#environment-variables)
   - [Overview](#overview)
@@ -134,6 +135,43 @@ in Bot Configuration and press Save.
 See [The `app-config` Directory](engineering.md#the-app-config-directory) in
 the engineering reference for the full file inventory and the rules for
 where future config files should go.
+
+### The Server's Port
+
+The server listens on port `5555` as shipped: `server.port` in
+`app-runtime.json`. To have it listen on another port, put the setting
+in `app-config/user-configurable/app-runtime.json` and restart:
+
+```json
+{
+  "server": {
+    "port": 5565
+  }
+}
+```
+
+A port is a whole number from 1 to 65535. With the file above, the
+dashboard is at `http://localhost:5565`, and these follow the setting:
+
+- `npm run gentle-stop` asks the server that listens at that port to
+  stop.
+- `npm stop` looks for the server there when it has no PID file to go
+  by, and signals only this installation's server.
+- The server takes a request that changes anything only from a page at
+  that address ([Request Security](#request-security)).
+
+A browser keeps what the dashboard saves in it, Privacy Mode for one, by
+address and port. At a new port the dashboard starts without it.
+
+`PORT` in `.env` outranks the file
+([Configuration Precedence](#configuration-precedence)).
+
+A second copy of LP Ranger on the same machine needs a port of its own:
+its start fails while another server holds the port, and its
+`npm run gentle-stop` would ask that other server to stop. Give it a
+wallet of its own too. One wallet has one nonce, the count of the
+transactions it has sent, and each copy keeps that count for itself, so
+two copies sending from one wallet pick the same nonce.
 
 ### Checking the Settings
 
@@ -256,7 +294,7 @@ the same figures, so what you see is what the bot runs on.
 
 | Variable | Default | JSON counterpart | Notes |
 | --- | --- | --- | --- |
-| `PORT` | `5555` | `app-runtime.json` → `server.port` | HTTP port the dashboard is served on. The CORS origin guard is locked to `localhost:<PORT>`, so changing this updates the allowed origin with it. |
+| `PORT` | `5555` | `app-runtime.json` → `server.port` | HTTP port the dashboard is served on. The CORS origin guard is locked to `localhost:<PORT>`, so changing this updates the allowed origin with it. [The Server's Port](#the-servers-port) has the JSON way to set it. |
 | `HOST` | `127.0.0.1` | `app-runtime.json` → `server.host` | Bind address. Localhost only by default; `0.0.0.0` exposes the dashboard to the local network. |
 
 ### Request Security
@@ -479,7 +517,8 @@ The shipped addresses live in
   "swapRouter": {
     "address": "0x7bE8fbe502191bBBCb38b02f2d4fA0D628301bEA",
     "name": "9mm V3 Router"
-  }
+  },
+  "multicall3": "0xcA11bde05977b3631167028862bE2a173976CA11"
 }
 ```
 
@@ -487,12 +526,19 @@ The shipped addresses live in
 table name a swap through the router. The app does not start
 without it.
 
-Canonical deployment addresses:
+`multicall3` is [Multicall3](https://www.multicall3.com), a contract that
+answers many reads of the chain in one request. LP Ranger reads a pool's
+liquidity at every tick through it, for the chart under Position Stats,
+Your Position in the Entire Pool. It is no part of 9mm Pro, and sits at
+the same address on most chains. The app does not start without it.
+
+Canonical deployment addresses of the first three:
 <https://github.com/9mm-exchange/deployments/blob/main/pulsechain/v3.json>
 
 Override them in `app-config/user-configurable/chains.json`, the same way
-as any other shipped default. `.env` accepts all three on the usual terms —
-headless installs and experiments, outranking both JSON layers.
+as any other shipped default. `.env` accepts the first three on the usual
+terms — headless installs and experiments, outranking both JSON layers.
+`multicall3` has no `.env` variable.
 
 | Variable | Default | JSON counterpart | Notes |
 | --- | --- | --- | --- |
@@ -543,7 +589,7 @@ setting:
 | --- | --- | --- |
 | `displayName` | `PulseChain` | The chain's name wherever the dashboard and the logs show it. |
 | `homepage`, `logo` | `https://pulsechain.com/`, `pulsechain-logo-transparent.png` | The chain link in the dashboard header; `logo` is a file under `src/client/web/images/`. After adding one of your own there, run `npm run build`, which copies it into the folder the server sends. |
-| `tokenList.url` | `https://raw.githubusercontent.com/ninemm-pro/app-tokens/main/9mm-tokenlist-extended.json` | Where the dashboard reads token logos: a token list in the [Uniswap format](https://tokenlists.org), each token's logo at its `logoURI`, shown left of the token's name in the Pool line and atop Position Stats. On PulseChain, 9MM's extended list ([ninemm-pro/app-tokens](https://github.com/ninemm-pro/app-tokens)). `""` for a chain with none, where every token shows a transparent placeholder. |
+| `tokenList.url` | `https://raw.githubusercontent.com/ninemm-pro/app-tokens/main/9mm-tokenlist-extended.json` | Where the dashboard reads token logos and symbols: a token list in the [Uniswap format](https://tokenlists.org), each token's `symbol` and its logo at its `logoURI`. A logo is shown left of the token's name in the Pool line and atop Position Stats, and with the token's symbol beside each price on the bar of a position's price range, as "WPLS / PLSX". The chart under Position Stats, Your Position in the Entire Pool, names the two coins by their symbols too. On PulseChain, 9MM's extended list ([ninemm-pro/app-tokens](https://github.com/ninemm-pro/app-tokens)). `""` for a chain with none, where every token shows a transparent placeholder, and the range bar and the chart name each coin by the dashboard's own name for it. |
 | `blockTimeSec` | `10` | Average seconds per block, which turns a span of time into a block count: the history scan's lookback (`bot-config-defaults.json` → `historyLookbackYears`), and the compounder's reposition window (`app-runtime.json` → `compound.repositionWindowSec`). |
 | `nativeCurrencySymbol` | `PLS` | The native token's symbol in messages and logs. |
 | `nativeWrappedToken` | `0xA1077a294dDE1B09bB078844df40758a5D0f9a27` | The wrapped native token, WPLS on PulseChain, or `""` where the chain has none. Gas is priced through it, a wrap of the native coin is recognised through it as a deposit of the wrapped coin, and the Moralis key check asks its price. |
@@ -780,7 +826,7 @@ so it is bounded like the timer settings above.
 | Setting | Default | What it governs |
 | ------- | ------- | --------------- |
 | `rpcFailoverStickyMs` | `3600000` | How long failover stays on the endpoint it moved to before reads go back to the first one. 1 minute to 2 days. |
-| `boundedReadAttemptsPerEndpoint` | `2` | How often each endpoint in service is asked for pool state, or for the wallet balances behind the re-open check, before the read reports itself unavailable. 1 to 10. |
+| `boundedReadAttemptsPerEndpoint` | `2` | How often each endpoint in service is asked for pool state, for the wallet balances behind the re-open check, for the balance after a swap, or for a pool's ticks behind the chart under Position Stats, before the read reports itself unavailable. 1 to 10. |
 | `boundedReadRetryDelayMs` | `3000` | The wait before asking the same endpoint again. Moving to another endpoint is not a reason to wait. |
 | `rpcFailoverRatePercentage` | `50` | Failover leaves an endpoint once more than this share, in percent, of what it was asked within the window below failed. 1 to 99. |
 | `rpcFailoverRateDurationMinutes` | `5` | That window, in minutes. 1 to 60. |
@@ -894,6 +940,9 @@ In `app-runtime.json`.
 | `bot-config-defaults.json` | `ilGuardRetry.maxMs` | `604800000` | The longest that wait grows to, a week as shipped. 60000 to 2592000000. |
 | `bot-config-defaults.json` | `residualCleanup.delayMs` | `600000` | How long after a rebalance the bot looks at the wallet's coins of the pool, whoever's they are, ten minutes as shipped. 1 to 86400000. |
 | `bot-config-defaults.json` | `residualCleanup.thresholdPct` | `5` | When those coins are more than this percent of the position and the coins together, the bot makes one more rebalance to sweep them into the position. 0.01 to 100. |
+| `bot-config-defaults.json` | `poolLiquidityChart.coveragePct` | `99` | The percent of a pool's coins, by what they are worth, that the chart under Position Stats, Your Position in the Entire Pool, counts as the entire pool. The rest is left off, half of it at each end, 0.5 percent as shipped, since a position over the full range holds a few coins at prices no one trades at. The chart still reaches the position's own start and stop. 50 to 100; at 100 nothing is left off. |
+| `bot-config-defaults.json` | `poolLiquidityChart.maxBars` | `2000` | The most bars the bot sends for that chart. In a pool with more ticks than that, each bar stands for a group of ticks and shows the fullest of them. A whole number, 100 to 10000. |
+| `bot-config-defaults.json` | `poolLiquidityChart.answerBytesMaxPerRequest` | `100000` | The largest answer, in bytes, LP Ranger asks an rpc endpoint for in one request while it reads a pool's ticks for that chart. An endpoint refuses to send a larger one: 100000 is what Erigon, the software both shipped endpoints run, allows as it ships (`--rpc.returndata.limit`). Raise it to read a pool of many ticks in fewer requests; lower it if an endpoint refuses the read. A whole number, 10000 to 200000. It stops there because the library that decodes an answer takes four times as long for one twice the size, and the bot does nothing else meanwhile: on a desktop computer about a fifth of a second at 200000 bytes, and several seconds at a megabyte. |
 | `bot-config-defaults.json` | `lowGasThresholds.worstCaseGasFactor` | `91` | One worst-case rebalance's gas, as a multiple of `standardSendGas`. A wallet holding less native coin than that costs at the current gas price reads GAS CRITICAL. 1 to 10000. |
 | `bot-config-defaults.json` | `lowGasThresholds.safetyMultiplier` | `3` | How many worst-case rebalances' gas the wallet should hold for each managed position; below that it reads Gas Running Low. 1 to 100. |
 | `bot-config-defaults.json` | `lowGasThresholds.standardSendGas` | `21000` | The gas of a plain transfer of the native coin, the unit the two above count in. 21000 to 1000000. |

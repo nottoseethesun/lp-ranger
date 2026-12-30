@@ -5,8 +5,9 @@
  * What the bot reads from the chain for a position the dashboard shows:
  * an unmanaged position's details in two phases (the quick figures, then
  * the pool's rebalance events and the Current panel's figures,
- * src/bot/position-details.js), and a closed position's history. The two
- * phases return a result the server answers with
+ * src/bot/position-details.js), a closed position's history, and the
+ * chart of any position in its entire pool (src/bot/pool-liquidity.js).
+ * The two phases and the chart return a result the server answers with
  * (src/server/bot-result.js); the history is the record itself.
  *
  * The bot's own: the server reaches it only through the bot's interface
@@ -28,6 +29,11 @@ const {
   computeLifetimeDetails: _defaultComputeLifetimeDetails,
 } = require("./position-details");
 const { detailsShowClosed } = require("../lib/details-show-closed");
+const { PoolStateUnavailableError } = require("./pool-state-validate");
+const { PoolTicksUnavailableError } = require("./pool-ticks");
+const {
+  readPoolLiquidity: _defaultReadPoolLiquidity,
+} = require("./pool-liquidity");
 
 /** Whether a details request names its position fully. */
 function _namesPosition(body) {
@@ -45,8 +51,9 @@ function _namesPosition(body) {
  * @param {Function} [deps.computeQuickDetails]  Overridable from tests so
  *   they need not exercise a real RPC.
  * @param {Function} [deps.computeLifetimeDetails]  Likewise.
+ * @param {Function} [deps.readPoolLiquidity]  Likewise.
  * @returns {{positionDetails: Function, positionLifetime: Function,
- *   positionHistory: Function}}
+ *   positionHistory: Function, poolLiquidity: Function}}
  */
 function createPositionViews(deps) {
   const {
@@ -57,6 +64,7 @@ function createPositionViews(deps) {
     getAllPositionBotStates,
     computeQuickDetails = _defaultComputeQuickDetails,
     computeLifetimeDetails = _defaultComputeLifetimeDetails,
+    readPoolLiquidity = _defaultReadPoolLiquidity,
   } = deps;
 
   /** The request's wallet and position manager, else this bot's. */
@@ -275,7 +283,43 @@ function createPositionViews(deps) {
     });
   }
 
-  return { positionDetails, positionLifetime, positionHistory };
+  /**
+   * The chart of a position in its entire pool: the pool's coins tick by
+   * tick, with the position's own (src/bot/pool-liquidity.js). A pool
+   * that could not be read within the budget of attempts is answered
+   * `unavailable`, for the page to say so and ask again later.
+   * @param {object} body  As for `positionDetails`, with `tickLower`,
+   *   `tickUpper` and `liquidity`.
+   * @returns {Promise<object>}  The result (src/server/bot-result.js).
+   */
+  async function poolLiquidity(body) {
+    if (!_namesPosition(body))
+      return {
+        ok: false,
+        reason: "invalid",
+        error: "Missing tokenId, token0, token1, or fee",
+      };
+    try {
+      return await readPoolLiquidity(ethers, body);
+    } catch (err) {
+      const unavailable =
+        err instanceof PoolStateUnavailableError ||
+        err instanceof PoolTicksUnavailableError;
+      log.error(
+        "[bot] Pool liquidity error for NFT #%s %s: %s",
+        body.tokenId,
+        emojiId(String(body.tokenId)),
+        err.message,
+      );
+      return {
+        ok: false,
+        reason: unavailable ? "unavailable" : "failed",
+        error: err.message,
+      };
+    }
+  }
+
+  return { positionDetails, positionLifetime, positionHistory, poolLiquidity };
 }
 
 module.exports = { createPositionViews };

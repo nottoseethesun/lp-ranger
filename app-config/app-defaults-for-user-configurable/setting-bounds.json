@@ -110,6 +110,16 @@
     "delayMs": { "min": 1, "max": 86400000, "integer": true },
     "thresholdPct": { "min": 0.01, "max": 100 }
   },
+  "poolLiquidityChart": {
+    "_comment": "coveragePct: half at least, since a chart of the entire pool that left out most of its coins would not be one; 100 at most, where nothing is left off. maxBars: 100 at least, since fewer bars say little of where a pool's coins are; 10000 at most, about two megabytes of answer. answerBytesMaxPerRequest: 10000 at least, which holds 62 of the bitmap's words, so the bitmap of a pool with a tick spacing of 1 still reads in 112 requests; 200000 at most, twice what ships, since ethers, the library that decodes an answer, takes four times as long for one twice the size, and the bot does nothing else meanwhile: on a desktop computer about a twentieth of a second for 100000 bytes, a fifth for 200000 and several seconds for a megabyte.",
+    "coveragePct": { "min": 50, "max": 100 },
+    "maxBars": { "min": 100, "max": 10000, "integer": true },
+    "answerBytesMaxPerRequest": {
+      "min": 10000,
+      "max": 200000,
+      "integer": true
+    }
+  },
   "throttleDoubling": {
     "_comment": "All three are whole numbers. triggerCount: two at least, since one rebalance is no burst; twelve at most, the highest daily cap, since a count no day can reach would silently switch doubling off. Each multiple: one at least, since a trigger window under one Min Time Between Rebalances never holds two rebalances, and a quiet spell under the current wait clears doubling before its wait ends. 1440 at most: at the shortest Min Time Between Rebalances, one minute, that is a day, and doubling clears at midnight UTC anyway.",
     "triggerCount": { "min": 2, "max": 12, "integer": true },

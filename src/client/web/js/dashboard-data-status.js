@@ -9,7 +9,6 @@ import {
   fmtDateTime,
   fmtReset,
   truncName,
-  fmtNum,
   fmtDuration,
   cloneTpl,
 } from "./dashboard-helpers.js";
@@ -20,7 +19,7 @@ import {
   forgetLoopThrottle,
 } from "./dashboard-throttle.js";
 import {
-  _activeToken1Symbol,
+  showRangePrice,
   updateRangePctLabels,
   positionRangeVisual,
 } from "./dashboard-data-range.js";
@@ -362,11 +361,7 @@ export function _updatePriceMarker(d) {
   const _ap = posStore.getActive();
   if (d.poolState.poolAddress && _ap) _ap.poolAddress = d.poolState.poolAddress;
   if (d.poolState.tickSpacing && _ap) _ap.tickSpacing = d.poolState.tickSpacing;
-  const pml = g("pmlabel");
-  if (pml) {
-    pml.textContent = fmtNum(d.poolState.price) + " " + _activeToken1Symbol();
-    pml.title = d.poolState.price.toString();
-  }
+  showRangePrice("pmlabel", d.poolState.price, _ap);
   if (d.activePosition) {
     botConfig.tL = d.activePosition.tickLower || 0;
     botConfig.tU = d.activePosition.tickUpper || 0;

@@ -56,9 +56,9 @@ export function activeChainDisplayName() {
 }
 
 /**
- * Where the active chain's token logos are listed: the url of its token
- * list (`dashboard-token-logos.js`), or "" for a chain with none. The
- * page reads it once startup has learned the chain.
+ * Where the active chain's token logos and symbols are listed: the url
+ * of its token list (`dashboard-token-logos.js`), or "" for a chain with
+ * none. The page reads it once startup has learned the chain.
  * @returns {string}
  */
 export function activeChainTokenListUrl() {

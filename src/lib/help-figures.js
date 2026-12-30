@@ -402,6 +402,17 @@ function helpFigures({
         1000,
     ),
     movePriceKeptFor: duration(botDefaults.moveCacheTtlMs / 1000),
+    /*-
+     *  The chart under Position Stats: the percent of the pool's coins,
+     *  by worth, between what it calls the edges of the entire pool, and
+     *  the percent left out beyond each edge, half of the rest, to three
+     *  decimals.
+     */
+    poolChartCoveragePct: String(botDefaults.poolLiquidityChart.coveragePct),
+    poolChartLeftOutPct: String(
+      Math.round((100 - botDefaults.poolLiquidityChart.coveragePct) * 500) /
+        1000,
+    ),
     chainKey,
     chainName,
     /*-

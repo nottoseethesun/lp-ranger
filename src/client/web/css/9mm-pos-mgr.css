@@ -1104,6 +1104,64 @@ span[title]:not([title=""]):hover {
   white-space: nowrap;
 }
 
+/*  The close button of a small pop-over: the ✕ of the standard Close
+    without the word, in the standard button's colors, for a card with no
+    room for "✕ CLOSE". The pop-over puts it at its own top right. It is
+    24 pixels each way, the least a control may be. On a touch screen it
+    answers for 44, by a margin around itself that shows nothing, so the
+    button looks no larger there. It sets no display of its own, so the
+    hidden attribute hides it. */
+.\39 mm-pos-mgr-popover-close {
+  position: relative;
+  flex: none;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0;
+  color: var(--muted);
+  cursor: pointer;
+  background: var(--bg3);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.\39 mm-pos-mgr-popover-close:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.\39 mm-pos-mgr-popover-close:active {
+  background: var(--border);
+}
+
+.\39 mm-pos-mgr-popover-close:focus-visible {
+  outline: 2px solid var(--white-text);
+  outline-offset: 2px;
+}
+
+@media (pointer: coarse) {
+  .\39 mm-pos-mgr-popover-close::after {
+    position: absolute;
+    inset: -10px;
+    content: "";
+  }
+}
+
+/*  The button's ✕ is a drawing, not a letter. A letter sits where its
+    font puts it, above or below the button's middle, and each system
+    draws this one from a font of its own. A drawing that is a block
+    stands in the button's exact middle. Its lines take the button's
+    color, so they change with it. */
+.\39 mm-pos-mgr-popover-close-x {
+  display: block;
+  width: 12px;
+  height: 12px;
+  margin: 0 auto;
+  fill: none;
+  stroke: currentcolor;
+  stroke-linecap: round;
+  stroke-width: 2;
+}
+
 /* ── Section Titles ───────────────────────────────────────────────────────── */
 
 .\39 mm-pos-mgr-section-title {
@@ -1298,16 +1356,192 @@ span[title]:not([title=""]):hover {
 
 /* ── Range Visual ─────────────────────────────────────────────────────────── */
 
+/*  The bar of a position's price range (.range-visual, style.css) is a
+    grid of three rows: the current price, the bar itself, and the prices
+    of the range's two ends. This section holds what is in them.
+
+    The bar itself: the track, the position's range on it with its two
+    handles, the two rebalance triggers and the current price's line. The
+    track runs 44.5 pixels down it (--range-track-top), which leaves the
+    height of the price's line over the track and a gap under the
+    triggers. What is drawn past either end is cut off there, since the
+    line of a price far outside the range would otherwise be drawn outside
+    the panel. Nothing is cut off above or below. */
+.\39 mm-pos-mgr-range-bar {
+  --range-track-top: 44.5px;
+
+  position: relative;
+  grid-column: 1 / -1;
+  height: 81.5px;
+  overflow-x: clip;
+}
+
+/*  A place for one thing that belongs at a point along the bar: a price,
+    or the card that shows a hover text at a click. The thing is centered
+    on its point where there is room, and is otherwise moved just far
+    enough to stay inside the place, with no script measuring anything.
+    An empty box on each side of the thing takes up the room that centers
+    it: the thing may be twice as wide as its point is far from the nearer
+    edge, and the empty box on the other side takes the rest. Only the
+    empty boxes give way when the thing is wider than that. The thing is
+    never wider than its place, so its text takes another line instead.
+    --range-at is the point, from the place's left edge. */
+.\39 mm-pos-mgr-range-slot {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  min-width: 0;
+}
+
+.\39 mm-pos-mgr-range-slot::before {
+  flex: 0 1 max(0px, calc(2 * var(--range-at) - 100%));
+  content: "";
+}
+
+.\39 mm-pos-mgr-range-slot::after {
+  flex: 0 1 max(0px, calc(100% - 2 * var(--range-at)));
+  content: "";
+}
+
+.\39 mm-pos-mgr-range-slot > * {
+  flex: 0 0 auto;
+  max-width: 100%;
+}
+
+/*  The current price's place is the whole width of the bar. A price past
+    either end of what the bar shows is kept at that end. The row starts
+    4.5 pixels above the top of the range bar's own box, inside the margin
+    that box keeps over itself. */
+.\39 mm-pos-mgr-range-slot-price {
+  --range-at: clamp(0%, var(--range-price), 100%);
+
+  grid-column: 1 / -1;
+  margin-top: -4.5px;
+}
+
+/*  Each end's price has its own half of the width, so the two never
+    meet: the lower end's has the left half, the upper end's the right. A
+    point along the whole bar is twice as far along a half. */
+.\39 mm-pos-mgr-range-slot-low {
+  --range-at: calc(2 * var(--range-low));
+}
+
+.\39 mm-pos-mgr-range-slot-high {
+  --range-at: calc(2 * var(--range-high) - 100%);
+}
+
+/*  One of the three prices: its figure, then what it is in. It is a
+    button, since a click on it shows its hover text. It looks like the
+    plain text it is and keeps the help cursor of anything with a hover
+    text. Its lines are centered. The room on each side keeps two prices
+    apart where their places meet, and keeps a price off the bar's very
+    end. */
+.\39 mm-pos-mgr-range-label {
+  position: relative;
+  padding: 0 6px;
+  font-family: inherit;
+  text-align: center;
+  white-space: normal;
+  cursor: help;
+  background: none;
+  border: 0;
+}
+
+.\39 mm-pos-mgr-range-label:focus-visible,
+.\39 mm-pos-mgr-range-line:focus-visible {
+  outline: 2px solid var(--white-text);
+  outline-offset: 2px;
+}
+
+/*  What stands under the two ends of the bar before a position is on
+    it. */
+.\39 mm-pos-mgr-range-start,
+.\39 mm-pos-mgr-range-end {
+  position: absolute;
+}
+
 .\39 mm-pos-mgr-range-start {
+  bottom: 0;
   left: 0;
 }
 
 .\39 mm-pos-mgr-range-end {
-  left: 100%;
+  right: 0;
+  bottom: -6px;
   font-size: 1.6em;
-  transform: translateX(-100%);
-  bottom: -3px;
   line-height: 1;
+}
+
+/*  The hover text of a part of the bar, on a card, for a click or a tap
+    on that part: a touch screen has no hover. dashboard-range-hint.js
+    says which part the card is about (data-about, the part's id), and
+    these rules place the card by it: over the current price's figure for
+    that one, and under the two ends' prices for the others, so the card
+    never covers the bar. The card is out of the rows' way, laid over what
+    is above or below them, and across the bar it is placed as the prices
+    are. Only the card itself takes a click: the room beside it lets one
+    through to what is under it. */
+.\39 mm-pos-mgr-range-hint {
+  position: absolute;
+  right: 0;
+  left: 0;
+  z-index: 20;
+  grid-column: 1 / -1;
+  pointer-events: none;
+}
+
+.\39 mm-pos-mgr-range-hint[hidden] {
+  display: none;
+}
+
+.\39 mm-pos-mgr-range-hint[data-about="pmlabel"] {
+  --range-at: clamp(0%, var(--range-price), 100%);
+
+  bottom: calc(100% + 10px);
+  grid-row: 1;
+}
+
+.\39 mm-pos-mgr-range-hint[data-about="rlL"],
+.\39 mm-pos-mgr-range-hint[data-about="rlR"],
+.\39 mm-pos-mgr-range-hint[data-about="rangeLnL"],
+.\39 mm-pos-mgr-range-hint[data-about="rangeLnR"] {
+  top: calc(100% + 6px);
+  grid-row: 3;
+}
+
+.\39 mm-pos-mgr-range-hint[data-about="rlL"] {
+  --range-at: var(--range-low);
+}
+
+.\39 mm-pos-mgr-range-hint[data-about="rlR"] {
+  --range-at: var(--range-high);
+}
+
+.\39 mm-pos-mgr-range-hint[data-about="rangeLnL"] {
+  --range-at: clamp(0%, var(--range-trigger-low), 100%);
+}
+
+.\39 mm-pos-mgr-range-hint[data-about="rangeLnR"] {
+  --range-at: clamp(0%, var(--range-trigger-high), 100%);
+}
+
+/*  The card: the text, and at its right the close button of a small
+    pop-over. A long text takes more lines rather than a wider card. */
+.\39 mm-pos-mgr-range-hint-card {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  max-width: min(100%, 470px);
+  padding: 9px 10px 9px 14px;
+  font-size: 17px;
+  line-height: 1.45;
+  color: var(--text);
+  overflow-wrap: anywhere;
+  pointer-events: auto;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--bg) 75%, transparent);
 }
 
 /* ── Trigger Hint ─────────────────────────────────────────────────────────── */
@@ -2064,17 +2298,43 @@ span[title]:not([title=""]):hover {
 
 /* ── Range Boundary Lines ───────────────────────────────────────────────── */
 
+/*  A rebalance trigger, on the bar of a position's price range. It is a
+    button, since a click on it shows its hover text. */
 .\39 mm-pos-mgr-range-line {
   position: absolute;
-  top: 50%;
+  top: var(--range-track-top);
   width: 3px;
   height: 45px;
+  padding: 0;
   background: var(--danger);
+  border: 0;
   box-shadow: 0 0 9px var(--danger);
   transform: translate(-50%, -50%);
   z-index: 5;
   transition: left 0.4s;
   cursor: help;
+}
+
+/*  A line three pixels wide is too thin to point at or to tap, so each
+    trigger answers for a strip around itself that shows nothing: 25
+    pixels wide, and 45 on a touch screen, where each price also answers
+    for 44 pixels of height. */
+.\39 mm-pos-mgr-range-line::after {
+  position: absolute;
+  inset: 0 -11px;
+  content: "";
+}
+
+@media (pointer: coarse) {
+  .\39 mm-pos-mgr-range-line::after {
+    inset: 0 -21px;
+  }
+
+  .\39 mm-pos-mgr-range-label::after {
+    position: absolute;
+    inset: -9px 0;
+    content: "";
+  }
 }
 
 /* ── Error Modal ────────────────────────────────────────────────────────── */
@@ -2554,6 +2814,27 @@ span[title]:not([title=""]):hover {
   align-items: flex-start;
 }
 
+/*  A coin's name in its label is one line. Where the label has less room
+    than the name, as in a narrow panel, the name is cut with an ellipsis
+    and the copy icon keeps its place after it. The label's hover text
+    gives the whole name. */
+.\39 mm-pos-mgr-stat-coin-name {
+  min-width: 0;
+  margin-right: 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/*  A Pool Share label names its coin after two words. It goes on to a
+    next line between words, and a name too long for a line of its own
+    is cut there with an ellipsis. The label's hover text gives the
+    whole name. */
+.\39 mm-pos-mgr-stat-share-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .\39 mm-pos-mgr-token-copy-btn:hover,
 .\39 mm-pos-mgr-token-copy-btn:active {
   opacity: 1;
@@ -2561,12 +2842,15 @@ span[title]:not([title=""]):hover {
 }
 
 /* Residual row in token stat-items: inline to the right of the big
- * value, sharing the same baseline so the panel height does not grow. */
+ * value, sharing the same baseline so the panel height does not grow.
+ * Where the two do not fit side by side, as in a narrow panel, the
+ * residual goes under the value. */
 .\39 mm-pos-mgr-stat-val-row {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: baseline;
-  gap: 12px;
+  gap: 0 12px;
 }
 
 .\39 mm-pos-mgr-stat-residual {
@@ -2885,6 +3169,31 @@ span[title]:not([title=""]):hover {
   display: contents;
 }
 
+/* The size of the text it is in, for a logo in a line of text: left of
+   each coin's symbol beside a price on the bar of a position's price
+   range. It sits inside the line, so the line is no higher for it. */
+.\39 mm-pos-mgr-token-logo-text {
+  width: 1.2em;
+  height: 1.2em;
+  margin-right: 0.25em;
+  vertical-align: -0.25em;
+}
+
+/* What a price on the bar of a position's price range is in, after the
+   price: the second coin's logo and symbol, a slash, and the first
+   coin's (src/client/web/js/dashboard-token-logos.js). It is one box in
+   its line, so where a price and what it is in do not fit on one line,
+   all of the second goes to the next. Each coin stays on one line with
+   its logo, and the slash with the coin before it, so where even that is
+   too wide the break comes between the two coins. */
+.\39 mm-pos-mgr-range-unit {
+  display: inline-block;
+}
+
+.\39 mm-pos-mgr-range-coin {
+  white-space: nowrap;
+}
+
 /* Generic inline-ellipsize utility.  Wrap any inline text run
  * (typically a token symbol) in a `<span class="9mm-pos-mgr-ellipsize">`
  * to bound it to `--ellipsize-max` (default 11ch, override with an
@@ -3170,13 +3479,23 @@ span[title]:not([title=""]):hover {
 
 /* ── Full-Range Labels ──────────────────────────────────────────────────── */
 
+/*  Under the bar of a full-range position, whose two ends have no prices
+    to show: drawn up to start a little above the bar's lower edge. */
 .\39 mm-pos-mgr-fullrange-labels {
   display: flex;
   justify-content: space-between;
   align-items: flex-end;
   height: 54px;
-  margin-top: -44px;
+  margin-top: -15px;
   padding: 0 3px;
+}
+
+/*  The row is in the page for every position and shows for a full-range
+    one alone, by its hidden attribute. The display above ties with the
+    browser's own rule for that attribute and wins as the page's; the
+    attribute lifts this one above it. */
+.\39 mm-pos-mgr-fullrange-labels[hidden] {
+  display: none;
 }
 
 .\39 mm-pos-mgr-fullrange-zero {
@@ -4364,13 +4683,17 @@ body[data-position-data-stale]
 
 /*  An Activity Log entry's right-hand column: the date, and under it the
     figures a Rebalance or Compound entry shows, right-aligned so the two
-    line up at the entry's edge. It never takes the hide class. */
+    line up at the entry's edge. It never takes the hide class. Where the
+    entry has no room for it beside the title and detail, it goes to a
+    row of its own under them (.ab, style.css), still at the entry's
+    right edge, and there it is no wider than the entry: a line of
+    figures too long for the row goes on to a next line. */
 .\39 mm-pos-mgr-act-side {
   display: flex;
   flex-direction: column;
-  flex-shrink: 0;
   align-items: flex-end;
   gap: 4px;
+  margin-left: auto;
   text-align: right;
 }
 
@@ -4380,4 +4703,490 @@ body[data-position-data-stale]
 .\39 mm-pos-mgr-act-fin {
   font-size: 18px;
   color: var(--muted);
+}
+
+/*  One figure of that line with its name, "Current: 0.5%/$4.41": where
+    the line is too long for the entry, it goes on to a next line between
+    the two figures, never between a name and its figure. */
+.\39 mm-pos-mgr-act-fig {
+  white-space: nowrap;
+}
+
+/* ── Your Position in the Entire Pool: the chart under Position Stats ── */
+
+/*  The first item of Position Stats, across both of its columns. The
+    entire pool's bars are in the pool's two colors, --pool-token0 and
+    --pool-token1 (style.css), faded by --pool-chart-pool-opacity; the
+    legend's key for the pool takes the same figure. The position's own
+    bars are in the two colors of the position's coins, --position-token0
+    and --position-token1, as the Token Composition bar is, so they show
+    against the pool's however low they are. The current price is
+    --accent3, as on the bar of the position's price range. */
+.\39 mm-pos-mgr-pool-chart {
+  --pool-chart-pool-opacity: 0.38;
+
+  grid-column: 1 / -1;
+}
+
+/*  Holds the chart's height from the start, so the items under it stay
+    where they are when the chart arrives. A line of text that stays, for
+    a pool that could not be read or a position with nothing to chart,
+    takes only its own height. */
+.\39 mm-pos-mgr-pool-chart-body {
+  min-height: 472px;
+  container-type: inline-size;
+}
+
+.\39 mm-pos-mgr-pool-chart:is([data-state="failed"], [data-state="nothing"])
+  .\39 mm-pos-mgr-pool-chart-body {
+  min-height: 0;
+}
+
+/*  One part shows at a time: the one the item's data-state names. */
+.\39 mm-pos-mgr-pool-chart [data-pool-chart-state] {
+  display: none;
+}
+
+.\39 mm-pos-mgr-pool-chart[data-state="reading"]
+  [data-pool-chart-state="reading"],
+.\39 mm-pos-mgr-pool-chart[data-state="failed"]
+  [data-pool-chart-state="failed"],
+.\39 mm-pos-mgr-pool-chart[data-state="nothing"]
+  [data-pool-chart-state="nothing"],
+.\39 mm-pos-mgr-pool-chart[data-state="chart"] [data-pool-chart-state="chart"] {
+  display: block;
+}
+
+.\39 mm-pos-mgr-pool-chart-note {
+  margin: 0;
+  font-size: 17px;
+  color: var(--muted);
+}
+
+/*  The legend: a key and its name for each coin, for the entire pool and
+    the position, and for the current price. The names are text in the
+    page's own grays, never a coin's color. */
+.\39 mm-pos-mgr-pool-chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 24px;
+  margin: 4px 0 12px;
+  padding: 0;
+  font-size: 21px;
+  color: var(--muted);
+  list-style: none;
+}
+
+.\39 mm-pos-mgr-pool-chart-legend li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.\39 mm-pos-mgr-pool-chart-key {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  border-radius: 2px;
+}
+
+.\39 mm-pos-mgr-pool-chart-key-token0 {
+  background: var(--pool-token0);
+}
+
+.\39 mm-pos-mgr-pool-chart-key-token1 {
+  background: var(--pool-token1);
+}
+
+/*  The position's own two coins, in the details of a bar. */
+.\39 mm-pos-mgr-pool-chart-key-own0 {
+  background: var(--position-token0);
+}
+
+.\39 mm-pos-mgr-pool-chart-key-own1 {
+  background: var(--position-token1);
+}
+
+/*  The entire pool and the position: each one's two colors side by
+    side, as its bars have them left and right of the current price, the
+    pool's faded as its bars are. The pool's two are a layer of their own
+    inside the key, so the fade takes them and leaves the key's border. */
+.\39 mm-pos-mgr-pool-chart-key-pool,
+.\39 mm-pos-mgr-pool-chart-key-own {
+  width: 22px;
+}
+
+.\39 mm-pos-mgr-pool-chart-key-pool {
+  position: relative;
+}
+
+.\39 mm-pos-mgr-pool-chart-key-pool::before {
+  position: absolute;
+  inset: 0;
+  content: "";
+  background: linear-gradient(
+    90deg,
+    var(--pool-token1) 50%,
+    var(--pool-token0) 50%
+  );
+  opacity: var(--pool-chart-pool-opacity);
+}
+
+.\39 mm-pos-mgr-pool-chart-key-own {
+  background: linear-gradient(
+    90deg,
+    var(--position-token1) 50%,
+    var(--position-token0) 50%
+  );
+}
+
+.\39 mm-pos-mgr-pool-chart-key-price {
+  width: 0;
+  height: 16px;
+  border-left: 2px dashed var(--accent3);
+  border-radius: 0;
+}
+
+/*  A color's key in the legend has a border in the page's gray, so a dark
+    color stands out from the page behind it. The key's width and height
+    are its color's, and the border goes around them. The current price's
+    key is a line and has none. */
+.\39 mm-pos-mgr-pool-chart-legend
+  .\39 mm-pos-mgr-pool-chart-key:not(.\39 mm-pos-mgr-pool-chart-key-price) {
+  box-sizing: content-box;
+  border: 1px solid var(--muted);
+}
+
+/*  The plot: the chart's drawing, and over it the details of one bar.
+    It takes the keyboard, so it shows where the keyboard is. */
+.\39 mm-pos-mgr-pool-chart-plot {
+  position: relative;
+  border-radius: 4px;
+}
+
+.\39 mm-pos-mgr-pool-chart-plot:focus-visible {
+  outline: 2px solid var(--white-text);
+  outline-offset: 4px;
+}
+
+/*  The drawing is as wide as the item and this high, and
+    dashboard-pool-chart-draw.js draws for whatever size it then has. */
+.\39 mm-pos-mgr-pool-chart-svg {
+  display: block;
+  width: 100%;
+  height: 260px;
+  overflow: visible;
+}
+
+.\39 mm-pos-mgr-pool-chart-bars {
+  stroke: none;
+  shape-rendering: crispedges;
+}
+
+.\39 mm-pos-mgr-pool-chart-token0 {
+  fill: var(--pool-token0);
+}
+
+.\39 mm-pos-mgr-pool-chart-token1 {
+  fill: var(--pool-token1);
+}
+
+.\39 mm-pos-mgr-pool-chart-pool {
+  fill-opacity: var(--pool-chart-pool-opacity);
+}
+
+/*  The position's own bars, drawn over the pool's. */
+.\39 mm-pos-mgr-pool-chart-own0 {
+  fill: var(--position-token0);
+}
+
+.\39 mm-pos-mgr-pool-chart-own1 {
+  fill: var(--position-token1);
+}
+
+/*  Where the position starts and stops: a light band the height of the
+    plot, with a thin line at each end. */
+.\39 mm-pos-mgr-pool-chart-band {
+  fill: var(--white-text);
+  fill-opacity: 0.07;
+}
+
+.\39 mm-pos-mgr-pool-chart-band-edge {
+  stroke: var(--muted);
+  stroke-width: 1;
+  shape-rendering: crispedges;
+}
+
+.\39 mm-pos-mgr-pool-chart-baseline {
+  stroke: var(--border);
+  stroke-width: 1;
+  shape-rendering: crispedges;
+}
+
+/*  The current price: a dashed line in the green of the banner that says
+    the price is in range, as the price's line on the range bar is. Under
+    it is a dark stripe a little wider than it. The dashes then show
+    against bars of any color, and no bar shows between two dashes, which
+    over a bright bar reads as a blur of the two colors. */
+.\39 mm-pos-mgr-pool-chart-price-casing {
+  stroke: var(--bg);
+  stroke-width: 6;
+}
+
+.\39 mm-pos-mgr-pool-chart-price {
+  stroke: var(--accent3);
+  stroke-width: 2;
+  stroke-dasharray: 6 4;
+}
+
+/*  The bar the details are about. */
+.\39 mm-pos-mgr-pool-chart-mark {
+  fill: var(--white-text);
+  fill-opacity: 0.16;
+  pointer-events: none;
+}
+
+/*  The prices under the bars. The library draws the lines and the text
+    in the group's own color. */
+.\39 mm-pos-mgr-pool-chart-axis {
+  font-family: inherit;
+  font-size: 19px;
+  color: var(--muted);
+}
+
+.\39 mm-pos-mgr-pool-chart-axis .domain {
+  display: none;
+}
+
+.\39 mm-pos-mgr-pool-chart-axis-title {
+  margin-top: 8px;
+  font-size: 14px;
+  color: var(--muted);
+  text-align: right;
+}
+
+/*  The details of one bar: a card over the plot, beside the bar, on the
+    side with more room (data-side). dashboard-pool-chart-details.js sets
+    how far across it is. It lets the pointer through, so the bars under
+    it still answer; only its close button takes the pointer. Sets no
+    display, so its hidden attribute hides it. */
+.\39 mm-pos-mgr-pool-chart-details {
+  position: absolute;
+  top: 0;
+  z-index: 2;
+  width: max-content;
+  max-width: 480px;
+  padding: 10px 14px;
+  font-size: 20px;
+  line-height: 1.45;
+  color: var(--text);
+  pointer-events: none;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--bg) 75%, transparent);
+}
+
+.\39 mm-pos-mgr-pool-chart-details[data-side="after"] {
+  transform: translateX(14px);
+}
+
+.\39 mm-pos-mgr-pool-chart-details[data-side="before"] {
+  transform: translateX(calc(-100% - 14px));
+}
+
+/*  The card's first row: the bar's ticks, and at its right the close
+    button of details that are kept. The button is drawn up and out into
+    the card's padding, toward its corner, so the row is one line of text
+    high whether or not the button shows, and keeping the details moves
+    no line of them. */
+.\39 mm-pos-mgr-pool-chart-details-top {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.\39 mm-pos-mgr-pool-chart-details .\39 mm-pos-mgr-popover-close {
+  margin: -4px -8px 0 0;
+  pointer-events: auto;
+}
+
+.\39 mm-pos-mgr-pool-chart-details-title {
+  font-weight: 700;
+  color: var(--white-text);
+}
+
+.\39 mm-pos-mgr-pool-chart-details-sub {
+  font-size: 19px;
+  color: var(--muted);
+}
+
+.\39 mm-pos-mgr-pool-chart-details-head {
+  margin-top: 8px;
+  font-size: 17px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+
+.\39 mm-pos-mgr-pool-chart-details-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.\39 mm-pos-mgr-pool-chart-details-label {
+  flex: none;
+  color: var(--muted);
+}
+
+/*  The two measuring lines under the prices, each from an edge of the
+    position to the edge of the entire pool on that side, with its label
+    under it. dashboard-pool-chart-draw.js gives each where its line
+    starts and how long it is, in percent of the chart's width
+    (--measure-from, --measure-length), so they stay true at any width.
+    The two are in the one cell of a grid, each as wide as the chart, so
+    their row is as high as the higher of them. */
+.\39 mm-pos-mgr-pool-chart-measures {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: 10px;
+  margin: 8px 0;
+}
+
+.\39 mm-pos-mgr-pool-chart-measures[hidden] {
+  display: none;
+}
+
+/*  One line and its label, in three columns: the label's own, and one
+    each side of it. The lower line's label starts where its line starts,
+    and the upper line's ends where its line ends: the column on that
+    side of the label is as wide as the line is far from that end of the
+    chart. It gives way when the label needs the room, so a label stays
+    inside the chart wherever its line is. The line and its label keep to
+    the top of the row when the other label is the higher one. */
+.\39 mm-pos-mgr-pool-chart-measure {
+  display: grid;
+  grid-area: 1 / 1;
+  row-gap: 5px;
+  align-content: start;
+}
+
+.\39 mm-pos-mgr-pool-chart-measure[hidden] {
+  display: none;
+}
+
+.\39 mm-pos-mgr-pool-chart-measure-lower {
+  grid-template-columns: minmax(0, var(--measure-from)) auto minmax(0, 1fr);
+}
+
+.\39 mm-pos-mgr-pool-chart-measure-upper {
+  grid-template-columns:
+    minmax(0, 1fr) auto
+    minmax(0, calc(100% - var(--measure-from) - var(--measure-length)));
+}
+
+/*  A line is a box with a side at each end, for the two caps, and a
+    stripe across its middle. */
+.\39 mm-pos-mgr-pool-chart-measure-line {
+  box-sizing: border-box;
+  grid-row: 1;
+  grid-column: 1 / -1;
+  width: var(--measure-length);
+  height: 11px;
+  margin-left: var(--measure-from);
+  background: linear-gradient(var(--muted) 0 0) center / 100% 2px no-repeat;
+  border-inline: 2px solid var(--muted);
+}
+
+/*  A label: the percent, and under it whose price that is. It is no
+    wider than the chart, and its words go on to a next line when they
+    need more. */
+.\39 mm-pos-mgr-pool-chart-measure-label {
+  display: flex;
+  flex-direction: column;
+  grid-row: 2;
+  grid-column: 2;
+  max-width: 100cqw;
+  font-size: 16px;
+  line-height: 1.25;
+  color: var(--muted);
+}
+
+.\39 mm-pos-mgr-pool-chart-measure-lower
+  .\39 mm-pos-mgr-pool-chart-measure-label {
+  align-items: flex-start;
+  text-align: left;
+}
+
+.\39 mm-pos-mgr-pool-chart-measure-upper
+  .\39 mm-pos-mgr-pool-chart-measure-label {
+  align-items: flex-end;
+  text-align: right;
+}
+
+.\39 mm-pos-mgr-pool-chart-measure-of {
+  font-size: 14px;
+}
+
+/*  The two side by side: each label keeps to its own half of the chart,
+    so the two never run into each other. */
+.\39 mm-pos-mgr-pool-chart-measures[data-rows="1"]:not(:has([hidden]))
+  .\39 mm-pos-mgr-pool-chart-measure-label {
+  max-width: calc(50cqw - 8px);
+}
+
+/*  The second line under the first (dashboard-pool-chart-draw.js): the
+    two lines would cross, as for a position wholly outside the range that
+    holds the pool's coins, or a line does not start at its own end of the
+    chart, and its label could then reach the other's. */
+.\39 mm-pos-mgr-pool-chart-measures[data-rows="2"]
+  .\39 mm-pos-mgr-pool-chart-measure-upper {
+  grid-row: 2;
+}
+
+.\39 mm-pos-mgr-pool-chart-hint {
+  margin: 10px 0 0;
+  font-size: 19px;
+  color: var(--muted);
+}
+
+/*  A narrow item: a shorter drawing, and the details in a box of their
+    own under it, where they cover no bar. */
+@container (width < 600px) {
+  .\39 mm-pos-mgr-pool-chart-svg {
+    height: 200px;
+  }
+
+  .\39 mm-pos-mgr-pool-chart-details:is(
+    [data-side="after"],
+    [data-side="before"]
+  ) {
+    position: static;
+    width: auto;
+    max-width: none;
+    margin-top: 8px;
+    box-shadow: none;
+    transform: none;
+  }
+}
+
+/*  An item too narrow for two labels side by side, as on a phone: the
+    second measuring line under the first, where each label has the
+    chart's whole width. A label's longest line is 24 characters, about
+    206 pixels, and half of an item this narrow is less. In a window of
+    the dashboard's least width, 750 pixels, the item is some 580 wide,
+    so the two lines are side by side there. A line with no other stays
+    in the one row. */
+@container (width < 440px) {
+  .\39 mm-pos-mgr-pool-chart-measures:not(:has([hidden]))
+    .\39 mm-pos-mgr-pool-chart-measure-upper {
+    grid-row: 2;
+  }
+
+  .\39 mm-pos-mgr-pool-chart-measures[data-rows="1"]:not(:has([hidden]))
+    .\39 mm-pos-mgr-pool-chart-measure-label {
+    max-width: 100cqw;
+  }
 }

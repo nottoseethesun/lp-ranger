@@ -58,6 +58,7 @@ import {
 } from "./dashboard-data-deposit.js";
 import { _updateKpis, _updateLifetimeKpis } from "./dashboard-data-kpi.js";
 import { checkHodlBaselineDialog } from "./dashboard-data-baseline.js";
+import { showPoolChart } from "./dashboard-pool-chart.js";
 import { updateTriggerDisplay } from "./dashboard-throttle.js";
 import {
   populateConfigInputs,
@@ -468,12 +469,30 @@ function _askOwedAnswer() {
   else if (!isPositionManaged(a.tokenId)) askDetailsIfOwed(a);
 }
 
+/**
+ * The chart of a managed position in its pool, under Position Stats: read
+ * again each time the bot has read the pool again (`poolState.readAt`),
+ * and shown with the $usd prices the position's own figures use. Nothing
+ * is asked until the bot has read the pool once.
+ * @param {object} data  The status answer, flattened.
+ */
+function _showManagedPoolChart(data) {
+  if (data.poolState === null || data.poolState === undefined) return;
+  const prices = data.pnlSnapshot?.ilInputs;
+  showPoolChart(posStore.getActive(), {
+    readAt: data.poolState.readAt,
+    price0: prices?.price0,
+    price1: prices?.price1,
+  });
+}
+
 function _applyManagedUpdates(data, managed) {
   if (!managed) return;
   syncActivePosition(data);
   _updatePositionTicks(data);
   _updateComposition(data);
   checkHodlBaselineDialog(data);
+  _showManagedPoolChart(data);
 }
 
 function updateDashboardFromStatus(data) {

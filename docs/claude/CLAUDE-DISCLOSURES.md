@@ -39,7 +39,7 @@ style problem. Treat every edit with that weight.
 | Generated in-app module | `src/client/web/js/disclosure-content.js` (gitignored) | Built artifact. `DISCLOSURE_HTML` / `DISCLOSURE_VERSION` consumed by the startup modal and Settings → Disclosure. Never edit by hand. |
 | Version stamp | `Disclosure version: YYYY-MM-DD` line inside the content markers | Parsed by the generator into `DISCLOSURE_VERSION`. Single source of truth for the date. |
 | Renderer | [`src/client/web/js/dashboard-helpers.js`](../../src/client/web/js/dashboard-helpers.js) — `_populateDisclosure()` / `initDisclaimer()` | Inserts `DISCLOSURE_HTML` into `#disclaimerBody`; logs the version each time it fills the modal: on load, and on each opening from Settings → Disclosure. |
-| Styling | [`src/client/web/css/style.css`](../../src/client/web/css/style.css) — `.disclaimer-*` classes | Accent-colored `<h3>` headings, modal layout. The standalone page reuses the same stylesheets plus `help.css` for page layout. |
+| Styling | [`src/client/web/css/style.css`](../../src/client/web/css/style.css) — `.disclaimer-*` classes | Accent-colored `<h2>` section headings, modal layout. The standalone page reuses the same stylesheets plus `help.css` for page layout. |
 | Acknowledgment gate | `initDisclaimer()` → Accept / Decline buttons | No suppression mechanism — the modal appears on every launch. |
 
 To change the disclosure text, edit `src/client/web/disclosure.html` only and run
@@ -118,7 +118,9 @@ observable behavior, check the disclosure.
 The text between the content markers in `src/client/web/disclosure.html`
 is HTML. Keep the conventions it already uses:
 
-- **HTML, not Markdown.** Section heads are `<h3>`; emphasis is
+- **HTML, not Markdown.** Section heads are `<h2>`, one level under the
+  `<h1>` title of the Disclosure's page, so the html lint's check of
+  heading levels passes; emphasis is
   `<strong>`; lists are `<ul>` / `<ol>`; paragraphs are `<p>`.
 - **HTML entities for punctuation.** Em dashes render as `&mdash;`,
   en dashes as `&ndash;`, curly apostrophes as `&rsquo;`. This keeps

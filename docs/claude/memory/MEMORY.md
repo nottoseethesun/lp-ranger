@@ -13,7 +13,7 @@ How to work (`feedback_*`); open only what you need. State, open items, new `pro
 - [gate builds first](feedback_gate_builds_first.md) — No check runs before the build is done, in dev work and c.i.
 - [git workflow](feedback_git_workflow.md) — No push/merge/rebase/delete-branch/release without OK
 - [never stash to compare](feedback_never_stash_to_compare.md) — Never `git stash`; read another ref with `git show`/`git diff`
-- [no separate checkout](feedback_no_separate_checkout.md) — No worktree or second copy unless asked
+- [no separate checkout](feedback_no_separate_checkout.md) — No worktree or second copy unless asked; a fix made in one goes into their checkout before they try it
 - [never pattern-kill](feedback_never_pattern_kill.md) — pkill -f kills the caller; kill by port
 - [no flaky push](feedback_no_flaky_push.md) — Fix flaky tests before CI sees them
 - [tests use a free port](feedback_tests_use_a_free_port.md) — A listening test takes `freePort()`; don't ask
@@ -111,7 +111,7 @@ How to work (`feedback_*`); open only what you need. State, open items, new `pro
 - [never compact code](feedback_never_compact_code.md) — Extract a file; don't compress to fit max-lines
 - [no delay patches](feedback_no_delay_patches.md) — Never setTimeout where flow control belongs
 - [leave scan scheduling alone](feedback_leave_scan_scheduling_alone.md) — Don't optimize pass-cancels-check, nor the rpc certificate-error retries
-- [no duplication](feedback_no_duplication.md) — Fetch once, pass it down; share the pure part
+- [no duplication](feedback_no_duplication.md) — Fetch once, pass it down; a new chain read uses the app's own rpc layer; share the pure part
 - [no computation in params](feedback_no_computation_in_params.md) — Hoist any await/lookup out of an argument
 - [no extra state](feedback_no_extra_state.md) — No new tracker/Map/flag when existing state can serve
 - [no genesis chain scans](feedback_no_genesis_chain_scans.md) — Every getLogs scan needs a tight lower bound
@@ -132,6 +132,7 @@ How to work (`feedback_*`); open only what you need. State, open items, new `pro
 - [util/ tools](feedback_util_subdir_per_utility.md) — A directory with index.js; writes only `app-data/util/<tool>/`
 - [canonical info icon](feedback_canonical_info_icon.md) — Circle-i is `.9mm-pos-mgr-il-info-btn` + a literal "i"
 - [CSS rules](feedback_css_rules.md) — No inline styles, zoom or !important; a color by its identifier, never a code; no pure-white text, and only pure white is "white"; layout values ship in the build
+- [minimum width 750](feedback_minimum_width_750.md) — The dashboard must work 750 pixels wide; look there, with the longest content, before reporting
 - [help cursor on title](feedback_help_cursor_on_title.md) — An inert element with a title shows the help cursor
 - [inline-edit dialog button set](feedback_inline_edit_dialog_button_set.md) — Save / Return to Automatic X / Cancel, distinct styling
 - [no classList for state](feedback_no_classlist_for_state.md) — Never read the DOM to determine program state

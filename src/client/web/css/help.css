@@ -29,7 +29,11 @@ h2 {
   margin-bottom: 0.75rem;
 }
 
-h3 {
+/*  A level 3 heading. The Disclosure's section headings look the same:
+    they are level 2 on its page, right under the page's title, so no
+    level is skipped there. */
+h3,
+.\39 mm-pos-mgr-disclosure-page h2 {
   font-family: "Space Mono", monospace;
   font-size: 22px;
   color: #c8d4de;

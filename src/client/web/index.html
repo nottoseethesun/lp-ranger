@@ -617,12 +617,16 @@
   <div class="header-middle">
     <!-- The count and the bot status below stay empty until the position
          store loads and the first /api/status poll lands. -->
-    <button type="button" class="pos-browser-btn" id="posBrowserBtn"><span data-svg="icons/ui-grid.svg" data-w="14" data-h="14"></span> <span id="headerPosLabel"></span></button>
+    <button type="button" class="pos-browser-btn" id="posBrowserBtn" aria-labelledby="headerPosLabel"><span data-svg="icons/ui-grid.svg" data-w="14" data-h="14"></span> <span id="headerPosLabel"></span></button>
     <button type="button" class="9mm-pos-mgr-header-tool-btn 9mm-pos-mgr-disabled-hoverable" id="allPositionsStatsBtn" disabled title="Waiting for managed positions to finish loading (rebalance history + lifetime deposit scans).">All Stats</button>
-    <!-- Empty until the first /api/status poll, when _updateSwapSourcesBadge()
-         fills it with the route the server names from chains.json. -->
-    <span class="9mm-pos-mgr-sync-badge 9mm-pos-mgr-sources-badge" id="swapSourcesBadge"></span>
-    <span class="9mm-pos-mgr-il-info-btn" data-param-help="swapRouting" title="Learn about swap routing">i</span>
+    <!-- The route and its circle-i are one item of the row, so where the
+         row wraps the two stay on one line. The route is empty until the
+         first /api/status poll, when _updateSwapSourcesBadge() fills it
+         with the route the server names from chains.json. -->
+    <span class="header-route">
+      <span class="9mm-pos-mgr-sync-badge 9mm-pos-mgr-sources-badge" id="swapSourcesBadge"></span>
+      <span class="9mm-pos-mgr-il-info-btn" data-param-help="swapRouting" title="Learn about swap routing">i</span>
+    </span>
     <span class="9mm-pos-mgr-sync-badge" id="syncBadge">Pending</span>
     <div class="status-pill" id="botStatusPill">
       <div class="dot" id="botDot"></div>
@@ -632,7 +636,7 @@
   <div class="header-right">
     <a class="pos-browser-btn" href="/help-and-user-manual.html" target="_blank" rel="noopener" title="User Manual">User Manual</a>
     <div class="9mm-pos-mgr-settings-wrap">
-      <button type="button" class="pos-browser-btn 9mm-pos-mgr-icon-btn" id="settingsBtn" title="Settings" data-svg="icons/ui-gear.svg" data-w="27" data-h="27"></button>
+      <button type="button" class="pos-browser-btn 9mm-pos-mgr-icon-btn" id="settingsBtn" title="Settings" aria-label="Settings" data-svg="icons/ui-gear.svg" data-w="27" data-h="27"></button>
       <div class="9mm-pos-mgr-settings-popover" id="settingsPopover">
         <button type="button" class="9mm-pos-mgr-settings-item" id="donateBtn">Donate</button>
         <button type="button" class="9mm-pos-mgr-settings-item" id="disclosuresBtn">Disclosure</button>
@@ -674,7 +678,7 @@
     <div class="9mm-pos-mgr-donate-header">Check for Updates &amp; About</div>
     <div class="9mm-pos-mgr-about-body">
       <div class="9mm-pos-mgr-about-logo">
-        <h1 class="9mm-pos-mgr-about-title">LP <span class="9mm-pos-mgr-ranger-star-wrap" title="The Lone Star of LP Ranger"><img src="images/lp-ranger-star.png" alt="The Lone Star of LP Ranger" class="9mm-pos-mgr-ranger-star"></span> Ranger</h1>
+        <h2 class="9mm-pos-mgr-about-title">LP <span class="9mm-pos-mgr-ranger-star-wrap" title="The Lone Star of LP Ranger"><img src="images/lp-ranger-star.png" alt="The Lone Star of LP Ranger" class="9mm-pos-mgr-ranger-star"></span> Ranger</h2>
         <p class="9mm-pos-mgr-about-subtitle">Auto-Rebalancer for On-Chain Liquidity Pools, with Reporting</p>
       </div>
       <p id="aboutVersionRow" class="9mm-pos-mgr-hidden"></p>
@@ -992,20 +996,34 @@
       <span id="rangeIcon">✓</span>&nbsp;<span id="rangeLabel">PRICE IN RANGE — EARNING FEES</span>
     </div>
     <div class="range-visual" data-position-graphic>
-      <div class="range-track"></div>
-      <div class="range-active" id="rangeActive"></div>
-      <div class="rhandle" id="hl"></div>
-      <div class="rhandle r" id="hr"></div>
-      <div class="9mm-pos-mgr-range-line" id="rangeLnL"></div>
-      <div class="9mm-pos-mgr-range-line" id="rangeLnR"></div>
-      <div class="price-marker" id="pm">
-        <div class="plabel" id="pmlabel">—</div>
-        <div class="pline"></div>
+      <div class="9mm-pos-mgr-range-slot 9mm-pos-mgr-range-slot-price">
+        <button type="button" class="plabel 9mm-pos-mgr-range-label" id="pmlabel"><span id="pmPrice">—</span> <span class="9mm-pos-mgr-range-unit" id="pmUnit"></span></button>
       </div>
-      <div class="rlabel" id="rlL">—</div>
-      <div class="rlabel" id="rlR">—</div>
+      <div class="9mm-pos-mgr-range-bar">
+        <div class="range-track"></div>
+        <div class="range-active" id="rangeActive"></div>
+        <div class="rhandle" id="hl"></div>
+        <div class="rhandle" id="hr"></div>
+        <button type="button" class="9mm-pos-mgr-range-line" id="rangeLnL" aria-label="Rebalance trigger below the range"></button>
+        <button type="button" class="9mm-pos-mgr-range-line" id="rangeLnR" aria-label="Rebalance trigger above the range"></button>
+        <div class="price-marker" id="pm">
+          <div class="pline"></div>
+        </div>
+      </div>
+      <div class="9mm-pos-mgr-range-slot 9mm-pos-mgr-range-slot-low">
+        <button type="button" class="rlabel 9mm-pos-mgr-range-label" id="rlL"><span id="rlLPrice">—</span> <span class="9mm-pos-mgr-range-unit" id="rlLUnit"></span></button>
+      </div>
+      <div class="9mm-pos-mgr-range-slot 9mm-pos-mgr-range-slot-high">
+        <button type="button" class="rlabel 9mm-pos-mgr-range-label" id="rlR"><span id="rlRPrice">—</span> <span class="9mm-pos-mgr-range-unit" id="rlRUnit"></span></button>
+      </div>
       <div class="rlabel 9mm-pos-mgr-range-start" id="rangeStartLabel">$0</div>
       <div class="rlabel 9mm-pos-mgr-range-end" id="rangeEndLabel">&#x221E;</div>
+      <div class="9mm-pos-mgr-range-slot 9mm-pos-mgr-range-hint" id="rangeHint" hidden>
+        <div class="9mm-pos-mgr-range-hint-card" role="status" aria-live="polite">
+          <span id="rangeHintText"></span>
+          <button type="button" class="9mm-pos-mgr-popover-close" id="rangeHintClose" aria-label="Close" title="Close"><svg class="9mm-pos-mgr-popover-close-x" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M2 2l8 8M10 2l-8 8"></path></svg></button>
+        </div>
+      </div>
     </div>
 
     <div class="9mm-pos-mgr-fullrange-labels" id="fullRangeLabels" hidden data-position-graphic>
@@ -1024,14 +1042,88 @@
 
     <div class="card-title 9mm-pos-mgr-section-title-spaced">Position Stats</div>
     <div class="stat-grid">
-      <div class="stat-item"><div class="stat-label" id="statT0Label"><span class="9mm-pos-mgr-token-logo-slot" id="statT0Logo"></span><span id="statT0Name">Token 0</span> <span class="9mm-pos-mgr-token-copy-btn" id="copyT0" data-copy-addr="" title="Copy contract address">&#x274F;</span></div><div class="9mm-pos-mgr-stat-val-row"><div class="stat-val" id="sWpls" data-privacy="coin" data-position-figure>—</div><div class="9mm-pos-mgr-stat-residual">Residual:<span class="9mm-pos-mgr-info-wrap"><span class="9mm-pos-mgr-info-dot" role="img" aria-label="Residual info">i</span><span class="9mm-pos-mgr-info-popover" id="sResidual0Tip">Coins left liquid on the wallet.</span></span> <span id="sResidual0" data-privacy="coin" data-position-figure>—</span></div></div></div>
-      <div class="stat-item"><div class="stat-label" id="statT1Label"><span class="9mm-pos-mgr-token-logo-slot" id="statT1Logo"></span><span id="statT1Name">Token 1</span> <span class="9mm-pos-mgr-token-copy-btn" id="copyT1" data-copy-addr="" title="Copy contract address">&#x274F;</span></div><div class="9mm-pos-mgr-stat-val-row"><div class="stat-val" id="sUsdc" data-privacy="coin" data-position-figure>—</div><div class="9mm-pos-mgr-stat-residual">Residual:<span class="9mm-pos-mgr-info-wrap"><span class="9mm-pos-mgr-info-dot" role="img" aria-label="Residual info">i</span><span class="9mm-pos-mgr-info-popover" id="sResidual1Tip">Coins left liquid on the wallet.</span></span> <span id="sResidual1" data-privacy="coin" data-position-figure>—</span></div></div></div>
+      <!-- The chart of the whole pool, with the position over it
+           (dashboard-pool-chart.js). `data-state` on the item says which
+           one of its parts shows: a line of text while the pool is read,
+           when it could not be read and when there is nothing to chart,
+           or the chart. The bars are four paths, whose shapes
+           dashboard-pool-chart-draw.js sets, so the chart's elements are
+           all here but the prices under it. -->
+      <div class="stat-item 9mm-pos-mgr-pool-chart" id="poolChart">
+        <div class="stat-label">Your Position in the Entire Pool <span class="9mm-pos-mgr-il-info-btn" data-param-help="poolLiquidityChart" title="Learn about this chart">i</span></div>
+        <div class="9mm-pos-mgr-pool-chart-body" data-position-graphic>
+          <p class="9mm-pos-mgr-pool-chart-note" data-pool-chart-state="reading">Reading the pool&hellip;</p>
+          <p class="9mm-pos-mgr-pool-chart-note" data-pool-chart-state="failed">The pool could not be read.</p>
+          <p class="9mm-pos-mgr-pool-chart-note" data-pool-chart-state="nothing">This position holds no coins in the pool, so there is nothing to chart.</p>
+          <div class="9mm-pos-mgr-pool-chart-figure" data-pool-chart-state="chart">
+            <ul class="9mm-pos-mgr-pool-chart-legend">
+              <li><span class="9mm-pos-mgr-pool-chart-key 9mm-pos-mgr-pool-chart-key-token1"></span><span id="poolChartKey1">Token 1</span></li>
+              <li><span class="9mm-pos-mgr-pool-chart-key 9mm-pos-mgr-pool-chart-key-token0"></span><span id="poolChartKey0">Token 0</span></li>
+              <li><span class="9mm-pos-mgr-pool-chart-key 9mm-pos-mgr-pool-chart-key-pool"></span>Entire Pool</li>
+              <li><span class="9mm-pos-mgr-pool-chart-key 9mm-pos-mgr-pool-chart-key-own"></span>Your Position</li>
+              <li><span class="9mm-pos-mgr-pool-chart-key 9mm-pos-mgr-pool-chart-key-price"></span>Current Price</li>
+            </ul>
+            <div class="9mm-pos-mgr-pool-chart-plot" id="poolChartPlot" tabindex="0" role="group" aria-roledescription="chart" aria-label="The coins of the entire pool at each price, with your position" aria-describedby="poolChartHint">
+              <svg class="9mm-pos-mgr-pool-chart-svg" id="poolChartSvg" aria-hidden="true" focusable="false">
+                <rect class="9mm-pos-mgr-pool-chart-band" id="poolChartBand"></rect>
+                <path class="9mm-pos-mgr-pool-chart-bars 9mm-pos-mgr-pool-chart-pool 9mm-pos-mgr-pool-chart-token1" id="poolChartPool1"></path>
+                <path class="9mm-pos-mgr-pool-chart-bars 9mm-pos-mgr-pool-chart-pool 9mm-pos-mgr-pool-chart-token0" id="poolChartPool0"></path>
+                <path class="9mm-pos-mgr-pool-chart-bars 9mm-pos-mgr-pool-chart-own1" id="poolChartOwn1"></path>
+                <path class="9mm-pos-mgr-pool-chart-bars 9mm-pos-mgr-pool-chart-own0" id="poolChartOwn0"></path>
+                <line class="9mm-pos-mgr-pool-chart-band-edge" id="poolChartBandLower"></line>
+                <line class="9mm-pos-mgr-pool-chart-band-edge" id="poolChartBandUpper"></line>
+                <line class="9mm-pos-mgr-pool-chart-baseline" id="poolChartBaseline"></line>
+                <line class="9mm-pos-mgr-pool-chart-price-casing" id="poolChartPriceCasing"></line>
+                <line class="9mm-pos-mgr-pool-chart-price" id="poolChartPrice"></line>
+                <rect class="9mm-pos-mgr-pool-chart-mark" id="poolChartMark"></rect>
+                <g class="9mm-pos-mgr-pool-chart-axis" id="poolChartAxis"></g>
+              </svg>
+              <div class="9mm-pos-mgr-pool-chart-details" id="poolChartDetails" role="status" aria-live="polite" hidden>
+                <div class="9mm-pos-mgr-pool-chart-details-top">
+                  <div class="9mm-pos-mgr-pool-chart-details-title" id="poolChartDetTicks"></div>
+                  <button type="button" class="9mm-pos-mgr-popover-close" id="poolChartDetClose" aria-label="Close the details" title="Close the details" hidden><svg class="9mm-pos-mgr-popover-close-x" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M2 2l8 8M10 2l-8 8"></path></svg></button>
+                </div>
+                <div class="9mm-pos-mgr-pool-chart-details-sub" id="poolChartDetGrouped" hidden></div>
+                <div id="poolChartDetPrice"></div>
+                <div class="9mm-pos-mgr-pool-chart-details-head">Entire pool</div>
+                <div class="9mm-pos-mgr-pool-chart-details-row"><span class="9mm-pos-mgr-pool-chart-key 9mm-pos-mgr-pool-chart-key-token0"></span><span id="poolChartDetPool0"></span></div>
+                <div class="9mm-pos-mgr-pool-chart-details-row"><span class="9mm-pos-mgr-pool-chart-key 9mm-pos-mgr-pool-chart-key-token1"></span><span id="poolChartDetPool1"></span></div>
+                <div class="9mm-pos-mgr-pool-chart-details-row"><span class="9mm-pos-mgr-pool-chart-details-label">Worth</span><span id="poolChartDetPoolUsd"></span></div>
+                <div class="9mm-pos-mgr-pool-chart-details-row"><span id="poolChartDetPoolPct"></span><span class="9mm-pos-mgr-pool-chart-details-label">of the pool</span></div>
+                <div class="9mm-pos-mgr-pool-chart-details-head">Your position</div>
+                <div class="9mm-pos-mgr-pool-chart-details-sub" id="poolChartDetOwnNone" hidden>None of your coins are in this tick.</div>
+                <div id="poolChartDetOwn">
+                  <div class="9mm-pos-mgr-pool-chart-details-row"><span class="9mm-pos-mgr-pool-chart-key 9mm-pos-mgr-pool-chart-key-own0"></span><span id="poolChartDetOwn0" data-privacy="coin"></span></div>
+                  <div class="9mm-pos-mgr-pool-chart-details-row"><span class="9mm-pos-mgr-pool-chart-key 9mm-pos-mgr-pool-chart-key-own1"></span><span id="poolChartDetOwn1" data-privacy="coin"></span></div>
+                  <div class="9mm-pos-mgr-pool-chart-details-row"><span class="9mm-pos-mgr-pool-chart-details-label">Worth</span><span id="poolChartDetOwnUsd" data-privacy="usd"></span></div>
+                  <div class="9mm-pos-mgr-pool-chart-details-row"><span id="poolChartDetOwnPct"></span><span class="9mm-pos-mgr-pool-chart-details-label">of this tick</span></div>
+                </div>
+              </div>
+            </div>
+            <div class="9mm-pos-mgr-pool-chart-axis-title" id="poolChartAxisTitle"></div>
+            <div class="9mm-pos-mgr-pool-chart-measures" id="poolChartMeasures">
+              <div class="9mm-pos-mgr-pool-chart-measure 9mm-pos-mgr-pool-chart-measure-lower" id="poolChartMeasureLower" hidden>
+                <span class="9mm-pos-mgr-pool-chart-measure-line"></span>
+                <span class="9mm-pos-mgr-pool-chart-measure-label"><span id="poolChartMeasureLowerPct"></span><span class="9mm-pos-mgr-pool-chart-measure-of" id="poolChartMeasureLowerOf"></span></span>
+              </div>
+              <div class="9mm-pos-mgr-pool-chart-measure 9mm-pos-mgr-pool-chart-measure-upper" id="poolChartMeasureUpper" hidden>
+                <span class="9mm-pos-mgr-pool-chart-measure-line"></span>
+                <span class="9mm-pos-mgr-pool-chart-measure-label"><span id="poolChartMeasureUpperPct"></span><span class="9mm-pos-mgr-pool-chart-measure-of" id="poolChartMeasureUpperOf"></span></span>
+              </div>
+            </div>
+            <p class="9mm-pos-mgr-pool-chart-hint" id="poolChartGrouped" hidden></p>
+            <p class="9mm-pos-mgr-pool-chart-hint" id="poolChartHint">Point at a bar, or tap it, to see the coins in it. With the chart selected, the left and right arrow keys step from bar to bar, and Escape closes the details.</p>
+          </div>
+        </div>
+      </div>
+      <div class="stat-item"><div class="stat-label" id="statT0Label"><span class="9mm-pos-mgr-token-logo-slot" id="statT0Logo"></span><span class="9mm-pos-mgr-stat-coin-name" id="statT0Name">Token 0</span> <span class="9mm-pos-mgr-token-copy-btn" id="copyT0" data-copy-addr="" title="Copy contract address">&#x274F;</span></div><div class="9mm-pos-mgr-stat-val-row"><div class="stat-val" id="sWpls" data-privacy="coin" data-position-figure>—</div><div class="9mm-pos-mgr-stat-residual">Residual:<span class="9mm-pos-mgr-info-wrap"><span class="9mm-pos-mgr-info-dot" role="img" aria-label="Residual info">i</span><span class="9mm-pos-mgr-info-popover" id="sResidual0Tip">Coins left liquid on the wallet.</span></span> <span id="sResidual0" data-privacy="coin" data-position-figure>—</span></div></div></div>
+      <div class="stat-item"><div class="stat-label" id="statT1Label"><span class="9mm-pos-mgr-token-logo-slot" id="statT1Logo"></span><span class="9mm-pos-mgr-stat-coin-name" id="statT1Name">Token 1</span> <span class="9mm-pos-mgr-token-copy-btn" id="copyT1" data-copy-addr="" title="Copy contract address">&#x274F;</span></div><div class="9mm-pos-mgr-stat-val-row"><div class="stat-val" id="sUsdc" data-privacy="coin" data-position-figure>—</div><div class="9mm-pos-mgr-stat-residual">Residual:<span class="9mm-pos-mgr-info-wrap"><span class="9mm-pos-mgr-info-dot" role="img" aria-label="Residual info">i</span><span class="9mm-pos-mgr-info-popover" id="sResidual1Tip">Coins left liquid on the wallet.</span></span> <span id="sResidual1" data-privacy="coin" data-position-figure>—</span></div></div></div>
       <div class="stat-item"><div class="stat-label">Tick Lower</div><div class="stat-val" id="sTL" data-position-figure>—</div></div>
       <div class="stat-item"><div class="stat-label">Tick Upper</div><div class="stat-val" id="sTU" data-position-figure>—</div></div>
       <div class="stat-item"><div class="stat-label">Current Tick</div><div class="stat-val" id="sTC" data-position-figure>—</div></div>
       <div class="stat-item"><div class="stat-label">Time Out of Range (min)</div><div class="stat-val" id="sOorDuration" data-position-figure>n/a</div></div>
-      <div class="stat-item"><div class="stat-label" id="statShare0Label">Pool Share Token 0</div><div class="stat-val" id="sShare0" data-position-figure>—</div></div>
-      <div class="stat-item"><div class="stat-label" id="statShare1Label">Pool Share Token 1</div><div class="stat-val" id="sShare1" data-position-figure>—</div></div>
+      <div class="stat-item"><div class="stat-label 9mm-pos-mgr-stat-share-label" id="statShare0Label">Pool Share Token 0</div><div class="stat-val" id="sShare0" data-position-figure>—</div></div>
+      <div class="stat-item"><div class="stat-label 9mm-pos-mgr-stat-share-label" id="statShare1Label">Pool Share Token 1</div><div class="stat-val" id="sShare1" data-position-figure>—</div></div>
     </div>
   </div>
 
@@ -1868,7 +1960,7 @@
       <div class="atm" data-tpl="when"></div>
       <div class="9mm-pos-mgr-act-fin" data-tpl="fin" hidden>
         <div data-tpl="finLabel"></div>
-        <div data-tpl="finFigures">Current: <span data-tpl="finCurrent"></span> &middot; Historical: <span data-tpl="finHistorical"></span></div>
+        <div data-tpl="finFigures"><span class="9mm-pos-mgr-act-fig">Current: <span data-tpl="finCurrent"></span></span> &middot; <span class="9mm-pos-mgr-act-fig">Historical: <span data-tpl="finHistorical"></span></span></div>
         <div data-tpl="finNotRecorded">Figures: Not Recorded</div>
       </div>
     </div>

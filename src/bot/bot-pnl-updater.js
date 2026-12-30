@@ -692,6 +692,8 @@ async function updatePnlAndStats(deps, poolState, ethersLib) {
         decimals1: poolState.decimals1,
         poolAddress: poolState.poolAddress,
         tickSpacing: poolState.tickSpacing,
+        // When this poll read the pool: the chart of the pool is then asked again.
+        readAt: Date.now(),
       },
       positionStats: posStats,
       ...(pnlSnapshot ? { pnlSnapshot } : {}),

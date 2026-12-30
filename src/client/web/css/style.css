@@ -17,6 +17,25 @@
      show their figures, where --text leans blue. */
   --white-text:whitesmoke;
 
+  /* A position's own two coins, in two colors of the PulseChain logo:
+     Red (#FB0009) for the second coin and Cyan (#00DAF1) for the first.
+     They color the Token Composition bar and the position's own bars in
+     the chart of its entire pool, where red is left of the current price
+     and cyan right of it: a position holds its second coin below the
+     price and its first above it. The bar of the position's price range
+     is all in the second coin's color, the coin its prices are in. The
+     current price itself is --accent3, on the range bar and in the
+     chart. */
+  --position-token1:#fb0009;
+  --position-token0:#00daf1;
+
+  /* The entire pool's two coins in that chart, in two more colors of the
+     PulseChain logo: Magenta (#E311E8) for the second coin and Indigo
+     (#4618BB) for the first. A position that is a small part of its pool
+     shows against the pool's bars by its own two colors. */
+  --pool-token1:#e311e8;
+  --pool-token0:#4618bb;
+
   /* Chrysler Machine Grey — the "tool" chrome, used for maintenance
      UI the user runs to FIX something (e.g. the Re-scan Prices
      dialog). Deliberately distinct from --danger / --warn: nothing
@@ -1186,11 +1205,25 @@ header{
   position:relative;
 }
 
+/* The row of the position's buttons, the swap route, the sync badge and
+   the bot's status. It wraps: in a window too narrow for all of them on
+   one line, the last ones go to a line of their own under the first,
+   each at its full width, and none leaves the header. */
 .header-middle{
   display:flex;
+  flex-wrap:wrap;
   align-items:center;
   gap:15px;
   margin-left:auto;
+}
+
+/* The swap route and its circle-i: one item of that row, the two as far
+   apart as the row's own items are, so a line never breaks between a
+   route and the circle-i that explains it. */
+.header-route{
+  display:flex;
+  align-items:center;
+  gap:inherit;
 }
 
 .status-pill{
@@ -1607,16 +1640,26 @@ header{
 
 @keyframes flash3{0%,100%{border-color:rgb(255 184 0 / 20%);}50%{border-color:rgb(255 184 0 / 80%);}}
 
+/* The bar of a position's price range, in three rows: the current price,
+   the bar itself, and under it the prices of the range's two ends, each
+   in its own half of the width. A row is as high as its text, so a price
+   too long for its place takes a second line and nothing is cut off.
+   dashboard-data-range.js says where along the bar each mark is, as a
+   percent of its width: --range-low and --range-high for the two ends,
+   --range-price for the current price, --range-trigger-low and
+   --range-trigger-high for the two rebalance triggers. The rules that
+   keep each price inside the bar by them are in 9mm-pos-mgr.css. */
 .range-visual{
   position:relative;
-  height:132px;
-  margin:23px 0 33px;
-  overflow:hidden;
+  display:grid;
+  grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+  grid-template-rows:auto auto auto;
+  margin:23px 0 36px;
 }
 
 .range-track{
   position:absolute;
-  top:50%;
+  top:var(--range-track-top);
   left:0;
   right:0;
   height:8px;
@@ -1625,11 +1668,14 @@ header{
   transform:translateY(-50%);
 }
 
+/* The position's range, in one color from end to end, its two handles
+   too: the color of the position's second coin, the coin the prices
+   along the bar are in. */
 .range-active{
   position:absolute;
-  top:50%;
+  top:var(--range-track-top);
   height:8px;
-  background:linear-gradient(90deg,var(--accent),var(--accent3));
+  background:var(--position-token1);
   border-radius:5px;
   transform:translateY(-50%);
   transition:all .4s;
@@ -1637,56 +1683,50 @@ header{
 
 .rhandle{
   position:absolute;
-  top:50%;
+  top:var(--range-track-top);
   transform:translate(-50%,-50%);
   width:18px;
   height:18px;
   border-radius:50%;
   background:var(--bg);
-  border:3px solid var(--accent);
-  box-shadow:0 0 12px rgb(0 229 255 / 40%);
-}
-
-.rhandle.r{
-  border-color:var(--accent3);
-  box-shadow:0 0 12px rgb(124 252 0 / 40%);
+  border:3px solid var(--position-token1);
+  box-shadow:0 0 12px color-mix(in srgb,var(--position-token1) 40%,transparent);
 }
 
 .price-marker{
   position:absolute;
-  top:50%;
+  top:var(--range-track-top);
   transform:translate(-50%,-50%);
   z-index:10;
   visibility:hidden;
 }
 
+/* The current price, its line and its figure: the green of the banner
+   that says the price is in range. The line runs from the figure down
+   to the track. */
 .pline{
   width:3px;
   height:45px;
-  background:var(--accent2);
-  box-shadow:0 0 11px var(--accent2);
+  background:var(--accent3);
+  box-shadow:0 0 11px var(--accent3);
   margin:0 auto;
   position:relative;
   top:-23px;
 }
 
+/* The price of one end of the range, under the bar. */
 .rlabel{
-  position:absolute;
-  bottom:3px;
   font-size:18px;
   color:var(--muted);
-  transform:translateX(-50%);
-  white-space:nowrap;
 }
 
+/* The current price's figure, over the bar. Like its line, it shows
+   once there is a price to show. */
 .plabel{
-  position:absolute;
-  top:-48px;
   font-size:18px;
-  color:var(--accent2);
-  transform:translateX(-50%);
-  white-space:nowrap;
+  color:var(--accent3);
   font-weight:700;
+  visibility:hidden;
 }
 
 .comp-bar{
@@ -1698,26 +1738,45 @@ header{
   margin:14px 0 8px;
 }
 
+/* The position's two coins, each in its own color. */
 .comp0{
-  background:var(--accent);
+  background:var(--position-token0);
   transition:width .4s;
 }
 
 .comp1{
-  background:var(--accent2);
+  background:var(--position-token1);
   transition:width .4s;
 }
 
+/* The two coins' shares, each under its own end of the bar. Where the
+   two do not fit side by side, as with two long names in a narrow panel,
+   the second goes to a row of its own and stays at the right. A label
+   wider than the panel by itself goes on to a next line. */
 .comp-labels{
   display:flex;
+  flex-wrap:wrap;
   justify-content:space-between;
+  column-gap:14px;
   font-size:20px;
   color:var(--muted);
 }
 
+.comp-labels > span{
+  min-width:0;
+  overflow-wrap:anywhere;
+}
+
+.comp-labels > span:last-child{
+  margin-left:auto;
+}
+
+/* Two columns, each half of the panel whatever its items hold: a column
+   that could not go under its widest item would take a long coin name's
+   width and push the grid out of the panel. */
 .stat-grid{
   display:grid;
-  grid-template-columns:1fr 1fr;
+  grid-template-columns:repeat(2, minmax(0, 1fr));
   gap:8px;
 }
 
@@ -2201,11 +2260,24 @@ header{
 }
 
 /* ── ACTIVITY ── */
+
+/* Beside the Price Range Monitor, the Activity Log's panel is as high as
+   that panel, and its list fills it down to the panel's bottom padding
+   and scrolls inside. The list asks for no height of its own: its basis
+   is 0, and a box that scrolls has no least height. So its entries,
+   however many, never make the row higher than the panel beside it.
+   With the two panels in one column, the list has a set height instead
+   (the rule for a page of 1980 pixels or under, below). */
+.card:has(> .activity-list){
+  display:flex;
+  flex-direction:column;
+}
+
 .activity-list{
   display:flex;
   flex-direction:column;
   gap:9px;
-  max-height:750px;
+  flex:1 1 0;
   overflow-y:auto;
 }
 
@@ -2254,8 +2326,12 @@ header{
 .aico.alert{background:rgb(255 59 92 / 10%);}.aico.start{background:rgb(255 107 53 / 10%);}
 .aico.wallet{background:rgb(196 113 237 / 10%);}.aico.dbl{background:rgb(196 113 237 / 15%);}
 
+/* An entry's title and detail take the room beside the icon that the
+   date's column leaves. Where that would be under 240 pixels, some 20
+   characters of the detail, as in a narrow panel, the date's column goes
+   to a row of its own under them and they take the whole row. */
 .ab{
-  flex:1;
+  flex:1 1 240px;
   min-width:0;
   overflow-wrap:break-word;
 }
@@ -2561,8 +2637,11 @@ tbody tr.live-row{background:rgb(0 229 255 / 2%);}
   color:var(--muted);
 }
 
-.disclaimer-body h3{
+/* A section heading of the Disclosure: level 2, as on the Disclosure's
+   own page, at the size of a level 3 heading in this text. */
+.disclaimer-body h2{
   margin-top:30px;
+  font-size:21px;
   color:var(--accent);
 }
 
@@ -2668,5 +2747,12 @@ tbody tr.live-row{background:rgb(0 229 255 / 2%);}
   .row.c3,
   .row.c2-hist{
     grid-template-columns:1fr;
+  }
+
+  /* In one column the Activity Log has no panel beside it to be as high
+     as, so its list is as high as its entries, up to a set height. */
+  .activity-list{
+    flex:none;
+    max-height:750px;
   }
 }

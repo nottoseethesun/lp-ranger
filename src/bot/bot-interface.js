@@ -160,6 +160,7 @@ function createBot(opts) {
  * @param {Function} [parts.computeQuickDetails]  The position views'
  *   chain reads (src/bot/position-views.js); the real ones unless given.
  * @param {Function} [parts.computeLifetimeDetails]
+ * @param {Function} [parts.readPoolLiquidity]
  * @param {Function} [parts.setGlobalScanStatus]  Where the wallet scan
  *   keeps its progress (src/bot/wallet-scan.js); its own unless given.
  * @param {Function} [parts.getGlobalScanStatus]
@@ -210,6 +211,7 @@ function botOperations(parts) {
     ...shared,
     computeQuickDetails: parts.computeQuickDetails,
     computeLifetimeDetails: parts.computeLifetimeDetails,
+    readPoolLiquidity: parts.readPoolLiquidity,
   });
   const reloadPosition = createReloadPosition(shared);
   const rescanPrices = createRescanPrices(shared);
@@ -380,6 +382,7 @@ function botOperations(parts) {
     positionDetails: (body) => views.positionDetails(body),
     positionLifetime: (body) => views.positionLifetime(body),
     positionHistory: (tokenId) => views.positionHistory(tokenId),
+    poolLiquidity: (body) => views.poolLiquidity(body),
     reloadPosition: (body) => reloadPosition(body),
     rescanPrices: (body) => rescanPrices(body),
 

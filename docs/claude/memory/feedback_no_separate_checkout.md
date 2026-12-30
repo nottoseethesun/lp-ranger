@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: feedback
   originSessionId: b6a0b30e-9cd6-4560-a6cd-597053c26378
-  modified: 2026-12-03T06:00:45.546Z
+  modified: 2026-12-30T22:04:51.627Z
 ---
 
 Never change how the work is done without the user's word. Make every
@@ -49,3 +49,37 @@ do what the user names and no more; while its server is up, nothing
 there but reading. My reading, not their words: their earlier "have you
 work from there to make any changes" covered fixes they would ask for
 during that test, and none came up.
+
+## A copy to fix in while the user tests (2026-12-30)
+
+The user, trying the app: "Can you fix the open issues on an lxd instance
+or something while I test? Because it takes a long time to iterate here
+as LP Ranger has to sync up with the blockchain." I made a copy of the
+branch's tree under the scratch folder and ran it in an lxd container
+with no network device, on a port of its own from the JSON settings.
+
+**What went wrong:** the fixes sat in the copy, finished, while my status
+lines said "in the copy". The user wrote "I'll try it out", reloaded
+their tab, saw the old header and asked: "Did you put the changes on my
+local?"
+
+**How to apply:**
+
+- The copy is a place to work, never where the user tries the work. Once
+  a fix there is built, linted and looked at, copy its files into the
+  user's checkout and say so, with what a tab reload will show. "I'll try
+  it out" is their word for that, if it is not done yet. Until it is,
+  each status line says the fix is not in their checkout.
+- Before copying in, compare the checkout's files with what the copy
+  started from, so only the new work comes over. Never the copy's own
+  settings.
+- No test command runs while the user's server listens, a command for the
+  copy included: the hook
+  `.claude/hooks/block-state-commands-while-server-up.sh` refuses it by
+  the command's text. The hook is the user's; I do not change it. In the
+  copy, build, lint and look, and write the tests. Run them, each with
+  its proof that it fails without its fix, once the server is down. The
+  copy is then the place for the deliberate breaks, so the user's
+  checkout is never broken.
+- The gate, the commit and every step of the c.i. run in the user's
+  checkout, as above. Memory files are edited there only.

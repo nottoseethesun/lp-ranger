@@ -538,10 +538,12 @@ const AGGREGATOR_NAME = _aggregatorName();
 
 /**
  * Read where the active chain's token list lives, the list the dashboard
- * takes token logos from (`src/client/web/js/dashboard-token-logos.js`).
+ * takes token logos and symbols from
+ * (`src/client/web/js/dashboard-token-logos.js`).
  *
  * The entry must say one way or the other. An empty url means the chain
- * has no list, and every token there shows a transparent placeholder. A
+ * has no list: every token there shows a transparent placeholder, and
+ * goes by the dashboard's own name for it where a symbol is wanted. A
  * missing one stops startup here rather than being read as that.
  *
  * @returns {string} The url, or "" on a chain with no list.
