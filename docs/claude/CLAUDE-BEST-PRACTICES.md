@@ -105,8 +105,9 @@ Ten-plus explicit `!== undefined && !== null` guards already exist across the co
 
 ## HTTP Caching
 
-- **HTML files: never cache** — serve with `Cache-Control: no-cache, no-store, must-revalidate`, `Pragma: no-cache`, `Expires: 0`. This ensures the browser always fetches fresh HTML, which contains the cache-bust query string for JS/CSS bundles. Note: `no-cache` alone does NOT mean "don't cache" — it means "cache but revalidate." `no-store` is required to actually prevent caching.
-- **Versioned assets (JS, CSS, fonts): long-lived immutable caching** — serve with `Cache-Control: public, max-age=31536000, immutable`. Freshness is handled by the cache-bust query string (`bundle.js?v=<timestamp>`) in the HTML, which changes on every build.
+- **HTML files: never cache** — serve with `Cache-Control: no-cache, no-store, must-revalidate`, `Pragma: no-cache`, `Expires: 0`. This ensures the browser always fetches fresh HTML, which holds the stamped name of every other file. Note: `no-cache` alone does NOT mean "don't cache" — it means "cache but revalidate." `no-store` is required to actually prevent caching.
+- **Every other file, whatever its kind: long-lived immutable caching** — serve with `Cache-Control: public, max-age=31536000, immutable`. Freshness is handled by the build's stamp in the file's name (`js/bundle.v<timestamp>.js`), which changes on every build.
+- **The stamp goes in the file's name, never in a query string** — a cache between the browser and the server can be set to ignore a query, and would go on serving the old file. The name on disk carries it too, so it works on any server, and a listing of the folder shows it. Name a file by its plain name in a source page or stylesheet (`css/style.css`): the build writes the stamped names into `src/client/web/dist/` (`scripts/cache-bust.js`). A script gives the browser the url of one of the app's files through `assetUrl` (`src/client/web/js/dashboard-asset-url.js`). `test/cache-bust.test.js` fails on any file but a page without its stamp.
 
 ## Documentation
 

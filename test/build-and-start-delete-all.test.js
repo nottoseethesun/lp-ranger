@@ -6,14 +6,13 @@
  *   is wired (scripts/build-and-start.js). Its deletion step
  *   (scripts/delete-all-caches-and-logs.js) runs before the build, in a
  *   process of its own, since that step loads `.env` and build-and-start
- *   must not: the server it starts would take `.env`'s values for ones the
- *   shell set. It tells the step the server starts after it, which
- *   `npm run delete-all-caches-and-logs`, the same step run alone, does
- *   not. An answer other than YES stops the run with no error, any other
- *   failure stops it with the step's status, and the flag is never passed
- *   to the server.
+ *   must not (test/build-and-start.test.js). It tells the step the server
+ *   starts after it, which `npm run delete-all-caches-and-logs`, the same
+ *   step run alone, does not. An answer other than YES stops the run with no
+ *   error, any other failure stops it with the step's status, and the flag
+ *   is never passed to the server.
  *
- *   The script is read, not run. Run here, a fault that let another
+ *   The step's wiring is read, not run. Run here, a fault that let another
  *   answer through would delete this install's logs and start LP Ranger.
  *   What the step deletes, and on which answer, is tested over folders
  *   of its own in test/delete-all-caches-and-logs.test.js.
@@ -21,8 +20,11 @@
 
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
+const { EventEmitter } = require("node:events");
 const fs = require("node:fs");
 const path = require("node:path");
+const { DELETE_ALL_FLAG } = require("../scripts/_delete-all-flag");
+const { buildAndServe } = require("../scripts/build-and-start");
 
 const ROOT = path.join(__dirname, "..");
 const SCRIPT = fs.readFileSync(
@@ -36,13 +38,16 @@ const STEP = fs.readFileSync(
 
 describe("build-and-start --delete-all-caches-and-logs", () => {
   it("runs the deletion step before the build, in a process of its own", () => {
-    const step = SCRIPT.indexOf(
-      'path.join(ROOT, "scripts", "delete-all-caches-and-logs.js")',
+    assert.match(
+      SCRIPT,
+      /const deletion = spawnSync\(\s*process\.execPath,/,
+      "a process of its own, waited for",
     );
-    const build = SCRIPT.indexOf('spawnSync("npm", ["run", "build"]');
-    assert.ok(step > 0, "the step is run");
-    assert.ok(build > step, "before the build");
-    assert.match(SCRIPT, /if \(args\.includes\(DELETE_ALL_FLAG\)\) \{/);
+    assert.match(
+      SCRIPT,
+      /if \(args\.includes\(DELETE_ALL_FLAG\)\) _deleteAll\(\);\s*await buildAndServe\(args\);/,
+      "when asked, before the build",
+    );
   });
 
   it("stops with no error on an answer other than YES, and with the step's status on any other failure", () => {
@@ -94,22 +99,18 @@ describe("build-and-start --delete-all-caches-and-logs", () => {
     );
   });
 
-  it("keeps the flag from the server it starts", () => {
-    assert.match(
-      SCRIPT,
-      /path\.join\(ROOT, "src", "server\.js"\),\s*\.\.\.args\.filter\(\(a\) => a !== DELETE_ALL_FLAG\)/,
+  it("keeps the flag from the server it starts", async () => {
+    // Nothing is built or started: a stand-in takes the place of each.
+    const passed = [];
+    await buildAndServe(
+      ["--verbose", DELETE_ALL_FLAG],
+      async () => true,
+      (program, [, ...flags]) => {
+        passed.push(...flags);
+        return new EventEmitter();
+      },
+      () => {},
     );
-  });
-
-  it("loads nothing that reads .env", () => {
-    const loaded = [...SCRIPT.matchAll(/require\("([^"]+)"\)/g)].map(
-      (m) => m[1],
-    );
-    assert.deepEqual(loaded.sort(), [
-      "../src/server/server-cli-help",
-      "./_delete-all-flag",
-      "child_process",
-      "path",
-    ]);
+    assert.deepEqual(passed, ["--verbose"]);
   });
 });

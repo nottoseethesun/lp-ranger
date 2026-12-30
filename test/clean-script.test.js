@@ -35,6 +35,7 @@ const {
   HELP_TEXT,
 } = require("../scripts/clean");
 const { clearScanCache } = require("../scripts/clear-blockchain-scan-cache");
+const { OUT_DIR: API_DOC } = require("../scripts/build-api-doc");
 
 const ROOT = path.resolve(__dirname, "..");
 const readRoot = (p) => fs.readFileSync(path.join(ROOT, p), "utf8");
@@ -129,6 +130,7 @@ test("build artifacts are cleared, and the prestart guard covers it", () => {
    *  Safe because scripts/check-build-artifacts.js fails `npm start`
    *  with the missing files named and `npm run build` as the fix. */
   assert.ok(BUILD_DIRS.includes("src/client/web/dist"));
+  assert.ok(BUILD_DIRS.includes(path.relative(ROOT, API_DOC)));
   assert.ok(
     BUILD_ARTIFACTS.includes("src/client/web/js/disclosure-content.js"),
   );

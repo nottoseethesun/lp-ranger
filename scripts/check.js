@@ -1,7 +1,11 @@
 /**
  * @file scripts/check.js
- * @description Run lint + tests + coverage + security audits and emit a
- * full report of the results.
+ * @description Run the build, then lint + tests + coverage + security
+ * audits, and emit a full report of the results.
+ *
+ * No check runs before the build is done: the checks read what the build
+ * writes, and would otherwise read an older build's files, or find none on
+ * a fresh checkout. A build that fails ends the run with nothing checked.
  *
  * Outputs (all under test/report-artifacts/, gitignored; each file is
  * listed in docs/engineering.md § "Check Report Artifacts"):
@@ -162,6 +166,19 @@ function ensureOrWrite(filePath, fallback) {
 fs.rmSync(REPORT_DIR, { recursive: true, force: true });
 fs.mkdirSync(RAW_DIR, { recursive: true });
 fs.mkdirSync(TXT_DIR, { recursive: true });
+
+// ── Build ──────────────────────────────────────────────────────────────────
+/*-
+ *  First, and here rather than in the `precheck` npm script, which npm
+ *  skips under its `ignore-scripts` setting: every check below runs on
+ *  this build. Its output goes straight to the terminal, so a build that
+ *  fails has said why.
+ */
+const buildRun = run("npm", ["run", "build"], { stdio: "inherit" });
+if (buildRun.status !== 0) {
+  log.error("[check] The build failed, so nothing was checked.");
+  process.exit(buildRun.status);
+}
 
 // ── Lint (JS) ──────────────────────────────────────────────────────────────
 // TIMING=1 writes the slowest-rules table to stdout AFTER the JSON blob

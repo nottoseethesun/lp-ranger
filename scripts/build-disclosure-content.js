@@ -21,6 +21,7 @@
 const { log } = require("../src/lib/log");
 const fs = require("fs");
 const path = require("path");
+const { writeIfChanged } = require("./_write-if-changed");
 
 const SRC = path.join(
   __dirname,
@@ -90,8 +91,7 @@ function main() {
   const html = fs.readFileSync(SRC, "utf8");
   const content = extract(html);
   const version = parseVersion(content);
-  const out = renderModule(version, content);
-  fs.writeFileSync(OUT, out);
+  if (!writeIfChanged(OUT, renderModule(version, content))) return;
   log.info(
     `[npm run build process] [build-disclosure-content] wrote ${path.relative(process.cwd(), OUT)} (version ${version}, ${content.length} chars)`,
   );

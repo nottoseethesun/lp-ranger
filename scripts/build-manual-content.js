@@ -56,6 +56,7 @@ const {
   spanFigureTokens,
   fillFigureSpans,
 } = require("../src/lib/help-figures");
+const { writeIfChanged } = require("./_write-if-changed");
 
 const JSON_SRC = path.join(
   __dirname,
@@ -202,23 +203,26 @@ function render(html, data, figures) {
 
 /**
  * Render every shared entry into the manual, and write the figures the
- * manual quotes.  Returns the entry count.
+ * manual quotes.  A manual that already holds them is left alone.
+ * @returns {number}  How many entries were rendered; 0 when the manual was
+ *   left alone.
  */
 function build() {
   const data = JSON.parse(fs.readFileSync(JSON_SRC, "utf8"));
   const html = fs.readFileSync(HTML, "utf8");
-  fs.writeFileSync(HTML, render(html, data, shippedFigures()));
-  return helpKeys(data).length;
+  const written = writeIfChanged(HTML, render(html, data, shippedFigures()));
+  return written ? helpKeys(data).length : 0;
 }
 
 if (require.main === module) {
   const n = build();
-  log.info(
-    "[build-manual-content] rendered %d shared help entr%s into %s",
-    n,
-    n === 1 ? "y" : "ies",
-    path.relative(path.join(__dirname, ".."), HTML),
-  );
+  if (n > 0)
+    log.info(
+      "[build-manual-content] rendered %d shared help entr%s into %s",
+      n,
+      n === 1 ? "y" : "ies",
+      path.relative(path.join(__dirname, ".."), HTML),
+    );
 }
 
 module.exports = {

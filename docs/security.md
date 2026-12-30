@@ -356,9 +356,10 @@ Method Not Allowed`.
 ### Path Traversal in Static Serving
 
 `serveStatic()` in `src/server.js` resolves every request path against
-`path.resolve(__dirname, 'client', 'web', relative)` and returns `403 Forbidden`
-when the result does not start with the `src/client/web/` directory, blocking
-the classic `../../etc/passwd` escape. All three loopback origins
+`src/client/web/dist/`, the folder the build writes the web client into,
+and returns `403 Forbidden` when the result does not start with that
+folder's path, blocking the classic `../../etc/passwd` escape. Nothing
+outside that folder is sent as a file. All three loopback origins
 (`localhost`, `127.0.0.1`, `[::1]`) go through the same guard.
 
 ## Authentication & Key Management
@@ -888,9 +889,9 @@ Uniswap v3 SDK's numeric output, server JSON, on-chain event data, and
 user-entered amounts that are either numeric or already-validated
 addresses. There is no external script tag in
 `src/client/web/index.html` — fonts are self-hosted via `@fontsource`, and the
-only bundled JavaScript is `src/client/web/dist/bundle.js`, with the User
-Manual's `src/client/web/dist/manual-figures.js`, produced by esbuild from the
-audited `src/client/web/js/dashboard-*.js` sources. Copy-to-clipboard
+only JavaScript is two bundles, the dashboard's and the User Manual's,
+produced by esbuild from the audited `src/client/web/js/dashboard-*.js`
+sources into `src/client/web/dist/js/`. Copy-to-clipboard
 operations use `textContent`, never `innerHTML`, so pasted wallet
 addresses cannot be reflected as executable markup. The custom rule
 [`9mm/no-interpolated-innerhtml`](../eslint-rules/no-interpolated-innerhtml.js)
@@ -1314,8 +1315,6 @@ documenting why the deviation is intentional. Current exceptions:
 | `src/bot/hodl-baseline.js` | 49 | `9mm/no-number-from-bigint` | Approximate float math for sqrtPrice display |
 | `src/bot/range-math.js` | 309 | `9mm/no-number-from-bigint` | Approximate float math for sqrtPrice display |
 | `src/bot/position-detector.js` | 190 | `9mm/no-number-from-bigint` | Zero-check only |
-| `scripts/cache-bust.js` | 25 | `security/detect-unsafe-regex` | Input is the app's own `src/client/web/*.html` pages, not user-supplied |
-| `scripts/cache-bust.js` | 51 | `security/detect-non-literal-regexp` | `layer` is one of three hard-coded string literals |
 | `scripts/check-report-parse.js` | 283 | `security/detect-unsafe-regex` | Input is deterministic TAP v14 from `node --test` |
 | `scripts/import-wallet.js` | 96 | `security/detect-possible-timing-attacks` | Comparing two user-entered password strings for confirmation, not verifying a secret |
 

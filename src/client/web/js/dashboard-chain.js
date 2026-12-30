@@ -19,6 +19,7 @@
 
 import { log } from "./dashboard-log.js";
 import { askUntilAnswered } from "./dashboard-ask-server.js";
+import { assetUrl } from "./dashboard-asset-url.js";
 /*-
  *  Bundled at build time rather than fetched: this wait bounds the
  *  dashboard's first question to the server, so it is needed before the
@@ -79,7 +80,7 @@ export function paintChainLink() {
   if (_chain === null || on === null || slot === null) return;
   const img = document.createElement("img");
   // The setting names a file in the web client's images/ folder.
-  img.src = `images/${_chain.logo}`;
+  img.src = assetUrl(`images/${_chain.logo}`);
   img.alt = _chain.displayName;
   img.className = "9mm-pos-mgr-header-logo 9mm-pos-mgr-chain-logo";
   const link = document.createElement("a");

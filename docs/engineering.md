@@ -136,10 +136,12 @@ for consensus or validator rotation).
    ([npm 12](#npm-12)).
 3. `npm install`
 4. `npm run build-and-start` — builds the dashboard, then starts it and
-   the bot (if wallet key available). On a clone, `npm start` alone
-   refuses to start until `npm run build` has written the build
-   (`scripts/check-build-artifacts.js`, its `prestart` step); a release
-   tarball ships it built, so `npm start` is enough there.
+   the bot (if wallet key available). While it runs, an edit to the front
+   end shows when you reload the browser tab ([The Build](#the-build)).
+   On a clone, `npm start` alone refuses to start until `npm run build`
+   has written the build (`scripts/check-build-artifacts.js`, its
+   `prestart` step); a release tarball ships it built, so `npm start` is
+   enough there.
 5. `npm run bot` — headless bot only (no dashboard)
 
 Every other command, with its flags and an example, is in
@@ -3533,8 +3535,8 @@ wording:
   `ERR_IMPORT_ATTRIBUTE_MISSING`.
 - [`scripts/build-manual-content.js`](../scripts/build-manual-content.js)
   renders it into `src/client/web/help-and-user-manual.html` between per-entry
-  marker comments, on every `npm run build`, `npm run lint` and
-  `npm run check`:
+  marker comments, on every build of the front end
+  ([The Build](#the-build)) and every `npm run lint`:
 
 ```html
 <!-- HELP:inIlGuard:START -->
@@ -3554,7 +3556,7 @@ The manual is rewritten in place rather than generated as a separate
 artifact the way `build-disclosure-content.js` does, because it is a
 hand-written document that the Pages build copies verbatim — the
 rendered section has to live in the file itself. The build is
-idempotent, so running it twice produces the same file.
+idempotent: run again with nothing changed, it leaves the file alone.
 
 Two deliberate failure choices:
 
@@ -3624,10 +3626,10 @@ The figures reach the copy three ways:
 - **The manual's own prose** wraps each figure in
   `<span data-figure="name">…</span>`. The manual build writes the
   shipped figures in, and the GitHub Pages copy keeps them. The copy the
-  app serves loads the build's stamped bundle of
+  app serves loads the build's bundle of
   [`src/client/web/js/dashboard-manual-figures.js`](../src/client/web/js/dashboard-manual-figures.js),
-  `src/client/web/dist/manual-figures.js`, which rewrites the spans from
-  `GET /api/help-figures`; the Pages build drops that tag.
+  which rewrites the spans from `GET /api/help-figures`; the Pages build
+  drops that tag.
 - **The dashboard's static help** in `index.html` holds empty
   `<span data-figure="name"></span>` elements, filled by
   [`src/client/web/js/dashboard-help-figures.js`](../src/client/web/js/dashboard-help-figures.js)
@@ -3652,6 +3654,7 @@ single place every command, flag and example lives:
 | You want to | Go to |
 | ----------- | ----- |
 | Build, start, or stop | [Lifecycle Commands](npm-project-commands.md#lifecycle-commands) · [Stopping a Running Install](npm-project-commands.md#stopping-a-running-install) |
+| See your edits in the browser as you make them | [See Your Edits as You Work](../README.md#see-your-edits-as-you-work), in the README |
 | Lint, test, or run the full gate | [Test](npm-project-commands.md#test) |
 | Know what a gate writes to before you Ctrl-C it | [Before Running Any Lint or Test Command](npm-project-commands.md#before-running-any-lint-or-test-command) |
 | Reset a wallet or a scan cache | [Wallet and Scan-Cache Resets](npm-project-commands.md#wallet-and-scan-cache-resets) |
@@ -3659,8 +3662,59 @@ single place every command, flag and example lives:
 | Find circular imports | [Dependency Cycles](npm-project-commands.md#dependency-cycles) |
 | See any command's flags | [Getting Help on Any Command](npm-project-commands.md#getting-help-on-any-command) |
 
-What remains below is not an npm script: the `util/` tools, which are run
-directly with `node`, and the architecture behind the Pages preview.
+What remains below is not an npm script: how the build works, the `util/`
+tools, which are run directly with `node`, and the architecture behind the
+Pages preview.
+
+### The Build
+
+[`scripts/build.js`](../scripts/build.js) is the one definition of a build.
+Three commands run it:
+
+| Command | What it builds |
+| ------- | -------------- |
+| `npm run build` | Everything, once: a full build. |
+| `npm run build:watch` | Everything, then the front end again each time one of its files changes. |
+| `npm run build-and-start` | The same as `build:watch`, with the server started once the full build is done. |
+
+A full build does two things, in this order:
+
+1. **What only a full build does**: it puts the fonts in place
+   (`scripts/copy-fonts.js`), records the version
+   (`scripts/build-info.js`), and builds the API reference
+   (`scripts/build-api-doc.js`).
+2. **The front end.** First come the files made from others: the User
+   Manual's shared text and figures, the text of the dashboard's Disclosure
+   dialog, and the stylesheet that holds the layout settings. Then
+   `scripts/build-bundles.js` bundles the scripts, and
+   `scripts/cache-bust.js` writes the folder the server sends,
+   `src/client/web/dist/`.
+
+**A watch does only the second part again.** It covers every file the front
+end is made from: scripts, pages, stylesheets, images, icons, sounds, the
+help text the User Manual and the dashboard share, and the layout settings,
+the operator's own file included. Reload the browser tab to see the edit. A
+watch does not build the API reference and does not restart the server. An
+edit to `docs/openapi.json` waits for the next full build, and one to the
+server, the bot or a setting they read waits for a restart.
+
+**When something does not build**, the terminal says what. A full build ends
+with an error, and `npm run build-and-start` starts no server. A watch
+writes nothing, leaves the last build in place, and builds again once the
+fault is put right.
+
+**A build makes the front end whole each time**, under a new stamp, rather
+than only the file that changed. It takes well under a second. So a reloaded
+page never mixes two builds.
+
+**Two rules for a step that makes a file from others:**
+
+- It runs in a process of its own. A process reads the settings once, so the
+  build that is watching would never see an edited one.
+- It writes its file only when the text differs
+  ([`scripts/_write-if-changed.js`](../scripts/_write-if-changed.js)). A file
+  written over counts as changed, whatever its text, so two watches running
+  at once would set each other off without end.
 
 ### Previewing the Screenshot Gallery
 
@@ -3681,9 +3735,9 @@ Opening `src/client/web/screenshot-gallery.html` in a browser therefore shows a
 page with no images whatsoever.
 
 [`scripts/build-pages-site.js`](../scripts/build-pages-site.js) assembles
-those pieces into a target directory, rewriting the absolute, stamped CSS
-hrefs (`/css/style.css?v=…`) to relative ones (`css/style.css`) and dropping the manual's
-script, which asks the running app.
+those pieces into a target directory, rewriting the absolute CSS hrefs
+(`/css/style.css`) to relative ones (`css/style.css`) and dropping the
+manual's script, which asks the running app.
 [`scripts/show-gallery.js`](../scripts/show-gallery.js) calls it with
 `tmp/gallery-preview/` (gitignored) and serves the result. What you see
 locally is what Pages will show — literally, because the deploy runs the
@@ -4720,7 +4774,7 @@ files under `app-config/app-defaults-for-user-configurable/`.
 
 | File | What it holds | How the page gets it | An operator's copy takes effect |
 | ---- | ------------- | -------------------- | ------------------------------- |
-| `ui-defaults_layout.json` | Layout: the dialog height. | `npm run build` writes it into `src/client/web/css/ui-tokens.css` (`scripts/build-ui-tokens.js`). | At the next `npm run build`. |
+| `ui-defaults_layout.json` | Layout: the dialog height. | Each build writes it into `src/client/web/css/ui-tokens.css` (`scripts/build-ui-tokens.js`). | After the next build and a page reload. While `npm run build-and-start` runs, saving the file builds. |
 | `ui-defaults_non-layout_for-server-down-scenario.json` | The two settings the page uses while it cannot reach the server: how long it gives each startup question (`chainQueryTimeoutMs`), and how many unanswered questions turn the status pill to HALTED (`pollFailuresBeforeHalted`). | `npm run build` bundles the shipped copy into the page's script. | Never. |
 | `ui-defaults_non-layout_for-server-up-scenario.json` | Every other dashboard setting, listed in [Configuration](configuration.md#dashboard-settings-the-server-sends). | The server sends it at `GET /api/ui-defaults`. | After a restart and a page reload. |
 
@@ -5053,10 +5107,10 @@ fail other tests too, so find and fix the writer instead.
 
 ## Check Report Artifacts
 
-`npm run check` (via `scripts/check.js`) runs lint + tests + coverage +
-security audits and writes a full set of report artifacts to
-`test/report-artifacts/`. The whole directory is gitignored — timings and
-machine-specific data are noisy and not worth committing.
+`npm run check` (via `scripts/check.js`) runs the build, then lint +
+tests + coverage + security audits, and writes a full set of report
+artifacts to `test/report-artifacts/`. The whole directory is gitignored —
+timings and machine-specific data are noisy and not worth committing.
 
 Among the lint's tools is zizmor, an outside project's checker of GitHub
 Actions workflows for security problems, such as an action named by a
@@ -5132,7 +5186,10 @@ runs either way.
 
 ### Workflow
 
-1. `npm run check` runs each tool and writes its raw output into
+1. `npm run check` runs `npm run build`, and checks nothing before the
+   build is done, since the checks read what it writes. A build that
+   fails ends the run there, with no report.
+2. It then runs each tool and writes its raw output into
    `raw-data/`, the text-only captures (`eslint-timing.txt`,
    `markdownlint.txt`, the three `prettier-*.txt` files,
    `actionlint.txt`, `zizmor.txt` and `zizmor-check.txt`) into
@@ -5142,12 +5199,12 @@ runs either way.
    terminal summary, and writes `text-reports/summary.txt`,
    `text-reports/summary.md`, `text-reports/tests-summary.txt`, and
    `report.pdf`.
-2. `npm run view-report` opens the PDF (uses `xdg-open`; Linux dev box).
-3. To re-render the summaries and PDF **without** re-running any tools
+3. `npm run view-report` opens the PDF (uses `xdg-open`; Linux dev box).
+4. To re-render the summaries and PDF **without** re-running any tools
    (e.g. after tweaking `scripts/check-report-pdf.js`), just run
    `node scripts/check-report.js` — the aggregator reads the
    previously-captured `raw-data/` files and regenerates everything.
-4. GitHub Actions (`.github/workflows/ci.yml`) runs `npm run check` on the
+5. GitHub Actions (`.github/workflows/ci.yml`) runs `npm run check` on the
    Node 24/26 matrix, each job capped at 20 minutes against a hang no
    test's time limit can end, appends `text-reports/summary.md` to
    `$GITHUB_STEP_SUMMARY` so the rollup renders inline on every run page,
@@ -5192,26 +5249,31 @@ human-readable index, not the full spec.
 npm run api-doc
 ```
 
-This runs [`scripts/api-doc.js`](../scripts/api-doc.js), which starts a
-standalone HTTP server on **<http://localhost:5556>**. The server is
-independent of the main dashboard — you can run it alongside
-`npm start` (which uses port 5555) without conflict.
+This runs [`scripts/api-doc.js`](../scripts/api-doc.js), which builds the
+reference, then starts a standalone HTTP server on
+**<http://localhost:5556>**. The server is independent of the main
+dashboard — you can run it alongside `npm start` (which uses port 5555)
+without conflict.
 
 How it works:
 
-- `scripts/api-doc.js` serves an `index.html` shim that loads Scalar's
-  standalone browser bundle from
-  `node_modules/@scalar/api-reference/dist/browser/standalone.js` via
-  a `/scalar-standalone.js` route.
+- [`scripts/build-api-doc.js`](../scripts/build-api-doc.js) writes three
+  files into `tmp/api-doc/` (gitignored). `openapi.json` is
+  `docs/openapi.json`. `scalar-standalone.js` is Scalar's standalone browser
+  bundle, from `node_modules/@scalar/api-reference/dist/browser/`.
+  `index.html` is a shim that loads it.
 - The shim passes `data-url="/openapi.json"` and
   `data-configuration='{"darkMode":true,…}'` to Scalar's bootstrap
   `<script id="api-reference">` element.
-- `/openapi.json` streams `docs/openapi.json` from disk on every request
-  — no caching, no build step, no code generation.
+- Every full build writes these files too ([The Build](#the-build)); a
+  watch's builds do not. A spec that is not valid JSON fails the build,
+  which names the file.
+- The server reads the files from disk on every request. With it running,
+  an edit to the spec shows after the next full build and a reload of the
+  page.
 
-The whole server is ~70 lines of hand-written Node HTTP with three
-routes (`/`, `/openapi.json`, `/scalar-standalone.js`). Everything else
-404s.
+The server is hand-written Node HTTP. It answers `/`, `/index.html`,
+`/openapi.json` and `/scalar-standalone.js`. Everything else 404s.
 
 Stop the server with `Ctrl-C`. There is no shared PID file or `npm run
 stop` integration for it — it's a dev tool, not part of the bot's
@@ -5274,10 +5336,11 @@ Typical workflow when you add, rename, or change an API route:
 5. **Verify the spec renders.** Either:
    - Start Scalar with `npm run api-doc` and open
      <http://localhost:5556> — every path should render in the sidebar
-     under the correct tag. Invalid spec structure surfaces as a Scalar
+     under the correct tag. If it is running already, run `npm run build`
+     and reload the page. Invalid spec structure surfaces as a Scalar
      runtime error in the browser console.
-   - Or validate headlessly: `node -e "JSON.parse(require('fs').readFileSync('docs/openapi.json'))"`
-     will at least catch JSON syntax errors. For a full OpenAPI 3.0
+   - Or validate headlessly: `npm run build` will at least catch JSON
+     syntax errors. For a full OpenAPI 3.0
      validation pass, paste the file into
      <https://editor.swagger.io> — it's browser-side and doesn't
      require installing anything.
@@ -6564,9 +6627,11 @@ identical for both.
 
 ### Category 1 — Activity-Log icons (`act-*.svg`)
 
-Prefix: `act-`. Loaded via **`<img src="icons/act-<name>.svg">`**.
-Registered as URL strings in the `ACT_ICONS` map in
-`src/client/web/js/dashboard-helpers.js`.
+Prefix: `act-`. Loaded via **`<img>`**. Registered by path
+(`icons/act-<name>.svg`) in the `ACT_ICONS` map in
+`src/client/web/js/dashboard-helpers.js`. `assetUrl`
+(`src/client/web/js/dashboard-asset-url.js`) puts the build's stamp in the
+name the `<img>` asks for, `icons/act-<name>.v<stamp>.svg`.
 
 **Why `<img>`.** These icons render once per Activity Log entry, so an
 inline `<svg>` would put dozens of clones of the same markup in one
@@ -6584,19 +6649,15 @@ these files — the log renders them via `<img>` and it won't cascade.
 
 ### Category 2 — UI icons (`ui-*.svg`)
 
-Prefix: `ui-`. Inlined into `src/client/web/index.html` **at build time** by
-`scripts/inline-svgs.js`. `scripts/build-bundles.js` runs it last, after
-esbuild and `cache-bust.js`, so the page it writes carries the stamp; it
-does so for `npm run build` and after each `npm run build:watch`
-rebuild. Source `src/client/web/index.html` carries
+Prefix: `ui-`. Inlined into the page **at build time** by
+`scripts/inline-svgs.js`. Source `src/client/web/index.html` carries
 `data-svg="…" data-w=".." data-h=".."` placeholder attributes; the
-build script reads each referenced file, sizes the root `<svg>` per
-the data-attrs, and writes the composed HTML to
-`src/client/web/dist/index.html`. The server prefers `src/client/web/dist/index.html`
-at `/` when it exists (see the top of the static-file handler in
-`src/server.js`) and falls back to `src/client/web/index.html` when it doesn't —
-so a skipped build degrades gracefully (page still boots, placeholders
-just render as empty elements).
+build reads each referenced file, sizes the root `<svg>` per the
+data-attrs, and puts it in place of the attributes as it writes the page
+into `src/client/web/dist/`, the folder the server sends
+(`scripts/cache-bust.js`). Every build of the front end does so
+([The Build](#the-build)). A placeholder that names an icon with no
+file stops the build.
 
 **Why inline (not `<img>`).** These icons live inside buttons and the
 wallet strip where their stroke needs to cascade from the parent's
@@ -6615,9 +6676,9 @@ on the client. Build-time substitution has none of those failure modes
 **Prefer files over inlining wherever the cascade requirement doesn't
 force our hand.** Inlining defeats browser caching (the SVG bytes ride
 along inside the no-cache HTML on every page load), while `<img
-src="…">` icons served from `src/client/web/icons/` get the
-`immutable, max-age=31536000` treatment and download exactly once per
-user forever. The `act-*` category exists because that's the majority
+src="…">` icons are files of their own, which get the
+`immutable, max-age=31536000` treatment and download once after each
+build. The `act-*` category exists because that's the majority
 of the app's icons — small, cacheable, isolated. `ui-*` is the
 exception, not the pattern.
 
@@ -6969,8 +7030,11 @@ steps:
    since the job pushes nothing to git.
 2. **Set up Node.js 24**, then **`npm ci`**: exactly the tree the
    committed `package-lock.json` records.
-3. **`npm run build`** — `src/client/web/dist/bundle.js` and the User
-   Manual's `src/client/web/dist/manual-figures.js`.
+3. **`npm run build`** — `src/client/web/dist/`, the web client the
+   server sends: its pages, the dashboard's bundle and the User Manual's,
+   and every other file they ask for. It builds the API reference too,
+   into `tmp/`, which the tarball leaves out: `npm run api-doc` builds it
+   again wherever it is run.
 4. **Make the tarball**, `lp-ranger-<tag>.tar.gz`, of the checked-out
    tree, leaving out `.git`, `node_modules`, `tmp`, `.github`, `logs`,
    `app-data/scan-cache` and the operator's files
@@ -6996,9 +7060,9 @@ release's tag, less what step 4 leaves out:
 - `package-lock.json`, the committed lockfile, which records the exact
   version and integrity hash of every package in the tree, transitive
   ones included.
-- `src/client/web/dist/` — **prebuilt** browser bundles, the dashboard's and
-  the User Manual's, so the user's machine never runs esbuild on
-  potentially compromised source.
+- `src/client/web/dist/` — the web client the server sends, **prebuilt**,
+  the dashboard's and the User Manual's bundles included, so the user's
+  machine never runs esbuild on potentially compromised source.
 - All `src/`, `docs/`, `test/`, the shipped settings, and the rest of
   the tracked tree.
 
@@ -7111,7 +7175,8 @@ that its Node 24 comes with.
 - **`postinstall: node scripts/copy-fonts.js`** — copies self-hosted
   WOFF2 fonts from `node_modules/@fontsource/*` into `src/client/web/fonts/`
   so the dashboard serves them without a CDN dependency. Runs on
-  both `npm install` and `npm ci`.
+  both `npm install` and `npm ci`; `npm run build` starts with the same
+  script, so a build after `npm run clean` has its fonts.
 - **`prepare: husky`** — installs the git hooks configured under
   `.husky/`. The pre-commit hook runs `npm run lint` — the same command
   CI and `npm run check` gate on, rather than a parallel set of checks.
@@ -7203,8 +7268,8 @@ shipped to users at runtime:
 - `husky` — pre-commit hook runner; the hook runs `npm run lint`.
 - `knip` — dead-code / unused-export detector.
 - `esbuild` — browser bundler.
-- `@scalar/api-reference` — Scalar OpenAPI renderer
-  (`npm run api-doc`).
+- `@scalar/api-reference` — Scalar OpenAPI renderer, which a full build
+  copies into the API reference (`npm run api-doc` shows it).
 - `cli-table3` + `pdfmake` — check-report terminal tables and PDF
   generation.
 - `@fontsource/space-mono` + `@fontsource/urbanist` — additional

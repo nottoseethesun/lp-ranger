@@ -11,11 +11,10 @@
  *   manual states the figures in force. If the server does not answer,
  *   the shipped figures stay, and the console says why.
  *
- *   The build bundles it on its own (`scripts/build-bundles.js`) into
- *   `src/client/web/dist/manual-figures.js`, which the manual loads with the
- *   build's stamp, as every page loads its scripts. The Pages build
- *   removes the tag that loads it, since a static copy has no server to
- *   ask.
+ *   The build bundles it on its own (`scripts/build-bundles.js`), as
+ *   `js/manual-figures.js`, which the manual loads with the build's stamp
+ *   in its name, as every page loads its scripts. The Pages build removes
+ *   the tag that loads it, since a static copy has no server to ask.
  */
 
 import { writeFigures } from "./dashboard-figure-elements.js";

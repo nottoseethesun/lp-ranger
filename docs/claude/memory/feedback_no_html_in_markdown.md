@@ -5,6 +5,7 @@ metadata:
   node_type: memory
   type: feedback
   originSessionId: bfeda952-67a5-48dd-8d26-636cedf739e4
+  modified: 2026-12-29T20:39:14.288Z
 ---
 
 User is firm: "we don't want any html in our Markdown — that's why we use
@@ -28,5 +29,4 @@ point of using Markdown.
   image.
 - Give every ``` fence a language (`bash` / `text` / `json` / `markdown`).
 - To locate violations, run the linter, don't hand-grep — see
-  [[use-linter-to-locate-issues]]. Build stamps are never committed — see
-  [[never-revert-cache-bust-stamps]].
+  [[use-linter-to-locate-issues]].

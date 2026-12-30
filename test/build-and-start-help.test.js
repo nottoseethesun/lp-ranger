@@ -21,6 +21,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
+const { BUILT, filesIn } = require("./helpers/built-web-client");
 
 const ROOT = path.join(__dirname, "..");
 const SCRIPT = path.join(ROOT, "scripts", "build-and-start.js");
@@ -49,18 +50,12 @@ describe("build-and-start --help answers without doing the work", () => {
   });
 
   it("does not run the build", () => {
-    /*- The bundle's mtime is the evidence. A build rewrites it, along
-     *  with the cache-bust stamps that invalidate every browser's copy
-     *  of the dashboard — a heavy side effect for a question. */
-    const bundle = path.join(ROOT, "src", "client", "web", "dist", "bundle.js");
-    if (!fs.existsSync(bundle)) return; // nothing built yet; nothing to protect
-    const before = fs.statSync(bundle).mtimeMs;
+    /*- The built files' names are the evidence. A build writes each one
+     *  under a new name, and so has every browser fetch the dashboard
+     *  again — a heavy side effect for a question. */
+    const before = filesIn(BUILT);
     run(["--help"]);
-    assert.equal(
-      fs.statSync(bundle).mtimeMs,
-      before,
-      "--help rebuilt the bundle",
-    );
+    assert.deepEqual(filesIn(BUILT), before, "--help ran a build");
   });
 
   it("does not start a server", () => {
@@ -78,6 +73,12 @@ describe("build-and-start --help answers without doing the work", () => {
     assert.match(out, /npm start -- --help/, "the server's help");
     assert.match(out, /npm run build\b/, "the build it runs");
     assert.match(out, /docs\/npm-project-commands\.md/, "the full reference");
+  });
+
+  it("says that a front-end edit shows at a tab reload, and what waits for a restart", () => {
+    const out = run(["--help"]).stdout.replace(/\s+/g, " ");
+    assert.match(out, /Reload the browser tab to see the edit/);
+    assert.match(out, /A change to the server or the bot takes a restart/);
   });
 });
 

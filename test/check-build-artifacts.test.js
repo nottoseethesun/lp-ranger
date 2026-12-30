@@ -8,7 +8,7 @@
  *     - error message includes the "re-download release asset" guidance
  *
  *   Uses child_process to invoke the script with a sandboxed working
- *   directory so we never touch real `src/client/web/dist/bundle.js` etc.
+ *   directory so we never touch real `src/client/web/dist/index.html` etc.
  */
 
 "use strict";
@@ -47,7 +47,7 @@ function setupSandbox(present) {
     path.join(root, "scripts", "check-build-artifacts.js"),
   );
   const all = [
-    "src/client/web/dist/bundle.js",
+    "src/client/web/dist/index.html",
     "src/client/web/js/build-info.js",
     "src/client/web/js/disclosure-content.js",
     "src/server/build-info.json",
@@ -73,7 +73,7 @@ function cleanup(root) {
 
 test("exits 0 when all four required artifacts exist", () => {
   const root = setupSandbox([
-    "src/client/web/dist/bundle.js",
+    "src/client/web/dist/index.html",
     "src/client/web/js/build-info.js",
     "src/client/web/js/disclosure-content.js",
     "src/server/build-info.json",
@@ -87,7 +87,7 @@ test("exits 0 when all four required artifacts exist", () => {
   }
 });
 
-test("exits 1 with a clear error when bundle.js is missing", () => {
+test("exits 1 with a clear error when the built dashboard is missing", () => {
   const root = setupSandbox([
     "src/client/web/js/build-info.js",
     "src/client/web/js/disclosure-content.js",
@@ -97,7 +97,7 @@ test("exits 1 with a clear error when bundle.js is missing", () => {
     const r = runGuard(root);
     assert.equal(r.status, 1);
     assert.match(r.stderr, /Missing build artifacts/);
-    assert.match(r.stderr, /src\/client\/web\/dist\/bundle\.js/);
+    assert.match(r.stderr, /src\/client\/web\/dist\/index\.html/);
   } finally {
     cleanup(root);
   }
@@ -108,7 +108,7 @@ test("lists EVERY missing file, not just the first", () => {
   try {
     const r = runGuard(root);
     assert.equal(r.status, 1);
-    assert.match(r.stderr, /src\/client\/web\/dist\/bundle\.js/);
+    assert.match(r.stderr, /src\/client\/web\/dist\/index\.html/);
     assert.match(r.stderr, /src\/client\/web\/js\/build-info\.js/);
     assert.match(r.stderr, /src\/client\/web\/js\/disclosure-content\.js/);
     assert.match(r.stderr, /src\/server\/build-info\.json/);

@@ -1354,7 +1354,7 @@
                     },
                     "logo": {
                       "type": "string",
-                      "description": "File name under src/client/web/images/ of the chain's logo, shown in the dashboard header; the page loads it from /images/<logo>."
+                      "description": "File name under src/client/web/images/ of the chain's logo, shown in the dashboard header; the page loads it from /images/, with the build's stamp in its name."
                     },
                     "tokenListUrl": {
                       "type": "string",

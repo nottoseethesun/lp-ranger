@@ -73,15 +73,20 @@ const STATE_FILES = [
   "app-data/pool-daily-counts.json",
 ];
 
-/*- Written by `npm run build`; the prestart guard
- *  (scripts/check-build-artifacts.js) names them and the fix if the
- *  server is started without them. All four are gitignored, so a fresh
- *  clone does not have them either. */
+/*- Written by `npm run build`, and gitignored, so a fresh clone does not
+ *  have them either. If the server is started without what it needs of
+ *  them, the prestart guard (scripts/check-build-artifacts.js) says what is
+ *  missing and the fix. The API reference it does not need, and
+ *  `npm run api-doc` builds that one itself. */
 const BUILD_ARTIFACTS = [
   "src/client/web/js/disclosure-content.js",
   "src/client/web/css/ui-tokens.css",
 ];
-const BUILD_DIRS = ["src/client/web/dist", "src/client/web/fonts"];
+const BUILD_DIRS = [
+  "src/client/web/dist",
+  "src/client/web/fonts",
+  "tmp/api-doc",
+];
 
 /*-
  *  Log output, where logging.json puts it with any override applied.

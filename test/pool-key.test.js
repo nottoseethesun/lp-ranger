@@ -77,8 +77,8 @@ test("the server's scoped key is built from this one", () => {
 });
 
 test("the module stays importable from the browser bundle", () => {
-  /*- It is dependency-free on purpose: esbuild bundles it into
-   *  src/client/web/dist/bundle.js, and a single `require` of anything
+  /*- It is dependency-free on purpose: esbuild bundles it into the
+   *  dashboard's script, and a single `require` of anything
    *  Node-only would break that build. Guarding the constraint here
    *  rather than waiting for a build failure, because the failure
    *  would surface as a broken dashboard, not a failing test. */

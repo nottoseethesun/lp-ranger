@@ -18,6 +18,7 @@ require("global-jsdom/register");
 
 const fs = require("fs");
 const path = require("path");
+const { STAMP_PLACE, addStamp } = require("../src/lib/build-stamp");
 const { makeTestTempFolder } = require("../src/lib/test-temp-folders");
 
 const LINK = {
@@ -279,8 +280,12 @@ describe("the header's chain link", () => {
     assert.equal(link().title, "Visit A Chain");
     assert.equal(slot().previousElementSibling, on(), "right after the 'on'");
     const img = link().querySelector("img");
-    // The setting names a file in the web client's images/ folder.
-    assert.match(img.src, /(^|\/)images\/chain-logo\.png$/);
+    /*-
+     *  The setting names a file in the web client's images/ folder, which
+     *  is asked for by its stamped name.
+     */
+    const logo = addStamp("images/chain-logo.png", STAMP_PLACE);
+    assert.ok(img.src.endsWith(logo), img.src);
     assert.equal(img.alt, "A Chain");
   });
 

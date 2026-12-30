@@ -11,6 +11,7 @@
  */
 
 import { log } from "./dashboard-log.js";
+import { assetUrl } from "./dashboard-asset-url.js";
 import { activeChainId } from "./dashboard-chain.js";
 import { readErrorReply, replyForLog } from "../../../lib/http-error-reply.js";
 /*- The zone designator the `Date` itself emits, not a spelled-out
@@ -189,7 +190,7 @@ function _setActIcon(el, icon) {
   if (!icon) return;
   if (icon.startsWith("icons/")) {
     const img = document.createElement("img");
-    img.src = icon;
+    img.src = assetUrl(icon);
     const size = _ICON_SIZE_PX[icon] || _ICON_DEFAULT_SIZE_PX;
     img.width = size;
     img.height = size;

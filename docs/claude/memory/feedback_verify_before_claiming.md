@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: feedback
   originSessionId: 35edc9ed-ea8c-4ae2-b7a2-7bb7baface35
-  modified: 2026-12-03T08:00:44.862Z
+  modified: 2026-12-29T20:39:14.269Z
 ---
 
 # Checking work before claiming it
@@ -338,8 +338,8 @@ Related: [[feedback_instrument_before_inferring]],
 
 On 2026-07-23 a one-line UI fix spiraled: the fix was correct and
 green in tests, but the user's browser was executing a stale
-immutable-cached bundle (because I kept reverting the cache-bust
-stamps).  I mis-read each "still broken" report as a logic bug and
+immutable-cached bundle, still asked for under its old url.  I
+mis-read each "still broken" report as a logic bug and
 added MORE code (server-side emit, client seed) under wrong
 diagnoses.  The user called it "hazardous to my app code" — correct.
 
@@ -347,13 +347,13 @@ diagnoses.  The user called it "hazardous to my app code" — correct.
 
 1. Before reporting a user-facing fix as done, verify it through the
    REAL serving path, not only unit tests: for this app that means
-   `npm run build` ran, the `?v=` stamp in the COMMITTED index.html
-   moved, and the user knows a reload is needed.  Related:
-   [[feedback_never_revert_cache_bust_stamps]],
+   `npm run build` ran after the change, and
+   `src/client/web/dist/index.html` names that build's files.  Related:
+   [[cache-bust-in-the-filename]],
    [[feedback_use_the_path_being_tested]].
 2. When the user reports "still broken" and the source + tests are
    verifiably correct: the FIRST check is runtime-vs-source, in this
-   order — (a) committed stamp vs latest build stamp, (b) which
+   order — (a) did a build run after the change, (b) which
    branch/commit the running server's working tree is on, (c) was the
    server restarted since the change, (d) live-inspect the running
    system (curl /api/status) — BEFORE re-opening the logic.

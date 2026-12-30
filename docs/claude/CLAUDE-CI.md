@@ -11,7 +11,7 @@ getting code from a feature branch into `main`. The remote must
 | Step | What | Command / Action |
 | ---- | ---- | ---------------- |
 | **1** | Fix on feature branch | Never commit directly to `main` |
-| **2** | Local check on feature branch | `npm run check` (lint + tests + coverage + security) |
+| **2** | Local check on feature branch | `npm run check` (the build, then lint + tests + coverage + security) |
 | **3** | Local merge-to-main check — **ASK FIRST** | Requires the user's explicit say-so. `git checkout main && git merge <branch>` then `npm run check` — verifies the merged result passes locally before touching the remote |
 | **4** | Undo local merge | `git reset --hard origin/main` — main stays clean locally |
 | **5** | Push branch to GitHub | `git push -u origin <branch>` — remote CI runs automatically |
@@ -46,7 +46,21 @@ getting code from a feature branch into `main`. The remote must
 
 ## What `npm run check` Covers
 
-`npm run check` (`scripts/check.js`) is the single local gate. It runs:
+`npm run check` (`scripts/check.js`) is the one gate, for dev work and
+for CI (`.github/workflows/ci.yml`) alike.
+
+**No check runs before the build is done.** The gate's first step is
+`npm run build`, because the checks read what the build writes: run
+before it, they would read an older build's files, or find none on a
+fresh checkout. A build that fails ends the gate there, with nothing
+checked. CI's job runs the gate and no check beside it. `npm test`,
+`npm run test:coverage` and `npm run test:watch`, which run the suite
+alone, build first too. `test/check-builds-first.test.js` holds all of
+this. The three jobs of the Security Audit workflow
+(`security-audit.yml`) build nothing: they read the lockfile and the
+sources, never what a build writes.
+
+After the build, the gate runs:
 
 | Check | Detail |
 | ----- | ------ |

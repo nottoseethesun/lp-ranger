@@ -11,10 +11,10 @@
  *   section's included. The served copy loads the build's stamped bundle
  *   of `src/client/web/js/dashboard-manual-figures.js`, which asks
  *   `GET /api/help-figures` and rewrites each span; the Pages build drops
- *   the tag that loads it, and makes the stylesheets relative and
- *   unstamped. Each half is checked here: the module under jsdom with a
- *   scripted fetch, the built manual for its spans and its tag, and the
- *   Pages build's own page writer.
+ *   the tag that loads it, and makes the stylesheets relative. Each half
+ *   is checked here: the module under jsdom with a scripted fetch, the
+ *   built manual for its spans and its tag, and the Pages build's own page
+ *   writer.
  */
 
 require("global-jsdom/register");
@@ -31,8 +31,8 @@ const MANUAL = fs.readFileSync(
   path.join(ROOT, "src", "client", "web", "help-and-user-manual.html"),
   "utf8",
 );
-// The bundle the build makes of the module, stamped like every script.
-const TAG = /<script src="\/dist\/manual-figures\.js\?v=\d+" defer><\/script>/;
+// The bundle the build makes of the module, by its plain name.
+const TAG = /<script src="\/js\/manual-figures\.js" defer><\/script>/;
 
 let mod;
 const warned = [];
@@ -152,8 +152,7 @@ describe("the copy GitHub Pages publishes", () => {
       path.join(out, "help-and-user-manual.html"),
       "utf8",
     );
-    assert.ok(!published.includes("manual-figures.js"));
-    assert.ok(!published.includes("?v="), "no stamp left for a static host");
+    assert.ok(!published.includes("manual-figures"));
     for (const css of [...spec.sharedSheets, manual.css])
       assert.ok(published.includes(`href="${css}"`), `${css} is relative`);
     assert.match(

@@ -16,6 +16,7 @@
 "use strict";
 
 import { log } from "./dashboard-log.js";
+import { assetUrl } from "./dashboard-asset-url.js";
 import { g } from "./dashboard-helpers.js";
 import { isBrowserPaused, isStaleForUiPurposes } from "./dashboard-idle.js";
 import {
@@ -116,7 +117,7 @@ export function playSound(path) {
  */
 export function playSoundAlways(path) {
   try {
-    const audio = new Audio(path);
+    const audio = new Audio(assetUrl(path));
     const p = audio.play();
     if (p && typeof p.catch === "function") {
       p.catch((err) => log.warn("[sounds] play failed:", path, err));

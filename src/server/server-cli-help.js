@@ -1,8 +1,9 @@
 /**
  * @file src/server/server-cli-help.js
  * @description The server's `--help` text: `node src/server.js` and
- * `npm run build-and-start`, which builds the dashboard and starts the
- * server. The options both entry points take come from src/lib/cli-help.js.
+ * `npm run build-and-start`, which builds LP Ranger, starts the server, and
+ * builds the front end again as its files change. The options both entry
+ * points take come from src/lib/cli-help.js.
  */
 
 "use strict";
@@ -28,7 +29,8 @@ Usage:
                                 password from either, the server exits
   npm start                     Start the dashboard server
   npm run bot                   Headless bot (no dashboard)
-  npm run build-and-start       Build dashboard JS + start server
+  npm run build-and-start       Build, then start the dashboard server;
+                                front-end edits show at a tab reload
 ${commonHelp()}`;
 }
 
@@ -43,11 +45,16 @@ Usage:
   npm run build-and-start [-- options]
 
 What it does, in order:
-  1. npm run build     Rebuild the dashboard bundle, the generated
-                       content and the cache-bust stamps.
+  1. npm run build     Build LP Ranger in full: the dashboard, the User
+                       Manual and the API reference.
   2. node src/server.js
                        Start the dashboard server and auto-start every
                        position saved as running.
+
+  While the server runs, the front end is built again each time one of
+  its files changes, as \`npm run build:watch\` does. Reload the browser
+  tab to see the edit. A change to the server or the bot takes a
+  restart, and one to the API reference the next full build.
 
   Options after \`--\` are passed to the server, not to the build.
   The build takes no options. One option is build-and-start's own:
