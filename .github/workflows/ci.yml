@@ -6,7 +6,7 @@
 # ──────────
 # A single `check` job per Node version installs npm 12, the npm the repo is
 # built with, over the npm its Node comes with, installs the packages with
-# `npm ci`, and runs `npm run check`, which handles
+# `npm ci`, and runs `npm run check`, which handles the build, then
 # lint (JS + CSS + HTML + Markdown) → tests + coverage → security audits
 # (npm audit + security-lint + secretlint) in one pass and writes a full
 # set of report artifacts under `test/report-artifacts/` (summary.txt,
@@ -25,7 +25,9 @@
 # A lint failure does not abort the job before tests run: `npm run check`
 # executes every tool and reports on all of them together, so the artifact
 # holds complete data even when something is red. Stopping at the first
-# failure would cost a whole run to learn one thing.
+# failure would cost a whole run to learn one thing. Only a build that
+# fails ends it at once: the checks read what the build writes, so none
+# runs before the build is done.
 #
 # Triggers
 # ────────

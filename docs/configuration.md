@@ -111,8 +111,9 @@ control.
 
 The dashboard's settings are in three files. An override takes effect:
 
-- `ui-defaults_layout.json`, the dialog height: at the next
-  `npm run build`.
+- `ui-defaults_layout.json`, the dialog height: after the next
+  `npm run build` and a page reload. While `npm run build-and-start`
+  runs, saving the file builds it.
 - `ui-defaults_non-layout_for-server-down-scenario.json`, two settings
   needed while the server cannot be reached: it cannot be overridden.
 - `ui-defaults_non-layout_for-server-up-scenario.json`, every other
@@ -541,7 +542,7 @@ setting:
 | Key | PulseChain | What it is for |
 | --- | --- | --- |
 | `displayName` | `PulseChain` | The chain's name wherever the dashboard and the logs show it. |
-| `homepage`, `logo` | `https://pulsechain.com/`, `pulsechain-logo-transparent.png` | The chain link in the dashboard header; `logo` is a file under `src/client/web/images/`. |
+| `homepage`, `logo` | `https://pulsechain.com/`, `pulsechain-logo-transparent.png` | The chain link in the dashboard header; `logo` is a file under `src/client/web/images/`. After adding one of your own there, run `npm run build`, which copies it into the folder the server sends. |
 | `tokenList.url` | `https://raw.githubusercontent.com/ninemm-pro/app-tokens/main/9mm-tokenlist-extended.json` | Where the dashboard reads token logos: a token list in the [Uniswap format](https://tokenlists.org), each token's logo at its `logoURI`, shown left of the token's name in the Pool line and atop Position Stats. On PulseChain, 9MM's extended list ([ninemm-pro/app-tokens](https://github.com/ninemm-pro/app-tokens)). `""` for a chain with none, where every token shows a transparent placeholder. |
 | `blockTimeSec` | `10` | Average seconds per block, which turns a span of time into a block count: the history scan's lookback (`bot-config-defaults.json` → `historyLookbackYears`), and the compounder's reposition window (`app-runtime.json` → `compound.repositionWindowSec`). |
 | `nativeCurrencySymbol` | `PLS` | The native token's symbol in messages and logs. |
@@ -949,4 +950,6 @@ and rebuild.
 | `pollFailuresBeforeHalted` | `3` | Questions to the server left unanswered in a row before the status pill reads HALTED. The startup questions count, and so does every status poll after them. |
 
 The dialog height, `dialogMaxHeightPx` in `ui-defaults_layout.json`, is
-built into the CSS; an override takes effect at the next `npm run build`.
+built into the CSS; an override takes effect after the next
+`npm run build` and a page reload. While `npm run build-and-start` runs,
+saving the file builds it.

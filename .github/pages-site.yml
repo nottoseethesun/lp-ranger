@@ -12,30 +12,27 @@
 # from what actually deploys. Add a page or an asset here and both pick
 # it up; there is nowhere else to change.
 #
-# Why the rewrites exist: the pages reference their CSS absolutely and
-# stamped (`/css/style.css?v=123`, from `npm run build`), which only
-# resolves while the dashboard server is running. A static host needs
-# each sheet relative to the HTML, so its path is made relative and its
-# stamp dropped, and the sheet is copied to the same place beside the
-# page (`webAssets` below).
+# Why the rewrites exist: the pages reference their CSS absolutely
+# (`/css/style.css`), which only resolves at the root of a server. This
+# site sits in a folder of its host's, so each sheet's path is made
+# relative to the HTML, and the sheet is copied to the same place beside
+# the page (`webAssets` below).
 
-# Stylesheets EVERY published page loads, made relative and unstamped:
-# each one's path under src/client/web/, as the pages name it.
+# Stylesheets EVERY published page loads, made relative: each one's path
+# under src/client/web/, as the pages name it.
 sharedSheets:
   - css/style.css
   - css/9mm-pos-mgr.css
   - css/fonts.css
 
-# Scripts dropped from every published page, whatever stamp follows the
-# path. The manual's asks the running app for the install's own figures;
-# a static copy has no app to ask, and keeps the shipped figures the
-# build wrote.
+# Scripts dropped from every published page. The manual's asks the running
+# app for the install's own figures; a static copy has no app to ask, and
+# keeps the shipped figures the build wrote.
 droppedScripts:
-  - /dist/manual-figures.js
+  - /js/manual-figures.js
 
-# Pages to publish. `css` names the page-specific stylesheet whose
-# cache-busted href is also made relative, by its path under
-# src/client/web/.
+# Pages to publish. `css` names the page-specific stylesheet whose href is
+# also made relative, by its path under src/client/web/.
 pages:
   - src: src/client/web/help-and-user-manual.html
     css: css/help.css

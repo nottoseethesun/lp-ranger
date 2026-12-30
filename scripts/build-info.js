@@ -18,6 +18,7 @@ const { log } = require("../src/lib/log");
 const { execSync } = require("child_process");
 const fs = require("fs");
 const path = require("path");
+const { writeIfChanged } = require("./_write-if-changed");
 
 function git(cmd) {
   try {
@@ -64,13 +65,13 @@ export const BUILD_RELEASE_TAG = ${JSON.stringify(tag)};
 export const BUILD_PACKAGE_VERSION = ${JSON.stringify(packageVersion)};
 `;
 
-fs.writeFileSync(out, content);
+writeIfChanged(out, content);
 
 /*- Server-side sidecar. Mirrors the four fields above as plain JSON so
  *  `src/server/build-info.js` can read them at startup inside a release tarball
  *  that has no `.git` directory. Gitignored — regenerated on every build. */
 const jsonOut = path.join(__dirname, "..", "src", "server", "build-info.json");
-fs.writeFileSync(
+writeIfChanged(
   jsonOut,
   JSON.stringify(
     {

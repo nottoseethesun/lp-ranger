@@ -7,29 +7,35 @@ drift: read one as scale, and re-derive it before citing it.
 ```text
 9mm-manager/
 ├── .env.example                  # All config keys with defaults and comments
-├── .github/workflows/ci.yml      # CI: lint → test (Node 24/26 matrix)
+├── .github/workflows/ci.yml      # CI: build → lint → test (Node 24/26 matrix)
 ├── .github/pages-site.yml       # Declarative spec for the GitHub Pages site; read by scripts/build-pages-site.js
 ├── eslint.config.js              # ESLint v10 flat config, complexity ≤17, max-lines ≤500
 ├── package.json                  # Scripts: start, dev, bot, stop, lint, lint:fix, test, test:coverage, test:watch, check
 ├── src/server.js                 # http server + bot auto-start; its header describes the http surface (the engineering reference is docs/engineering.md)
 ├── src/bot.js                    # Headless bot wrapper (no dashboard UI)
 ├── src/telegram-send.js          # One-shot Telegram sender: the server starts it, detached, at shutdown and at a file failure, so the alert outlives the server's exit
-├── scripts/check.js              # Combined lint + test + coverage check
+├── scripts/check.js              # npm run check, the gate: the build first, then lint + test + coverage + audits; no check runs before the build is done, and none if it fails
 ├── scripts/check-openapi-sync.js # Gate (npm run lint + npm run check): docs/openapi.json still matches the routes and config keys the server actually exposes
 ├── scripts/check-unused-src-modules.js # Gate (npm run lint + npm run check): every module under src/ is loaded by some part of the app, a madge walk from its entry points with the tests left out
+├── scripts/build.js              # The one definition of a build (npm run build): the fonts, the version and the API reference, then the front end; --watch (npm run build:watch), or called by build-and-start.js, builds the front end again whenever one of its files changes
+├── scripts/build-and-start.js    # npm run build-and-start: a full build, then the server, with the front end built again as it changes for as long as the server runs
 ├── scripts/build-manual-content.js # Renders src/lib/shared-help-content.json into the User Manual's marked regions (single-sources help copy shared with the circle-i dialogs)
+├── scripts/build-disclosure-content.js # Writes the dashboard's Disclosure text (js/disclosure-content.js, gitignored) from src/client/web/disclosure.html
+├── scripts/build-info.js         # Records the version, commit and date for the dashboard and the server (both files gitignored)
 ├── scripts/copy-fonts.js         # Copies self-hosted WOFF2 fonts from node_modules to src/client/web/fonts/
 ├── scripts/lint-svg.js           # Strict XML + no-id-attributes validator for src/client/web/icons/*.svg (see docs/engineering.md § SVG Assets)
-├── scripts/inline-svgs.js        # Build-time inliner: composes src/client/web/dist/index.html by replacing `data-svg=…` placeholders with `ui-*.svg` contents
+├── scripts/inline-svgs.js        # Build-time inliner: replaces a page's `data-svg=…` placeholders with `ui-*.svg` contents, as cache-bust.js writes the page
 ├── scripts/build-ui-tokens.js    # Build-time JSON→CSS bridge: writes src/client/web/css/ui-tokens.css (custom properties only) from ui-defaults_layout.json
-├── scripts/build-bundles.js      # esbuild: one bundle per page, the dashboard's (dist/bundle.js) and the User Manual's (dist/manual-figures.js), then cache-bust.js and inline-svgs.js; --watch (build:watch) runs both after each rebuild
-├── scripts/cache-bust.js         # Stamps the build's time on every script and stylesheet the src/client/web/*.html pages load: the server lets a browser keep anything but HTML for a year
+├── scripts/build-bundles.js      # esbuild: one bundle per page, the dashboard's (js/bundle.js) and the User Manual's (js/manual-figures.js), then cache-bust.js writes src/client/web/dist/; the files made from others are made first; asked to watch, does all of it again whenever a front-end file changes (loaded by build.js)
+├── scripts/_write-if-changed.js  # Writes a file the build makes only when its text differs, so a build never sets off a watch by itself
+├── scripts/cache-bust.js         # Writes src/client/web/dist/, the web client the server sends: every file but a page under a name with the build's stamp in it, since the server lets a browser keep anything but HTML for a year; the pages last; the files of the build before kept until the next
 ├── scripts/delete-all-caches-and-logs.js # npm run delete-all-caches-and-logs, starting nothing after (the way when you run the headless bot), and what npm run build-and-start -- --delete-all-caches-and-logs runs first, as a process of its own (it loads .env, which build-and-start must not), passing --server-starts-after: every scan cache, the chain-derived position figures, the rebalance, diagnostic and error logs, once the operator types YES and a running LP Ranger has stopped (the server as npm run gentle-stop stops it, then a headless bot by SIGUSR2, each once nothing is under way); the flag, that argument and the exit status in scripts/_delete-all-flag.js
 ├── scripts/stop.js               # npm stop: SIGTERM to the PID in tmp/lp-ranger.pid, lsof-by-port fallback (force-stop: exits within 3 s, cutting off a rebalance under way)
 ├── scripts/gentle-stop.js        # npm run gentle-stop: asks the server to stop once nothing is under way (POST /api/stop-when-all-clear), every two seconds printing what it still waits for
 ├── scripts/reset-wallet.js       # Delete wallet file + scrub WALLET_PASSWORD from .env
 ├── scripts/import-wallet.js      # CLI wallet import (creates app-config/user-configurable/wallet.json without browser)
-├── scripts/api-doc.js            # Scalar API reference server (npm run api-doc → :5556)
+├── scripts/build-api-doc.js      # Writes the API reference into tmp/api-doc/ (docs/openapi.json, Scalar's bundle and the page that shows it): a step of every full build
+├── scripts/api-doc.js            # Scalar API reference server (npm run api-doc → :5556): builds the reference, then serves it
 ├── scripts/build-pages-site.js  # Assembles the GitHub Pages site (gallery + help + disclosure); shared by pages.yml and show-gallery
 ├── scripts/show-gallery.js       # npm run show-gallery → local Pages-accurate Screenshot Gallery preview (:5557)
 ├── scripts/wipe-settings.js      # Back up user settings to tmp/.settings-backup/ (fresh-install sim)
@@ -72,23 +78,23 @@ drift: read one as scale, and re-derive it before citing it.
 │   └── no-separate-contract-calls.js  # Custom rule: require multicall for atomic EVM method pairs
 ├── stylelint-rules/
 │   └── no-linebreak-after-escape.js  # Custom rule: reject a CSS escape stranded at a line end (see docs/engineering.md § "CSS Class-Name Escapes")
-├── src/client/web/               # The web client: its pages at the top, with css/, images/, js/, icons/, media/ and the self-hosted fonts beside them; the server serves this folder
+├── src/client/web/               # The web client's sources: its pages at the top, with css/, images/, js/, icons/, media/ and the self-hosted fonts beside them, each file by its plain name; the server sends dist/, which the build writes from them
 │   ├── index.html                # Dashboard HTML (no inline JS or CSS)
 │   ├── fonts/                    # WOFF2 font files (gitignored, copied from node_modules)
 │   ├── icons/                    # All dashboard SVG icons — act-*.svg loaded via <img>, ui-*.svg inlined into dist/index.html at build time by scripts/inline-svgs.js. Validated by scripts/lint-svg.js. See docs/engineering.md § "SVG Assets"
-│   ├── dist/bundle.js            # esbuild output (gitignored, built from dashboard-init.js)
-│   ├── dist/manual-figures.js    # esbuild output (gitignored, built from dashboard-manual-figures.js) for the User Manual
+│   ├── dist/                     # GENERATED (gitignored) — what the server sends, written by npm run build: the pages, and every other file with the build's stamp in its name (css/style.v<ms>.css, js/bundle.v<ms>.js, js/manual-figures.v<ms>.js for the User Manual), in the folders the sources have; the last two builds' files
 │   ├── css/                      # The stylesheets the pages load, each named by its path here
 │   │   ├── style.css             # Core dashboard styles (extracted from index.html)
 │   │   ├── 9mm-pos-mgr.css       # Semantic utility classes, all prefixed `9mm-pos-mgr-`
 │   │   ├── fonts.css             # Self-hosted @font-face declarations (Space Mono + Urbanist)
 │   │   └── ui-tokens.css         # GENERATED (gitignored) — :root custom properties from ui-defaults_layout.json; e.g. --dialog-max-h
 │   ├── images/                   # The images the pages and stylesheets use: the favicon, the logos, the drifting clouds, the Lone Star and the Mission Control crest; a chain's `logo` setting names a file here
-│   └── js/                       # The dashboard's browser modules, bundled by esbuild into dist/bundle.js from js/dashboard-init.js, and the User Manual's script from js/dashboard-manual-figures.js
+│   └── js/                       # The dashboard's browser modules, bundled by esbuild into one script from js/dashboard-init.js, and the User Manual's script from js/dashboard-manual-figures.js
 │       ├── dashboard-help-figures.js # This install's help figures, asked of GET /api/help-figures at startup; fills index.html's data-figure spans when they land
 │       ├── dashboard-ask-server.js # Asks the server a startup question until it answers (the chain, the dashboard settings, the help figures)
+│       ├── dashboard-asset-url.js # The url a script gives the browser for one of the app's own files (an icon, a sound, the chain's logo): the build's stamp in its name
 │       ├── dashboard-figure-elements.js # Writes help figures into data-figure elements; shared by the dashboard and the served manual
-│       ├── dashboard-manual-figures.js # Bundled into dist/manual-figures.js, which the served User Manual loads to refill its figures with the install's own; the Pages copy drops it
+│       ├── dashboard-manual-figures.js # Bundled on its own, as js/manual-figures.js, which the served User Manual loads to refill its figures with the install's own; the Pages copy drops it
 │       ├── dashboard-chain-storage.js # The browser's per-chain localStorage copies; reads and writes nothing until the server names the chain
 │       ├── dashboard-ui-settings.js # Dashboard settings the server sends (GET /api/ui-defaults), asked for after the chain, before polling; read only through uiSetting(key)
 │       ├── ethers-adapter.js     # ES module adapter: re-exports ethers from npm
@@ -179,6 +185,7 @@ drift: read one as scale, and re-derive it before citing it.
 │   ├── file-problem.js           # The one place a caught file failure is told: the log ([files]), then the handler each program hands it as it starts, its stop; every failure told; a missing file no failure of a read, copy or delete unless it must be there
 │   ├── stop-on-file-problem.js   # How a program stops at a file it cannot read or write: the alert (the server's, when it holds the Telegram keys and the Other Error alert is on), the server closed to requests first (its port kept until the exit), then each position stopped once its check has ended (a move under way finishes, no scan waited for), then exit 1; each program hands in its steps
 │   ├── bigint-json.js            # How a BigInt is written into JSON: as its decimal text, every digit kept; the rebalance log and the server's answers
+│   ├── build-stamp.js            # The build's stamp in a file's name (css/style.v<ms>.css): how scripts/cache-bust.js puts it there and reads it back, and the placeholder dashboard-asset-url.js puts in for the build to write over
 │   ├── moralis-key.js            # The stored Moralis key: whether Moralis takes it (`pingMoralis`, one price of the chain's wrapped native token); util/bookkeeping checks it too, through `pingPriceServiceKey`
 │   ├── pid-file.js               # Each program's PID file (the server's tmp/lp-ranger.pid, the headless bot's tmp/lp-ranger-bot.pid): written as it starts, removed whenever the process exits; read by npm stop, gentle-stop and npm run delete-all-caches-and-logs (and build-and-start's --delete-all-caches-and-logs)
 │   ├── stop-when-all-clear.js    # The held stop, starting nothing new until each move and scan under way has finished: the server's from POST /api/stop-when-all-clear, the headless bot's from SIGUSR2; each program hands in its own steps
@@ -375,6 +382,17 @@ drift: read one as scale, and re-derive it before citing it.
     ├── lp-position-accounting-ledger-native-paid.test.js # A mint paid partly in PLS: named for one read of what the position manager paid the pool, that part put into the mint and entered as money its own transaction put in, taking no other owner's coins; a Rebalance entry from the NFT reads the impermanent loss it crystallized; a full build reads the payment once and keeps it
     ├── wallet-moves-cache.test.js # The wallet's kept moves: read once, extended at either end with only the missing blocks, a failed read keeping the runs before it, senders asked once, the position manager's payments in a mint read once and kept, a file with no record of them kept, another key's file not used, a coin's moves as one read gives them
     ├── css-scrollbars.test.js # Every scrollbar in the electric blue: the thumb a darker shade of --accent at rest, --accent on hover and while dragged in Chromium and Safari; scrollbar-color only for Firefox; 3:1 contrast or more against each of the app's backgrounds
+    ├── cache-bust.test.js        # Every file the build writes but a page has the build's stamp in its name, whatever its kind, and no page, stylesheet or script asks for one by its plain name; the last build's files kept until the next
+    ├── build.test.js             # What a full build does and in what order, what a watch does again and what it never does, and a step that fails
+    ├── build-and-start.test.js   # build-and-start builds in full and watches, then starts the server with the operator's flags, starts none when the build fails, and ends as the server ends
+    ├── build-api-doc.test.js     # The API reference: what a build writes, a spec that is not valid JSON named, and the server that shows it
+    ├── build-bundles.test.js     # Each build of the front end makes the files made from others first and writes the web client once, under a stamp of its own; a build that fails writes nothing; a watch builds again when any of its files changes
+    ├── write-if-changed.test.js  # A file is written only when its text differs, and each script that makes a front-end file from another leaves an up-to-date one alone
+    ├── web-page-files.test.js    # Every file a page or stylesheet loads is in the folder the server sends, by exactly the name asked for
+    ├── dashboard-asset-url.test.js # Each icon and sound a dashboard script asks for has the stamp in its name, and the build wrote it by that name
+    ├── server-file-caching.test.js # The running server's own headers: a page is never kept by a browser, any other file for a year
+    ├── check-builds-first.test.js # npm run check builds before any other step and ends if the build fails; the CI job runs no check beside it; the npm test commands build first
+    ├── helpers/built-web-client.js # The files the latest build wrote into src/client/web/dist/, for tests of what a browser is sent (the other helpers: CLAUDE-TESTING.md)
     ├── dashboard-activity-figures-format.test.js # How an Activity Log figure is written: a percent to the decimal places asked, dollars with a plain "$", the two as "-7.5%/-$71.20", each part's sign, a dash unless both parts are known
     ├── eslint-rules/
     │   └── no-separate-contract-calls.test.js  # RuleTester cases for the custom multicall rule

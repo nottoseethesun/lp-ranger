@@ -42,7 +42,8 @@ _**Ride Your LP Ranges with the Trusty LP Ranger!**_
 - [Configure](#configure)
 - [Lint & Test](#lint--test)
 - [Private Key Security](#private-key-security)
-- [Development](#development)
+- [Develop](#develop)
+  - [See Your Edits as You Work](#see-your-edits-as-you-work)
   - [Claude Code Memory Setup](#claude-code-memory-setup)
   - [Architecture and Engineering References](#architecture-and-engineering-references)
 - [License](#license)
@@ -167,8 +168,10 @@ cd lp-ranger
 npm install --global npm@12      # npm 12, the npm LP Ranger is built with, once
 npm install                      # allows version ranges for dev flexibility
 cp .env.example .env             # edit with your values
-npm run dev                      # build + watch mode
+npm run build-and-start          # builds, then starts the server
 ```
+
+While it runs, an edit to the front end shows when you reload the browser tab: see [Develop](#develop).
 
 ---
 
@@ -427,7 +430,33 @@ See `src/lib/key-store.js` for details and `.env.example` for the template.
 
 ---
 
-## Development
+## Develop
+
+### See Your Edits as You Work
+
+One command does it for the front end:
+
+```bash
+npm run build-and-start      # builds, starts the server, and builds the front end again as you edit it
+```
+
+Save an edit, wait a second or two, and reload the browser tab. This works
+for every part of the front end: the dashboard, the User Manual and the
+other pages, with their scripts, stylesheets, images, icons and texts.
+
+If an edit does not build, the terminal says why, and the page keeps loading
+the last build that worked.
+
+Two kinds of edit need more than a reload:
+
+- **The server, the bot, or a setting they read.** Stop the server with
+  `npm run gentle-stop` from another terminal, then run the command again. To
+  have the server restart by itself as you edit its code, run `npm run dev`
+  instead. That one builds only as it starts, so for the front end keep
+  `npm run build:watch` running beside it, in a terminal of its own.
+- **The API reference**, made from `docs/openapi.json`. Every full build
+  writes it again: `npm run build`, or the start of `npm run build-and-start`.
+  `npm run api-doc` builds it too, then shows it at <http://localhost:5556>.
 
 ### Claude Code Memory Setup
 

@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: feedback
   originSessionId: ef6c5215-1055-44cf-b98a-f7aa871665e8
-  modified: 2026-12-03T02:51:18.735Z
+  modified: 2026-12-29T20:39:14.207Z
 ---
 
 When a change I just made requires an out-of-band operational step to actually take effect — restart the server, restart the bot — flag it explicitly in the commit-summary reply. Don't wait for the user to notice the change isn't showing up.
@@ -22,17 +22,17 @@ When a change I just made requires an out-of-band operational step to actually t
 
 ## Never say "hard-reload"
 
-**Do NOT tell the user to hard-reload, hard-refresh, or clear the browser cache after an asset change.** `npm run build` moves the `?v=<ms>` stamp on every served asset and HTML is `no-store`, so a plain reload picks up new JS/CSS **by construction**. Saying "hard-reload to pick up the stamp" is both noise and self-contradictory — the stamp is precisely what removes the need.
+**Do NOT tell the user to hard-reload, hard-refresh, or clear the browser cache after an asset change.** `npm run build` writes every served asset under a new name, with its `.v<ms>` stamp, and HTML is `no-store`, so a plain reload picks up new JS/CSS **by construction**. Saying "hard-reload to pick up the stamp" is both noise and self-contradictory — the stamp is precisely what removes the need.
 
 **Why:** user correction, 2026-08-08, after I closed two replies with "hard-reload to pick up the new stamp": *"hard-reload should never be needed, since we depend on the filename-level cache bust. No need to tell me to hard-refresh; if I have to hard-refresh, I know our cache-bust is itself busted."*
 
 **How to apply:**
 
 - Asset-only change → say nothing about reloading. Just note that the build ran.
-- If the user reports a change not showing up in the browser, do NOT suggest a hard-refresh as the remedy. Treat it as a **defect signal in the cache-bust path** and debug that: is the served `?v=` stamp in `index.html` newer than the last build, did `npm run build` actually run, is the asset in `scripts/cache-bust.js`'s stamped set?
+- If the user reports a change not showing up in the browser, do NOT suggest a hard-refresh as the remedy. Treat it as a **defect signal in the cache-bust path** and debug that: did `npm run build` actually run, does the served `index.html` name that build's files, is the asset asked for by its stamped name (`test/cache-bust.test.js`)?
 - Restart-the-server notes are unaffected — that step is real and still worth flagging.
 
-Cross-links: [[never-revert-cache-bust-stamps]] — the stamps must be committed alongside asset changes for any of this to hold.
+Cross-link: [[cache-bust-in-the-filename]], how the names work and what to check first.
 
 ## A second copy of the app (2026-12-02)
 

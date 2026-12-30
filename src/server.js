@@ -45,9 +45,8 @@
  * ROUTES
  * ═══════════════════════════════════════════════════════════════════════════════
  *
- *   GET  /                          → the dashboard: src/client/web/dist/index.html,
- *                                     or src/client/web/index.html before a build
- *   GET  /public/*                  → static files from src/client/web/
+ *   GET  /                          → the dashboard: src/client/web/dist/index.html
+ *   GET  /public/*                  → static files from src/client/web/dist/
  *   GET  /health                    → 200 OK (load-balancers / pm2)
  *
  *   Status & Config
@@ -318,7 +317,13 @@ for (const [k, v] of Object.entries(_diskConfig.positions || {})) {
 // ── Static file helper ──────────────────────────────
 
 /**
- * Resolve a URL path to a file under `src/client/web/`,
+ * The web client as `npm run build` writes it (scripts/cache-bust.js),
+ * each file under the name a browser asks for it by.
+ */
+const WEB_ROOT = path.join(__dirname, "client", "web", "dist");
+
+/**
+ * Resolve a URL path to a file under `src/client/web/dist/`,
  * read it, and write it to `res`.
  * Returns false, with nothing written, if the file does not exist
  * (the caller then sends the dashboard for a path with no extension,
@@ -339,23 +344,14 @@ function serveStatic(urlPath, res) {
     res.end("400 Bad Request");
     return true;
   }
-  /*- Prefer the build-inlined `src/client/web/dist/index.html` at the
-   *  root path (see scripts/inline-svgs.js) when it exists, so shipped
-   *  pages get inline SVG icons instead of empty placeholders.  Falls
-   *  back to `src/client/web/index.html` when the build hasn't run yet —
-   *  the page still boots, only the ui-* icons render as empty spans. */
-  const publicDir = path.resolve(__dirname, "client", "web");
-  let relative;
-  if (clean === "/") {
-    const distIndex = path.resolve(publicDir, "dist", "index.html");
-    relative = fs.existsSync(distIndex) ? "dist/index.html" : "index.html";
-  } else {
-    relative = clean.replace(/^\/public\//, "").replace(/^\//, "");
-  }
-  const filePath = path.resolve(publicDir, relative);
+  const relative =
+    clean === "/"
+      ? "index.html"
+      : clean.replace(/^\/public\//, "").replace(/^\//, "");
+  const filePath = path.resolve(WEB_ROOT, relative);
 
-  // Security: reject paths that escape public dir
-  if (!filePath.startsWith(publicDir)) {
+  // Security: reject paths that escape the web root
+  if (!filePath.startsWith(WEB_ROOT)) {
     res.writeHead(403, {
       "Content-Type": "text/plain",
     });
@@ -373,8 +369,12 @@ function serveStatic(urlPath, res) {
   let data = null;
   try {
     data = fs.readFileSync(filePath);
-    // HTML: no-cache so index.html (with cache-bust query) is always fresh.
-    // JS/CSS/fonts: immutable-style caching (cache-bust query handles updates).
+    /*-
+     *  A page is never cached (`no-store`), so a browser always reads in
+     *  it the names the latest build gave the app's files. Every other
+     *  file may be kept for a year, since each build writes it under a
+     *  new name.
+     */
     const isHtml = ext === ".html";
     const headers = {
       "Content-Type": mimeType,
@@ -627,19 +627,18 @@ async function handleRequest(req, res) {
 }
 
 /**
- * SPA catch-all for GET requests: serve the requested file from src/client/web/, or
- * fall back to index.html for extensionless paths (client-side routing), or
- * 404 for paths with file extensions that don't match a real file.
+ * SPA catch-all for GET requests: serve the requested file from
+ * src/client/web/dist/, or fall back to index.html for extensionless paths
+ * (client-side routing), or 404 for paths with file extensions that don't
+ * match a real file, and for the dashboard itself when no build has
+ * written it.
  * @param {string} url
  * @param {http.ServerResponse} res
  */
 function _serveStaticOrSpa(url, res) {
   if (serveStatic(url, res)) return;
   const cleanPath = url.split("?")[0];
-  if (!path.extname(cleanPath)) {
-    serveStatic("/", res);
-    return;
-  }
+  if (!path.extname(cleanPath) && serveStatic("/", res)) return;
   res.writeHead(404, { "Content-Type": "text/plain" });
   res.end("404 Not Found");
 }

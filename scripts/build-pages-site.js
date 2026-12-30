@@ -13,13 +13,12 @@
  * remove: the same page list in YAML and in JS, free to drift.
  *
  * Why the site must be assembled at all: the published pages reference
- * their CSS absolutely and stamped (`/css/style.css?v=123`), which only
- * resolves while the dashboard server is running, the manual loads a
- * script that asks the running app, and the gallery references images
- * as `images/…`, which sits next to the HTML rather than in
- * `docs/images/`. A static host needs every link relative to the page,
- * each file at the place the link names, and no script that asks for an
- * app.
+ * their CSS absolutely (`/css/style.css`), which only resolves at the
+ * root of a server, the manual loads a script that asks the running app,
+ * and the gallery references images as `images/…`, which sits next to
+ * the HTML rather than in `docs/images/`. A static host needs every link
+ * relative to the page, each file at the place the link names, and no
+ * script that asks for an app.
  *
  * Both callers — the deploy workflow and `npm run show-gallery` — go
  * through this function, so a local preview cannot drift from what
@@ -73,69 +72,28 @@ function copyTree(src, dest) {
 }
 
 /**
- * Make `href="/css/sheet.css?v=123"` relative and unstamped:
- * `href="css/sheet.css"`.
- *
- * Done with string scanning rather than a constructed RegExp: the sheet
- * name comes from the spec file, and building a pattern from it would
- * both trip `security/detect-non-literal-regexp` and require escaping
- * every regex metacharacter a filename may legally contain.
- *
- * Only a segment continuing with `"` (no stamp) or `?` (a stamp) counts
- * as a match, so a longer name sharing the prefix — `gallery.css.map`
- * against `gallery.css` — is left alone rather than silently truncated.
- *
- * @param {string} html
- * @param {string} css  The stylesheet's path under the web root, e.g.
- *   `css/gallery.css`.
- * @returns {string}
- */
-function flattenStampedHref(html, css) {
-  const needle = `href="/${css}`;
-  const parts = html.split(needle);
-  if (parts.length === 1) return html;
-
-  let out = parts[0];
-  for (let i = 1; i < parts.length; i += 1) {
-    const seg = parts[i];
-    if (seg.startsWith('"')) {
-      out += `href="${css}${seg}`;
-    } else if (seg.startsWith("?")) {
-      const close = seg.indexOf('"');
-      out += `href="${css}${close === -1 ? seg : seg.slice(close)}`;
-    } else {
-      /*- Prefix collision, not our stylesheet — put it back untouched. */
-      out += needle + seg;
-    }
-  }
-  return out;
-}
-
-/**
  * Remove each tag that loads the script at `src`, such as
- * `<script src="/dist/manual-figures.js?v=123" defer></script>`, with its
- * line when the tag stands alone on it, whatever stamp follows the path.
+ * `<script src="/js/manual-figures.js" defer></script>`, with its line
+ * when the tag stands alone on it.
  *
- * String scanning, as in `flattenStampedHref`: the path comes from the
- * spec file, and a pattern built from it would trip the security lint
- * and need its dots escaped. As there, a longer path sharing the prefix
- * is left alone.
+ * Done with string scanning rather than a constructed RegExp: the path
+ * comes from the spec file, and a pattern built from it would trip
+ * `security/detect-non-literal-regexp` and need its dots escaped.
  *
  * @param {string} html
  * @param {string} src  The script's path as the page names it.
  * @returns {string}
  */
 function dropScriptTag(html, src) {
-  const needle = `<script src="${src}`;
+  const needle = `<script src="${src}"`;
   const close = "</script>";
   let out = html;
   let from = 0;
   for (;;) {
     const at = out.indexOf(needle, from);
     if (at === -1) return out;
-    const next = out[at + needle.length];
     const end = out.indexOf(close, at);
-    if ((next !== '"' && next !== "?") || end === -1) {
+    if (end === -1) {
       from = at + needle.length;
       continue;
     }
@@ -153,9 +111,8 @@ function dropScriptTag(html, src) {
 }
 
 /**
- * Make one page's stylesheet links relative and unstamped, drop the
- * scripts that ask the running app, and write the page into the output
- * directory.
+ * Make one page's stylesheet links relative, drop the scripts that ask
+ * the running app, and write the page into the output directory.
  * @param {{src: string, css: string}} page
  * @param {{sharedSheets?: string[], droppedScripts?: string[]}} spec
  * @param {string} outDir
@@ -165,7 +122,7 @@ function writePage(page, spec, outDir) {
   if (!fs.existsSync(page.src)) return;
   let html = fs.readFileSync(page.src, "utf8");
   for (const css of [...(spec.sharedSheets ?? []), page.css])
-    html = flattenStampedHref(html, css);
+    html = html.replaceAll(`href="/${css}"`, `href="${css}"`);
   for (const src of spec.droppedScripts ?? []) html = dropScriptTag(html, src);
   fs.writeFileSync(path.join(outDir, path.basename(page.src)), html);
 }

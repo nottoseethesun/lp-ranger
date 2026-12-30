@@ -29,10 +29,14 @@
 
 "use strict";
 
-const fs = require("fs");
 const path = require("path");
 const { log } = require("../src/lib/log");
-const { loadMergedDefaults } = require("../src/lib/load-merged-defaults");
+const {
+  loadMergedDefaults,
+  DEFAULTS_DIR,
+  USER_DIR,
+} = require("../src/lib/load-merged-defaults");
+const { writeIfChanged } = require("./_write-if-changed");
 
 const OUT = path.join(
   __dirname,
@@ -44,6 +48,9 @@ const OUT = path.join(
   "ui-tokens.css",
 );
 const SRC = "ui-defaults_layout.json";
+
+/** The files the settings are read from: the shipped one, the operator's. */
+const LAYOUT_FILES = [DEFAULTS_DIR, USER_DIR].map((dir) => path.join(dir, SRC));
 
 /**
  * Read one positive-integer pixel value out of the merged defaults.
@@ -94,7 +101,7 @@ function main() {
   const tokens = {
     dialogMaxHeightPx: readPxToken(defaults, "dialogMaxHeightPx"),
   };
-  fs.writeFileSync(OUT, renderCss(tokens));
+  if (!writeIfChanged(OUT, renderCss(tokens))) return;
   log.info(
     "[build-ui-tokens] wrote src/client/web/css/ui-tokens.css (--dialog-max-h: %dpx)",
     tokens.dialogMaxHeightPx,
@@ -110,4 +117,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { readPxToken, renderCss, main };
+module.exports = { LAYOUT_FILES, readPxToken, renderCss, main };

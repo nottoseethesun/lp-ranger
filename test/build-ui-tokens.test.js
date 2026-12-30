@@ -271,21 +271,6 @@ test("the generated file is gitignored, not committed", () => {
   assert.match(ignore, /^src\/client\/web\/css\/ui-tokens\.css$/m);
 });
 
-test("the build writes the stylesheet before it stamps the pages", () => {
-  /*-
-   *  build-bundles.js ends by stamping every page. A page stamped before
-   *  the stylesheet is written could load the old copy under the new
-   *  stamp, and the browser would keep it for a year.
-   */
-  const pkg = readJson(path.join(ROOT, "package.json"));
-  const build = pkg.scripts.build;
-  assert.match(build, /build-ui-tokens\.js/);
-  assert.ok(
-    build.indexOf("build-ui-tokens.js") < build.indexOf("build-bundles.js"),
-    "the stylesheet must be written before the stamp that names it",
-  );
-});
-
 test("prelint generates the stylesheet so lint sees it in CI too", () => {
   /*-
    *  `stylelint src/client/web/css/*.css` only lints files that exist.  Without
@@ -303,5 +288,5 @@ test("cache-bust stamps the generated stylesheet", () => {
    *  would keep a stale --dialog-max-h after an operator edits the
    *  JSON. */
   const html = fs.readFileSync(INDEX_HTML, "utf8");
-  assert.match(stampPage(html, 42), /href="css\/ui-tokens\.css\?v=42"/);
+  assert.match(stampPage(html, 42), /href="css\/ui-tokens\.v42\.css"/);
 });

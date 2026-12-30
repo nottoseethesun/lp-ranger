@@ -94,9 +94,13 @@ managed position — current value, fee earnings, P&L breakdown, range status,
 rebalance history — and a set of controls for managing the bot's behavior.
 
 The dashboard is built from small ES module source files in `src/client/web/js/`
-(`dashboard-*.js`), bundled by esbuild into a single `bundle.js`. Its
+(`dashboard-*.js`), bundled by esbuild into a single script. Its
 stylesheets sit in `src/client/web/css/` and its images in
-`src/client/web/images/`, beside the pages. It uses no
+`src/client/web/images/`, beside the pages. The build writes them all into
+`src/client/web/dist/`, the one folder the server sends files from, each
+but a page with the build's stamp in its name: a browser may keep such a
+file for a year, and asks for the new one after an upgrade, since its name
+is new. The dashboard uses no
 frontend framework — just vanilla JavaScript, DOM manipulation, and CSS.
 Fonts are self-hosted (no CDN dependencies). Client-side URL routing via
 Navigo provides bookmarkable deep links to specific positions.

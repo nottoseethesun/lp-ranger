@@ -27,9 +27,9 @@ Accumulated context — decisions, user preferences, open items: [docs/claude/me
 - **HTTP server:** Node built-in `http` module (`src/server.js`) — dashboard + bot auto-start
 - **Bot loop:** `src/bot/bot-loop.js` — shared rebalance logic (used by both src/server.js and src/bot.js)
 - **Bot (headless):** `src/bot.js` — standalone bot without dashboard UI
-- **Dashboard:** `src/client/web/index.html` + external CSS in `src/client/web/css/` (`style.css`, `9mm-pos-mgr.css`, `fonts.css`, generated `ui-tokens.css`) + 97 modular `dashboard-*.js` files in `src/client/web/js/` bundled by esbuild into `src/client/web/dist/bundle.js`; images in `src/client/web/images/`
+- **Dashboard:** `src/client/web/index.html` + external CSS in `src/client/web/css/` (`style.css`, `9mm-pos-mgr.css`, `fonts.css`, generated `ui-tokens.css`) + 98 modular `dashboard-*.js` files in `src/client/web/js/` bundled by esbuild into one script; images in `src/client/web/images/`. The server sends `src/client/web/dist/`, which the build writes from these
 - **Client-side routing:** Navigo (pushState) — bookmarkable URLs like `/<chain>/:wallet/:contract/:tokenId`
-- **Build:** esbuild bundles dashboard JS + ethers.js + navigo from npm, and the User Manual's script on its own; every script and stylesheet a page loads carries the build's `?v=` stamp; fonts self-hosted via `@fontsource` (no CDN dependencies)
+- **Build:** esbuild bundles dashboard JS + ethers.js + navigo from npm, and the User Manual's script on its own, then writes everything the server sends into `src/client/web/dist/`, every file but a page with the build's stamp in its own name (`css/style.v<ms>.css`), so no cache can go on serving an old copy; the stamp never goes into a file git tracks; fonts self-hosted via `@fontsource` (no CDN dependencies)
 - **On-chain:** ethers.js v6 (^6.17.0), @uniswap/v3-sdk ~3.28.0 + jsbi (exact ratio math)
 - **Concurrency:** async-mutex (rebalance lock for nonce-safe TX serialization across positions)
 - **Settings validation:** Ajv, JSON Schema draft 2020-12, strict (every JSON settings file checked against its schema at startup)
@@ -38,7 +38,7 @@ Accumulated context — decisions, user preferences, open items: [docs/claude/me
 - **Linter:** ESLint v10 flat config (`eslint.config.js`) + stylelint (`stylelint-config-standard`)
 - **Dead code:** knip (devDependency) for unused files; a madge walk from the app's entry points for a module under `src/` only tests load
 - **Tests:** Node's built-in `node:test` runner. No chain runs under the tests: each fakes ethers and the rpc endpoints with stubs, and the price services and the aggregator with the helpers in `test/helpers/`
-- **CI:** GitHub Actions (`.github/workflows/ci.yml`) — lint → test (Node 24/26 matrix)
+- **CI:** GitHub Actions (`.github/workflows/ci.yml`) — `npm run check`: build → lint → test (Node 24/26 matrix). No check runs before the build is done
 
 ---
 
@@ -54,7 +54,7 @@ lp-ranger/
 ├── package.json                  # The npm scripts (docs/npm-project-commands.md)
 ├── .env.example                  # All config keys with defaults and comments
 ├── eslint.config.js, .stylelintrc.json, knip.json  # Lint and dead-code settings
-├── .github/                      # CI (lint → test, Node 24/26 matrix) and the GitHub Pages site's spec
+├── .github/                      # CI (build → lint → test, Node 24/26 matrix) and the GitHub Pages site's spec
 ├── src/                          # All of the application's own logic
 │   ├── server.js                 # Entry point: http server + bot auto-start
 │   ├── bot.js                    # Entry point: headless bot, no dashboard UI
@@ -62,7 +62,7 @@ lp-ranger/
 │   ├── bot/                      # The bot's own modules; bot-interface.js is the one bot module the server loads
 │   ├── server/                   # The server's own modules: routes and answers, CSRF and CORS, idle tracking
 │   ├── lib/                      # What two or more of the bot, the server and the client use; lib/util/ is shared with the util/ tools
-│   └── client/web/               # The web client: its pages, css/, images/, icons/, fonts/ and js/, bundled by esbuild into dist/
+│   └── client/web/               # The web client: its pages, css/, images/, icons/, media/, fonts/ and js/, built into dist/, which the server sends
 ├── app-config/                   # Settings only: shipped defaults (app-defaults-for-user-configurable/, DO NOT EDIT) and the operator's own (user-configurable/)
 ├── app-data/                     # Per-install runtime data (gitignored): the rebalance log, position records, scan-cache/, the util/ tools' reports
 ├── scripts/                      # Build, check and operator scripts
@@ -115,23 +115,23 @@ Full reference — every command, its flags, and a copy-pasteable example
 used ones:
 
 ```bash
-npm run build          # esbuild bundles + a cache-bust stamp (?v=<ms>) on every script and stylesheet the pages load
-npm run build:watch    # esbuild in watch mode (rebuilds both bundles on file change, then restamps the pages)
-npm run copy-fonts     # Copy WOFF2 font files from node_modules to src/client/web/fonts/
+npm run build          # Full build: src/client/web/dist/, what the server sends, every file but a page with the build's stamp in its name (style.v<ms>.css); and the API reference
+npm run build:watch    # Full build, then the front end again (the User Manual included, never the API reference) whenever one of its files changes: run it beside npm run dev
+npm run copy-fonts     # Copy WOFF2 font files from node_modules to src/client/web/fonts/ (npm run build does it first)
 npm start              # node src/server.js only (no build — run `npm run build` first)
-npm run build-and-start # build + start in one command
+npm run build-and-start # Full build, then the server, watching as build:watch does: a tab reload shows a front-end edit; a server or bot edit takes a restart
 npm run build-and-start -- --delete-all-caches-and-logs  # First delete every cache and log, once you type YES (scripts/delete-all-caches-and-logs.js); a running LP Ranger is stopped first, once nothing is under way; then the server starts, in place of a headless bot that ran
 npm run delete-all-caches-and-logs  # The same deletion, starting nothing after: the way when you run the headless bot (then npm run bot)
-npm run dev            # build + node --watch src/server.js
+npm run dev            # build once + node --watch src/server.js
 npm run bot            # node src/bot.js  (headless bot, no dashboard)
 npm run gentle-stop    # RECOMMENDED stop: the server stops itself once no rebalance, compound or scan is under way (asked again every 2 s)
 npm run stop           # (= npm stop) Force-stop: read tmp/lp-ranger.pid, send SIGTERM; a rebalance under way is cut off
 npm run lint           # ESLint (JS) + stylelint (CSS) — 0 errors required
 npm run lint:fix       # ESLint + stylelint auto-fix
-npm test               # node --test on test/, test/eslint-rules/, test/stylelint-rules/ and util/test/
+npm test               # build, then node --test on test/, test/eslint-rules/, test/stylelint-rules/ and util/test/
 npm run test:coverage  # with --experimental-test-coverage (Node 20+)
 npm run test:watch     # watch mode
-npm run check          # Combined lint (JS+CSS) + test + coverage check
+npm run check          # The gate: the build first, then lint (JS+CSS) + test + coverage + audits; no check before the build is done
 npm run reset-wallet   # Delete app-config/user-configurable/wallet.json and its save's copy + clear WALLET_PASSWORD from .env
 npm run clean          # Full reset to fresh-clone state: wallet, bot config, api keys, rebalance log,
                        # every scan cache in app-data/scan-cache/, logs, and build artifacts (rebuild before npm start)
@@ -140,7 +140,7 @@ npm run clear-blockchain-scan-cache  # Empty app-data/scan-cache/ (every blockch
 npm run nuke           # Delete node_modules + package-lock.json for a clean reinstall
 npm run wipe-settings  # Back up user settings to tmp/.settings-backup/ (fresh-install simulation)
 npm run restore-settings # Restore settings backed up by wipe-settings
-npm run api-doc        # Start Scalar API reference at http://localhost:5556 (API docs)
+npm run api-doc        # Build the Scalar API reference, then serve it at http://localhost:5556 (API docs)
 ```
 
 ---
@@ -164,7 +164,7 @@ of 150,000 characters, so the detail lives in those files.
 
 **[Settings, their checks and their files](docs/claude/CLAUDE-ARCHITECTURE-SETTINGS.md):** Atomic config write · App-managed config layout · Dashboard values are checked on the server, not in the browser · Every setting is checked before the app starts · Bot config persistence (v2)
 
-**[The dashboard](docs/claude/CLAUDE-ARCHITECTURE-DASHBOARD.md):** Dashboard defers to the bot on managed positions · CSS architecture · Date/time display · Dashboard modular JS · Shared state · Server → Dashboard data flow · History tables · Position switch consolidation · Stale figures after a switch · Wallet validation · FOUC prevention · Closed position viewing · User Manual · Sync indicator · Client-side URL routing · Price Services dialog
+**[The dashboard](docs/claude/CLAUDE-ARCHITECTURE-DASHBOARD.md):** Dashboard defers to the bot on managed positions · CSS architecture · Date/time display · Dashboard modular JS · The build's stamp in file names · A full build and a watch · Shared state · Server → Dashboard data flow · History tables · Position switch consolidation · Stale figures after a switch · Wallet validation · FOUC prevention · Closed position viewing · User Manual · Sync indicator · Client-side URL routing · Price Services dialog
 
 ---
 

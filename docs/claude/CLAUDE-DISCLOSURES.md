@@ -35,7 +35,7 @@ style problem. Treat every edit with that weight.
 | Artifact | Path | Role |
 | -------- | ---- | ---- |
 | Disclosure source | [`src/client/web/disclosure.html`](../../src/client/web/disclosure.html) | **Canonical content.** Standalone page served via GitHub Pages and the only file to edit for text changes. |
-| Generator | [`scripts/build-disclosure-content.js`](../../scripts/build-disclosure-content.js) | Extracts the `<!-- DISCLOSURE:CONTENT:START/END -->` region and emits `src/client/web/js/disclosure-content.js` during `npm run build`. |
+| Generator | [`scripts/build-disclosure-content.js`](../../scripts/build-disclosure-content.js) | Extracts the `<!-- DISCLOSURE:CONTENT:START/END -->` region and emits `src/client/web/js/disclosure-content.js` on every build of the front end. |
 | Generated in-app module | `src/client/web/js/disclosure-content.js` (gitignored) | Built artifact. `DISCLOSURE_HTML` / `DISCLOSURE_VERSION` consumed by the startup modal and Settings → Disclosure. Never edit by hand. |
 | Version stamp | `Disclosure version: YYYY-MM-DD` line inside the content markers | Parsed by the generator into `DISCLOSURE_VERSION`. Single source of truth for the date. |
 | Renderer | [`src/client/web/js/dashboard-helpers.js`](../../src/client/web/js/dashboard-helpers.js) — `_populateDisclosure()` / `initDisclaimer()` | Inserts `DISCLOSURE_HTML` into `#disclaimerBody`; logs the version each time it fills the modal: on load, and on each opening from Settings → Disclosure. |
@@ -43,7 +43,8 @@ style problem. Treat every edit with that weight.
 | Acknowledgment gate | `initDisclaimer()` → Accept / Decline buttons | No suppression mechanism — the modal appears on every launch. |
 
 To change the disclosure text, edit `src/client/web/disclosure.html` only and run
-`npm run build`. Do not edit `src/client/web/js/disclosure-content.js` — it is
+`npm run build`, which `npm run build-and-start` spares you while it runs: it
+builds as you save. Do not edit `src/client/web/js/disclosure-content.js` — it is
 overwritten on every build and is gitignored.
 
 An older working brief at `docs/disclosure/disclosure.txt` is temporary

@@ -23,8 +23,12 @@ Node's built-in `node:test` runner. No chain runs under the tests: each fakes et
 npm test                # node --test on test/, test/eslint-rules/, test/stylelint-rules/ and util/test/
 npm run test:coverage   # with --experimental-test-coverage (Node 20+)
 npm run test:watch      # watch mode
-npm run check           # Combined lint (JS+CSS) + test + coverage check (≥80%)
+npm run check           # The gate: the build, then lint (JS+CSS) + tests + coverage (≥80%)
 ```
+
+Each of them builds first (`npm run build`), so a test may read what the
+build writes. `test/helpers/built-web-client.js` finds the latest build's
+files in `src/client/web/dist/`.
 
 Every test run, `npm run check` and the npm `test` scripts alike, passes `--test-timeout=60000`. A test or hook still running after a minute fails, by name, and the rest of its file runs. The limit is per test, about six times the slowest today. It cannot end a test file that leaves a timer running, whose process never exits. In CI the check job's 20-minute cap does (`timeout-minutes` in `.github/workflows/ci.yml`); locally the gate waits until stopped.
 

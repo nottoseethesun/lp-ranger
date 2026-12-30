@@ -305,7 +305,7 @@ describe("the stylesheet that holds these rules", () => {
     for (const page of pages)
       assert.match(
         fs.readFileSync(path.join(WEB_DIR, page), "utf8"),
-        /<link rel="stylesheet" href="\/?css\/style\.css(\?v=\d+)?">/,
+        /<link rel="stylesheet" href="\/?css\/style\.css">/,
         page,
       );
   });

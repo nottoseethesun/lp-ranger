@@ -4,13 +4,14 @@ How to work (`feedback_*`); open only what you need. State, open items, new `pro
 
 ## Workflow, git, CI & testing
 - [always build](feedback_always_build.md) — Edited src/client/web/? `npm run build`
+- [what a watch builds](feedback_what_a_watch_builds.md) — `build-and-start` always watches: the whole front end, never the api doc, which every full build makes; no restart
 - [branching](feedback_branching.md) — Never push to main: branch + PR, one branch at a time
 - [check before push](feedback_check_before_push.md) — Full local check before every push; again if the pass is from an earlier day
 - [check both Node versions](feedback_check_both_node_versions.md) — The gate under Node 24 and 26, as CI runs
 - [ci protocol](feedback_ci_protocol.md) — "Full c.i." = all eight steps, the merge check and the PR merge included; a startup failure: close and reopen the PR
 - [full repo grep](feedback_full_repo_grep.md) — Renames and pattern audits grep the whole repo
+- [gate builds first](feedback_gate_builds_first.md) — No check runs before the build is done, in dev work and c.i.
 - [git workflow](feedback_git_workflow.md) — No push/merge/rebase/delete-branch/release without OK
-- [never revert cache-bust stamps](feedback_never_revert_cache_bust_stamps.md) — The `?v=` stamp is the invalidation; ship it
 - [never stash to compare](feedback_never_stash_to_compare.md) — Never `git stash`; read another ref with `git show`/`git diff`
 - [no separate checkout](feedback_no_separate_checkout.md) — No worktree or second copy unless asked
 - [never pattern-kill](feedback_never_pattern_kill.md) — pkill -f kills the caller; kill by port
@@ -70,6 +71,7 @@ How to work (`feedback_*`); open only what you need. State, open items, new `pro
 - [instrument before inferring](feedback_instrument_before_inferring.md) — Two wrong models = add logging, stop guessing
 - [check the log first](feedback_check_the_log_first.md) — Something broken? The log, then /health; both fine means the browser
 - [grep before writing](feedback_grep_before_writing.md) — Grep existing usage before coding to a shape or API
+- [look past one source](feedback_look_past_one_source.md) — The named guide is silent? Search the primary docs before saying there is none
 - [tests](feedback_always_test_a_regression.md) — User-visible contract first; prove each fails without its fix; the exact entry point
 - [checking work](feedback_verify_before_claiming.md) — Falsifying check first; trace to the screen and every writer; prove reverts
 - [check state before explaining design](feedback_check_state_before_explaining_design.md) — PROJECT-STATE, roadmap and docs before calling X deliberate or a bug
@@ -97,6 +99,7 @@ How to work (`feedback_*`); open only what you need. State, open items, new `pro
 - [numbers stay numbers](feedback_numbers_stay_numbers.md) — Convert only where they leave the process
 - [logging](feedback_logging.md) — Token symbols, NFT id + emoji, full context on every move
 - [caches](feedback_minimize_caching.md) — No new layers, but hours-long chain reads are kept; keys lead with the chain
+- [cache-bust in the filename](feedback_cache_bust_in_the_filename.md) — On disk too, never a query string; every file of ours but HTML, which is never cached; a change doesn't show: check the build first
 - [never hard-code a chain](feedback_never_hard_code_a_chain.md) — Chain facts live in chains.json, no fallbacks
 - [module self-announcement](feedback_module_self_announcement.md) — A module announces itself from its start, never its load
 - [price service order](feedback_price_service_order.md) — Every price lookup follows the operator's two rankings

@@ -2,9 +2,9 @@
  * @file scripts/check-build-artifacts.js
  * @description Fail-loud pre-start guard.  Verifies that the build
  *   artifacts which `npm run build` generates are present on disk
- *   before `node src/server.js` starts.  Without them, the dashboard
- *   would load a 404'd `bundle.js` and silently skip the disclaimer
- *   and setup-wallet modals — a trap with no error to show for it.
+ *   before `node src/server.js` starts.  Without them, the server
+ *   would have no dashboard to send, and answer a browser with a bare
+ *   404 that says nothing of the cause.
  *
  *   Wired into the `prestart` npm script so it runs automatically
  *   before `npm start` (no extra step required from the operator).
@@ -54,8 +54,10 @@ function _detectVersion() {
  *  is" so the error message points at the symptom each one causes. */
 const REQUIRED = [
   {
-    rel: "src/client/web/dist/bundle.js",
-    role: "dashboard JS bundle (built by esbuild from dashboard-init.js)",
+    /*- The build writes it last, once every file it asks for is there.
+     *  Those have a new name in each build (scripts/cache-bust.js). */
+    rel: "src/client/web/dist/index.html",
+    role: "the dashboard's page, written with every file it asks for",
   },
   {
     rel: "src/client/web/js/build-info.js",
