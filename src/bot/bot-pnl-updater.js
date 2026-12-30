@@ -24,6 +24,7 @@ const {
   ledgerPollFigures,
 } = require("./lp-position-accounting-ledger-figures");
 const { readWalletPoolCoins, walletCoinsUsd } = require("./wallet-pool-coins");
+const { readPoolShares } = require("./pool-share");
 const { PM_ABI } = require("./pm-abi");
 const { logCtx } = require("./logger");
 const { isAscanRunningOnThisPosition } = require("./scan-state");
@@ -58,7 +59,6 @@ function _resolveBalancedMultiplier(deps) {
   return _SHIPPED_BALANCED_MULTIPLIER;
 }
 
-const _ERC20_BAL_ABI = ["function balanceOf(address) view returns (uint256)"];
 const _MAX_UINT128 = 2n ** 128n - 1n;
 
 /** Convert a BigInt token amount to a float given its decimals. */
@@ -191,39 +191,6 @@ async function readUnclaimedFees(provider, ethersLib, tokenId, signer) {
     return { tokensOwed0: d.tokensOwed0, tokensOwed1: d.tokensOwed1 };
   } catch {
     return { tokensOwed0: 0n, tokensOwed1: 0n };
-  }
-}
-
-/** Compute per-token pool share percentages. */
-async function addPoolShare(
-  posStats,
-  amounts,
-  position,
-  poolState,
-  ethersLib,
-  provider,
-) {
-  try {
-    const [pool0, pool1] = await Promise.all([
-      new ethersLib.Contract(
-        position.token0,
-        _ERC20_BAL_ABI,
-        provider,
-      ).balanceOf(poolState.poolAddress),
-      new ethersLib.Contract(
-        position.token1,
-        _ERC20_BAL_ABI,
-        provider,
-      ).balanceOf(poolState.poolAddress),
-    ]);
-    const p0f = toFloat(pool0, poolState.decimals0),
-      p1f = toFloat(pool1, poolState.decimals1);
-    posStats.poolShare0Pct =
-      p0f > 0 ? Math.min(100, (amounts.amount0 / p0f) * 100) : 0;
-    posStats.poolShare1Pct =
-      p1f > 0 ? Math.min(100, (amounts.amount1 / p1f) * 100) : 0;
-  } catch {
-    /* non-critical */
   }
 }
 
@@ -585,9 +552,12 @@ async function updatePnlAndStats(deps, poolState, ethersLib) {
   const ratio = rangeMath.compositionRatio(poolState.price, lp, up);
   const pnlTracker = deps._pnlTracker;
   let pnlSnapshot = null;
+  // This poll's prices, the operator's saved ones applied.
+  let prices = null;
   if (pnlTracker) {
     try {
-      const { price0, price1 } = await _fetchWithOverrides(position, deps);
+      prices = await _fetchWithOverrides(position, deps);
+      const { price0, price1 } = prices;
       ensureLiveEpoch(pnlTracker, deps._botState, {
         currentValue: positionValueUsd(position, poolState, price0, price1),
         entryPrice: poolState.price,
@@ -700,19 +670,20 @@ async function updatePnlAndStats(deps, poolState, ethersLib) {
       poolState.decimals0,
       poolState.decimals1,
     );
-    const posStats = {
-      compositionRatio: ratio,
-      balance0: amounts.amount0.toFixed(6),
-      balance1: amounts.amount1.toFixed(6),
-    };
-    await addPoolShare(
-      posStats,
+    const poolShares = await readPoolShares({
       amounts,
+      prices,
       position,
       poolState,
       ethersLib,
       provider,
-    );
+    });
+    const posStats = {
+      compositionRatio: ratio,
+      balance0: amounts.amount0.toFixed(6),
+      balance1: amounts.amount1.toFixed(6),
+      ...poolShares,
+    };
     updateBotState({
       poolState: {
         price: poolState.price,
@@ -754,7 +725,6 @@ module.exports = {
   positionValueUsd,
   fetchTokenPrices,
   readUnclaimedFees,
-  addPoolShare,
   ledgerFigures,
   overridePnlWithRealValues,
   estimateGasCostUsd,

@@ -312,6 +312,7 @@ export function bindAllEvents() {
 
   /* ── Token price override ─────────────── */
   _click("editPricesLink", openPriceOverrideDialog);
+  _click("editPricesLinkPool", openPriceOverrideDialog);
   _click("editPricesLinkLt", openPriceOverrideDialog);
   _click("priceOverrideSave", savePriceOverrideDialog);
   _click("priceOverrideCancel", closePriceOverrideDialog);

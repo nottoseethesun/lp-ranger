@@ -290,6 +290,7 @@ describe("the page's markup", () => {
       "kpiPnl",
       "kpiValue",
       "pnlFees",
+      "curPoolSharePct",
       "curIL",
       "curDepositDisplay",
       "missionStatusBadge",

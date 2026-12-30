@@ -357,7 +357,7 @@
     <div class="modal-logo">
       <div class="modal-logo-icon">📊</div>
       <div><h2>IL Baseline Detected</h2></div>
-      <button type="button" class="9mm-pos-mgr-modal-close-btn" id="hodlBaselineClose">×</button>
+      <button type="button" class="modal-btn secondary 9mm-pos-mgr-modal-close-btn" id="hodlBaselineClose">✕ Close</button>
     </div>
     <div class="9mm-pos-mgr-confirm-body">
       <p class="9mm-pos-mgr-text-muted" id="hodlBaselineCtx"></p>
@@ -378,10 +378,10 @@
 
 <!-- Token price override dialog -->
 <div class="modal-overlay hidden" id="priceOverrideModal">
-  <div class="modal 9mm-pos-mgr-modal-sm">
+  <div class="modal 9mm-pos-mgr-modal-sm 9mm-pos-mgr-price-override-modal">
     <div class="modal-logo">
       <div><h2>Token Prices</h2></div>
-      <button type="button" class="9mm-pos-mgr-modal-close-btn" id="priceOverrideClose">&times;</button>
+      <button type="button" class="modal-btn secondary 9mm-pos-mgr-modal-close-btn" id="priceOverrideClose">✕ Close</button>
     </div>
     <div class="9mm-pos-mgr-confirm-body">
       <div id="priceOverrideCtx"></div>
@@ -398,7 +398,7 @@
     <label class="9mm-pos-mgr-toggle-row"><input type="checkbox" id="priceOverrideForce"><span class="9mm-pos-mgr-text-muted 9mm-pos-mgr-price-override-note">Make manual entry override any future valid automatic price updates</span></label>
     <p class="9mm-pos-mgr-text-muted 9mm-pos-mgr-price-override-note">An unmanaged position uses the price at once. A managed one uses it at its next check, at most <span data-figure="checkInterval"></span> later.</p>
     <div class="9mm-pos-mgr-btn-row">
-      <button type="button" class="modal-btn 9mm-pos-mgr-flex-fill" id="priceOverrideCancel">Cancel</button>
+      <button type="button" class="modal-btn secondary 9mm-pos-mgr-flex-fill" id="priceOverrideCancel">Cancel</button>
       <button type="button" class="modal-btn primary 9mm-pos-mgr-flex-fill" id="priceOverrideSave">Save</button>
     </div>
   </div>
@@ -409,7 +409,7 @@
     <div class="modal-logo">
       <div class="modal-logo-icon">0</div>
       <div><h2>No LP Positions Found</h2></div>
-      <button type="button" class="9mm-pos-mgr-modal-close-btn" id="noPositionsClose">&times;</button>
+      <button type="button" class="modal-btn secondary 9mm-pos-mgr-modal-close-btn" id="noPositionsClose">✕ Close</button>
     </div>
     <div class="9mm-pos-mgr-confirm-body">
       This wallet has no V3 liquidity positions.
@@ -854,12 +854,13 @@
     <div class="kpi-sub" id="kpiPnlPct" data-position-figure></div>
     <div class="kpi-sub" id="kpiPosDuration" data-position-figure></div>
     <div class="9mm-pos-mgr-pnl-breakdown" id="pnlBreakdown">
-      <div class="9mm-pos-mgr-pnl-row"><span>Current Value <span class="9mm-pos-mgr-edit-link" id="editPricesLink" title="Override token prices when auto-detection fails">Edit</span></span><span id="kpiValue" class="kpi-value neu" data-position-figure>—</span></div>
+      <div class="9mm-pos-mgr-pnl-row"><span>Current Value <span class="9mm-pos-mgr-edit-link" id="editPricesLink" title="Override token prices when auto-detection fails">Edit</span></span><span id="kpiValue" class="kpi-value neu 9mm-pos-mgr-dollar-figure" data-position-figure>—</span></div>
       <div class="9mm-pos-mgr-pnl-row"><span>Fees Earned <span class="9mm-pos-mgr-il-info-btn" data-param-help="curFees" title="Learn about Fees Earned">i</span></span><span id="pnlFees" class="kpi-value neu" data-position-figure>—</span></div>
       <div class="9mm-pos-mgr-pnl-row"><span>Fees Compounded <span class="9mm-pos-mgr-il-info-btn" data-param-help="curCompounded" title="Learn about Fees Compounded">i</span></span><span id="pnlCompounded" class="kpi-value neu" data-position-figure>—</span></div>
       <div class="9mm-pos-mgr-pnl-row"><span>Fees Left Over <span class="9mm-pos-mgr-il-info-btn" data-param-help="curFeesLeft" title="Learn about Fees Left Over">i</span></span><span id="pnlFeesLeft" class="kpi-value neu" data-position-figure>—</span></div>
       <div class="9mm-pos-mgr-pnl-row"><span>Gas</span><span id="pnlGas" class="kpi-value neu" data-position-figure>—</span></div>
       <div class="9mm-pos-mgr-pnl-row"><span>Price Gain/Loss</span><span id="pnlPrice" class="kpi-value neu" data-position-figure>—</span></div>
+      <div class="9mm-pos-mgr-pnl-row"><span>Percent of $usd Value of Entire Pool <span class="9mm-pos-mgr-edit-link" id="editPricesLinkPool" title="Override token prices when auto-detection fails">Edit</span> <span class="9mm-pos-mgr-il-info-btn" data-param-help="curPoolShare" title="Learn about Percent of $usd Value of Entire Pool">i</span></span><span id="curPoolSharePct" class="kpi-value neu 9mm-pos-mgr-dollar-figure" data-position-figure>—</span></div>
     </div>
     <hr class="9mm-pos-mgr-kpi-divider">
     <div class="kpi-label">Profit</div>
@@ -870,7 +871,7 @@
     <div class="kpi-value neu 9mm-pos-mgr-kpi-pct-row" id="curIL" data-position-figure><span class="9mm-pos-mgr-kpi-val-wrap">—<span class="9mm-pos-mgr-il-info-btn 9mm-pos-mgr-kpi-info" id="curILInfo" title="Click to show IL/G calculation details">i</span></span><span class="9mm-pos-mgr-kpi-pct" id="curILPct"></span></div>
     <div class="kpi-sub">LP Value excluding fees vs Holding Tokens (This Position)</div>
     <div class="realized-gains-row" id="curDepositRow">
-      <div class="9mm-pos-mgr-pnl-row"><span>Initial Deposit for This LP <span class="9mm-pos-mgr-info-wrap"><span class="9mm-pos-mgr-info-dot" id="curDepositPriceInfo">i</span><span class="9mm-pos-mgr-info-popover" id="curDepositPriceInfoText"></span></span></span><span id="curDepositDisplay" class="kpi-value neu" data-position-figure>—</span></div>
+      <div class="9mm-pos-mgr-pnl-row"><span>Initial Deposit for This LP <span class="9mm-pos-mgr-info-wrap"><span class="9mm-pos-mgr-info-dot" id="curDepositPriceInfo">i</span><span class="9mm-pos-mgr-info-popover" id="curDepositPriceInfoText"></span></span></span><span id="curDepositDisplay" class="kpi-value neu 9mm-pos-mgr-dollar-figure" data-position-figure>—</span></div>
       <span class="realized-gains-label" id="curDepositLabel" title="Click to set the deposit amount for this LP position">Edit Initial Deposit for This LP</span> <span class="9mm-pos-mgr-il-info-btn" data-param-help="curDepositInput" title="Learn about initial deposit">i</span>
       <div class="9mm-pos-mgr-realized-hint" id="curDepositNote">USD value of the coins put into this specific LP position: when you created it, and those its compounds took in from the wallet beyond their fees since.<br>No need to enter this manually unless the auto-detected figure is incorrect.</div>
       <div class="realized-gains-input-wrap" id="curDepositInputWrap">
@@ -943,7 +944,7 @@
       <div class="9mm-pos-mgr-pnl-row"><span>Price Change</span><span id="ltBdPriceChange" class="9mm-pos-mgr-pnl-value" data-position-figure>&mdash;</span></div>
       <div class="9mm-pos-mgr-pnl-row"><span>Wallet Residual (Pool) <span class="9mm-pos-mgr-il-info-btn" data-param-help="ltResidual" title="Learn about wallet residuals">i</span></span><span id="ltBdResidual" class="9mm-pos-mgr-pnl-value" data-position-figure>&mdash;</span></div>
     </div>
-    <div class="9mm-pos-mgr-pnl-breakdown"><div class="9mm-pos-mgr-pnl-row"><span>Current Value <span class="9mm-pos-mgr-edit-link" id="editPricesLinkLt" title="Override token prices when auto-detection fails">Edit</span></span><span id="ltCurrentValue" class="kpi-value neu" data-position-figure>&mdash;</span></div></div>
+    <div class="9mm-pos-mgr-pnl-breakdown"><div class="9mm-pos-mgr-pnl-row"><span>Current Value <span class="9mm-pos-mgr-edit-link" id="editPricesLinkLt" title="Override token prices when auto-detection fails">Edit</span></span><span id="ltCurrentValue" class="kpi-value neu 9mm-pos-mgr-dollar-figure" data-position-figure>&mdash;</span></div></div>
     <hr class="9mm-pos-mgr-kpi-divider">
     <div class="kpi-label">Profit</div>
     <div class="kpi-value neu 9mm-pos-mgr-kpi-pct-row" id="ltProfit" data-position-figure><span class="9mm-pos-mgr-kpi-val-wrap">—<span class="9mm-pos-mgr-il-info-btn 9mm-pos-mgr-kpi-info" data-param-help="ltProfit" title="Show Profit breakdown details">i</span></span></div>
@@ -951,7 +952,7 @@
     <hr class="9mm-pos-mgr-kpi-divider">
     <div class="kpi-label">Impermanent Loss/Gain</div><div class="kpi-value neu 9mm-pos-mgr-kpi-pct-row" id="netIL" data-position-figure><span class="9mm-pos-mgr-kpi-val-wrap">—<span class="9mm-pos-mgr-il-info-btn 9mm-pos-mgr-kpi-info" id="ltILInfo" title="Click to show IL/G calculation details">i</span></span><span class="9mm-pos-mgr-kpi-pct" id="netILPct"></span><span class="9mm-pos-mgr-kpi-pct" id="netILApr"></span></div><div class="kpi-sub">Lifetime LP Value excluding fees vs Holding Tokens</div>
     <div class="realized-gains-row" id="initialDepositRow">
-      <div class="9mm-pos-mgr-pnl-row"><span>Total Lifetime Deposit <span class="9mm-pos-mgr-info-wrap"><span class="9mm-pos-mgr-info-dot" id="ltDepositPriceInfo">i</span><span class="9mm-pos-mgr-info-popover" id="ltDepositPriceInfoText"></span></span></span><span id="lifetimeDepositDisplay" class="kpi-value neu" data-position-figure>—</span></div>
+      <div class="9mm-pos-mgr-pnl-row"><span>Total Lifetime Deposit <span class="9mm-pos-mgr-info-wrap"><span class="9mm-pos-mgr-info-dot" id="ltDepositPriceInfo">i</span><span class="9mm-pos-mgr-info-popover" id="ltDepositPriceInfoText"></span></span></span><span id="lifetimeDepositDisplay" class="kpi-value neu 9mm-pos-mgr-dollar-figure" data-position-figure>—</span></div>
       <span class="realized-gains-label" id="initialDepositLabel" data-position-figure title="Click to set your total lifetime deposit amount for lifetime P&amp;L">Edit Total Lifetime Deposit</span> <span class="9mm-pos-mgr-il-info-btn" data-param-help="initialDepositInput" title="Learn about lifetime deposit">i</span>
       <div class="9mm-pos-mgr-realized-hint" id="initialDepositNote">Total USD value of all deposits into this liquidity pool on this wallet (up to <span data-figure="historyLookback"></span> back).<br>No need to enter this manually unless the auto-detected figure is incorrect.</div>
       <div class="realized-gains-input-wrap" id="initialDepositInputWrap">

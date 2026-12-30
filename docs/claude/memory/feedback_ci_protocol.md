@@ -3,7 +3,7 @@ name: Always follow full CI protocol
 description: Never skip the local merge-to-main check before pushing a branch
 type: feedback
 originSessionId: 6410b15f-f74f-4f19-a2ae-51cdd70744eb
-modified: 2026-12-07T21:42:29.178Z
+modified: 2026-12-30T02:43:04.923Z
 ---
 Always follow ALL 8 steps of the CI protocol in `docs/claude/CLAUDE-CI.md` before pushing. Most critically: after checks pass on the feature branch, merge to main LOCALLY and run `npm run check` again to catch integration issues, then `git reset --hard origin/main` to undo the local merge before pushing the branch.
 
@@ -32,6 +32,26 @@ release itself stays the user's to cut ([[feedback_git_workflow]]).
 Asking at the start cost less than stopping at a green PR. That day
 `main` had not moved, so the merge was the branch's own tree and step 3
 needed no checkout: the branch's gate was the merge check (PR #240).
+
+## With the user's server up
+
+On 2026-12-29 (PR #254) the user asked for the c.i. while their
+`npm run build-and-start` server ran, and it stayed up to the end.
+Observed by me; the user did not comment. No step needed it down,
+because both gates had passed that afternoon on the same files, and
+`main` had not moved (`git merge-base --is-ancestor origin/main HEAD`),
+so the merge was the branch's own files.
+
+- That server watches the front end, so checking out an older `main`
+  would rebuild the user's dashboard from old files. For step 7, run
+  `git fetch origin main:main`, check that `git rev-parse` gives
+  `main^{tree}` and `HEAD^{tree}` the same id, then `git switch main`:
+  no file on disk is touched.
+- The commit hook's lint writes the version file again once HEAD has
+  moved, so a branch's second commit sets off one build in the watch. An
+  open tab still finds its files.
+- When a gate has to run, or `main` has moved, ask the user to stop the
+  server first.
 
 ## Step 8 is finished before an exit
 

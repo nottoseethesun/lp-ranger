@@ -28,7 +28,6 @@ import {
 } from "./dashboard-positions-store.js";
 import { matchesPosFilter } from "./positions-filter.js";
 import { paintManageUI } from "./dashboard-manage-ui.js";
-import { resetLastFetchedId } from "./dashboard-unmanaged.js";
 import { isPrivacyModeOn } from "./dashboard-privacy-subform.js";
 
 let posBrowserPage = 0;
@@ -200,14 +199,6 @@ export async function removeSelectedPos() {
       return;
     }
   }
-  /*- Reset the unmanaged-details dedup guard so a re-scan + re-select
-   *  of the same tokenId will actually fetch fresh data.  Without this,
-   *  fetchUnmanagedDetails short-circuits on the lastFetchedId-match
-   *  guard, /api/position/lifetime is never called, the server never
-   *  sets rebalanceScanComplete=true for the unmanaged view, and the
-   *  Sync badge stays stuck on "Syncing…" forever — which keeps the
-   *  Manage button disabled via _updateSyncBadge. */
-  resetLastFetchedId();
   posStore.remove(sel);
   updatePosStripUI();
   /*- Refresh the Manage button + badge so they don't keep displaying

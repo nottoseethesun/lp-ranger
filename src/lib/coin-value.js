@@ -204,9 +204,11 @@ function crystallizedIl(f, price0, price1) {
 /**
  * A coin pair's value as a percent of a dollar total.
  *
- * A compound's Activity Log entry stores the fee coins it collected, and
- * its Current figure is those coins at today's prices as a share of the
- * position's value today.
+ * Two of the dashboard's figures are this percent. A compound's Activity
+ * Log entry stores the fee coins it collected, and its Current figure is
+ * those coins at today's prices as a share of the position's value today.
+ * Percent of $usd Value of Entire Pool is the position's coins as a share
+ * of the value of every coin in its pool (src/bot/pool-share.js).
  *
  * @param {{amount0: number, amount1: number}} coins  The coins.
  * @param {number} price0  USD per whole token0.

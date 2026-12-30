@@ -15,8 +15,8 @@ const {
   positionValueUsd,
   fetchTokenPrices,
   readUnclaimedFees,
-  addPoolShare,
 } = require("./bot-pnl-updater");
+const { readPoolShares } = require("./pool-share");
 const { getPositionBaseline } = require("./hodl-baseline");
 const { applyPriceOverrides } = require("./price-overrides");
 const { ilFigures } = require("./bot-pnl-il");
@@ -238,8 +238,14 @@ async function _fetchPoolData(provider, ethersLib, body, privateKey, saved) {
     price1,
   );
   const total = amounts.amount0 * price0 + amounts.amount1 * price1;
-  const poolShare = {};
-  await addPoolShare(poolShare, amounts, position, ps, ethersLib, provider);
+  const poolShares = await readPoolShares({
+    amounts,
+    prices,
+    position,
+    poolState: ps,
+    ethersLib,
+    provider,
+  });
   return {
     position,
     ps,
@@ -251,8 +257,7 @@ async function _fetchPoolData(provider, ethersLib, body, privateKey, saved) {
     amounts,
     feesUsd,
     composition: total > 0 ? (amounts.amount0 * price0) / total : null,
-    poolShare0Pct: poolShare.poolShare0Pct,
-    poolShare1Pct: poolShare.poolShare1Pct,
+    poolShares,
   };
 }
 
@@ -336,8 +341,7 @@ async function computeQuickDetails(
     amounts,
     feesUsd,
     composition,
-    poolShare0Pct,
-    poolShare1Pct,
+    poolShares,
   } = await _fetchPoolData(provider, ethersLib, body, privateKey, saved);
   const resolved = await _resolveEntryValue(
     provider,
@@ -388,8 +392,8 @@ async function computeQuickDetails(
     amounts,
     feesUsd,
     composition,
-    poolShare0Pct,
-    poolShare1Pct,
+    // poolShare0Pct, poolShare1Pct and poolShareUsdPct (src/bot/pool-share.js).
+    ...poolShares,
     inRange: ps.tick >= body.tickLower && ps.tick < body.tickUpper,
     lowerPrice: rangeMath.tickToPrice(
       body.tickLower,

@@ -18,7 +18,12 @@ import {
   updateRangePctLabels,
 } from "./dashboard-data-range.js";
 import { checkHodlBaselineDialog } from "./dashboard-data-baseline.js";
-import { _setPctSpan, _setAprSpan, setKpiValue } from "./dashboard-data-kpi.js";
+import {
+  _setPctSpan,
+  _setAprSpan,
+  setKpiValue,
+  setPoolSharePct,
+} from "./dashboard-data-kpi.js";
 import { toMintTsSeconds } from "./dashboard-date-utils.js";
 import { setLastPrices } from "./dashboard-price-override.js";
 import { updateILDebugData } from "./dashboard-il-debug.js";
@@ -141,11 +146,12 @@ function _applyUnmanagedResiduals() {
 
 /** Apply current-panel KPIs from phase-1 data. */
 export function _applyCurrentKpis(d) {
-  setKpiValue("kpiValue", d.value);
-  const ltVal = g("ltCurrentValue");
-  if (ltVal) setKpiValue("ltCurrentValue", d.value);
+  // Neither a gain nor a loss, so white, as for a managed position.
+  setKpiValue("kpiValue", d.value, "neu");
+  setKpiValue("ltCurrentValue", d.value, "neu");
   setKpiValue("pnlFees", d.feesUsd);
   setKpiValue("pnlPrice", d.priceGainLoss);
+  setPoolSharePct(d.poolShareUsdPct);
   log.info(
     "%c[lp-ranger] [unmanaged] phase1 entryValue=%s baseline=%s",
     "color:#fa0",

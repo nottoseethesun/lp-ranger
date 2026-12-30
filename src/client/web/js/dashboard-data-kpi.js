@@ -127,6 +127,7 @@ const _CUR_KPI_IDS = [
   "pnlFeesLeft",
   "pnlGas",
   "pnlPrice",
+  "curPoolSharePct",
   "curProfit",
   "curIL",
 ];
@@ -151,6 +152,23 @@ export function setKpiValue(id, val, forceClass) {
   _setLeadingText(el, _fmtUsd(val));
   el.classList.remove("pos", "neg", "neu");
   el.classList.add("kpi-value", cls);
+}
+/**
+ * Draw the Current panel's Percent of $usd Value of Entire Pool: Current
+ * Value over the value of every coin in the pool, as the bot works it out
+ * (`readPoolShares`, src/bot/pool-share.js). A share too small for two
+ * decimals reads "< 0.01%", as Gas reads "< $0.01". It is neither a gain
+ * nor a loss, so it keeps the white it has in the page.
+ * @param {number|null|undefined} pct  In percent. Null while either token
+ *   has no price, undefined when the pool's coins could not be read: each
+ *   shows a dash.
+ */
+export function setPoolSharePct(pct) {
+  const el = g("curPoolSharePct");
+  if (!el) return;
+  if (_missing(pct)) el.textContent = "\u2014";
+  else if (pct > 0 && pct < 0.01) el.textContent = "<\u00A00.01%";
+  else el.textContent = pct.toFixed(2) + "%";
 }
 /**
  * Draw the Current panel's Net P&L card: the figure, its percent of the
@@ -238,7 +256,8 @@ export function _updatePosDuration(d) {
  * snapshot: Current Value, the fee rows, Gas, Price Gain/Loss, the IL/G,
  * the position's age and Profit, and keep the parts the Net P&L dialog
  * explains (`getCurBreakdown`). Fees Left Over that is not known leaves
- * Profit and Net P&L with no figure.
+ * Profit and Net P&L with no figure. Percent of $usd Value of Entire Pool
+ * comes from the same poll's `positionStats`.
  * @param {object} d  The status answer, with its `pnlSnapshot`.
  * @param {number} deposit  Initial Deposit for This LP.
  */
@@ -277,6 +296,7 @@ export function _applySnapshotKpis(d, deposit) {
   _renderPnlGas(curGas);
   const curPc = deposit > 0 ? cv - deposit : 0;
   setKpiValue("pnlPrice", curPc);
+  setPoolSharePct(d.positionStats?.poolShareUsdPct);
   Object.assign(_curBreakdown, {
     fees: curFees,
     compounded: curCompounded,

@@ -1572,6 +1572,52 @@ export function buildParamHelp(f) {
       ],
     },
 
+    // ── Share of the pool (Current panel) ──────────────────────────────────
+
+    curPoolShare: {
+      title: "Percent of $usd Value of Entire Pool",
+      subtitle: "How much of the whole liquidity pool this position is",
+      sections: [
+        {
+          heading: "What it is",
+          body:
+            "<strong>Current Value</strong> divided by the value of the " +
+            "entire liquidity pool, both in $usd. A position worth $1,000 " +
+            "in a pool worth $50,000 is 2.00% of the pool.<br><br>" +
+            "The value of the entire pool is the value of all the " +
+            "{{token0}} and all the {{token1}} the pool holds. That is the " +
+            "coins of every position in it, at every price range, and the " +
+            "fees not collected yet.",
+        },
+        {
+          heading: "It is not your part of the fees",
+          body:
+            "The pool pays the fee on a trade only to the positions whose " +
+            "range holds the price at that moment, by how much liquidity " +
+            "each has there. So a position&rsquo;s part of the fees can be " +
+            "larger or smaller than this percent, and a position out of " +
+            "range earns none.",
+        },
+        {
+          heading: "The token prices it uses",
+          body:
+            "It uses the same two token prices as Current Value. " +
+            "<strong>Edit</strong>, here or beside Current Value, opens the " +
+            "same dialog, where you can enter a price yourself. LP Ranger " +
+            "uses your price while the price feed has none for that token. " +
+            "Tick the dialog&rsquo;s box to use yours even when the feed " +
+            "has one.",
+        },
+        {
+          heading: "When it shows a dash",
+          body:
+            "It shows a dash while either token has no price, when the " +
+            "pool&rsquo;s coins could not be read from the blockchain, and " +
+            "for a closed position.",
+        },
+      ],
+    },
+
     // ── Profit ─────────────────────────────────────────────────────────────
 
     curProfit: {

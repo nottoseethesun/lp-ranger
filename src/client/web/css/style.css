@@ -12,6 +12,11 @@
   --muted:#8aa0b0;
   --card:#0f1924;
 
+  /* White text. No text is pure white, which glares on a dark panel: it
+     takes this, a little under it. Neutral, as American financial apps
+     show their figures, where --text leans blue. */
+  --white-text:whitesmoke;
+
   /* Chrysler Machine Grey — the "tool" chrome, used for maintenance
      UI the user runs to FIX something (e.g. the Re-scan Prices
      dialog). Deliberately distinct from --danger / --warn: nothing

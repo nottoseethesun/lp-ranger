@@ -7,7 +7,7 @@
 
 body {
   background: var(--bg);
-  color: var(--fg);
+  color: var(--text);
   font-family: Urbanist, sans-serif;
   font-size: 16px;
   line-height: 1.7;

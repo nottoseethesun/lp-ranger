@@ -61,7 +61,6 @@ before(() => {
         fetchTokenPrices: async () => ({ price0: 1, price1: 2 }),
         positionValueUsd: (_pos, _ps, p0, p1) => 10 * p0 + 10 * p1,
         readUnclaimedFees: async () => ({ tokensOwed0: 0n, tokensOwed1: 0n }),
-        addPoolShare: async () => {},
       };
     return _origRequire.apply(this, arguments);
   };
