@@ -76,6 +76,7 @@ How to work (`feedback_*`); open only what you need. State, open items, new `pro
 - [checking work](feedback_verify_before_claiming.md) — Falsifying check first; trace to the screen and every writer; prove reverts
 - [check state before explaining design](feedback_check_state_before_explaining_design.md) — PROJECT-STATE, roadmap and docs before calling X deliberate or a bug
 - [check history before changing a design](feedback_check_history_before_changing_a_design.md) — Read the commit a test pins; a user's design waits for their word
+- [American culture only](feedback_american_culture_only.md) — Cultural research for the app: American, measured from real products first, one recommendation
 - [browser pages go to web Claude](feedback_browser_pages_go_to_web_claude.md) — Paste a task into Claude in the browser, read its report from Drive
 
 ## Engineering, code, UI & docs rules
@@ -130,7 +131,7 @@ How to work (`feedback_*`); open only what you need. State, open items, new `pro
 - [trace semantic coherence](feedback_trace_semantic_coherence.md) — Trace a display convention end-to-end
 - [util/ tools](feedback_util_subdir_per_utility.md) — A directory with index.js; writes only `app-data/util/<tool>/`
 - [canonical info icon](feedback_canonical_info_icon.md) — Circle-i is `.9mm-pos-mgr-il-info-btn` + a literal "i"
-- [CSS rules](feedback_css_rules.md) — No inline styles, zoom or !important; layout values ship in the build
+- [CSS rules](feedback_css_rules.md) — No inline styles, zoom or !important; a color by its identifier, never a code; no pure-white text, and only pure white is "white"; layout values ship in the build
 - [help cursor on title](feedback_help_cursor_on_title.md) — An inert element with a title shows the help cursor
 - [inline-edit dialog button set](feedback_inline_edit_dialog_button_set.md) — Save / Return to Automatic X / Cancel, distinct styling
 - [no classList for state](feedback_no_classlist_for_state.md) — Never read the DOM to determine program state

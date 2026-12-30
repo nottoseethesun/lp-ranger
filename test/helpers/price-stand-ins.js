@@ -14,7 +14,8 @@
  *   minute. Here each answers at once from a fixed table: the chain's
  *   wrapped native coin and the dust unit at steady prices, and every
  *   other token unpriced (0), which is what the price services answer for
- *   the made-up tokens the fixtures use.
+ *   the made-up tokens the fixtures use. A test that needs one of those
+ *   priced gives it a price of its own (`priceToken`).
  *
  *   The modules that read a price take the lookup when they load, so a
  *   test file requires this before any of them: at its top, after any
@@ -50,4 +51,13 @@ require.cache[PRICE_MODULE].exports = {
   fetchDustUnitPriceUsd: async () => DUST_UNIT_USD,
 };
 
-module.exports = { NATIVE_USD, DUST_UNIT_USD };
+/**
+ * Have the price services know a token, for the rest of the test file.
+ * @param {string} token  The token's address.
+ * @param {number} usd    USD for one of it.
+ */
+function priceToken(token, usd) {
+  _prices.set(token.toLowerCase(), usd);
+}
+
+module.exports = { NATIVE_USD, DUST_UNIT_USD, priceToken };

@@ -137,8 +137,7 @@ function _exitClosedViewIfActive() {
  * coming on screen instead. They close while the old position is still
  * on screen, so what a dialog records as it closes is recorded for its
  * own. Choosing the same position again leaves them open, and keeps the
- * popover's figures, which an unmanaged position's details, not asked
- * for again, would not bring back.
+ * popover's figures, which are still that position's.
  * @param {number} idx  Position store index of the position coming on screen.
  */
 function _closeDialogsOfPositionLeaving(idx) {

@@ -40,6 +40,7 @@ const _ALL_KPIS = [
   "kpiValue",
   "pnlFees",
   "pnlPrice",
+  "curPoolSharePct",
   "kpiPnl",
   "curProfit",
   "curIL",
@@ -66,8 +67,14 @@ function _detailBody(pos) {
   };
 }
 
-let _lastFetchedId = null,
-  _fetchGen = 0;
+/*-
+ *  The tokenId whose details request is out, and null while none is, so
+ *  another request for the same position waits for its answer. It is not
+ *  kept once the answer is in: a switch clears the figures on screen, so
+ *  a position put back on screen has to be asked about again.
+ */
+let _lastFetchedId = null;
+let _fetchGen = 0;
 
 /*- Position recorded when fetchUnmanagedDetails was called before the
  *  wallet was unlocked.  flushPendingUnmanagedFetch() drains it on
@@ -77,7 +84,11 @@ let _lastFetchedId = null,
  *  for it ends the hold (fetchUnmanagedDetails). */
 let _pendingPos = null;
 
-/** Reset the dedup guard so the next fetchUnmanagedDetails call will re-fetch. */
+/**
+ * Let the next fetchUnmanagedDetails call send its request even while one
+ * for the same position is out, since that one may have been sent before
+ * what the caller has just changed, such as a saved token price.
+ */
 export function resetLastFetchedId() {
   _lastFetchedId = null;
 }
@@ -171,9 +182,6 @@ export function flushPendingUnmanagedFetch() {
     );
     return;
   }
-  /*- Reset the dedup guard so a same-tokenId fetch from earlier (e.g. a
-   *  stale completed request) doesn't entry-skip this one. */
-  _lastFetchedId = null;
   log.info(
     "%c[lp-ranger] [unmanaged] FLUSH-PENDING #%s",
     "color:#0f0;background:#031;padding:1px 4px;border-radius:2px",
@@ -185,6 +193,10 @@ export function flushPendingUnmanagedFetch() {
 /**
  * Run phase-1 (fast) detail fetch.  If the server reveals the position was
  * fully drained, updates posStore and switches to the closed-pos history view.
+ *
+ * However it ends, the position can be asked about again from then on: by
+ * the next status answer while its figures are stale (dashboard-data.js),
+ * or when it is put back on screen.
  * @param {object} pos   posStore entry.
  * @param {object} body  Request body (mutated: feesUsd added on success).
  * @returns {Promise<boolean|null>}  True if switched to closed-pos view;
@@ -216,7 +228,6 @@ async function _phase1(pos, body) {
         a?.tokenId,
         Date.now() - _t0,
       );
-      _freeGuard(pos);
       return false;
     }
     if (!d.ok) {
@@ -267,29 +278,16 @@ async function _phase1(pos, body) {
       e.message,
       Date.now() - _t0,
     );
+    if (!answered) return null;
     /*-
-     *  With no answer the position can be asked about again. An answer
-     *  that failed to show still counts as one, so a fault in the page
-     *  does not ask the server again on every poll.
+     *  An answer that failed to show still counts as one, so a fault in
+     *  the page does not ask the server again on every poll.
      */
-    if (!answered) {
-      _freeGuard(pos);
-      return null;
-    }
     markPositionDataFresh(pos);
+  } finally {
+    if (_lastFetchedId === String(pos.tokenId)) _lastFetchedId = null;
   }
   return false;
-}
-
-/**
- * Free the dedup guard after a request whose answer was not shown, none
- * having come or the position having left the screen first, so the
- * position can be asked about again: by the next status answer while its
- * figures are stale (dashboard-data.js), or when it is put back on screen.
- * @param {object} pos  The position the request was about.
- */
-function _freeGuard(pos) {
-  if (_lastFetchedId === String(pos?.tokenId)) _lastFetchedId = null;
 }
 
 /** Trigger an immediate poll so the badge updates from server state.
@@ -343,9 +341,9 @@ function _entryGuardReason(pos) {
 
 /**
  * Ask for an unmanaged position's details when they are owed: no request
- * about it is out or answered, and the wallet is unlocked. The status
- * poll calls this on each answer while the position's figures are stale,
- * so it checks quietly, rather than log a skip every poll.
+ * about it is out, and the wallet is unlocked. The status poll calls this
+ * on each answer while the position's figures are stale, so it checks
+ * quietly, rather than log a skip every poll.
  * @param {object} pos  posStore entry.
  */
 export function askDetailsIfOwed(pos) {

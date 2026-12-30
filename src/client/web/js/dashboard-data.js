@@ -457,10 +457,9 @@ const _LO = "color:#0f0;background:#012;padding:1px 4px;border-radius:2px";
  * sent: a closed position's history, an unmanaged one's details. The
  * details are never sent at a switch when the managed list kept from a
  * previous visit says the position is managed and this answer says it is
- * not. Neither is asked while one about the same position is out or has
- * been answered, nor the details while the wallet is locked. An open
- * managed position's answer is this status answer itself, marked fresh
- * once its figures are painted.
+ * not. Neither is asked while one about the same position is out, nor the
+ * details while the wallet is locked. An open managed position's answer
+ * is this status answer itself, marked fresh once its figures are painted.
  */
 function _askOwedAnswer() {
   const a = posStore.getActive();

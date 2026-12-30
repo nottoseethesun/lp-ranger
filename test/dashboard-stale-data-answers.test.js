@@ -10,7 +10,10 @@
  *   history request (src/client/web/js/dashboard-stale-data.js). An answer counts
  *   only for the position it was about, an error answer counts, and with
  *   no answer the figures stay stale while each status answer asks again.
- *   A switch also empties the Bot Settings boxes holding the position's
+ *   A switch clears the figures, so an unmanaged position is asked about
+ *   each time it is put on screen, however often it was answered before:
+ *   otherwise its figures would stay dashes and the page locked. A
+ *   switch also empties the Bot Settings boxes holding the position's
  *   settings, which the new position's answer fills.
  *
  *   Driven through the page's own switch (`activateByTokenId`) and poll
@@ -20,7 +23,7 @@
 
 require("global-jsdom/register");
 
-const { describe, it, before, beforeEach } = require("node:test");
+const { describe, it, before, beforeEach, after } = require("node:test");
 const assert = require("node:assert/strict");
 const { learnActiveChain } = require("./helpers/active-chain");
 const { learnUiSettings } = require("./helpers/ui-settings");
@@ -52,10 +55,11 @@ const CLOSED = entry("301", "0");
 
 /*-
  *  The scripted server. `details` and `history` answer as each test sets
- *  them, and every request is counted, so a test can tell what was asked.
+ *  them, a Stop Managing takes its position out of `managed`, and every
+ *  request is counted, so a test can tell what was asked.
  */
 const server = {
-  managed: new Set(["101", "102"]),
+  managed: null,
   minIntervalMin: 7,
   details: null,
   history: null,
@@ -106,7 +110,7 @@ function statusAnswer() {
   };
 }
 
-let store, stale, positions, poll, data, wallet;
+let store, stale, positions, browser, manage, poll, data, wallet;
 
 before(async () => {
   /*-
@@ -116,10 +120,24 @@ before(async () => {
    *  process of its own, which no other file shares. Two cases below
    *  hold or refuse answers for a while, each putting this back.
    */
-  globalThis.fetch = async (url) => {
+  globalThis.fetch = async (url, request) => {
     server.asked.push(url);
     if (url === "/api/status") return answer(statusAnswer());
+    if (url === "/api/position/manage" && request.method === "DELETE") {
+      const { key } = JSON.parse(request.body);
+      server.managed.delete(key.split("-").pop());
+      return answer({ ok: true, positionKey: key });
+    }
     if (url === "/api/position/details") return server.details();
+    if (url === "/api/position/lifetime") {
+      /*-
+       *  A moment later, as a real server answers. With every answer
+       *  given at once, a page asking in a loop would let no timer run,
+       *  and a case that should fail would hang.
+       */
+      await new Promise((r) => setTimeout(r, 0));
+      return answer({ ok: false });
+    }
     if (/^\/api\/position\/\d+\/history$/.test(url)) return server.history();
     if (url === "/api/wallet/status")
       return answer({ loaded: true, locked: false, address: WALLET });
@@ -138,12 +156,16 @@ before(async () => {
   data = await import("../src/client/web/js/dashboard-data.js");
   poll = await import("../src/client/web/js/dashboard-data-poll.js");
   positions = await import("../src/client/web/js/dashboard-positions.js");
+  browser = await import("../src/client/web/js/dashboard-positions-browser.js");
+  manage = await import("../src/client/web/js/dashboard-events-manage.js");
+  const kpi = await import("../src/client/web/js/dashboard-data-kpi.js");
   const unmanaged = await import("../src/client/web/js/dashboard-unmanaged.js");
   const closed = await import("../src/client/web/js/dashboard-closed-pos.js");
   ({ wallet } = await import("../src/client/web/js/dashboard-wallet.js"));
   const walletModule = await import("../src/client/web/js/dashboard-wallet.js");
   await walletModule.checkWalletLocked();
   wallet.address = WALLET;
+  // As dashboard-init.js joins them.
   positions.injectPositionDeps({
     fetchUnmanagedDetails: unmanaged.fetchUnmanagedDetails,
     enterClosedPosView: closed.enterClosedPosView,
@@ -151,15 +173,27 @@ before(async () => {
     isViewingClosedPos: closed.isViewingClosedPos,
     resetHistoryFlag: data.resetHistoryFlag,
     pollNow: poll.pollNow,
+    resetCurrentKpis: kpi._resetCurrentKpis,
   });
+  manage.injectPosStoreForEvents(store.posStore);
   for (const p of [MANAGED, MANAGED_TOO, UNMANAGED, UNMANAGED_TOO, CLOSED])
     store.posStore.add(p);
 });
 
 beforeEach(() => {
+  server.managed = new Set([MANAGED.tokenId, MANAGED_TOO.tokenId]);
   server.details = async () => answer(DETAILS);
   server.history = async () => answer({ exitValueUsd: 10, entryValueUsd: 9 });
   server.asked.length = 0;
+});
+
+after(() => {
+  /*-
+   *  TEST-ONLY global swap: no request is answered any more, so a page
+   *  that a failed case left asking in a loop stops, and the file ends
+   *  rather than hang the suite. It stays: the process ends with the file.
+   */
+  globalThis.fetch = () => new Promise(() => {});
 });
 
 /** Let every request under way be answered and shown. */
@@ -180,6 +214,9 @@ async function polled() {
 }
 
 const asked = (url) => server.asked.filter((u) => u === url).length;
+
+/** The Current panel's Current Value: "$usd 2.00" once DETAILS is in. */
+const shownValue = () => document.getElementById("kpiValue").textContent;
 
 /**
  * Hold every status answer back, as a slow server would, until the
@@ -283,6 +320,25 @@ describe("an open unmanaged position", () => {
     await settled();
   });
 
+  it("is not asked about twice when another's late details land first", async () => {
+    const held = [];
+    server.details = () =>
+      new Promise((resolve) => {
+        held.push(() => resolve(answer(DETAILS)));
+      });
+    await switchTo(UNMANAGED);
+    await switchTo(UNMANAGED_TOO);
+    // UNMANAGED's details land, and UNMANAGED_TOO's are still out.
+    held[0]();
+    await settled();
+    await polled();
+    assert.equal(asked("/api/position/details"), 2, "one for each position");
+    assert.equal(stale.isPositionDataStale(), true);
+    held[1]();
+    await settled();
+    assert.equal(stale.isPositionDataStale(), false);
+  });
+
   it("is asked about when a managed list kept from before was wrong", async () => {
     // The browser thinks the position is managed; the server does not.
     store.setPositionManaged(UNMANAGED.tokenId, true);
@@ -328,6 +384,80 @@ describe("a position put back on screen", () => {
     server.details = async () => answer(DETAILS);
     await switchTo(UNMANAGED);
     assert.equal(stale.isPositionDataStale(), false);
+  });
+
+  it("shows its figures again, though its details were answered before", async () => {
+    await switchTo(UNMANAGED);
+    assert.equal(shownValue(), "$usd 2.00");
+    await switchTo(MANAGED);
+    await switchTo(UNMANAGED);
+    assert.equal(stale.isPositionDataStale(), false);
+    assert.equal(shownValue(), "$usd 2.00");
+    assert.equal(asked("/api/position/details"), 2, "asked once each time");
+  });
+
+  it("shows its figures after a Stop Managing, another position, and back", async () => {
+    await switchTo(MANAGED_TOO);
+    await manage._toggleManagePosition();
+    await settled();
+    assert.equal(shownValue(), "$usd 2.00", "stopped, still on screen");
+    await switchTo(MANAGED);
+    await switchTo(MANAGED_TOO);
+    assert.equal(stale.isPositionDataStale(), false);
+    assert.equal(shownValue(), "$usd 2.00");
+  });
+
+  it("shows its figures when it is picked while already on screen", async () => {
+    await switchTo(UNMANAGED);
+    await switchTo(UNMANAGED);
+    assert.equal(shownValue(), "$usd 2.00");
+  });
+
+  it("shows its figures when it was removed and then found again", async () => {
+    await switchTo(UNMANAGED_TOO);
+    browser.posRowSelect(
+      store.posStore.entries.findIndex(
+        (p) => p.tokenId === UNMANAGED_TOO.tokenId,
+      ),
+    );
+    await browser.removeSelectedPos();
+    store.posStore.add(UNMANAGED_TOO);
+    await switchTo(UNMANAGED_TOO);
+    assert.equal(stale.isPositionDataStale(), false);
+    assert.equal(shownValue(), "$usd 2.00");
+  });
+
+  it("waits for its request still out, rather than send another", async () => {
+    let release;
+    server.details = () =>
+      new Promise((resolve) => {
+        release = () => resolve(answer(DETAILS));
+      });
+    await switchTo(UNMANAGED);
+    await switchTo(MANAGED);
+    await switchTo(UNMANAGED);
+    await polled();
+    assert.equal(asked("/api/position/details"), 1);
+    assert.equal(stale.isPositionDataStale(), true);
+    release();
+    await settled();
+    assert.equal(stale.isPositionDataStale(), false);
+    assert.equal(shownValue(), "$usd 2.00");
+  });
+
+  it("is asked about once each time, whatever the server answers", async () => {
+    // Its figures, an error, and an answer the page cannot show.
+    for (const body of [DETAILS, { ok: false, error: "rpc down" }, null]) {
+      const what = JSON.stringify(body);
+      await switchTo(MANAGED);
+      server.details = async () => answer(body);
+      server.asked.length = 0;
+      await switchTo(UNMANAGED);
+      await polled();
+      await polled();
+      assert.equal(asked("/api/position/details"), 1, what);
+      assert.equal(stale.isPositionDataStale(), false, what);
+    }
   });
 
   it("is stale after the dashboard drops its answers, as a change of wallet does", async () => {

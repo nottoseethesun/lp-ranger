@@ -27,7 +27,6 @@ describe("_closePnlEpoch", () => {
           actualGasCostUsd: async () => _mockGasCost,
           pastGasCostUsd: async () => _mockGasCost,
           positionValueUsd: () => 0,
-          addPoolShare: async () => {},
         };
       }
       return _origRequire.apply(this, arguments);

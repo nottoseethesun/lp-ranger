@@ -41,7 +41,6 @@ describe("reconstructEpochs full flow", () => {
             tokensOwed0: 0n,
             tokensOwed1: 0n,
           }),
-          addPoolShare: async () => {},
         };
       }
       return _origRequire.apply(this, arguments);
@@ -251,7 +250,6 @@ describe("reconstructEpochs full flow", () => {
             tokensOwed0: 0n,
             tokensOwed1: 0n,
           }),
-          addPoolShare: async () => {},
         };
       }
       return _origRequire.apply(this, arguments);

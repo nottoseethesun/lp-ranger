@@ -10,7 +10,7 @@
  *   answer brings none, such as an unmanaged one with no baseline, opens
  *   no popover rather than the previous position's figures under its own
  *   token names. Choosing the position already on screen keeps them,
- *   since an unmanaged position's details are not asked for again.
+ *   since they are still that position's.
  *
  *   Driven through the page's own switch (`activateByTokenId`) on its
  *   markup from src/client/web/index.html, with the server's answers scripted.

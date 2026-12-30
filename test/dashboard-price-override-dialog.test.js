@@ -11,12 +11,18 @@
  *   under the position's fully-qualified key), so the dialog shows it in
  *   any browser and after Clear Local Storage. Driven on the page's own
  *   markup from src/client/web/index.html, with the status answer scripted.
+ *
+ *   Its text starts close under its title, so that Cancel and Save are in
+ *   view when it opens. jsdom lays nothing out, so that is read from the
+ *   dialog's class and the class's rules in the stylesheet.
  */
 
 require("global-jsdom/register");
 
 const { describe, it, before } = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("fs");
+const path = require("path");
 const { learnActiveChain } = require("./helpers/active-chain");
 const { learnUiSettings } = require("./helpers/ui-settings");
 const { indexHtmlDocument } = require("./helpers/index-html");
@@ -35,6 +41,18 @@ const A = {
 };
 const B = { ...A, tokenId: "202" };
 const keyOf = (p) => `pulsechain-${WALLET}-${PM}-${p.tokenId}`;
+
+const STYLESHEET = path.join(
+  __dirname,
+  "../src/client/web/css/9mm-pos-mgr.css",
+);
+
+/** The stylesheet's rule for a part of the dialog, or undefined for none. */
+function ruleFor(part) {
+  const css = fs.readFileSync(STYLESHEET, "utf8");
+  const start = `\n.\\39 mm-pos-mgr-price-override-modal ${part} {`;
+  return css.split(start)[1]?.split("}")[0].trim();
+}
 
 /** The status answer: only A has an override saved. */
 const STATUS = {
@@ -116,5 +134,12 @@ describe("the Price Override dialog", () => {
     override.openPriceOverrideDialog();
     assert.equal(input0(), "");
     assert.equal(forced(), false);
+  });
+
+  it("starts its text close under its title", () => {
+    const box = document.querySelector("#priceOverrideModal > .modal");
+    assert.ok(box.classList.contains("9mm-pos-mgr-price-override-modal"));
+    assert.equal(ruleFor(".modal-logo"), "margin-bottom: 0;");
+    assert.equal(ruleFor(".\\39 mm-pos-mgr-confirm-body"), "padding-top: 0;");
   });
 });

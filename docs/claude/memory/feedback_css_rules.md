@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: feedback
   originSessionId: d369b37d-2a0a-4f23-a78a-ed163018a4c8
-  modified: 2026-10-18T03:15:19.221Z
+  modified: 2026-12-30T06:13:53.363Z
 ---
 
 # CSS rules
@@ -55,6 +55,38 @@ Whenever a hex code (`#D4AF37`) or RGB triple (`212;175;55`) appears in code, in
 - The user established this rule on 2026-04-28 specifically for `console.log` color codes; they explicitly said NOT to retrofit non-console-log color codes at that time.
 - For new color additions: name first (or alongside) the hex/RGB. When updating an existing color, also add the name comment if missing.
 - Use the standard/canonical color name (HTML/CSS named color, Pantone/common name) — capitalize the words ("Metallic Gold," not "metallic gold").
+
+## never hard-code a color code (2026-12-29)
+
+A color is given by a proper CSS identifier, never by a code
+(`#e0eaf4`, `rgb(…)`) where it is used: a custom property of `:root` in
+`style.css`, named for its job, whose value is the color's own CSS name
+when it has one.
+
+**Why:** the user, 2026-12-29, of the white for the dollar figures:
+"Remember, never hard-code color codes; always use a proper css
+identifier instead."
+
+**How to apply:** `--white-text:whitesmoke;` in `:root`, and
+`color: var(--white-text);` in the rule. Some 300 older lines of the
+stylesheets still hold codes, and a few scripts set a color by one: they
+are converted only when the user asks.
+
+## white text is `whitesmoke`, never pure white (2026-12-30)
+
+Text that would be pure white (`#fff`, `#ffffff`, `white`) takes
+`--white-text`, held by test/css-white-text.test.js. A gray-white or a
+blue-white is not a white: the tool dialogs' `--tool-grey-text` and the
+app's main `--text` keep their own shades.
+
+**Why:** the user, 2026-12-30: "change all the white-colored text in the
+whole app to that `whitesmoke` shade of white that you found". I had
+begun on the near-whites too, and they narrowed it twice: "grey-white
+color stays; it is not a white", then "Only change ones that are pure
+white `#ffffff`".
+
+**How to apply:** a color the user names is that color, not the shades
+near it. Count the near ones, leave them, and say so.
 
 ## CSS values ship with the build (2026-10-17)
 

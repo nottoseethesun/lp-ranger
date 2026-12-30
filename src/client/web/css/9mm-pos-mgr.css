@@ -408,11 +408,11 @@ span[title]:not([title=""]):hover {
 
 .\39 mm-pos-mgr-privacy-group:hover {
   background: rgb(255 255 255 / 8%);
-  color: #fff;
+  color: var(--white-text);
 }
 
 .\39 mm-pos-mgr-privacy-group:hover .\39 mm-pos-mgr-settings-item {
-  color: #fff;
+  color: var(--white-text);
 }
 
 .\39 mm-pos-mgr-privacy-group .\39 mm-pos-mgr-settings-item:hover {
@@ -1401,6 +1401,14 @@ span[title]:not([title=""]):hover {
   color: var(--text);
 }
 
+/* A dollar amount that is neither a gain nor a loss, such as Current
+   Value: always white. The rule is as strong as .kpi-value.pos, .neg and
+   .neu in style.css, and wins over them because this file loads after
+   it. */
+.kpi-value.\39 mm-pos-mgr-dollar-figure {
+  color: var(--white-text);
+}
+
 .\39 mm-pos-mgr-edit-link {
   cursor: pointer;
   color: var(--accent);
@@ -1412,6 +1420,17 @@ span[title]:not([title=""]):hover {
 .\39 mm-pos-mgr-edit-link:hover {
   opacity: 1;
   text-decoration: underline;
+}
+
+/* Token Prices: the text starts close under the title, with only its first
+   line's own margin between, so that Cancel and Save are in view when the
+   dialog opens. */
+.\39 mm-pos-mgr-price-override-modal .modal-logo {
+  margin-bottom: 0;
+}
+
+.\39 mm-pos-mgr-price-override-modal .\39 mm-pos-mgr-confirm-body {
+  padding-top: 0;
 }
 
 .\39 mm-pos-mgr-price-override-row {
@@ -2712,7 +2731,7 @@ span[title]:not([title=""]):hover {
 
 .\39 mm-pos-mgr-settings-item:hover {
   background: rgb(255 255 255 / 8%);
-  color: #fff;
+  color: var(--white-text);
 }
 
 /* ── Closed-Position History Banner ────────────────────────────────────── */
@@ -3717,7 +3736,7 @@ span[title]:not([title=""]):hover {
   0%,
   100% {
     background: #ff6a00;
-    color: #fff;
+    color: var(--white-text);
     border-color: #ff6a00;
   }
 
