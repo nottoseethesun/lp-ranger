@@ -103,9 +103,10 @@ function userConfigurableRoutes(jsonResponse) {
      *  a dashboard that assumed "pulsechain" would file a testnet
      *  position's settings under a mainnet key. The display name,
      *  homepage and logo make the header's chain link, and the token
-     *  list's url is where the dashboard reads token logos and symbols
-     *  ("" for a chain with none). `src/lib/config.js` refuses to start
-     *  without any of them, so none needs a fallback here.
+     *  lists' urls, in the chain's order of preference, are where the
+     *  dashboard reads token logos and symbols (none for a chain with no
+     *  list). `src/lib/config.js` refuses to start without any of them,
+     *  so none needs a fallback here.
      */
     "GET /api/chain": (_req, res) =>
       jsonResponse(res, 200, {
@@ -113,7 +114,7 @@ function userConfigurableRoutes(jsonResponse) {
         displayName: config.CHAIN.displayName,
         homepage: config.CHAIN.homepage,
         logo: config.CHAIN.logo,
-        tokenListUrl: config.TOKEN_LIST_URL,
+        tokenListUrls: config.TOKEN_LIST_URLS,
       }),
   };
 }

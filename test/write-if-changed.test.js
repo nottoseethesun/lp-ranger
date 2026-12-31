@@ -10,9 +10,13 @@
  *   as `npm run build:watch` beside `npm run build-and-start`, would keep
  *   each other building without end.
  *
- *   The scripts each build runs are driven on the real files, which the
- *   gate's build has just made, with writing switched off: a file must not
- *   be written, and is not, whatever the script does.
+ *   The two scripts that read only files that ship are driven on the real
+ *   files, which the gate's build has just made, with writing switched
+ *   off: a file must not be written, and is not, whatever the script does.
+ *   The third, `build-ui-tokens.js`, reads the layout settings, of which
+ *   an operator may keep a copy of their own, and the gate builds before
+ *   it sets that copy aside for the tests. So that script is driven on a
+ *   file of the test's own, which it first brings up to date.
  */
 
 const { describe, it } = require("node:test");
@@ -20,6 +24,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const { writeIfChanged } = require("../scripts/_write-if-changed");
+const { _setSinkForTests } = require("../src/lib/log");
 const { makeTestTempFolder } = require("../src/lib/test-temp-folders");
 
 /** Long ago, so a write shows in the time a file was last changed. */
@@ -44,17 +49,53 @@ describe("writeIfChanged", () => {
 });
 
 describe("a script that makes a front-end file from another", () => {
+  /**
+   * The files `fn` writes, by name, with nothing written.
+   *
+   * TEST-ONLY global swap: the scripts write through `fs.writeFileSync`
+   * and take no stand-in for it, so the swap records each file one would
+   * write. Put back pristine in the `finally`, once `fn` has run.
+   */
+  function writtenBy(t, fn) {
+    const write = t.mock.method(fs, "writeFileSync", () => {});
+    try {
+      fn();
+      return write.mock.calls.map((call) => call.arguments[0]);
+    } finally {
+      write.mock.restore();
+    }
+  }
+
   for (const [script, run] of [
     ["build-manual-content.js", (loaded) => loaded.build()],
     ["build-disclosure-content.js", () => "loading it runs it"],
-    ["build-ui-tokens.js", (loaded) => loaded.main()],
   ])
     it(`${script} writes nothing when its file is up to date`, (t) => {
-      const write = t.mock.method(fs, "writeFileSync", () => {});
-      run(require(path.join("..", "scripts", script)));
+      const written = writtenBy(t, () =>
+        run(require(path.join("..", "scripts", script))),
+      );
+      assert.deepEqual(written, []);
+    });
+
+  it("build-ui-tokens.js writes nothing when its file is up to date", (t) => {
+    const { main } = require("../scripts/build-ui-tokens");
+    const file = path.join(
+      makeTestTempFolder("write-if-changed"),
+      "ui-tokens.css",
+    );
+    const said = [];
+    const restoreLog = _setSinkForTests({ log: (...line) => said.push(line) });
+    try {
+      main(file);
+      assert.match(fs.readFileSync(file, "utf8"), /--dialog-max-h: \d+px;/);
+      assert.equal(said.length, 1, "the first run says it wrote the file");
       assert.deepEqual(
-        write.mock.calls.map((call) => call.arguments[0]),
+        writtenBy(t, () => main(file)),
         [],
       );
-    });
+      assert.equal(said.length, 1, "and the second says nothing");
+    } finally {
+      restoreLog();
+    }
+  });
 });

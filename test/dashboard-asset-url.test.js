@@ -63,6 +63,12 @@ describe("a file a script asks for is asked for by its stamped name", () => {
 
   it("each sound", (t) => {
     const played = [];
+    /*-
+     *  TEST-ONLY global swap: the dashboard plays a sound through a media
+     *  element's own `play`, with no stand-in to hand it, and jsdom plays
+     *  nothing. The swap records the file each sound asks for. The test
+     *  runner puts the original back when this test ends.
+     */
     t.mock.method(window.HTMLMediaElement.prototype, "play", function play() {
       played.push(this.src);
       return Promise.resolve();

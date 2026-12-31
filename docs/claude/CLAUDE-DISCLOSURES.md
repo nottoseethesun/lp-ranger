@@ -66,8 +66,8 @@ when a change falsifies a disclosed fact. Specifically:
 - **New data leaves the machine.** A new analytics hit, telemetry
   endpoint, or third-party API call that transmits trade data,
   wallet addresses, or position state is a disclosure edit. The
-  disclosure names the aggregator, the rpc endpoints, and the token list
-  and its logo images; it does not name the price services the bot asks
+  disclosure names the aggregator, the rpc endpoints, and the token lists
+  and their logo images; it does not name the price services the bot asks
   (DexTools, Moralis, CoinGecko and its GeckoTerminal, DexScreener,
   DefiLlama) or the Telegram api that carries the operator's alerts. Any
   further outbound call is a disclosure edit.
@@ -102,7 +102,7 @@ editing the text in a way that no longer matches the code.
 | Creator / Offeror / Operator roles | No source — factual/legal framing only |
 | Risk Disclaimer and Limitation of Liability | [`src/server.js`](../../src/server.js) file-header disclaimer, [`src/client/web/index.html`](../../src/client/web/index.html) disclosure modal |
 | Venue Relationships — No Affiliation | [`src/bot/rebalancer-aggregator.js`](../../src/bot/rebalancer-aggregator.js), [`src/bot/rebalancer-swap.js`](../../src/bot/rebalancer-swap.js), [`src/bot/rebalancer-pools.js`](../../src/bot/rebalancer-pools.js), [`app-config/app-defaults-for-user-configurable/chains.json`](../../app-config/app-defaults-for-user-configurable/chains.json) |
-| Token Logos | [`src/client/web/js/dashboard-token-logos.js`](../../src/client/web/js/dashboard-token-logos.js), [`src/client/web/js/dashboard-init.js`](../../src/client/web/js/dashboard-init.js) (the list is read only once the Disclosure is accepted), `tokenList` in [`chains.json`](../../app-config/app-defaults-for-user-configurable/chains.json) |
+| Token Logos | [`src/client/web/js/dashboard-token-logos.js`](../../src/client/web/js/dashboard-token-logos.js), [`src/client/web/js/dashboard-init.js`](../../src/client/web/js/dashboard-init.js) (the lists are read only once the Disclosure is accepted), `tokenList` in [`chains.json`](../../app-config/app-defaults-for-user-configurable/chains.json) |
 | Transaction History and Post-Trade Data | [`src/bot/rebalance-log.js`](../../src/bot/rebalance-log.js), [`src/bot/bot-recorder.js`](../../src/bot/bot-recorder.js), [`src/bot/position-history.js`](../../src/bot/position-history.js), [`src/client/web/js/dashboard-history.js`](../../src/client/web/js/dashboard-history.js), [`src/client/web/js/dashboard-data-kpi.js`](../../src/client/web/js/dashboard-data-kpi.js); for what is stored: [`src/lib/bot-config-v2.js`](../../src/lib/bot-config-v2.js), [`src/lib/wallet-manager.js`](../../src/lib/wallet-manager.js), [`src/lib/api-key-store.js`](../../src/lib/api-key-store.js), and any `localStorage.setItem` call in `src/client/web/js/dashboard-*.js`; for what leaves the machine: [`src/bot/price-fetcher.js`](../../src/bot/price-fetcher.js), [`src/bot/gecko-pool-cache.js`](../../src/bot/gecko-pool-cache.js), [`src/bot/rebalancer-aggregator.js`](../../src/bot/rebalancer-aggregator.js), [`src/bot/bot-provider.js`](../../src/bot/bot-provider.js) |
 | User Education and Parameter Transparency | [`src/client/web/index.html`](../../src/client/web/index.html) form inputs, [`src/lib/config.js`](../../src/lib/config.js), [`src/lib/bot-config-keys.js`](../../src/lib/bot-config-keys.js) `GLOBAL_KEYS` / `SETTING_POSITION_KEYS` |
 | MEV Exposure and Data Protection | [`src/bot/rebalancer-swap-impact.js`](../../src/bot/rebalancer-swap-impact.js) `_checkSwapImpact`, [`src/bot/rebalancer-aggregator.js`](../../src/bot/rebalancer-aggregator.js) |

@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: project
   originSessionId: 35edc9ed-ea8c-4ae2-b7a2-7bb7baface35
-  modified: 2026-12-03T06:12:18.310Z
+  modified: 2026-12-31T00:39:08.439Z
 ---
 
 # Price services in the operator's order (approved plan, 2026-12-02)
@@ -66,7 +66,12 @@ system must "work well for most anyone for free".
   coin's hourly price one year on Demo and two on Basic
   (`/coins/pulsechain/contract/<address>/market_chart/range`). Paid keys go
   to `pro-api.coingecko.com` with `x-cg-pro-api-key`, Demo keys to
-  `api.coingecko.com` with `x-cg-demo-api-key`.
+  `api.coingecko.com` with `x-cg-demo-api-key`. The user, 2026-12-30:
+  "There's a free key for CoinGecko, and a paid key. If the user has the
+  paid key, then that's the only valid one." So a free key that
+  CoinGecko refuses on an account with a paid key is no defect of the
+  save's check (my reading); it closed the question of the key refused
+  at a set-up.
 - DexTools (its own developer pages, read by Claude in the web browser;
   Drive document "dextools-api-findings", OpenAPI files beside it):
   `public-api.dextools.io/<plan>/v2/token/<chain>/<address>/price`, header

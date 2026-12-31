@@ -47,7 +47,7 @@
       },
       {
         "heading": "Telegram",
-        "body": "The <strong>Rebalance Rejected Due to Excessive Impermanent Loss</strong> alert is on by default; without it, a rejection shows only in the dashboard&rsquo;s &ldquo;Rebalance skipped &mdash; impermanent loss&rdquo; dialog and in the server log. It carries the figures, says the position was not touched, and links to the User Manual for this explanation rather than repeating it. It follows the retry schedule above, so you get one message per retry, not one per poll."
+        "body": "The <strong>Rebalance Rejected Due to Excessive Impermanent Loss</strong> alert is on by default; without it, a rejection shows only in the dashboard&rsquo;s &ldquo;Rebalance skipped &mdash; impermanent loss&rdquo; dialog and in the server log. It carries the figures, says the position was not touched, and links to the User Manual for this explanation rather than repeating it. It follows the retry schedule above, so you get one message per retry, not one per poll. When the OOR timeout is what made the rebalance due, the <strong>OOR Timeout Triggered</strong> alert is sent before the Guard decides, so it reaches you even when the Guard rejects the rebalance."
       }
     ]
   },

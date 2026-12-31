@@ -216,11 +216,17 @@ the clear. The dashboard page itself makes outbound calls of its own,
 all https as shipped. When a wallet is imported, it asks the primary rpc
 endpoint how many transactions the address has sent. Opening Check for
 Updates & About asks GitHub's api for the latest release. On each page
-load, once the Disclosure is accepted, it reads the chain's token list
-(`chains.json` → `tokenList.url`), and then loads each token logo from
-the address the list gives, skipping any that is not https.
-The host of each logo, which the list chooses, sees the browser's ip
-address and which logos it asks for. Inbound dashboard traffic uses
+load, once the Disclosure is accepted, it reads each of the chain's
+token lists (`chains.json` → `tokenList.urls`), and then loads each
+token logo from the address the first list that has one gives, skipping
+any that is not https, and from the next list's when that logo does not
+load. The host of each list sees the browser's ip address. The host of
+each logo, which a list chooses, sees it too, and which logos the
+browser asks for. Neither is sent a referrer. A logo's host is then
+told nothing of the dashboard's address. A list's host still learns the
+dashboard's origin (`http://127.0.0.1:5555` as shipped, never a path):
+a browser puts it in the `Origin` header of every read of another
+site's file whose answer the page may see. Inbound dashboard traffic uses
 plain HTTP because it never leaves the loopback interface; adding TLS
 to a localhost-only listener buys nothing and complicates setup.
 

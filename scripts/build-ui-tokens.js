@@ -38,15 +38,8 @@ const {
 } = require("../src/lib/load-merged-defaults");
 const { writeIfChanged } = require("./_write-if-changed");
 
-const OUT = path.join(
-  __dirname,
-  "..",
-  "src",
-  "client",
-  "web",
-  "css",
-  "ui-tokens.css",
-);
+const ROOT = path.join(__dirname, "..");
+const OUT = path.join(ROOT, "src", "client", "web", "css", "ui-tokens.css");
 const SRC = "ui-defaults_layout.json";
 
 /** The files the settings are read from: the shipped one, the operator's. */
@@ -96,14 +89,22 @@ function renderCss(tokens) {
 `;
 }
 
-function main() {
+/**
+ * Write the stylesheet from the layout settings, unless the file already
+ * holds that text.
+ *
+ * @param {string} [out]  The file to write: the web client's, unless a
+ *   test passes one of its own.
+ */
+function main(out = OUT) {
   const defaults = loadMergedDefaults(SRC);
   const tokens = {
     dialogMaxHeightPx: readPxToken(defaults, "dialogMaxHeightPx"),
   };
-  if (!writeIfChanged(OUT, renderCss(tokens))) return;
+  if (!writeIfChanged(out, renderCss(tokens))) return;
   log.info(
-    "[build-ui-tokens] wrote src/client/web/css/ui-tokens.css (--dialog-max-h: %dpx)",
+    "[build-ui-tokens] wrote %s (--dialog-max-h: %dpx)",
+    path.relative(ROOT, out),
     tokens.dialogMaxHeightPx,
   );
 }

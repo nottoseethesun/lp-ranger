@@ -19,7 +19,7 @@
 "use strict";
 
 const { log } = require("../src/lib/log");
-const { STAMP_PLACE, addStamp, stampOf } = require("../src/lib/build-stamp");
+const { STAMP_PLACE, addStamp } = require("../src/lib/build-stamp");
 const { inlineSvgs } = require("./inline-svgs");
 const fs = require("fs");
 const path = require("path");
@@ -152,6 +152,17 @@ function sourceFolders(from = SOURCE) {
 }
 
 /**
+ * The stamp a file's name carries, as `addStamp` put it there
+ * (src/lib/build-stamp.js).
+ * @param {string} file  The file's name, or a path or url ending in it.
+ * @returns {number|null} Null when the name carries none.
+ */
+function stampOf(file) {
+  const found = /\.v(\d+)\.[^./]+$/.exec(file);
+  return found === null ? null : Number(found[1]);
+}
+
+/**
  * Remove what earlier builds wrote, but for the last one's files: a page a
  * browser already shows may still ask for those. A file that is already
  * gone is no error: two builds can run at once, one of them a watch's.
@@ -213,6 +224,7 @@ function writeWebClient(stamp, scripts, from = SOURCE, to = BUILT) {
 
 module.exports = {
   SOURCE,
+  stampOf,
   stampPage,
   stampStylesheet,
   sourceFiles,

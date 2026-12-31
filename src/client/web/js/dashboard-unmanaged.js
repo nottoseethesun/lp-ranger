@@ -21,7 +21,10 @@ import {
   isPositionManaged,
 } from "./dashboard-positions-store.js";
 import { renderPosBrowser } from "./dashboard-positions-browser.js";
-import { markPositionDataFresh } from "./dashboard-stale-data.js";
+import {
+  markPositionDataFresh,
+  markPositionDataStale,
+} from "./dashboard-stale-data.js";
 import { showPoolChart } from "./dashboard-pool-chart.js";
 /*- The closed test the bot ends its read of a stopped position by too
  *  (src/bot/position-views.js), so the two agree on which positions get a
@@ -406,9 +409,16 @@ export async function fetchUnmanagedDetails(pos) {
    *  No answer: phase 2 would fare no better, and its closing poll would
    *  ask for the details again at once, in a loop as fast as the server
    *  refuses. The next scheduled status answer asks again instead
-   *  (dashboard-data.js), every `dashboardPollIntervalMs`.
+   *  (dashboard-data.js), every `dashboardPollIntervalMs`, which it does
+   *  only while the figures are stale. This request put dashes in place
+   *  of figures that were fresh when the position was already on screen,
+   *  so they are made stale again here. A later request for the position
+   *  that has gone out since decides by its own end instead.
    */
-  if (closedView === null) return;
+  if (closedView === null) {
+    if (gen === _fetchGen) markPositionDataStale(pos);
+    return;
+  }
   if (closedView) {
     if (gen === _fetchGen) _markSynced();
     return;

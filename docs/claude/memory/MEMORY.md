@@ -38,7 +38,7 @@ How to work (`feedback_*`); open only what you need. State, open items, new `pro
 - [don't modify tested code before commit](feedback_dont_modify_tested_code_before_commit.md) — User tested it → commit exactly that
 - [scope: only what was asked](feedback_fix_only_what_was_asked.md) — "Fix X" changes only X; one thing at a time; yes/no means yes/no
 - [flag operational side effects](feedback_flag_operational_side_effects.md) — Flag restarts; never say hard-reload; a second copy shares the port
-- [nice-to-haves are not bugs](feedback_nice_to_haves_not_bugs.md) — Such lists need a "not bugs" note
+- [nice-to-haves are not bugs](feedback_nice_to_haves_not_bugs.md) — Such lists need a "not bugs" note; a filed one is resolved, never listed as open
 - [filing a nice-to-have](feedback_filing_a_nice_to_have.md) — Page, README row, pointer; operator terms, no investigating
 - [no finding without a failure](feedback_no_finding_without_a_failure.md) — Can't say what breaks? Not a finding
 - [dead code removed](feedback_dead_code_removed.md) — Can never fire → delete it now, proven first, its parts with it
@@ -55,7 +55,7 @@ How to work (`feedback_*`); open only what you need. State, open items, new `pro
 - [don't chase downstream symptoms](feedback_dont_chase_downstream_symptoms.md) — A symptom mid-fix is information, not a work order
 - [don't invent a requirement](feedback_dont_invent_a_requirement.md) — A guard protecting a guard means step one was wrong
 - [don't force a placement](feedback_dont_force_a_placement.md) — A place needing new machinery is likely wrong
-- [explaining to the user](feedback_general_to_specific.md) — Operator terms, defined; scenarios step by step, true to the app
+- [explaining to the user](feedback_general_to_specific.md) — Operator terms, defined; no idioms or shorthand of mine; scenarios step by step, true to the app
 - [prose style](feedback_prose_style.md) — Short sentences, no slop words, lowercase tech initials
 - [audit English by the hand-off](feedback_audit_english_by_the_handoff.md) — Follow docs/claude/CLAUDE-ENGLISH-AUDIT.md
 - [word budget keeps every step](feedback_word_budget_keeps_every_step.md) — Cut points, never steps

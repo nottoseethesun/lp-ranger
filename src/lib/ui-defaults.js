@@ -77,6 +77,7 @@ const _TIMERS = Object.freeze([
   "heapLogIntervalMs",
   "dashboardPollIntervalMs",
   "staleDataCheckIntervalMs",
+  "tokenListTimeoutMs",
 ]);
 
 /**

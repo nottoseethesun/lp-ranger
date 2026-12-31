@@ -11,7 +11,10 @@
  * them, and what left in between; and every coin the position's own
  * transactions put into the old NFT (`coinsIntoNft`). With the coins the
  * old NFT's liquidity gave back, they make up what the rebalance
- * crystallized (`crystallizedIl`, src/lib/coin-value.js).
+ * crystallized (`crystallizedIl`, src/lib/coin-value.js). The ledger
+ * also tells which NFTs were opened while the one before still held its
+ * coins (`nftsOpenedBesideAnother`): a Rebalance entry with such an NFT
+ * gets no figure.
  *
  * A rebalance empties its NFT, swaps, and mints a new one. It does not
  * always do so in one go. An attempt can stop after its swap, and the
@@ -218,6 +221,45 @@ function coinsIntoNft(entries, tokenId, o) {
 }
 
 /**
+ * Every NFT of the position that was opened while the NFT before it
+ * still held its coins, each with that earlier NFT: the pool then held
+ * more than one of the wallet's positions at once.
+ *
+ * A rebalance empties its NFT before it mints the next, so coins come
+ * out of the position (`fromPosition`) between the last time coins went
+ * into one NFT and the first time they go into the next. An NFT whose
+ * first coins follow the coins before them with nothing out in between
+ * was opened during the life of the NFT those earlier coins went into.
+ *
+ * One walk of the ledger, however many NFTs it holds, and no reading of
+ * the chain: the ledger already holds every one of these moves.
+ *
+ * @param {object[]} entries  The ledger's entries, in the order the
+ *   blockchain made them.
+ * @returns {Map<string, string>}  By the id of each NFT opened that way,
+ *   the id of the NFT that still held its coins. An NFT whose first
+ *   coins the ledger does not hold is not in it.
+ */
+function nftsOpenedBesideAnother(entries) {
+  const beside = new Map();
+  const opened = new Set();
+  let lastInto = null;
+  let outSince = false;
+  for (const entry of entries) {
+    if (entry.kind === "fromPosition") outSince = true;
+    if (entry.kind !== "intoPosition") continue;
+    const tokenId = String(entry.tokenId);
+    if (!opened.has(tokenId)) {
+      opened.add(tokenId);
+      if (lastInto !== null && !outSince) beside.set(tokenId, lastInto);
+    }
+    lastInto = tokenId;
+    outSince = false;
+  }
+  return beside;
+}
+
+/**
  * The coins a Rebalance entry's figures compare, from its position's
  * ledger.
  *
@@ -269,4 +311,8 @@ function rebalanceCoinsFromLedger(entries, o) {
   };
 }
 
-module.exports = { rebalanceCoinsFromLedger, coinsIntoNft };
+module.exports = {
+  rebalanceCoinsFromLedger,
+  coinsIntoNft,
+  nftsOpenedBesideAnother,
+};

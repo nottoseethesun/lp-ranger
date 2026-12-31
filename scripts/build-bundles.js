@@ -73,9 +73,8 @@ function _alsoWatched() {
  * The esbuild plugin that makes each build the whole web client's. Before
  * the bundles are built, it makes the front-end files that are made from
  * others. Once they are built, it writes the web client, by a new stamp.
- * A build that fails, at either end or between, writes nothing, and leaves
- * the last one in place. esbuild reports what went wrong as the build's
- * error, and when watching goes on watching.
+ * esbuild reports what went wrong, at either end or between, as the
+ * build's error, and when watching goes on watching.
  * @param {() => Promise<void>} generate  Makes the generated files.
  * @param {Function} write  Writes the web client, given the stamp and the
  *   scripts.

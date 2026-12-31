@@ -86,7 +86,7 @@ before(async () => {
       ok: true,
       json: async () => ({
         chainId: "pulsechain",
-        tokenListUrl: "https://list.example/tokens.json",
+        tokenListUrls: ["https://list.example/tokens.json"],
       }),
     }),
     onUnanswered: () => {},

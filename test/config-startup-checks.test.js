@@ -3,7 +3,7 @@
  * @description `src/lib/config.js` refuses to start on a setting it cannot
  * use, naming it, rather than supplying a value of its own. Covered here:
  * the names of the two swap routes, the aggregator url and the token
- * list's url, everything a chain's entry describes about the chain (its
+ * lists' urls, everything a chain's entry describes about the chain (its
  * name, homepage and logo, block time, native token symbol, wrapped
  * native token, cache tag and price-service ids), the compounder's
  * reposition window, and the dashboard poll interval, which is read from
@@ -104,26 +104,46 @@ describe("aggregator url", () => {
   });
 });
 
-describe("token list url", () => {
-  it("is the active chain's, from chains.json", () => {
-    const config = loadConfigWith({
-      "chains.json": { tokenList: { url: "https://list.example/tokens.json" } },
-    });
-    assert.equal(config.TOKEN_LIST_URL, "https://list.example/tokens.json");
-  });
-
-  it('may be "" for a chain with no list', () => {
-    const config = loadConfigWith({
-      "chains.json": { tokenList: { url: "" } },
-    });
-    assert.equal(config.TOKEN_LIST_URL, "");
-  });
-
-  it("stops startup when the chain's entry gives none, naming the setting", () => {
-    refuses(
-      { tokenList: { url: null } },
-      /chains\.json → pulsechain\.tokenList\.url/,
+describe("token list urls", () => {
+  it("ship for PulseChain as 9MM's list, then PulseX's, then Piteas's, and for the testnet as none", () => {
+    const config = loadConfigWith();
+    const owners = [
+      /^https:\/\/raw\.githubusercontent\.com\/ninemm-pro\/app-tokens\//,
+      /^https:\/\/tokens\.app\.pulsex\.com\//,
+      /^https:\/\/raw\.githubusercontent\.com\/piteasio\/app-tokens\//,
+    ];
+    assert.equal(config.TOKEN_LIST_URLS.length, owners.length);
+    owners.forEach((owner, i) =>
+      assert.match(config.TOKEN_LIST_URLS[i], owner),
     );
+    assert.deepEqual(CHAINS["pulsechain-testnet"].tokenList.urls, []);
+  });
+
+  it("are the active chain's, from chains.json, in the order it names them", () => {
+    // Named in an order the alphabet would not give.
+    const urls = [
+      "https://list.example/tokens.json",
+      "https://backup.example/tokens.json",
+    ];
+    const config = loadConfigWith({
+      "chains.json": { tokenList: { urls } },
+    });
+    assert.deepEqual(config.TOKEN_LIST_URLS, urls);
+  });
+
+  it("may be none for a chain with no list", () => {
+    const config = loadConfigWith({
+      "chains.json": { tokenList: { urls: [] } },
+    });
+    assert.deepEqual(config.TOKEN_LIST_URLS, []);
+  });
+
+  it("stop startup when the chain's entry gives no list of them, naming the setting", () => {
+    for (const urls of [null, "https://list.example/tokens.json"])
+      refuses(
+        { tokenList: { urls } },
+        /chains\.json → pulsechain\.tokenList\.urls/,
+      );
   });
 });
 

@@ -18,6 +18,13 @@
  *   neither is an entry the server is never asked about (one with no NFT
  *   id), since no answer could ever make it fresh.
  *
+ *   A fresh position can be asked about again while it stays on screen,
+ *   as an unmanaged one is when it is picked again or one of its prices
+ *   is saved, and the page shows dashes for it while it asks. When that
+ *   request ends with no answer, `markPositionDataStale` makes its
+ *   figures stale again, so the page goes on asking as it does after a
+ *   switch.
+ *
  *   The dashboard holds one status answer at a time, the last, read for
  *   whichever position was on screen when it came (`getLastStatus`). One
  *   read for another position replaces the fresh position's, so
@@ -105,6 +112,18 @@ export function isPositionDataStale() {
 export function markPositionDataFresh(pos) {
   const key = _keyOf(pos);
   if (key !== null && key === _keyOf(posStore.getActive())) _freshKey = key;
+}
+
+/**
+ * Record that a request about `pos` ended with no answer after the page
+ * had put dashes in place of its figures to ask. When `pos` is the fresh
+ * position, its figures are stale again, so the page asks once more as
+ * it does after a switch; any other position's request changes nothing.
+ * @param {object} pos  The position store entry the request was about.
+ */
+export function markPositionDataStale(pos) {
+  const key = _keyOf(pos);
+  if (key !== null && key === _freshKey) _freshKey = null;
 }
 
 /**

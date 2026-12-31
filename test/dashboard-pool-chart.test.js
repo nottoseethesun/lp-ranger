@@ -3,9 +3,10 @@
 /**
  * @file test/dashboard-pool-chart.test.js
  * @description The chart under Position Stats, Your Position in the Entire
- *   Pool: where it is, when the bot is asked for it, and which of its
- *   parts the page shows for a managed, an unmanaged and a closed
- *   position, across a switch, and when the pool could not be read.
+ *   Pool: where it is, that the dashboard's start sets it up, when the bot
+ *   is asked for it, and which of its parts the page shows for a managed,
+ *   an unmanaged and a closed position, across a switch, and when the pool
+ *   could not be read.
  *
  *   Driven on the page's own markup (src/client/web/index.html) through
  *   its own switch (`activateByTokenId`) and poll (`pollNow`), with the
@@ -18,6 +19,8 @@
 
 require("global-jsdom/register");
 
+const fs = require("node:fs");
+const path = require("node:path");
 const { describe, it, before } = require("node:test");
 const assert = require("node:assert/strict");
 const {
@@ -87,6 +90,25 @@ describe("the chart's place", () => {
     const body = el("poolChart").querySelector("[data-position-graphic]");
     assert.ok(body.contains(el("poolChartSvg")));
     assert.ok(body.contains(el("poolChartMeasures")));
+  });
+});
+
+describe("the chart's set-up", () => {
+  it("is run from the dashboard's start, so a bar shows its details and the chart follows its width", () => {
+    /*-
+     *  dashboard-init.js is the page's entry point, and loading it runs
+     *  the whole page, so it is read rather than run. This file's page
+     *  calls `bindPoolChart` itself (test/helpers/pool-chart-page.js), so
+     *  without this case the real page could lose the call with every
+     *  other case passing: it is made once, among the page's other
+     *  controls, and not inside a function that might never be called.
+     */
+    const src = fs.readFileSync(
+      path.join(__dirname, "../src/client/web/js/dashboard-init.js"),
+      "utf8",
+    );
+    assert.deepEqual(src.match(/^bindPoolChart\(\);$/gm), ["bindPoolChart();"]);
+    assert.equal(src.split("bindPoolChart(").length, 2, "and only there");
   });
 });
 

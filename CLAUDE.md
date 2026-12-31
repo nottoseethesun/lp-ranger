@@ -165,7 +165,7 @@ of 150,000 characters, so the detail lives in those files.
 
 **[Settings, their checks and their files](docs/claude/CLAUDE-ARCHITECTURE-SETTINGS.md):** Atomic config write · App-managed config layout · Dashboard values are checked on the server, not in the browser · Every setting is checked before the app starts · Bot config persistence (v2)
 
-**[The dashboard](docs/claude/CLAUDE-ARCHITECTURE-DASHBOARD.md):** Dashboard defers to the bot on managed positions · CSS architecture · Date/time display · Dashboard modular JS · The build's stamp in file names · A full build and a watch · Shared state · Server → Dashboard data flow · History tables · Position switch consolidation · Stale figures after a switch · Wallet validation · FOUC prevention · Closed position viewing · User Manual · Sync indicator · Client-side URL routing · Price Services dialog · The chart of a position in its entire pool · The range bar's prices · The dashboard's least width
+**[The dashboard](docs/claude/CLAUDE-ARCHITECTURE-DASHBOARD.md):** Dashboard defers to the bot on managed positions · CSS architecture · Date/time display · Dashboard modular JS · The build's stamp in file names · A full build and a watch · Shared state · Server → Dashboard data flow · History tables · Position switch consolidation · Stale figures after a switch · Wallet validation · FOUC prevention · Closed position viewing · User Manual · Sync indicator · Client-side URL routing · Price Services dialog · The chart of a position in its entire pool · The range bar's prices · Token logos and their fallbacks · The dashboard's least width
 
 ---
 
