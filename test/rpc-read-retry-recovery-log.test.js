@@ -216,13 +216,13 @@ describe("the read-retry loop closes a logged run with one success line", () => 
     assert.ok(!recovery[0].includes("no failover"));
   });
 
-  /*- The delay is the one behaviour in this loop with no coverage: every
-   *  pool-state test zeroes it through `_setRetryDelayForTests`, so
-   *  neither the wait nor the condition that decides it was exercised
-   *  anywhere.  `delayMs` is already a parameter, so driving it here
-   *  needs no new seam.  Both cases assert the DECISION — waited or did
-   *  not — with a gap wide enough that scheduler jitter cannot reach
-   *  across it. */
+  /*-
+   *  The wait, and the condition that decides it, are the loop's own, so
+   *  they are driven here through `delayMs`, the loop's own parameter:
+   *  one case for each side of the condition.  Both cases assert the
+   *  DECISION — waited or did not — with a gap wide enough that
+   *  scheduler jitter cannot reach across it.
+   */
   const DELAY = 60;
   const GAP = 50;
 

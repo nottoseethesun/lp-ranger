@@ -6,23 +6,25 @@
  *   (`boundedRead`, src/bot/bounded-read.js): it runs on the endpoint the
  *   app's failover holds, a failure is asked again, the budget is the
  *   settings' and is taken when a read is asked, and a spent budget raises
- *   the caller's own error.
+ *   the caller's own error, or the last failure as it came when the
+ *   caller names none. A read asked when the app's rpc endpoints were
+ *   never started fails by name, with nothing asked.
  *
- *   The settings are an operator's own, in a folder of this test's,
- *   written before anything under src/lib/ loads, since the settings'
- *   loader reads the folder's path as it loads. `setBudget` rewrites them
- *   and has the next read of the settings go to the file again, which is
- *   what a restart does.
+ *   The settings are an operator's own, in a folder of this test's
+ *   (test/helpers/quick-bounded-reads.js), written before anything under
+ *   src/lib/ loads, since the settings' loader reads the folder's path as
+ *   it loads. `setBudget` rewrites them and has the next read of the
+ *   settings go to the file again, which is what a restart does.
  */
 
 const fs = require("fs");
-const path = require("path");
-const { makeTestTempFolder } = require("../src/lib/test-temp-folders");
+const {
+  QUICK,
+  useQuickBoundedReads,
+} = require("./helpers/quick-bounded-reads");
 
-const SETTINGS_DIR = makeTestTempFolder("bounded-read-settings");
-const SETTINGS_FILE = path.join(SETTINGS_DIR, "bot-config-defaults.json");
-fs.writeFileSync(SETTINGS_FILE, JSON.stringify({ boundedReadRetryDelayMs: 1 }));
-process.env.LP_RANGER_USER_CONFIG_DIR = SETTINGS_DIR;
+/** The operator's settings file: a millisecond before an endpoint is asked again. */
+const SETTINGS_FILE = useQuickBoundedReads("bounded-read");
 
 const { describe, it, afterEach } = require("node:test");
 const assert = require("node:assert/strict");
@@ -70,7 +72,7 @@ async function askFailing() {
   return { asked, spent };
 }
 
-afterEach(() => setBudget({ boundedReadRetryDelayMs: 1 }));
+afterEach(() => setBudget(QUICK));
 
 describe("a read asked within the budget of attempts", () => {
   it("runs on the endpoint the failover holds, and answers with what it read", async () => {
@@ -121,18 +123,34 @@ describe("a read asked within the budget of attempts", () => {
     assert.equal(spent.cause.message, `refusal ${asked}`);
   });
 
+  it("raises the last failure as it came when the caller names no error of its own", async () => {
+    const { lib } = makeMockEthers();
+    const perEndpoint =
+      botDefaults.readBotConfigDefaults().boundedReadAttemptsPerEndpoint;
+    await withMockRpc(lib, async () => {
+      const failures = [];
+      await assert.rejects(
+        () =>
+          boundedRead({
+            tag: "test",
+            label: "a read that fails",
+            run: async () => {
+              failures.push(new Error(`refusal ${failures.length + 1}`));
+              throw failures.at(-1);
+            },
+          }),
+        (err) => err === failures.at(-1),
+      );
+      assert.equal(failures.length, RPC_URLS.length * perEndpoint);
+    });
+  });
+
   it("takes the budget from the settings when the read is asked", async () => {
     const { lib } = makeMockEthers();
     await withMockRpc(lib, async () => {
-      setBudget({
-        boundedReadAttemptsPerEndpoint: 3,
-        boundedReadRetryDelayMs: 1,
-      });
+      setBudget({ ...QUICK, boundedReadAttemptsPerEndpoint: 3 });
       assert.equal((await askFailing()).asked, RPC_URLS.length * 3);
-      setBudget({
-        boundedReadAttemptsPerEndpoint: 1,
-        boundedReadRetryDelayMs: 1,
-      });
+      setBudget({ ...QUICK, boundedReadAttemptsPerEndpoint: 1 });
       assert.equal((await askFailing()).asked, RPC_URLS.length);
     });
   });
@@ -156,5 +174,34 @@ describe("a read asked within the budget of attempts", () => {
     } finally {
       sendTx._resetForTests();
     }
+  });
+
+  it("fails by name, with nothing asked, when the app's rpc endpoints were never started", async () => {
+    /*-
+     *  With no endpoint there is none to count, and a budget of no
+     *  attempts would end as the caller's own error: "unavailable, try
+     *  again later" for a fault in the program. The budget is one
+     *  attempt at the least, so the read reaches the failover, which
+     *  says what is wrong.
+     */
+    sendTx._resetForTests();
+    let ran = false;
+    let spent = false;
+    await assert.rejects(
+      boundedRead({
+        tag: "test",
+        label: "a read",
+        run: async () => {
+          ran = true;
+        },
+        onExhausted: (attempts, lastErr) => {
+          spent = true;
+          throw new Spent(attempts, lastErr);
+        },
+      }),
+      /not initialized/,
+    );
+    assert.equal(ran, false, "the read's own work never ran");
+    assert.equal(spent, false, "and the budget was not called spent");
   });
 });

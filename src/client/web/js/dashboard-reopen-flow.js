@@ -49,12 +49,15 @@ export async function runReopenFlow(active, opts) {
   }
   const body = await res.json().catch(() => ({}));
   if (!res.ok || !body.ok) {
-    /*- Server returns 503 + `wallet-read-unavailable` when the RPC /
-     *  Moralis read couldn't complete after the retry budget was
-     *  exhausted.  Surface in a dedicated modal that tells the user
-     *  to try again in 10+ minutes rather than the generic alert, so
-     *  the failure mode is
-     *  recoverable without a restart. */
+    /*-
+     *  Server returns 503 + `wallet-read-unavailable` when it cannot
+     *  say now: the wallet's balances could not be read within the
+     *  budget of attempts, or a token has no USD price and the other
+     *  is not enough to re-open with.  Surface in a dedicated modal
+     *  that tells the user to try again in 10+ minutes rather than the
+     *  generic alert, so the failure mode is recoverable without a
+     *  restart.
+     */
     if (res.status === 503 && body.error === "wallet-read-unavailable") {
       _showWalletReadUnavailableModal(body, active, formatPositionSpec);
       return;

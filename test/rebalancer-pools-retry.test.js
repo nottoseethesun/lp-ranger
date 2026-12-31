@@ -21,22 +21,33 @@
 
 "use strict";
 
+const { useQuickBoundedReads } = require("./helpers/quick-bounded-reads");
+
+/** Attempts for each endpoint in this test's settings: not the figure that ships. */
+const ATTEMPTS_PER_ENDPOINT = 3;
+
+/*-
+ *  Before anything under src/ loads: a failed read is asked again after
+ *  a millisecond, so the case that spends the whole budget of attempts
+ *  ends in milliseconds and not seconds. The budget is this test's own
+ *  figure, so code with the shipped figure typed in spends a different
+ *  count.
+ */
+useQuickBoundedReads("rebalancer-pools-retry", {
+  boundedReadAttemptsPerEndpoint: ATTEMPTS_PER_ENDPOINT,
+});
+
 const test = require("node:test");
 const assert = require("node:assert/strict");
 
 const {
   _getPoolStateOnce,
   getPoolState,
-  _setRetryDelayForTests,
 } = require("../src/bot/rebalancer-pools");
 const {
   PoolStateInvalidError,
   PoolStateUnavailableError,
 } = require("../src/bot/pool-state-validate");
-
-/*- Shrink the inter-retry delay to zero so the exhaustion test (4
- *  attempts) completes in milliseconds rather than ~6 seconds. */
-_setRetryDelayForTests(0);
 
 const {
   withMockRpc,
@@ -180,12 +191,16 @@ test("_getPoolStateOnce rejects non-integer tick", async () => {
 // ── Retry orchestrator ──────────────────────────────────────────────────────
 
 test("getPoolState exhausts every RPC then throws PoolStateUnavailableError", async () => {
-  /*- Every attempt fails the same way — decimals0 undefined.  The
-   *  expected count is derived from the configured endpoint list rather
-   *  than pinned: the contract is "try every RPC twice", and hard-coding
-   *  the product means the test fails for the wrong reason the next time
-   *  an endpoint is added. */
-  const expectedAttempts = require("../src/lib/config").RPC_URLS.length * 2;
+  /*-
+   *  Every attempt fails the same way — decimals0 undefined.  The
+   *  expected count is derived from the configured endpoint list and
+   *  this test's own setting rather than pinned: the contract is the
+   *  settings' attempts for each endpoint, and hard-coding the product
+   *  means the test fails for the wrong reason the next time an endpoint
+   *  is added.
+   */
+  const expectedAttempts =
+    require("../src/lib/config").RPC_URLS.length * ATTEMPTS_PER_ENDPOINT;
   const { lib, constructed } = makeMockEthers({ decimals0: undefined });
   await withMockRpc(lib, () =>
     assert.rejects(
@@ -201,7 +216,7 @@ test("getPoolState exhausts every RPC then throws PoolStateUnavailableError", as
         assert.equal(
           err.attempts,
           expectedAttempts,
-          `expected ${expectedAttempts} attempts (one per RPC x 2)`,
+          `expected ${expectedAttempts} attempts (${ATTEMPTS_PER_ENDPOINT} for each endpoint)`,
         );
         assert.ok(
           err.cause instanceof PoolStateInvalidError,

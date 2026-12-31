@@ -25,12 +25,21 @@
 
 "use strict";
 
+const { useQuickBoundedReads } = require("./helpers/quick-bounded-reads");
+
+/*-
+ *  Before anything under src/ loads: the decimals read is a bounded read,
+ *  and two of these cases make it fail on purpose. With the wait that
+ *  ships they would each sit through the whole budget of attempts for no
+ *  added coverage.
+ */
+useQuickBoundedReads("hodl-baseline-unreadable-mint");
+
 const { describe, it, beforeEach, afterEach, mock } = require("node:test");
 const assert = require("node:assert/strict");
 
 const { initHodlBaseline } = require("../src/bot/hodl-baseline");
 const { _resetForTest } = require("../src/bot/gecko-rate-limit");
-const { _setRetryDelayForTests } = require("../src/bot/rebalancer-pools");
 const sendTx = require("../src/bot/send-transaction");
 const rpcQueue = require("../src/bot/rpc-request-manager");
 const outOfService = require("../src/bot/rpc-out-of-service");
@@ -55,17 +64,6 @@ beforeEach(() => {
   sendTx._resetForTests();
   rpcQueue._resetForTests();
   outOfService._resetForTests();
-  /*- The decimals read is a bounded retry, and two of these cases make it
-   *  fail on purpose. Left at its shipped three seconds they would each
-   *  sit through the whole budget for no added coverage.
-   *
-   *  Not restored afterwards, deliberately. The override is a module-level
-   *  `let` with no getter to read the old value back from, and restating
-   *  the shipped default here would put a second copy of it in a test.
-   *  Nothing needs the restore: every case in this file wants zero, and
-   *  `node:test` runs each file in its own process, so the override
-   *  cannot reach another file. */
-  _setRetryDelayForTests(0);
 });
 
 afterEach(() => {

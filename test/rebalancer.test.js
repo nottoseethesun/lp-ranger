@@ -3,6 +3,14 @@
  * Rebalancer unit tests — Constants, getPoolState, removeLiquidity,
  * computeDesiredAmounts, swapIfNeeded.
  */
+const { useQuickBoundedReads } = require("./helpers/quick-bounded-reads");
+
+/*-
+ *  Before anything under src/ loads: a failed pool state read is asked
+ *  again after a millisecond, so the cases that make it fail end quickly.
+ */
+useQuickBoundedReads("rebalancer");
+
 const { describe, it, before, after } = require("node:test");
 const assert = require("assert");
 const { startLocalAggregator } = require("./helpers/local-aggregator");
@@ -17,11 +25,9 @@ const {
   computeDesiredAmounts,
   swapIfNeeded,
 } = require("../src/bot/rebalancer-swap");
-const { _setRetryDelayForTests } = require("../src/bot/rebalancer-pools");
 const { PoolStateUnavailableError } = require("../src/bot/pool-state-validate");
 const { loadShippedDefaults } = require("../src/lib/load-merged-defaults");
 
-_setRetryDelayForTests(0); // shorten retry waits in failure-path tests
 const {
   ADDR,
   ZERO_ADDRESS,

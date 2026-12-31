@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: project
   originSessionId: d369b37d-2a0a-4f23-a78a-ed163018a4c8
-  modified: 2026-10-24T05:23:58.440Z
+  modified: 2026-12-31T05:58:07.837Z
 ---
 
 # 9mm api sunset
@@ -65,6 +65,13 @@ Verified 2026-10-16 against the data.9mm.pro docs page, curl, and the
   app.9mm.pro quote service with the universal router.
 - **The contracts did not change.** The factory, position manager and
   SwapRouter in `chains.json` match deployments `pulsechain/v3.json`.
+  **That repository is gone:** `9mm-exchange/deployments` answered 404 on
+  2026-12-30, and 9mm publishes the three addresses nowhere else. They
+  can still be checked on PulseChain's explorer, where each is a
+  verified contract. The docs name no source for them any more, at the
+  user's word (2026-12-31): "we don't need links to those anymore since
+  we have them." Detail in PROJECT-STATE.md, the entry on branch
+  `small-cleanups-and-fixes`.
 - **Production keeps swapping on 2026-10-19 without a release.** 0.9.7,
   0.9.8 (on Prod) and 0.9.9 all fall back from a failed aggregator quote
   to the V3 router, swapping in the position's own pool. Two costs

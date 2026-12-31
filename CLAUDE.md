@@ -104,8 +104,6 @@ lp-ranger/
 | `SWAP_ROUTER` | `0x7bE8fbe502191bBBCb38b02f2d4fA0D628301bEA` | V3 SwapRouter (9mm Pro) |
 | `AGGREGATOR_URL` | `https://swap.watergun.pro/api/aggregator/369` | Active chain's aggregator api (0x v1), chain path included; per chain in `chains.json` → `<chain>.aggregator.url`. Empty = no aggregator, V3 router only (the testnet); absent = startup error. The route's display name is `<chain>.aggregator.name`, the router's `<chain>.contracts.swapRouter.name`; neither has a fallback |
 
-Contract address source: <https://github.com/9mm-exchange/deployments/blob/main/pulsechain/v3.json>
-
 ---
 
 ## npm Scripts

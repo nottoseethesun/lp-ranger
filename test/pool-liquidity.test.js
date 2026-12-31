@@ -10,22 +10,20 @@
  *   The chain is made up (test/helpers/made-up-pool.js) and asked through
  *   the real ethers library and the app's own failover, so the pool's
  *   state, the reading of its ticks and the bars are the real ones end to
- *   end. The settings are an operator's own, in a folder of this test's,
- *   written before anything under src/lib/ loads; `setSettings` rewrites
- *   them and has the next read of the settings go to the file again, as a
- *   restart does.
+ *   end. The settings are an operator's own, in a folder of this test's
+ *   (test/helpers/quick-bounded-reads.js), written before anything under
+ *   src/lib/ loads; `setSettings` rewrites them and has the next read of
+ *   the settings go to the file again, as a restart does.
  */
 
 const fs = require("fs");
-const path = require("path");
-const { makeTestTempFolder } = require("../src/lib/test-temp-folders");
+const {
+  QUICK,
+  useQuickBoundedReads,
+} = require("./helpers/quick-bounded-reads");
 
-const SETTINGS_DIR = makeTestTempFolder("pool-liquidity-settings");
-const SETTINGS_FILE = path.join(SETTINGS_DIR, "bot-config-defaults.json");
-/** One millisecond before an endpoint is asked again, not three seconds. */
-const QUICK = { boundedReadRetryDelayMs: 1 };
-fs.writeFileSync(SETTINGS_FILE, JSON.stringify(QUICK));
-process.env.LP_RANGER_USER_CONFIG_DIR = SETTINGS_DIR;
+/** The operator's settings file: a millisecond before an endpoint is asked again. */
+const SETTINGS_FILE = useQuickBoundedReads("pool-liquidity");
 
 const { describe, it, afterEach } = require("node:test");
 const assert = require("node:assert/strict");

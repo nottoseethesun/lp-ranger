@@ -13,7 +13,8 @@
  * happened and cannot be undone: a failure there that let `swapIfNeeded`
  * fall back to the other route would swap the same balance twice. So
  * that read is asked again after any error until its budget of attempts
- * is spent (`_landedBalance`), and an error it gives up with is marked
+ * is spent (`_landedBalance`, through `boundedRead`,
+ * src/bot/bounded-read.js), and an error it gives up with is marked
  * `swapLanded`, which `swapIfNeeded` reads as "no fallback".
  *
  * The rise in the balance counts any coins that reached the wallet while
@@ -28,43 +29,26 @@
 "use strict";
 
 const { ERC20_ABI } = require("./rebalancer-pools");
-const { readBotConfigDefaults } = require("../lib/bot-config-defaults");
 const { spentGasOf, carryingGas } = require("./spent-gas");
-const sendTx = require("./send-transaction");
-const { noteRpcResult } = require("./rpc-out-of-service");
-const { retryRead } = require("./rpc-read-retry");
+const { boundedRead } = require("./bounded-read");
 const { exchangeInTx } = require("./swap-exchange");
-
-/*-
- *  The budget of the balance read after a swap has landed, shared with
- *  pool state and the re-open check's wallet read:
- *  `boundedReadAttemptsPerEndpoint` and `boundedReadRetryDelayMs` in
- *  bot-config-defaults.json. The delay is `let`, set through
- *  `_setLandedReadDelayForTests`, so unit tests can drop it to zero.
- */
-const _BOUNDED_READ = readBotConfigDefaults();
-const _ATTEMPTS_PER_URL = _BOUNDED_READ.boundedReadAttemptsPerEndpoint;
-let _RETRY_DELAY_MS = _BOUNDED_READ.boundedReadRetryDelayMs;
-
-/** Test-only helper: override the wait before one endpoint is asked again. */
-function _setLandedReadDelayForTests(ms) {
-  _RETRY_DELAY_MS = ms;
-}
 
 /**
  * The recipient's balance of the token bought, read once the swap has
  * landed.
  *
- * Asked as pool state is asked: up to `boundedReadAttemptsPerEndpoint`
- * attempts for each endpoint in service, in all, each on the endpoint
- * selection holds at that moment, any error counting as the endpoint's,
- * every outcome reported to the app's failover so that selection moves
- * off an endpoint whose failure rate says it should.
+ * Asked through `boundedRead` (src/bot/bounded-read.js), as pool state
+ * is: up to `boundedReadAttemptsPerEndpoint` attempts for each endpoint
+ * in service, in all, each on the endpoint selection holds at that
+ * moment, any error counting as the endpoint's, every outcome reported
+ * to the app's failover so that selection moves off an endpoint whose
+ * failure rate says it should.
  * An ordinary read fails over only when an endpoint cannot be reached,
  * and fails at once when one answers with an error; this read asks again
  * either way, because the swap behind it cannot be undone. Only
- * once that budget is spent does the last error come back, for
- * `balanceDiff` to mark `swapLanded`.
+ * once that budget is spent does the last error come back, as it came:
+ * the read names no error of its own, so `balanceDiff` gets the
+ * endpoint's and marks it `swapLanded`.
  *
  * @param {object} ethersLib  ethers, for the token contract.
  * @param {string} tokenOut   Address of the token bought.
@@ -72,29 +56,13 @@ function _setLandedReadDelayForTests(ms) {
  * @returns {Promise<bigint>}
  */
 function _landedBalance(ethersLib, tokenOut, recipient) {
-  return retryRead({
+  return boundedRead({
     tag: "swap",
     label: `balanceOf(${tokenOut}) after the swap`,
     run: (provider) =>
       new ethersLib.Contract(tokenOut, ERC20_ABI, provider).balanceOf(
         recipient,
       ),
-    /*-
-     *  The loop needs a failure to enter on, and nothing has been asked
-     *  yet; only `isFailoverable` reads it.
-     */
-    err: new Error("balance after the swap not read yet"),
-    isFailoverable: () => true,
-    failover: sendTx.failoverToNextRPC,
-    current: sendTx.getCurrentRPC,
-    urlOf: sendTx.urlOf,
-    note: (provider, ok) => noteRpcResult(sendTx.urlOf(provider), ok),
-    /*-
-     *  Floored at one, as pool state's is, so a layer nobody
-     *  initialised throws that fault by name from `current()`.
-     */
-    maxAttempts: Math.max(1, sendTx.endpointCount() * _ATTEMPTS_PER_URL),
-    delayMs: _RETRY_DELAY_MS,
   });
 }
 
@@ -159,4 +127,4 @@ async function balanceDiff(ethersLib, tokenOut, recipient, prov, fn, tokenIn) {
   return { ...swap, amountOut, exchange };
 }
 
-module.exports = { balanceDiff, _setLandedReadDelayForTests };
+module.exports = { balanceDiff };

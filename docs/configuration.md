@@ -532,13 +532,10 @@ liquidity at every tick through it, for the chart under Position Stats,
 Your Position in the Entire Pool. It is no part of 9mm Pro, and sits at
 the same address on most chains. The app does not start without it.
 
-Canonical deployment addresses of the first three:
-<https://github.com/9mm-exchange/deployments/blob/main/pulsechain/v3.json>
-
-Override them in `app-config/user-configurable/chains.json`, the same way
-as any other shipped default. `.env` accepts the first three on the usual
-terms — headless installs and experiments, outranking both JSON layers.
-`multicall3` has no `.env` variable.
+Override the addresses in `app-config/user-configurable/chains.json`, the
+same way as any other shipped default. `.env` accepts the first three on
+the usual terms — headless installs and experiments, outranking both JSON
+layers. `multicall3` has no `.env` variable.
 
 | Variable | Default | JSON counterpart | Notes |
 | --- | --- | --- | --- |

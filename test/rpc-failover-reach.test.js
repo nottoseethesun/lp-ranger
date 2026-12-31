@@ -29,6 +29,22 @@
 
 "use strict";
 
+const { useQuickBoundedReads } = require("./helpers/quick-bounded-reads");
+
+/** Attempts for each endpoint in this test's settings: not the figure that ships. */
+const ATTEMPTS_PER_ENDPOINT = 3;
+
+/*-
+ *  Before anything under src/ loads: a millisecond, and no more, between
+ *  a bounded read's own attempts. These tests assert on the ORDER
+ *  endpoints are asked in, never on how long the walk took. The budget
+ *  of attempts is this test's own figure, so code with the shipped
+ *  figure typed in spends a different count.
+ */
+useQuickBoundedReads("rpc-failover-reach", {
+  boundedReadAttemptsPerEndpoint: ATTEMPTS_PER_ENDPOINT,
+});
+
 const { describe, it, beforeEach, afterEach } = require("node:test");
 const assert = require("node:assert/strict");
 
@@ -37,14 +53,8 @@ require("./helpers/price-stand-ins");
 const sendTx = require("../src/bot/send-transaction");
 const rpcQueue = require("../src/bot/rpc-request-manager");
 const config = require("../src/lib/config");
-const {
-  getPoolState,
-  _setRetryDelayForTests,
-} = require("../src/bot/rebalancer-pools");
-const {
-  createCanReopenCheck,
-  _setRetryDelayForTests: _setCanReopenRetryDelay,
-} = require("../src/bot/can-reopen");
+const { getPoolState } = require("../src/bot/rebalancer-pools");
+const { createCanReopenCheck } = require("../src/bot/can-reopen");
 const { createPositionRoutes } = require("../src/server/position-routes");
 
 /** The server's re-open route over the bot's check, one set of deps for both. */
@@ -62,11 +72,6 @@ const FACTORY = "0xCC05bf158202b4F461Ede8843d76dcd7Bbad07f2";
 const TOKEN0 = "0xA0b73E1Ff0B80914AB6fe0444E65848C4C34450b";
 const TOKEN1 = "0xAEbcD0F8f69ECF9587e292bdfc4d731c1abedB68";
 const POOL = "0x3d3fF0F4FD039f8d94effA935678128072B72f6B";
-
-/*- No waiting between a path's own retries.  These tests assert on the
- *  ORDER endpoints are asked in, never on how long the walk took. */
-_setRetryDelayForTests(0);
-_setCanReopenRetryDelay(0);
 
 /**
  * ethers double for the pool-state walk.  Every provider records the
@@ -192,8 +197,8 @@ describe("a failover moves the pool-state read", () => {
         assert.equal(err.constructor.name, "PoolStateUnavailableError");
         assert.equal(
           asked.length,
-          sendTx.endpointCount() * 2,
-          "the budget is every endpoint twice over, and it was spent",
+          sendTx.endpointCount() * ATTEMPTS_PER_ENDPOINT,
+          "the budget is the settings' attempts for each endpoint, and it was spent",
         );
       },
     );
@@ -254,6 +259,12 @@ function canReopenDeps({ seen, refuse = false }) {
     },
     readJsonBody: async () => ({ token0: TOKEN0, token1: TOKEN1 }),
     getDust: async () => ({ thresholdUsd: 1 }),
+    /*-
+     *  Each token has a price. The check reads no balance for a pair
+     *  with no price for either token, and the read is what these cases
+     *  watch.
+     */
+    fetchPrice: async () => 1,
     readBalance: async ({ provider }) => {
       seen.push(provider._getConnection().url);
       if (refuse) throw new Error("simulated RPC outage");
