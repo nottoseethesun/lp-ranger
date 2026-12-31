@@ -65,7 +65,7 @@ How to work (`feedback_*`); open only what you need. State, open items, new `pro
 - [revert means code](feedback_revert_means_code.md) — "Revert" = repo edits only, never the plan
 - [take up minor cleanups](feedback_take_up_minor_cleanups.md) — Small cleanups seen in review, not during audits
 - [try before commit](feedback_try_before_commit.md) — Browser-observable changes wait for sign-off
-- [user launches app](feedback_user_launches_app.md) — The user launches it during manual testing
+- [user launches app](feedback_user_launches_app.md) — The user launches it during manual testing; a preview of a page I built, I start and link
 - [never test against Production](feedback_never_test_against_production.md) — Live tests on the testnet only
 - [wait for sign-off](feedback_wait_for_signoff.md) — Offered options mean WAIT; explanations before the work
 - [instrument before inferring](feedback_instrument_before_inferring.md) — Two wrong models = add logging, stop guessing

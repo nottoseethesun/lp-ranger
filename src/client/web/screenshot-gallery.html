@@ -14,13 +14,15 @@
   <h1>LP Ranger - Screenshot Gallery</h1>
 
   <p class="gallery-intro">A tour of LP Ranger's dashboard: general overview,
-    bot configuration, action dialogs, settings dialogs, in-app info dialogs, and responsive
-    layouts. Click any image to view it at full size.</p>
+    the chart of your position in its entire pool, bot configuration, action
+    dialogs, settings dialogs, in-app info dialogs, and responsive layouts.
+    Click any image to view it at full size.</p>
 
   <div class="gallery-toc">
     <div class="gallery-toc-title">Contents</div>
     <ol>
       <li><a href="#general">General</a></li>
+      <li><a href="#position-in-pool">Your Position in the Entire Pool</a></li>
       <li><a href="#bot-configuration">Bot Configuration</a></li>
       <li><a href="#action-dialogs">Action Dialogs</a></li>
       <li><a href="#settings-dialogs">Settings Dialogs</a></li>
@@ -30,11 +32,9 @@
   </div>
 
   <h2 id="general">General</h2>
-  <p>Here you can see LP Ranger really doing its job! The user has rebalanced
-    too many times. That's because the user is the dev, and there isn't a
-    complete toolchain on testnet, so he's doing the Only Way to Fly,
-    &ldquo;Testing in Production&rdquo;. But you can see the impact of that on
-    Impermanent Loss/Gain.</p>
+  <p>Here you can see LP Ranger really doing its job! This position is more
+    than five months old and has not been rebalanced once, and the fees it
+    has earned are well ahead of its small Impermanent Loss.</p>
   <figure class="gallery-figure">
     <a href="images/dashboard-screenshot-general-1.png">
       <img src="images/dashboard-screenshot-general-1.png" alt="Dashboard overview">
@@ -42,18 +42,64 @@
   </figure>
   <figure class="gallery-figure">
     <a href="images/dashboard-screenshot-general-2.png">
-      <img src="images/dashboard-screenshot-general-2.png" alt="Price Range Monitor, Activity Log, and Bot Configuration">
+      <img src="images/dashboard-screenshot-general-2.png" alt="Price Range Monitor with the chart of the position in its entire pool, Activity Log, and the top of Bot Configuration">
     </a>
   </figure>
   <figure class="gallery-figure">
     <a href="images/dashboard-screenshot-general-3.png">
-      <img src="images/dashboard-screenshot-general-3.png" alt="Range, Execution, Contracts &amp; Network, Per-Day P&amp;L, and Rebalance Events">
+      <img src="images/dashboard-screenshot-general-3.png" alt="Bot Configuration, with the tops of Per-Day P&amp;L and Rebalance Events">
     </a>
   </figure>
   <figure class="gallery-figure">
     <a href="images/dashboard-screenshot-general-4.png">
-      <img src="images/dashboard-screenshot-general-4.png" alt="Foot of the dashboard: Execution, Contracts &amp; Network, and both history tables with their pagination">
+      <img src="images/dashboard-screenshot-general-4.png" alt="Foot of the dashboard: Execution, Network, and both history tables with their pagination">
     </a>
+  </figure>
+
+  <h2 id="position-in-pool">Your Position in the Entire Pool</h2>
+  <p>The chart under Position Stats draws the entire pool as bars, one for
+    each tick, and the tallest bar is the tick whose coins are worth the
+    most. In a pool with more ticks than there is room for, a bar stands
+    for a group of ticks and shows the fullest of them. Your own coins are
+    drawn over the pool&rsquo;s, in two colors of their own, so you see
+    where your position starts and stops and how much of each tick is
+    yours. The dashed green line is the current price. The two measuring
+    lines under the chart give the percent the price has to drop, or
+    increase, to go from the edge of your position to the edge of the
+    entire pool.</p>
+  <p>Point at a bar, or tap it, and its details open: the tick&rsquo;s
+    price range, the entire pool&rsquo;s coins in it and what they are
+    worth, and your own coins there with your share of that tick. Every
+    pool has a shape of its own. Here are five.</p>
+  <figure class="gallery-figure">
+    <a href="images/dashboard-screenshot-position-in-pool-1.png">
+      <img src="images/dashboard-screenshot-position-in-pool-1.png" alt="Chart of a position in its entire pool: many bars of the pool's coins on both sides of the current price, and the position's own coins as a band along the foot of the chart">
+    </a>
+    <figcaption>A pool with many positions. Your own coins are the band along the foot of the chart, between the two upright lines that mark where your position starts and stops.</figcaption>
+  </figure>
+  <figure class="gallery-figure">
+    <a href="images/dashboard-screenshot-position-in-pool-2.png">
+      <img src="images/dashboard-screenshot-position-in-pool-2.png" alt="Chart of a position that holds much of its pool, with the details of one bar open: the tick's price range, the entire pool's coins there, and the position's share of that tick">
+    </a>
+    <figcaption>A bar&rsquo;s details, open. Here your position holds about half of the tick pointed at.</figcaption>
+  </figure>
+  <figure class="gallery-figure">
+    <a href="images/dashboard-screenshot-position-in-pool-3.png">
+      <img src="images/dashboard-screenshot-position-in-pool-3.png" alt="Chart of a position in its entire pool: most of the pool's coins sit above the current price, and the position's own coins are a band along the foot of the chart">
+    </a>
+    <figcaption>A pool with most of its coins on one side of the current price.</figcaption>
+  </figure>
+  <figure class="gallery-figure">
+    <a href="images/dashboard-screenshot-position-in-pool-4.png">
+      <img src="images/dashboard-screenshot-position-in-pool-4.png" alt="Chart of a position in its entire pool: one bar far taller than every other">
+    </a>
+    <figcaption>A pool where one tick holds far more than any other.</figcaption>
+  </figure>
+  <figure class="gallery-figure">
+    <a href="images/dashboard-screenshot-position-in-pool-5.png">
+      <img src="images/dashboard-screenshot-position-in-pool-5.png" alt="Chart of a position that is nearly all of its pool, with the details of one bar open: the position holds all of that tick">
+    </a>
+    <figcaption>A pool that is nearly all your own position. The tick pointed at is yours alone.</figcaption>
   </figure>
 
   <h2 id="bot-configuration">Bot Configuration</h2>
@@ -61,8 +107,8 @@
     position and saved field by field: when a rebalance triggers and how far
     a position may fall before the Impermanent Loss Guard stops it, how often
     a rebalance is allowed, the range and slippage it works within, and the
-    contracts and RPC it talks to. Every row carries a circle-i explaining
-    what the setting does and how to tune it.</p>
+    RPC it talks to. Every row carries a circle-i explaining what the
+    setting does and how to tune it.</p>
   <p><strong>Range</strong> is headed by a &ldquo;No Override&rdquo; toggle
     with two modes. Turned <strong>off</strong>, the badge reads
     &ldquo;Use Settings Below&rdquo; and Price Range Extension, Full-Range
@@ -145,8 +191,13 @@
     </a>
   </figure>
   <figure class="gallery-figure">
-    <a href="images/dashboard-screenshot-info-dialog-il-g-and-coin-count-stats.png">
-      <img src="images/dashboard-screenshot-info-dialog-il-g-and-coin-count-stats.png" alt="Impermanent Loss/Gain and Coin Count Stats">
+    <a href="images/dashboard-screenshot-info-dialog-il-g-and-coin-count-stats-1.png">
+      <img src="images/dashboard-screenshot-info-dialog-il-g-and-coin-count-stats-1.png" alt="Impermanent Loss/Gain and Coin Count Stats &mdash; how the Lifetime IL/G figure is worked out">
+    </a>
+  </figure>
+  <figure class="gallery-figure">
+    <a href="images/dashboard-screenshot-info-dialog-il-g-and-coin-count-stats-2.png">
+      <img src="images/dashboard-screenshot-info-dialog-il-g-and-coin-count-stats-2.png" alt="Impermanent Loss/Gain and Coin Count Stats &mdash; the formula, and each coin's count now against holding">
     </a>
   </figure>
   <figure class="gallery-figure">

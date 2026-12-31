@@ -7,7 +7,9 @@
  *   a file created, removed or written is named, and so is a folder in
  *   which a file came and went, the way a test's fixture written and
  *   removed again in the shipped settings folder once failed other tests
- *   now and then. Each case works in a temp folder of its own.
+ *   now and then. A link is read as the file it leads to, and one that
+ *   leads to nothing, as a program's lock often is, as the link itself.
+ *   Each case works in a temp folder of its own.
  */
 
 const { describe, it } = require("node:test");
@@ -81,6 +83,27 @@ describe("a folder's snapshot", () => {
     fs.unlinkSync(path.join(dir, "fixture.json"));
     assert.deepEqual(snapshotChanges("f", before, folderSnapshot(dir)), [
       "f: a file was created or removed in it",
+    ]);
+  });
+
+  it("reads a link that leads to nothing as an entry of its own", () => {
+    const dir = folderWithFiles();
+    fs.symlinkSync("no-such-file", path.join(dir, "lock"));
+    const before = folderSnapshot(dir);
+    assert.equal("lock" in before, true);
+    assert.deepEqual(snapshotChanges("f", before, folderSnapshot(dir)), []);
+  });
+
+  it("names a file written through a link", () => {
+    const dir = folderWithFiles();
+    const real = path.join(makeTestTempFolder("snapshot"), "real.json");
+    fs.writeFileSync(real, "{}");
+    fs.utimesSync(real, 0, 0);
+    fs.symlinkSync(real, path.join(dir, "linked.json"));
+    const before = folderSnapshot(dir);
+    fs.writeFileSync(path.join(dir, "linked.json"), '{ "x": 1 }');
+    assert.deepEqual(snapshotChanges("f", before, folderSnapshot(dir)), [
+      "f/linked.json was written",
     ]);
   });
 

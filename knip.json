@@ -12,5 +12,5 @@
     "src/client/web/js/dashboard-manual-figures.js",
     "test/**/*.test.js"
   ],
-  "project": ["**/*.js"]
+  "project": ["**/*.js", "!app-data/**"]
 }

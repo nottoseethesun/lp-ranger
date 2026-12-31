@@ -20,7 +20,9 @@ const path = require("node:path");
  * What `dir` and its subfolders hold: each file's size and modification
  * time, and each folder's own modification time, which moves when an
  * entry is created, removed or renamed in it, even one that came and
- * went.
+ * went. A link is read as the file it leads to, so a file written
+ * through one counts as written, and a link that leads to nothing as
+ * the link itself: a program's lock is often such a link.
  * @param {string} dir
  * @returns {Record<string, string>} Each entry's path within `dir`
  *   ("." for `dir` itself) to what was read of it; empty for a missing
@@ -35,7 +37,7 @@ function folderSnapshot(dir) {
       const r = rel === "." ? e.name : `${rel}/${e.name}`;
       if (e.isDirectory()) walk(p, r);
       else {
-        const s = fs.statSync(p);
+        const s = fs.statSync(p, { throwIfNoEntry: false }) ?? fs.lstatSync(p);
         held[r] = `${s.size} bytes, ${s.mtimeMs}`;
       }
     }

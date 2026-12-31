@@ -72,6 +72,7 @@ drift: read one as scale, and re-derive it before citing it.
 │   ├── scan-cache/               #   Gitignored. The scan caches (src/lib/scan-cache-dir.js): rebuilt from the chain if deleted, at about an hour per position
 │   │   └── lp-position-accounting-ledgers/  # Gitignored. Each position's LP Position Accounting Ledger, lp-position-accounting-ledger_<the position's key>.json, and each wallet's deposits that wait for a position to use them, lp-position-accounting-waiting-deposits_<chain>-<wallet>.json (src/lib/lp-position-accounting-ledger-files.js)
 │   ├── util/dev/api-keys/        #   Gitignored. session.json: how to reach the api-key tool's running forwarder (util/dev/api-keys, npm run api-keys): its port and access word, no key
+│   ├── util/gallery-screenshots/ #   Gitignored. What the gallery tool keeps (util/dev/gallery-screenshots, npm run create-gallery-screenshots): copy/, the copy of LP Ranger it runs on lxd, the encrypted wallet file with it, removed as the run ends; copy-server.log, what the copy's server printed; chrome-profile/, its headless Chrome's profile; shots/, the pictures it took
 │   ├── util/blockchain-scan-cache-transfer/ # Gitignored. The transfer files npm run export-blockchain-scan-cache writes (util/end-user/blockchain-scan-cache-transfer): what npm run clear-blockchain-scan-cache removes, with the records a scan builds, for npm run import-blockchain-scan-cache on an installation of the same version
 │   └── util/bookkeeping/         #   Gitignored. The csv reports util/bookkeeping/coins-in-transactions-on-wallet writes, and in scan-cache/ the prices it fetched, with the lock one run holds while it prices (util/bookkeeping/price-cache-lock.js); the app never reads them, and npm run clean keeps them. Its Moralis key is the app's own, in api-keys.json
 ├── eslint-rules/
@@ -445,6 +446,7 @@ drift: read one as scale, and re-derive it before citing it.
     ├── dashboard-activity-figures-more-than-one.test.js # What such an entry shows in the Activity Log: "(> 1 position per pool)" under its label, in place of its line of figures, and the line of figures again when its record comes back without the mark
     ├── dashboard-activity-figures-likely-more-than-one.test.js # What a Rebalance entry with a loss of more than 10,000% shows in the Activity Log: "(likely > 1 position per pool)" in place of its line of figures, for its Current or its Historical percent, with its figures back when today's prices bring the percent within the limit; and that a gain keeps its figures, whatever its size
     ├── help-activity-log-no-figure-texts.test.js # The User Manual explains those two texts in the dashboard's own words, in one FAQ entry and under Missing figures, with the limit the dashboard uses: a loss of more than 10,000%, and none for a gain
+    ├── knip-project-files.test.js # The files knip's unused-files check counts as the project's: every .js file but those under app-data/, where a tool may keep a whole copy of LP Ranger while it runs
     ├── eslint-rules/
     │   └── no-separate-contract-calls.test.js  # RuleTester cases for the custom multicall rule
     └── stylelint-rules/

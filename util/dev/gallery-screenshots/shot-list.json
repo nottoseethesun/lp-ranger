@@ -1,0 +1,383 @@
+{
+  "_comment": "The gallery tool's pictures (util/dev/gallery-screenshots/shots.js). A shot names its picture (dashboard-screenshot-<name>.png), the position it shows (main, or chart-1 to chart-5) and the window's width and height. It may say what the page is scrolled to (scrollTo, a selector), what is done first (steps: a click, a wait for an element to show, or a scroll of an element to the end of what it holds), the part of the window the picture is (part, a selector; with no part the picture is the whole window), and what puts back a setting its steps changed (after).",
+  "shots": [
+    {
+      "name": "general-1",
+      "position": "main",
+      "width": 2000,
+      "height": 1976
+    },
+    {
+      "name": "general-2",
+      "position": "main",
+      "width": 2000,
+      "height": 1976,
+      "scrollTo": "#rangeRow"
+    },
+    {
+      "name": "general-3",
+      "position": "main",
+      "width": 2000,
+      "height": 1976,
+      "scrollTo": ".card:has(#rangeOverrideToggle)"
+    },
+    {
+      "name": "general-4",
+      "position": "main",
+      "width": 2000,
+      "height": 1300,
+      "scrollTo": "#historyRow"
+    },
+    {
+      "name": "position-in-pool-1",
+      "position": "chart-1",
+      "width": 1200,
+      "height": 900,
+      "scrollTo": "#poolChart",
+      "part": "#poolChart"
+    },
+    {
+      "name": "position-in-pool-2",
+      "position": "chart-2",
+      "width": 1200,
+      "height": 900,
+      "scrollTo": "#poolChart",
+      "steps": [
+        {
+          "click": "#poolChartBand"
+        },
+        {
+          "waitFor": "#poolChartDetails"
+        }
+      ],
+      "part": "#poolChart"
+    },
+    {
+      "name": "position-in-pool-3",
+      "position": "chart-3",
+      "width": 1200,
+      "height": 900,
+      "scrollTo": "#poolChart",
+      "part": "#poolChart"
+    },
+    {
+      "name": "position-in-pool-4",
+      "position": "chart-4",
+      "width": 1200,
+      "height": 900,
+      "scrollTo": "#poolChart",
+      "part": "#poolChart"
+    },
+    {
+      "name": "position-in-pool-5",
+      "position": "chart-5",
+      "width": 1200,
+      "height": 900,
+      "scrollTo": "#poolChart",
+      "steps": [
+        {
+          "click": "#poolChartBand"
+        },
+        {
+          "waitFor": "#poolChartDetails"
+        }
+      ],
+      "part": "#poolChart"
+    },
+    {
+      "name": "bot-configuration-reuse-range",
+      "position": "main",
+      "width": 2000,
+      "height": 1976,
+      "scrollTo": ".card:has(#rangeOverrideToggle)",
+      "steps": [
+        {
+          "waitFor": "#rangeModeBadge[class~=\"9mm-pos-mgr-range-mode-reuse\"]"
+        }
+      ],
+      "part": ".card:has(#rangeOverrideToggle)"
+    },
+    {
+      "name": "bot-configuration",
+      "position": "main",
+      "width": 2000,
+      "height": 1976,
+      "scrollTo": ".card:has(#rangeOverrideToggle)",
+      "steps": [
+        {
+          "click": "label:has(#rangeOverrideToggle:checked)"
+        },
+        {
+          "waitFor": "#actList > .ai",
+          "text": "Range settings will be applied on the next rebalance"
+        }
+      ],
+      "part": ".card:has(#rangeOverrideToggle)",
+      "after": [
+        {
+          "click": "label:has(#rangeOverrideToggle:not(:checked))"
+        },
+        {
+          "waitFor": "#actList > .ai",
+          "text": "the existing position range will be re-used"
+        }
+      ]
+    },
+    {
+      "name": "action-dialog-position-browser",
+      "position": "main",
+      "width": 2000,
+      "height": 1976,
+      "steps": [
+        {
+          "click": "#posBrowserBtn"
+        },
+        {
+          "waitFor": "#posBrowserModal [class~=\"9mm-pos-mgr-privacy-blur\"]"
+        }
+      ],
+      "part": "#posBrowserModal .modal"
+    },
+    {
+      "name": "settings-dialog-settings-menu",
+      "position": "main",
+      "width": 2000,
+      "height": 1976,
+      "steps": [
+        {
+          "click": "#settingsBtn"
+        },
+        {
+          "waitFor": "#settingsPopover"
+        }
+      ],
+      "part": "#settingsPopover"
+    },
+    {
+      "name": "settings-dialog-telegram-options-1",
+      "position": "main",
+      "width": 2000,
+      "height": 1976,
+      "steps": [
+        {
+          "click": "#settingsBtn"
+        },
+        {
+          "waitFor": "#telegramSettingsBtn"
+        },
+        {
+          "click": "#telegramSettingsBtn"
+        },
+        {
+          "waitFor": "[id^=\"tgEvt_\"]:enabled"
+        },
+        {
+          "waitFor": "#tgBalancedCadence"
+        }
+      ],
+      "part": "#telegramModal .modal"
+    },
+    {
+      "name": "settings-dialog-telegram-options-2",
+      "position": "main",
+      "width": 2000,
+      "height": 1976,
+      "steps": [
+        {
+          "click": "#settingsBtn"
+        },
+        {
+          "waitFor": "#telegramSettingsBtn"
+        },
+        {
+          "click": "#telegramSettingsBtn"
+        },
+        {
+          "waitFor": "[id^=\"tgEvt_\"]:enabled"
+        },
+        {
+          "waitFor": "#tgBalancedCadence"
+        },
+        {
+          "scrollToEnd": "#telegramModal .modal"
+        }
+      ],
+      "part": "#telegramModal .modal"
+    },
+    {
+      "name": "info-dialog-educational-and-informative-material",
+      "position": "main",
+      "width": 2000,
+      "height": 1976,
+      "steps": [
+        {
+          "click": "[data-param-help=\"swapRouting\"]"
+        },
+        {
+          "waitFor": "[class~=\"9mm-pos-mgr-modal-help\"]"
+        }
+      ],
+      "part": "[class~=\"9mm-pos-mgr-modal-help\"]"
+    },
+    {
+      "name": "info-dialog-il-g-and-coin-count-stats-1",
+      "position": "main",
+      "width": 2000,
+      "height": 1976,
+      "steps": [
+        {
+          "click": "#ltILInfo"
+        },
+        {
+          "waitFor": "[class~=\"9mm-pos-mgr-il-popover-inner\"] [class~=\"9mm-pos-mgr-privacy-blur\"]"
+        }
+      ],
+      "part": "[class~=\"9mm-pos-mgr-il-popover-inner\"]"
+    },
+    {
+      "name": "info-dialog-il-g-and-coin-count-stats-2",
+      "position": "main",
+      "width": 2000,
+      "height": 1976,
+      "steps": [
+        {
+          "click": "#ltILInfo"
+        },
+        {
+          "waitFor": "[class~=\"9mm-pos-mgr-il-popover-inner\"] [class~=\"9mm-pos-mgr-privacy-blur\"]"
+        },
+        {
+          "scrollToEnd": "[class~=\"9mm-pos-mgr-il-popover-inner\"]"
+        }
+      ],
+      "part": "[class~=\"9mm-pos-mgr-il-popover-inner\"]"
+    },
+    {
+      "name": "info-dialog-impermanent-loss-guard",
+      "position": "main",
+      "width": 2000,
+      "height": 1976,
+      "scrollTo": ".card:has(#rangeOverrideToggle)",
+      "steps": [
+        {
+          "click": "[data-param-help=\"inIlGuard\"]"
+        },
+        {
+          "waitFor": "[class~=\"9mm-pos-mgr-modal-help\"]"
+        }
+      ],
+      "part": "[class~=\"9mm-pos-mgr-modal-help\"]"
+    },
+    {
+      "name": "info-dialog-no-override",
+      "position": "main",
+      "width": 2000,
+      "height": 1976,
+      "scrollTo": ".card:has(#rangeOverrideToggle)",
+      "steps": [
+        {
+          "click": "[data-param-help=\"rangeOverrideToggle\"]"
+        },
+        {
+          "waitFor": "[class~=\"9mm-pos-mgr-modal-help\"]"
+        }
+      ],
+      "part": "[class~=\"9mm-pos-mgr-modal-help\"]"
+    },
+    {
+      "name": "info-dialog-lifetime-net-stats",
+      "position": "main",
+      "width": 2000,
+      "height": 1976,
+      "steps": [
+        {
+          "click": "#ltNetPnlInfo"
+        },
+        {
+          "waitFor": "[class~=\"9mm-pos-mgr-modal-help\"]"
+        }
+      ],
+      "part": "[class~=\"9mm-pos-mgr-modal-help\"]"
+    },
+    {
+      "name": "info-dialog-position-offset",
+      "position": "main",
+      "width": 2000,
+      "height": 1976,
+      "scrollTo": ".card:has(#rangeOverrideToggle)",
+      "steps": [
+        {
+          "click": "[data-param-help=\"inOffsetToken0\"]"
+        },
+        {
+          "waitFor": "[class~=\"9mm-pos-mgr-modal-help\"]"
+        }
+      ],
+      "part": "[class~=\"9mm-pos-mgr-modal-help\"]"
+    },
+    {
+      "name": "info-dialog-price-range-extension",
+      "position": "main",
+      "width": 2000,
+      "height": 1976,
+      "scrollTo": ".card:has(#rangeOverrideToggle)",
+      "steps": [
+        {
+          "click": "[data-param-help=\"inRangeWidth\"]"
+        },
+        {
+          "waitFor": "[class~=\"9mm-pos-mgr-modal-help\"]"
+        }
+      ],
+      "part": "[class~=\"9mm-pos-mgr-modal-help\"]"
+    },
+    {
+      "name": "responsive-1",
+      "position": "main",
+      "width": 956,
+      "height": 1502
+    },
+    {
+      "name": "responsive-2",
+      "position": "main",
+      "width": 958,
+      "height": 1275,
+      "scrollTo": ".kpi-card:has(#kpiToday)"
+    },
+    {
+      "name": "responsive-3",
+      "position": "main",
+      "width": 958,
+      "height": 1635,
+      "scrollTo": ".kpi-card:has(#kpiNet)"
+    },
+    {
+      "name": "responsive-4",
+      "position": "main",
+      "width": 958,
+      "height": 1635,
+      "scrollTo": ".card:has(#poolChart)"
+    },
+    {
+      "name": "responsive-5",
+      "position": "main",
+      "width": 798,
+      "height": 1358,
+      "scrollTo": ".card:has(#actList)"
+    },
+    {
+      "name": "responsive-6",
+      "position": "main",
+      "width": 958,
+      "height": 1760,
+      "scrollTo": ".card:has(#rangeOverrideToggle)"
+    },
+    {
+      "name": "responsive-8",
+      "position": "main",
+      "width": 798,
+      "height": 1345,
+      "scrollTo": "#historyRow"
+    }
+  ]
+}
