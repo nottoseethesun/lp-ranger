@@ -7,10 +7,11 @@
  * The one retry loop for a read that an endpoint refused.
  *
  * It is a module of its own, apart from the failover state it drives in
- * `src/bot/send-transaction.js`, because four modules use it and because
- * its dependencies arrive by injection, so the loop can be exercised
- * directly without booting the transaction layer or standing up
- * providers.
+ * `src/bot/send-transaction.js`, because two modules use it (that one,
+ * for the managed read provider, and `src/bot/bounded-read.js`) and
+ * because its dependencies arrive by injection, so the loop can be
+ * exercised directly without booting the transaction layer or standing
+ * up providers.
  *
  * **Injection is what lets one loop serve every caller.**
  * The loop never decides which endpoint to use; it asks `current()` and
@@ -19,11 +20,13 @@
  * its retries follow whatever failover has chosen, and each attempt's
  * outcome goes to the same failure rate through `note`. The callers
  * differ in what they retry and for how long: the managed read provider
- * retries one provider method until some endpoint serves it, while pool
- * state (`getPoolState`), the re-open check's wallet balances and the
- * balance read after a swap each retry a whole read within a bound. All
- * get the same reporting, the same recovery line and the same
- * accounting.
+ * retries one provider method until some endpoint serves it, while a
+ * read someone waits on retries a whole read within a bound. Each such
+ * read is asked through `boundedRead` (src/bot/bounded-read.js), which
+ * hands this loop the same wiring for all of them: pool state
+ * (`getPoolState`), the re-open check's wallet balances, the balance
+ * read after a swap and a pool's ticks. All get the same reporting, the
+ * same recovery line and the same accounting.
  *
  * **The unit of retry is a function, not a provider method.** One pool
  * state is five reads that have to agree with each other, so retrying
@@ -40,9 +43,11 @@
  * fact. A stalled scan is visible in the log and recoverable by
  * waiting; a silently short one is neither. These outages almost always
  * heal. A caller for whom a bounded wait matters more than an eventual
- * answer sets `maxAttempts` and an `onExhausted` that throws — which is
- * how pool state keeps reporting `pool-info-unavailable` to the
- * dashboard rather than hanging a Manage click for ever.
+ * answer sets `maxAttempts`, and an `onExhausted` when it has an error
+ * of its own to raise. `boundedRead` does the first for every read
+ * asked through it and passes on the second from a read that names one
+ * — which is how pool state keeps reporting `pool-info-unavailable` to
+ * the dashboard rather than hanging a Manage click for ever.
  *
  * **Why there is no backoff by default.** Every provider is built by
  * `bot-provider.buildProvider`, which funnels each call through the

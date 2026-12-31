@@ -17,16 +17,21 @@
 
 "use strict";
 
+const { useQuickBoundedReads } = require("./helpers/quick-bounded-reads");
+
+/*-
+ *  Before anything under src/ loads: a failed read is asked again after
+ *  a millisecond, so a case that fails ends quickly.
+ */
+useQuickBoundedReads("bot-recorder-heal");
+
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const ethers = require("ethers");
 const {
   _ensureTokenDecimals,
 } = require("../src/bot/bot-recorder-decimals-heal");
-const {
-  getPoolState,
-  _setRetryDelayForTests,
-} = require("../src/bot/rebalancer-pools");
+const { getPoolState } = require("../src/bot/rebalancer-pools");
 const {
   PoolStateInvalidError,
   PoolStateUnavailableError,
@@ -37,9 +42,6 @@ const {
   TOKEN0,
   TOKEN1,
 } = require("./helpers/mock-pool-rpc");
-
-/*- A failed read is retried at once, so a case that fails ends quickly. */
-_setRetryDelayForTests(0);
 
 /*- A fake getPoolState that records its calls and returns preset pool state
  *  or throws a preset error, standing in for the real on-chain reader. */

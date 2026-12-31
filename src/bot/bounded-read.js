@@ -19,12 +19,19 @@
  * The budget is the one every such read has:
  * `boundedReadAttemptsPerEndpoint` attempts for each endpoint in service,
  * and `boundedReadRetryDelayMs` before the same endpoint is asked again
- * (bot-config-defaults.json). Both are read when a read is asked.
+ * (bot-config-defaults.json). Both are taken from the settings each time
+ * a read is asked. The settings are read from their file once for the
+ * process (src/lib/bot-config-defaults.js), so an edit to the file waits
+ * for the next start.
  *
- * The read of a pool's ticks is asked through here
- * (src/bot/pool-ticks.js). Pool state, the re-open check's wallet read
- * and the balance read after a swap hand the loop the same wiring
- * themselves.
+ * Four reads are asked through here: pool state (`getPoolState`,
+ * src/bot/rebalancer-pools.js), the re-open check's wallet read
+ * (src/bot/can-reopen.js), the balance read after a swap
+ * (src/bot/rebalancer-swap-balance.js) and the read of a pool's ticks
+ * (src/bot/pool-ticks.js). Each supplies its own work and its names for
+ * the log. Three also name the error they raise when the budget is
+ * spent. The balance read after a swap names none, and its last failure
+ * comes back as it came.
  */
 
 "use strict";
@@ -46,10 +53,11 @@ const { readBotConfigDefaults } = require("../lib/bot-config-defaults");
  * @param {string} o.label  What the logs call the read.
  * @param {(provider: object) => Promise<*>} o.run  The whole read, made
  *   on the endpoint it is handed, so that its parts agree.
- * @param {(attempts: number, lastErr: Error) => never} o.onExhausted
- *   Raises the caller's own error once the budget is spent.
+ * @param {(attempts: number, lastErr: Error) => never} [o.onExhausted]
+ *   Raises the caller's own error once the budget is spent. Left out,
+ *   the last attempt's failure is raised as it came.
  * @returns {Promise<*>}  What `run` answered.
- * @throws What `onExhausted` raises.
+ * @throws What `onExhausted` raises, or the last attempt's failure.
  */
 function boundedRead({ tag, label, run, onExhausted }) {
   const { boundedReadAttemptsPerEndpoint, boundedReadRetryDelayMs } =
@@ -66,8 +74,12 @@ function boundedRead({ tag, label, run, onExhausted }) {
     urlOf: sendTx.urlOf,
     note: (provider, ok) => noteRpcResult(sendTx.urlOf(provider), ok),
     /*-
-     *  At least one attempt, so an rpc layer nobody started fails by
-     *  name in `current()` and not as a spent budget.
+     *  Counted from the endpoints in service, not from
+     *  `config.RPC_URLS`: the two agree at start, but `setRpcUrls` can
+     *  leave them disagreeing, and a budget that counts an endpoint that
+     *  is not there spends attempts on one it has already asked. At
+     *  least one attempt, so an rpc layer nobody started fails by name
+     *  in `current()` and not as a spent budget.
      */
     maxAttempts: Math.max(
       1,

@@ -6,6 +6,15 @@
 
 "use strict";
 
+const { useQuickBoundedReads } = require("./helpers/quick-bounded-reads");
+
+/*-
+ *  Before anything under src/ loads: the decimals read is a bounded read,
+ *  and with the wait that ships a case that lets it fail would sit
+ *  through the whole budget of attempts.
+ */
+useQuickBoundedReads("hodl-baseline");
+
 const { describe, it, beforeEach, afterEach, mock } = require("node:test");
 const assert = require("node:assert/strict");
 
@@ -17,7 +26,6 @@ const {
   _positionValueUsd,
 } = require("../src/bot/hodl-baseline");
 const { _resetForTest } = require("../src/bot/gecko-rate-limit");
-const { _setRetryDelayForTests } = require("../src/bot/rebalancer-pools");
 const sendTx = require("../src/bot/send-transaction");
 const rpcQueue = require("../src/bot/rpc-request-manager");
 const outOfService = require("../src/bot/rpc-out-of-service");
@@ -42,14 +50,6 @@ beforeEach(() => {
   sendTx._resetForTests();
   rpcQueue._resetForTests();
   outOfService._resetForTests();
-  /*- The decimals read is a bounded retry; left at its shipped three
-   *  seconds, a case that lets it fail sits through the whole budget.
-   *
-   *  Not restored afterwards, deliberately — see the same note in
-   *  test/hodl-baseline-unreadable-mint.test.js. There is no getter to
-   *  restore from, no case here wants the real delay, and each test file
-   *  gets its own process. */
-  _setRetryDelayForTests(0);
 });
 
 afterEach(() => {

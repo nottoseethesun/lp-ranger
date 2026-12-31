@@ -11,21 +11,15 @@
  *   asked again within the app's budget of attempts and no further.
  *
  *   The wait before the same endpoint is asked again is one millisecond
- *   here, an operator's own setting, not the three seconds that ship. It
- *   is written before anything under src/lib/ loads, since the settings'
- *   loader reads the folder's path as it loads.
+ *   here, an operator's own setting, not the three seconds that ship
+ *   (test/helpers/quick-bounded-reads.js). It is written before anything
+ *   under src/lib/ loads, since the settings' loader reads the folder's
+ *   path as it loads.
  */
 
-const fs = require("fs");
-const path = require("path");
-const { makeTestTempFolder } = require("../src/lib/test-temp-folders");
+const { useQuickBoundedReads } = require("./helpers/quick-bounded-reads");
 
-const SETTINGS_DIR = makeTestTempFolder("pool-ticks-settings");
-fs.writeFileSync(
-  path.join(SETTINGS_DIR, "bot-config-defaults.json"),
-  JSON.stringify({ boundedReadRetryDelayMs: 1 }),
-);
-process.env.LP_RANGER_USER_CONFIG_DIR = SETTINGS_DIR;
+useQuickBoundedReads("pool-ticks");
 
 const { describe, it, before } = require("node:test");
 const assert = require("node:assert/strict");

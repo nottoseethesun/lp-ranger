@@ -13,8 +13,7 @@ const { PM_ABI } = require("./pm-abi");
 const { receiptGasWei } = require("./receipt-gas");
 const { carryingGas } = require("./spent-gas");
 const sendTx = require("./send-transaction");
-const { noteRpcResult } = require("./rpc-out-of-service");
-const { retryRead } = require("./rpc-read-retry");
+const { boundedRead } = require("./bounded-read");
 const { readBotConfigDefaults } = require("../lib/bot-config-defaults");
 const {
   PoolStateUnavailableError,
@@ -235,23 +234,6 @@ async function _getPoolStateOnce(
   };
 }
 
-/*-
- *  The budget of the retry below: `boundedReadAttemptsPerEndpoint` and
- *  `boundedReadRetryDelayMs` in bot-config-defaults.json, which the
- *  re-open check's wallet read shares. The delay is `let`, set through
- *  `_setRetryDelayForTests`, so unit tests can drop it to zero without
- *  changing the retry's logic.
- */
-const _BOUNDED_READ = readBotConfigDefaults();
-let _POOL_STATE_RETRY_DELAY_MS = _BOUNDED_READ.boundedReadRetryDelayMs;
-const _POOL_STATE_ATTEMPTS_PER_URL =
-  _BOUNDED_READ.boundedReadAttemptsPerEndpoint;
-
-/** Test-only helper: override the inter-retry delay. */
-function _setRetryDelayForTests(ms) {
-  _POOL_STATE_RETRY_DELAY_MS = ms;
-}
-
 /**
  * Fetch current pool state (price, tick, decimals, tickSpacing) from
  * on-chain contracts.
@@ -283,13 +265,19 @@ function _setRetryDelayForTests(ms) {
  * `pollError`, so the budget exists to keep a Manage click answerable
  * rather than hanging.
  *
- * Endpoints come from the app's own failover, not from anything this
- * function keeps: the shared loop in `src/bot/rpc-read-retry.js` asks
- * `sendTx.getCurrentRPC()` for the endpoint and reports failures to
- * `sendTx.failoverToNextRPC()`, so pool state follows selection exactly
- * as every other read does and contributes its outcomes to the same
- * rate.  It supplies only what is specific to it — the work, a bounded
- * budget, and the error raised when that budget is spent.
+ * The read is asked through `boundedRead` (src/bot/bounded-read.js), as
+ * every read someone waits on is, so this function keeps no endpoint,
+ * budget or delay of its own: the shared loop in
+ * `src/bot/rpc-read-retry.js` asks `sendTx.getCurrentRPC()` for the
+ * endpoint and reports failures to `sendTx.failoverToNextRPC()`, so pool
+ * state follows selection exactly as every other read does and
+ * contributes its outcomes to the same rate.  It is the most frequent
+ * read in the bot, which makes it the best-informed witness to an
+ * endpoint's health, and what it reports is weighed, not obeyed: the
+ * rate over every outcome recorded for the endpoint in its window
+ * decides when selection moves.  This function supplies only what is
+ * specific to it — the work, and the error raised when the budget is
+ * spent.
  *
  * The bound is the one departure from an ordinary read, which retries
  * for ever.  This answer gates a poll cycle and an interactive Manage
@@ -324,64 +312,31 @@ function _setRetryDelayForTests(ms) {
  *   without a valid answer.
  */
 async function getPoolState(ethersLib, opts) {
-  return retryRead({
+  return boundedRead({
     tag: "pool-state",
     label: "getPoolState",
-    /*- The whole read, not one call of it: a pool state is five reads
+    /*-
+     *  The whole read, not one call of it: a pool state is five reads
      *  that have to agree, so retrying them individually could pair a
-     *  price from one endpoint with a pool address from another. */
+     *  price from one endpoint with a pool address from another. A
+     *  validation throw from `_getPoolStateOnce` is retried like any
+     *  other failure: an endpoint that answers with nonsense, bad
+     *  decimals being the case `pool-state-validate.js` exists for, is
+     *  one that another endpoint may well answer correctly.
+     */
     run: (provider) =>
       _getPoolStateOnce(provider, ethersLib, {
         ...opts,
         _rpcUrl: sendTx.urlOf(provider),
       }),
-    /*- The loop needs a failure to enter on, and this caller has not
-     *  attempted anything yet.  Only `isFailoverable` reads it, and
-     *  every failure here is treated as the endpoint's. */
-    err: new Error("pool state not read yet"),
-    /*- Everything is retried, including the validation throws from
-     *  `_getPoolStateOnce`: an endpoint that answers with nonsense —
-     *  bad decimals being the case `pool-state-validate.js` exists for
-     *  — is one that another endpoint may well answer correctly. */
-    isFailoverable: () => true,
-    failover: sendTx.failoverToNextRPC,
-    current: sendTx.getCurrentRPC,
-    urlOf: sendTx.urlOf,
-    /*- This is the most frequent read in the bot, which makes it the
-     *  best-informed witness to an endpoint's health.  Reporting is
-     *  safe because a rate decides, not a report: the failures one call
-     *  can produce cannot retire an endpoint by themselves. */
-    note: (provider, ok) => noteRpcResult(sendTx.urlOf(provider), ok),
-    /*- Bounded, unlike an ordinary read, because the answer gates a
-     *  poll cycle and an interactive Manage click.  Exhausting it
-     *  raises the error the dashboard renders as
-     *  `pool-info-unavailable` and `bot-cycle.js` turns into a
-     *  `pollError`, rather than leaving either waiting. */
-    /*- Sized from the endpoints actually in service, not from
-     *  `config.RPC_URLS`: the two agree at boot but `setRpcUrls` can
-     *  re-point either, and a budget counting endpoints that are not
-     *  there spends attempts on an endpoint it already tried. */
-    /*- At least one attempt even with no endpoints in service.  A
-     *  budget of zero would skip the loop entirely and raise
-     *  `PoolStateUnavailableError` with a synthetic cause, reporting
-     *  "pool unavailable" for what is really an rpc layer nobody
-     *  initialised.  With one attempt the loop reaches `current()`,
-     *  which is `sendTx.getCurrentRPC` and throws that programming
-     *  fault by name — and does so uncaught, since `current()` is
-     *  resolved before the `try`. */
-    maxAttempts: Math.max(
-      1,
-      sendTx.endpointCount() * _POOL_STATE_ATTEMPTS_PER_URL,
-    ),
+    /*-
+     *  The error the dashboard renders as `pool-info-unavailable` and
+     *  `bot-cycle.js` turns into a `pollError`, so that neither a poll
+     *  cycle nor a Manage click is left waiting.
+     */
     onExhausted: (attempts, lastErr) => {
       throw new PoolStateUnavailableError(attempts, lastErr);
     },
-    /*- Applied only when the next attempt is the SAME endpoint, which
-     *  is what gives a momentary blip time to clear — and with the
-     *  rate deciding when to move, staying put is the common case for
-     *  a blip lasting seconds.  Switching endpoints is not a reason to
-     *  wait. */
-    delayMs: _POOL_STATE_RETRY_DELAY_MS,
   });
 }
 
@@ -529,7 +484,6 @@ module.exports = {
   // Functions
   getPoolState,
   _getPoolStateOnce, // exported for tests
-  _setRetryDelayForTests, // exported for tests
   removeLiquidity,
   logSwapNeeded,
 };

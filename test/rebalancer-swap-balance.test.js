@@ -14,13 +14,19 @@
  *   them drives the whole aggregator route through `swapIfNeeded`.
  */
 
-const { describe, it, before, beforeEach, afterEach } = require("node:test");
+const { useQuickBoundedReads } = require("./helpers/quick-bounded-reads");
+
+/*-
+ *  Before anything under src/ loads: the read after the swap is asked
+ *  again after a millisecond, so a case that spends its whole budget of
+ *  attempts ends quickly.
+ */
+useQuickBoundedReads("rebalancer-swap-balance");
+
+const { describe, it, beforeEach, afterEach } = require("node:test");
 const assert = require("node:assert/strict");
 const sendTx = require("../src/bot/send-transaction");
-const {
-  balanceDiff,
-  _setLandedReadDelayForTests,
-} = require("../src/bot/rebalancer-swap-balance");
+const { balanceDiff } = require("../src/bot/rebalancer-swap-balance");
 const { exchangeInTx } = require("../src/bot/swap-exchange");
 const { swapIfNeeded } = require("../src/bot/rebalancer-swap");
 const { swapViaRouter } = require("../src/bot/rebalancer-router");
@@ -74,8 +80,6 @@ function tokenLib({ beforeBalance, afterBy, asked }) {
 
 /** A landed swap's result, with the gas it paid. */
 const landed = () => ({ txHash: "0xswap", gasCostWei: 21_000n });
-
-before(() => _setLandedReadDelayForTests(0));
 
 beforeEach(() => {
   resetSendTx();

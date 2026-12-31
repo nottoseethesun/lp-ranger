@@ -2021,7 +2021,7 @@
       "post": {
         "summary": "Check whether a drained position can be re-opened",
         "tags": ["Positions"],
-        "description": "Reads both token balances from the wallet and compares each against the live dust threshold. Re-opening needs at least one non-dust balance. Returns 503 with a structured code when the wallet balance cannot be read right now, which the dashboard renders as a try-again-later message rather than a failure.",
+        "description": "Reads both token balances from the wallet, values each at the token's current USD price, and compares each against the live dust threshold. Re-opening needs at least one non-dust balance. Returns 503 with a structured code when the check cannot say right now: the wallet balance cannot be read, or a token has no USD price and the other token is not enough to re-open with. The dashboard renders it as a try-again-later message rather than a failure.",
         "requestBody": {
           "required": true,
           "content": {
@@ -2096,7 +2096,7 @@
             "description": "The check itself failed; `error` says why."
           },
           "503": {
-            "description": "Wallet balance temporarily unreadable.",
+            "description": "The check cannot say right now: the wallet balance is temporarily unreadable, or a token has no USD price and the other token is not enough to re-open with. `message` says which.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2106,6 +2106,9 @@
                       "type": "boolean"
                     },
                     "error": {
+                      "type": "string"
+                    },
+                    "message": {
                       "type": "string"
                     }
                   }

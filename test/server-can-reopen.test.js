@@ -17,12 +17,25 @@
 
 "use strict";
 
+const { useQuickBoundedReads } = require("./helpers/quick-bounded-reads");
+
+/** Attempts for each endpoint in this test's settings: not the figure that ships. */
+const ATTEMPTS_PER_ENDPOINT = 3;
+
+/*-
+ *  Before anything under src/ loads: the wallet read is asked again
+ *  after a millisecond, so the case that spends the whole budget of
+ *  attempts ends in milliseconds and not seconds. The budget is this
+ *  test's own figure, so code with the shipped figure typed in spends a
+ *  different count.
+ */
+useQuickBoundedReads("server-can-reopen", {
+  boundedReadAttemptsPerEndpoint: ATTEMPTS_PER_ENDPOINT,
+});
+
 const { describe, it, beforeEach, afterEach } = require("node:test");
 const assert = require("assert");
-const {
-  createCanReopenCheck,
-  _setRetryDelayForTests,
-} = require("../src/bot/can-reopen");
+const { createCanReopenCheck } = require("../src/bot/can-reopen");
 const { createPositionRoutes } = require("../src/server/position-routes");
 const {
   createPositionRoutes: createPositionRoutesOverBot,
@@ -35,9 +48,6 @@ const createCanReopenHandler = (deps) =>
     bot: { canReopen: createCanReopenCheck(deps) },
   })["POST /api/position/can-reopen"];
 
-/*- Shrink the inter-retry delay to zero so the exhaustion test
- *  (4 attempts) completes in milliseconds rather than ~10 seconds. */
-_setRetryDelayForTests(0);
 const config = require("../src/lib/config");
 const logModule = require("../src/lib/log");
 const sendTx = require("../src/bot/send-transaction");
@@ -216,13 +226,15 @@ describe("the re-open check", () => {
   });
 
   it("returns 503 wallet-read-unavailable after exhausting RPC retries", async () => {
-    /*- A persistent on-chain read failure (RPC outage, Moralis down,
-     *  contract revert on `balanceOf`) is retried twice per RPC
-     *  across every configured RPC.  On exhaustion the
+    /*-
+     *  A persistent on-chain read failure (an rpc outage, a contract
+     *  revert on `balanceOf`) is asked again the settings' number of
+     *  times for each endpoint in service.  On exhaustion the
      *  handler throws `WalletReadUnavailableError` which maps to a
      *  503 with the structured `wallet-read-unavailable` code.  The
      *  dashboard's `runReopenFlow` recognizes the code and shows
-     *  the dedicated "try again in 10+ minutes" modal. */
+     *  the dedicated "try again in 10+ minutes" modal.
+     */
     let calls = 0;
     const deps = makeDeps({
       body: { token0: TOKEN0, token1: TOKEN1 },
@@ -238,16 +250,18 @@ describe("the re-open check", () => {
     assert.strictEqual(res._body.error, "wallet-read-unavailable");
     assert.match(res._body.message, /Wallet read failed after \d+ attempt/);
     assert.match(res._body.message, /simulated RPC outage/);
-    /*- Endpoints in service x 2 attempts each x 2 tokens per attempt
-     *  (one `Promise.all`).  Read from `sendTx`, which is where the
-     *  budget itself comes from, so the two cannot pass for different
-     *  reasons; what is guarded is that the whole budget is spent, not
-     *  any particular total. */
-    const expected = sendTx.endpointCount() * 2 * 2;
+    /*-
+     *  Endpoints in service x this test's attempts for each x 2 tokens
+     *  per attempt (one `Promise.all`).  The endpoints are read from
+     *  `sendTx`, which is where the budget itself counts them, so the
+     *  two cannot pass for different reasons; what is guarded is that
+     *  the whole budget is spent, not any particular total.
+     */
+    const expected = sendTx.endpointCount() * ATTEMPTS_PER_ENDPOINT * 2;
     assert.strictEqual(
       calls,
       expected,
-      `expected ${expected} readBalance calls (RPCs x 2 attempts x 2 tokens), got ${calls}`,
+      `expected ${expected} readBalance calls (endpoints x ${ATTEMPTS_PER_ENDPOINT} attempts x 2 tokens), got ${calls}`,
     );
   });
 
@@ -332,51 +346,70 @@ describe("the re-open check", () => {
     );
   });
 
-  it("a price-API failure leaves the rpc endpoint alone", async () => {
-    /*- A price API being down says nothing about the endpoint, so it
-     *  must not move one.  A guard against a future change rather than
-     *  a reproduction of a past one: with the lookup hoisted out of the
-     *  retried unit a price failure cannot reach the failover report at
-     *  all, and putting it back inside would have to get past this.
+  it("a pair with no price is the operator's 503, and leaves the rpc endpoint alone", async () => {
+    /*-
+     *  The app's price lookup answers 0 for a token it has no price for.
+     *  With no price for either token the check cannot tell whether the
+     *  wallet holds enough, so it answers the 503 the dashboard shows as
+     *  "try again later", never "nothing to re-open with". A missing
+     *  price says nothing about an rpc endpoint, so no balance is asked
+     *  and nothing is held against one.
      *
      *  The rate is put over the threshold first, so that a report of a
-     *  failure WOULD move selection — otherwise the case passes because
-     *  nothing moves under the threshold, whatever was reported. */
+     *  failure would move selection. Without that the case passes
+     *  whatever was reported, since nothing moves while the rate is
+     *  under the threshold.
+     */
     const before = sendTx.getCurrentRPCUrl();
-    /*- The rate is put over the threshold first, so that a report of a
-     *  failure would actually move selection.  Without this the case
-     *  passes for the wrong reason — nothing moves while the rate is
-     *  under, whether or not the failure was reported. */
     condemn(before);
     const deps = makeDeps({
-      body: { token0: TOKEN0, token1: TOKEN1 },
-      fetchPrice: async () => {
-        throw new Error("Moralis 503");
-      },
+      body: { token0: TOKEN0, token1: TOKEN1, token0Symbol: "CRO" },
+      fetchPrice: async () => 0,
       readBalance: async () => {
         throw new Error("readBalance must not be reached");
       },
     });
     const res = makeRes();
-    await createCanReopenHandler(deps)({}, res);
+    const said = [];
+    const restore = logModule._setSinkForTests({
+      warn: (...a) => said.push(format(...a)),
+    });
+    try {
+      await createCanReopenHandler(deps)({}, res);
+    } finally {
+      restore();
+    }
 
     assert.strictEqual(
       sendTx.getCurrentRPCUrl(),
       before,
-      "a price failure must not move rpc selection",
+      "a missing price must not move rpc selection",
     );
-    /*- Still the operator's 503: without a price they cannot be told
-     *  whether they have enough to re-open. */
     assert.strictEqual(res._status, 503);
     assert.strictEqual(res._body.error, "wallet-read-unavailable");
+    // Each token is named: by its symbol and address, or its address alone.
+    assert.strictEqual(
+      res._body.message,
+      `No USD price is available for CRO (${TOKEN0}) or ${TOKEN1}, so the ` +
+        "check cannot tell whether the wallet holds enough to re-open.",
+    );
+    // The log says the same, for an operator who reads it afterwards.
+    const lines = said.filter((line) => line.includes("[can-reopen]"));
+    assert.strictEqual(lines.length, 1, "one line for the one answer");
+    assert.ok(
+      lines[0].includes(res._body.message),
+      `the line must say what the answer says, got: ${lines[0]}`,
+    );
   });
 
   it("partial failure (one token throws) counts as complete attempt failure", async () => {
-    /*- If either token's read fails, the whole attempt fails.  Don't
-     *  mix verified + unverified balances in
-     *  the response.  Here token0 always fails but token1 always
-     *  succeeds — the Promise.all rejects, the orchestrator retries
-     *  4 times, all fail the same way, response is 503. */
+    /*-
+     *  If either token's read fails, the whole attempt fails.  Don't
+     *  mix verified + unverified balances in the response.  Here token0
+     *  always fails but token1 always succeeds — the Promise.all
+     *  rejects, every attempt of the budget fails the same way, and the
+     *  response is 503.
+     */
     const deps = makeDeps({
       body: { token0: TOKEN0, token1: TOKEN1 },
       readBalance: async ({ address }) => {

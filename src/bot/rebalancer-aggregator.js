@@ -50,11 +50,13 @@ const { CANCEL_GAS_LIMIT } = require("./tx-speedup");
 /** Chain-specific aggregator tunables from app-config/app-defaults-for-user-configurable/chains.json. */
 const _agg = config.CHAIN.aggregator;
 
-/*- `_agg.waitMs` is 180 s and `config.CHAIN` is frozen, so a test covering
+/*-
+ *  `_agg.waitMs` is 180 s and `config.CHAIN` is frozen, so a test covering
  *  the timeout path would otherwise have to wait it out twice — once for the
- *  swap and again for the cancel.  Same shape as `_setRetryDelayForTests` in
- *  rebalancer-pools: a `let` the test lowers, leaving the orchestration it is
- *  exercising untouched. */
+ *  swap and again for the cancel.  So the wait has an override a test sets,
+ *  `_waitMsForTests` below, which leaves the orchestration the test is
+ *  exercising untouched.
+ */
 let _waitMsForTests = null;
 
 /** Test-only helper: override the confirmation budget (default 180 s). */

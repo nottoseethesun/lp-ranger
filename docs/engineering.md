@@ -220,7 +220,7 @@ assumes that picture and names the pieces underneath it.
 | `scanPoolHistory` | `pool-scanner.js` | Walks a pool's Transfer events to build the rebalance chain. Serialized per pool, so two positions in one pool cannot scan it twice. |
 | `reconstructEpochs` | `epoch-reconstructor.js` | Turns that chain into P&L epochs with historical prices. Runs after the scan, never beside it. |
 | `getPoolState` | `rebalancer-pools.js` | Resolves the pool from the Factory, reads `slot0` and tick spacing. The price read every poll and every rebalance starts from. |
-| `getManagedReadProvider` | `send-transaction.js` | The shared read path. A Proxy that retries a failed call through the RPC failover list, without giving up. Returns itself for `provider` so ethers' `queryFilter` cannot escape the wrapper — see [Implementation detail: why the Proxy returns itself](#implementation-detail-why-the-proxy-returns-itself). Three reads skip it: pool state, the re-open check's wallet balances and a swap's output balance each run a bounded loop of their own (`retryRead`, `rpc-read-retry.js`) over the endpoint `sendTx.getCurrentRPC()` selects, and give up when it is spent. |
+| `getManagedReadProvider` | `send-transaction.js` | The shared read path. A Proxy that retries a failed call through the RPC failover list, without giving up. Returns itself for `provider` so ethers' `queryFilter` cannot escape the wrapper — see [Implementation detail: why the Proxy returns itself](#implementation-detail-why-the-proxy-returns-itself). The reads someone waits on skip it: pool state, the re-open check's wallet read, the balance read after a swap and the read of a pool's ticks are each asked through `boundedRead` (`bounded-read.js`), which runs the shared loop (`retryRead`, `rpc-read-retry.js`) over the endpoint `sendTx.getCurrentRPC()` selects and gives up when its budget of attempts is spent. The gas estimate and the reachability probe ask the providers directly. |
 | `loadMergedDefaults` | `load-merged-defaults.js` | Shipped JSON deep-merged with the operator's override. Every shipped default enters the app here. |
 
 **Major objects.** Each is created by a factory and held for the process
@@ -5887,13 +5887,16 @@ failure rate moves selection on. `FailoverNonceManager` returns it from
 `.call()` through it, so the reads ethers takes from a signer — a
 signer-bound contract's view functions, and `queryFilter` via
 `runner.provider` — retry and report like any other. No reader keeps an
-endpoint list of its own: `getPoolState`, the can-reopen balance check
-and the read of a pool's ticks for the chart under Position Stats all go
-through the shared retry loop in
-`src/bot/rpc-read-retry.js`, which asks the same selection and reports to
-the same rate. What each adds is a bounded attempt budget and the error
-it raises when that budget is spent, because a poll cycle, a dialog and
-a chart are each waiting on an answer rather than on an eventual one.
+endpoint list of its own: `getPoolState`, the re-open check's wallet
+read, the balance read after a swap and the read of a pool's ticks for
+the chart under Position Stats are all asked through `boundedRead`
+(`src/bot/bounded-read.js`). It hands the shared retry loop in
+`src/bot/rpc-read-retry.js` the same selection and the same rate as any
+other read, and one bounded budget of attempts, because a poll cycle, a
+dialog, a rebalance and a chart are each waiting on an answer rather
+than on an eventual one. What each read adds is its own work, and all
+but one the error it raises when that budget is spent. The balance read
+after a swap names none: its last failure comes back as it came.
 
 ## RPC Reachability at Startup
 
@@ -6119,8 +6122,9 @@ and which RPC produced it.
 
 ### Retry
 
-`getPoolState` keeps no endpoint list of its own. It retries through the
-shared loop in `src/bot/rpc-read-retry.js`, which asks
+`getPoolState` keeps no endpoint list, budget or delay of its own. It is
+asked through `boundedRead` (`src/bot/bounded-read.js`), which runs the
+shared loop in `src/bot/rpc-read-retry.js`: the loop asks
 `sendTx.getCurrentRPC()` which endpoint is current and reports every
 outcome to the same failure rate that decides when to leave one. A pool
 read is therefore an ordinary participant in process-wide selection:
@@ -6128,18 +6132,19 @@ when it moves off a failing endpoint, everything else moves with it, and
 its own successes and failures count toward that decision rather than
 being spent privately.
 
-What it adds to the shared loop is a **bound**. Reads whose answer
-nobody is waiting on retry until some endpoint serves them; a pool read
-has a poll cycle or a Manage click waiting, so it stops. The budget is
-`sendTx.endpointCount()` × `boundedReadAttemptsPerEndpoint` (2 as
+What `boundedRead` adds to the shared loop is a **bound**. Reads whose
+answer nobody is waiting on retry until some endpoint serves them; a pool
+read has a poll cycle or a Manage click waiting, so it stops. The budget
+is `sendTx.endpointCount()` × `boundedReadAttemptsPerEndpoint` (2 as
 shipped) — four attempts on the two-endpoint mainnet — and
 `endpointCount()` rather than `config.RPC_URLS.length` because
 `setRpcUrls` can leave the two disagreeing. `boundedReadRetryDelayMs`
 (3 s as shipped) waits before re-asking **the same** endpoint, and is
 skipped when the next attempt lands on a different one, which has no
-reason to wait. Both settings are in `bot-config-defaults.json`, shared
-with the re-open check's wallet read, the balance read after a swap, and
-the read of a pool's ticks for
+reason to wait. Both settings are in `bot-config-defaults.json`, and are
+the budget of every read asked through `boundedRead`: this one, the
+re-open check's wallet read, the balance read after a swap, and the read
+of a pool's ticks for
 [the chart under Position Stats](#the-chart-of-a-position-in-its-entire-pool).
 
 **Every failure is retried, validation throws included** — the loop is
@@ -6695,27 +6700,40 @@ Manage button drives a guided three-step flow instead of starting the
 bot loop directly:
 
 1. **Wallet-token dust check.** Dashboard POSTs
-   `/api/position/can-reopen` with the pair's two token addresses.
-   Server reads on-chain `balanceOf` + token decimals + current USD price
-   for each, compares each to `getDustThresholdUsd()` from
+   `/api/position/can-reopen` with the pair's two token addresses, and
+   each token's symbol. Server looks up each token's current USD price,
+   reads on-chain `balanceOf` + token decimals for each, compares each
+   value to `getDustThresholdUsd()` from
    `src/bot/dust.js`, and returns `{ canReopen, balances, dustThresholdUsd }`.
    `canReopen` is true when at least one of the two tokens is above
-   the dust threshold.
+   the dust threshold. For a token the request names no symbol for, the
+   server reads the token contract's own `symbol`; a token that cannot
+   say it is shown as `?`, and its balance is read all the same.
 
-   Reads are wrapped in a retry orchestrator that mirrors the
-   `getPoolState` contract: both tokens must read cleanly
+   Reads are asked through `boundedRead`, as `getPoolState` is
+   ([Retry](#retry)): both tokens must read cleanly
    in a single attempt &mdash; partial failure (one token reads, the
    other throws) counts as a complete attempt failure to avoid mixing
-   verified + unverified balances in the response. Each configured
-   RPC is tried up to `boundedReadAttemptsPerEndpoint` times (2 as
-   shipped), `boundedReadRetryDelayMs` apart (3 s); on
+   verified + unverified balances in the response. The budget is
+   `boundedReadAttemptsPerEndpoint` attempts for each endpoint in
+   service (2 as shipped), with `boundedReadRetryDelayMs` (3 s) before
+   the same endpoint is asked again; on
    exhaustion the handler throws `WalletReadUnavailableError`,
    mapped to HTTP 503 + `{ error: "wallet-read-unavailable",
    message }`. The dashboard recognizes the code and shows a
    dedicated "try again in 10+ minutes" modal with the raw error in
-   the scrollable code box. The `fetchTokenPriceUsd` call is part
-   of the all-or-nothing read &mdash; silently zeroing a missing price
-   would risk a confidently-wrong `isDust: true` verdict.
+   the scrollable code box.
+
+   A token with no USD price cannot be valued. `fetchTokenPriceUsd`
+   answers 0 for such a token, and at $0 it would read as dust whatever
+   the wallet holds. A token that has a price and is above the
+   threshold still makes `canReopen` true. `canReopen: false` is given
+   only when both tokens have a price. Otherwise the answer is the same
+   HTTP 503 + `wallet-read-unavailable`, with a `message` that names
+   each token with no price; with no price for either token it is given
+   before any balance is read. The prices are looked up once, before
+   the balances and outside their retries: a price service that is down
+   says nothing about an rpc endpoint.
 2. **Intro modal.** If `canReopen`, dashboard shows a modal explaining
    that re-open requires a rebalance to seed liquidity from the
    wallet. Buttons: **OK** (the standard modal close &mdash; user can

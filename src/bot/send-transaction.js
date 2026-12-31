@@ -179,9 +179,10 @@ function setRpcUrls(urls, ethersLib) {
  * How many endpoints are actually available to move between.
  *
  * A chain configured with one endpoint (the testnet ships exactly that)
- * cannot fail over, and four call sites need that answer.  One accessor
- * rather than a `_primaryUrl === _fallbackUrl` test at each, which also
- * stops being correct once the list can hold more than two.
+ * cannot fail over.  The failover asks for the count before it moves,
+ * and the budget of a read someone waits on is sized from it
+ * (src/bot/bounded-read.js).  One accessor serves both, so neither
+ * counts a list of its own.
  * @returns {number}
  */
 function _endpointCount() {
@@ -360,9 +361,10 @@ async function ensureReachable() {
  *
  * Most reads in the app go through this proxy. The bounded reads, which
  * must give up rather than wait (pool state, the re-open check's wallet
- * read, the swap's balance read), run their own `retryRead` against
- * `getCurrentRPC()`, and the gas estimate and the reachability probe
- * ask the providers directly.
+ * read, the swap's balance read, a pool's ticks), are asked through
+ * `boundedRead` (src/bot/bounded-read.js), which runs `retryRead`
+ * against `getCurrentRPC()`, and the gas estimate and the reachability
+ * probe ask the providers directly.
  *
  * Contracts constructed with the returned proxy automatically follow
  * failover, because ethers' Contract delegates every RPC call through
@@ -1089,9 +1091,12 @@ module.exports = {
    *  attached, because a caller holding the pieces is a caller that can
    *  forget one. */
   waitForReceipt,
-  /*- Resolve one of this module's providers back to its url, so a
-   *  caller that drives `retryRead` itself can name endpoints in its
-   *  log lines the way the managed proxy does. */
+  /*-
+   *  Resolve one of this module's providers back to its url, so
+   *  `boundedRead` (src/bot/bounded-read.js), which drives `retryRead`
+   *  itself, and a read's own work can name endpoints in their log
+   *  lines the way the managed proxy does.
+   */
   urlOf: _urlOf,
   /*- How many endpoints are actually in service.  A caller sizing an
    *  attempt budget needs this rather than `config.RPC_URLS.length`:
