@@ -38,6 +38,7 @@ For the review guide that governs how security changes are made, see
   - [Encryption at Rest](#encryption-at-rest)
   - [In-Memory Handling](#in-memory-handling)
   - [The Api-Key Tool](#the-api-key-tool)
+  - [The Gallery Tool](#the-gallery-tool)
   - [Secret Scanning](#secret-scanning)
   - [Gitignore Enforcement](#gitignore-enforcement)
 - [Cryptographic Primitives](#cryptographic-primitives)
@@ -641,6 +642,45 @@ each is bounded:
 
 How it is built is in
 [the tool's engineering reference](util/api-keys/engineering.md).
+
+### The Gallery Tool
+
+`npm run create-gallery-screenshots` (`util/dev/gallery-screenshots/`)
+is this repo's command-line tool for the pictures of the dashboard that
+the Screenshot Gallery and the README show. It runs a copy of LP Ranger
+on the developer's own settings, the wallet included, so the copy is
+bounded:
+
+- **The copy can send no transaction.** Before the copy's server loads,
+  the tool puts a block in its process: a request that would hand a
+  transaction to the chain (`eth_send…`) is refused before it leaves,
+  and the setting is locked so nothing loaded later can lift it. The
+  tool says where the copy's dashboard is, where its wallet is unlocked,
+  only once the copy's log shows the block in place. The copy also runs
+  in dry-run mode and with auto-compound off, so its bot does not try.
+- **The copy sends no Telegram alert:** its key file is written without
+  the Telegram keys.
+- **The password is never the tool's.** `.env` is not copied, so the
+  copy cannot unlock its wallet by itself. The developer types the
+  password into the copy's own dashboard, on `127.0.0.1`. The tool never
+  asks for it and holds no code that reads it.
+- **The copy runs apart.** It runs in an lxd instance that is given the
+  copy's folder, the installed packages and Node.js to read only, and
+  one port on `127.0.0.1`. The developer's own settings, records and
+  caches are read once, as the copy is made, and never written.
+- **The wallet's file is in the copy only while it runs.** The copy
+  holds the encrypted wallet file, in the tool's own folder under
+  `app-data/`, which git ignores. Ctrl+C removes the instance and the
+  copy; `stop` removes both after a closed terminal.
+- **The pictures show the developer's positions.** Privacy Mode is on in
+  every picture, and a picture still shows the pools' coins, NFT ids and
+  small dollar amounts. The tool writes pictures to its own folder and
+  never into `docs/images/`: publishing one is the developer's step.
+
+The tool's tests hold the block to that on the real ethers
+(`util/test/dev-gallery-screenshots-send-block.test.js`). How it is
+built is in
+[the tool's engineering reference](util/gallery-screenshots/engineering.md).
 
 ### Secret Scanning
 

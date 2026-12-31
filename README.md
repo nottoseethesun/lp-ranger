@@ -538,6 +538,21 @@ Its commands are in
 and how it works in
 [`engineering.md`](docs/util/blockchain-scan-cache-transfer/engineering.md).
 
+**For the Screenshot Gallery** — a tool takes the gallery's pictures,
+and the picture in this README, anew:
+`npm run create-gallery-screenshots` photographs a copy of LP Ranger
+that runs on your own settings and can send no transaction. See
+[Taking the Pictures](docs/util/gallery-screenshots/user-manual.md#taking-the-pictures)
+in the gallery tool's
+**[User Manual](docs/util/gallery-screenshots/user-manual.md)**. Its
+commands are in
+[`commands.md`](docs/util/gallery-screenshots/commands.md), and how it
+works in
+[`engineering.md`](docs/util/gallery-screenshots/engineering.md). The
+gallery's files, their names and `npm run show-gallery`, which shows the
+page as it will be published, are in
+[Previewing the Screenshot Gallery](docs/engineering.md#previewing-the-screenshot-gallery).
+
 ---
 
 ## License

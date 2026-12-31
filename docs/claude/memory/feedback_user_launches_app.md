@@ -1,10 +1,11 @@
 ---
 name: feedback-user-launches-app
-description: "User always launches the app themselves during manual testing so they know exactly what they are testing. Don't offer to run `npm start` for them."
+description: "User always launches the app themselves during manual testing so they know exactly what they are testing. Don't offer to run `npm start` for them. A preview of a page I built, as the Screenshot Gallery's, is not the app: start it and give an address that works."
 metadata: 
   node_type: memory
   type: feedback
   originSessionId: d932d59e-01b4-45db-82b1-6d987abcda8f
+  modified: 2026-12-31T18:22:31.201Z
 ---
 
 Never offer to run `npm start` (or any app launcher) for the user during manual testing. The user always launches the app themselves.
@@ -38,3 +39,23 @@ in a single edit. Any sequence that leaves the tree un-runnable should be
 one edit, not several. And when a "not defined" error names something
 just added, check the module-load time against the file's mtime before
 diagnosing the code — a restart is usually the whole fix.
+
+## A preview of a page I built is not the app (2026-12-31)
+
+The rule above is about LP Ranger itself, where the user decides what
+they test. It does not cover a preview of a page I made for them to look
+at, such as the Screenshot Gallery's (`npm run show-gallery`).
+
+**What happened:** asked to "build locally so I can take a look", I
+gave the command and the address, and started nothing. The user asked
+"What's the link?" and then "So what is the command", and I answered
+with the tool that takes the pictures. They had to say: "no, I want to
+see the gallery that you did." Once I had started the preview and given
+the address, they answered "Great".
+
+**How to apply (my reading of it):** when the user asks to look at a
+page I built, start its preview as a background task, check that the
+address answers and that its pictures load, and give that address. Say
+that it runs in this session, and stop it by its task id when they are
+done. "What's the link?" asks for an address that works now, not for a
+command to run first.

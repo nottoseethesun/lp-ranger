@@ -79,7 +79,7 @@ sequence.
     - [Update Utilities](#update-utilities)
     - [Cache Utilities](#cache-utilities)
     - [Bookkeeping Utilities](#bookkeeping-utilities) → [`util/bookkeeping-for-coins-in-transactions/`](util/bookkeeping-for-coins-in-transactions/engineering.md)
-    - [Developer Utilities](#developer-utilities) → [`util/api-keys/`](util/api-keys/engineering.md)
+    - [Developer Utilities](#developer-utilities) → [`util/api-keys/`](util/api-keys/engineering.md), [`util/gallery-screenshots/`](util/gallery-screenshots/engineering.md)
     - [End-User Utilities](#end-user-utilities) → [`util/blockchain-scan-cache-transfer/`](util/blockchain-scan-cache-transfer/engineering.md)
 - [The app-config Directory](#the-app-config-directory)
 - [Bot Config Defaults](#bot-config-defaults)
@@ -3872,12 +3872,25 @@ them, not just the gallery.
 
 **Filenames mostly follow one pattern:**
 `dashboard-screenshot-<section>-<subject>[-<n>].png`, where `<section>`
-matches a gallery heading (`general`, `bot-configuration`,
-`action-dialog`, `settings-dialog`, `info-dialog`, `responsive`), and
-`-<n>` numbers a subject's frames from 1. The `general` and `responsive`
-frames name no subject (`dashboard-screenshot-general-1.png` to `-4`,
+matches a gallery heading (`general`, `position-in-pool`,
+`bot-configuration`, `action-dialog`, `settings-dialog`, `info-dialog`,
+`responsive`), and `-<n>` numbers a subject's frames from 1. The
+`general`, `position-in-pool` and `responsive` frames name no subject
+(`dashboard-screenshot-general-1.png` to `-4`,
+`dashboard-screenshot-position-in-pool-1.png` to `-5`,
 `dashboard-screenshot-responsive-1.png` to `-8`, with no `-7`), and
 `dashboard-screenshot-bot-configuration.png` names none either.
+
+**Taking the pictures.** Every `general`, `position-in-pool`,
+`bot-configuration`, `settings-dialog`, `info-dialog` and `responsive`
+frame, and the Position Browser's, is taken with the gallery tool,
+`npm run create-gallery-screenshots`
+([`docs/util/gallery-screenshots/`](util/gallery-screenshots/user-manual.md)),
+from a copy of LP Ranger that can send no transaction. Its shot list,
+`util/dev/gallery-screenshots/shot-list.json`, holds each one's window
+size and what it shows, and for a dialog what is clicked to open it.
+The pictures of All Positions Stats and of Pool Details are taken by
+hand.
 
 ### Utilities
 
@@ -4415,7 +4428,9 @@ They write only under `app-data/util/bookkeeping/`.
 #### Developer Utilities
 
 `util/dev/` holds tools for someone changing LP Ranger's code. It has
-one, the api-key tool (`util/dev/api-keys/`, run as `npm run api-keys`):
+two.
+
+The api-key tool (`util/dev/api-keys/`, run as `npm run api-keys`) is
 this repo's command-line tool for the api keys of the price services
 LP Ranger asks, DexTools, CoinGecko and Moralis. It lists and saves the
 keys in the app's own key file, and it forwards a developer's requests
@@ -4430,6 +4445,24 @@ answer and never the key. Its documentation is in `docs/util/api-keys/`:
 
 It writes only the app's key file and its own session file,
 `app-data/util/dev/api-keys/session.json`.
+
+The gallery tool (`util/dev/gallery-screenshots/`, run as
+`npm run create-gallery-screenshots`) is this repo's command-line tool
+for the pictures of the dashboard that the Screenshot Gallery and the
+README show. It runs a copy of LP Ranger on the developer's own
+settings in an lxd instance, a copy that can send no transaction and no
+Telegram alert, and takes the pictures of that copy's dashboard with a
+headless Chrome, Privacy Mode on, each at a set window size. Its
+documentation is in `docs/util/gallery-screenshots/`:
+
+| You want to | Go to |
+| ----------- | ----- |
+| Take the gallery's pictures | [User Manual](util/gallery-screenshots/user-manual.md) |
+| See each command's options and exit status | [Commands](util/gallery-screenshots/commands.md) |
+| Know how the tool is built, and what keeps its copy from sending | [Engineering Reference](util/gallery-screenshots/engineering.md) |
+
+It writes only in its own folder, `app-data/util/gallery-screenshots/`,
+and only reads LP Ranger's files.
 
 #### End-User Utilities
 
@@ -7194,6 +7227,15 @@ NFT's mint. On a long chain that is minutes; see
 file nothing reaches fails the build. `knip.json` declares the entry
 points knip cannot see for itself — `scripts/`, `util/` and `test/` hold
 tools run from a shell, not imported — so that answer can be trusted.
+
+Its `project` list, the files knip counts as the project's, leaves out
+`app-data/`. That folder holds an install's data, none of it the
+project's source, and a tool may keep a whole copy of LP Ranger there
+while it runs, as the gallery tool does. knip, as of 5.88, reads
+`.gitignore`'s `app-data/*` as naming the folder's own entries and
+nothing below them, so without the list's own word it would call every
+file of such a copy unused and `npm run lint` would fail
+(`test/knip-project-files.test.js`).
 
 Unused **exports** are deliberately not gated. `src/client/web/js/dashboard-*.js` is
 reached through HTML that knip cannot trace, and `src/lib/` and `util/`
