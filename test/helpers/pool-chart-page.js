@@ -223,8 +223,9 @@ function drawingStandIn() {
   const watchers = [];
   const drawing = { width: 800, height: 260 };
   /*-
-   *  TEST-ONLY global: jsdom has no ResizeObserver. It stays for the whole
-   *  file, which runs in a process of its own.
+   *  TEST-ONLY global swap: the chart watches its width with the browser's
+   *  ResizeObserver, takes no stand-in for it, and jsdom has none. This
+   *  one stays for the whole file, which runs in a process of its own.
    */
   globalThis.ResizeObserver = class {
     constructor(onResize) {

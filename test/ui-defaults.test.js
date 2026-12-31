@@ -161,6 +161,23 @@ describe("readUiDefaultsStrict", () => {
     }
   });
 
+  it("holds the token lists' time limit to the timer rule: whole milliseconds, one through a thousand times the shipped six seconds", () => {
+    for (const ms of [0, 6000.5, 6000001]) {
+      writeOverride({ tokenListTimeoutMs: ms });
+      _resetMemoForTests();
+      assert.throws(
+        () => readUiDefaultsStrict(),
+        /tokenListTimeoutMs/,
+        `${ms} is refused`,
+      );
+    }
+    for (const ms of [1, 6000000]) {
+      writeOverride({ tokenListTimeoutMs: ms });
+      _resetMemoForTests();
+      assert.equal(readUiDefaultsStrict().tokenListTimeoutMs, ms);
+    }
+  });
+
   it("is the answer every later read returns, an edit since included", () => {
     writeOverride({ throttleNearLimitPct: 50 });
     readUiDefaultsStrict();

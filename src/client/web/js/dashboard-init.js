@@ -328,11 +328,11 @@ function _afterDisclaimer() {
    */
   loadLpProviders().then(() => updatePosStripUI());
   /*-
-   *  Read the chain's token list, then repaint the token logos in the
-   *  Pool line and atop Position Stats, which show placeholders until it
-   *  lands, and the two places that name each coin by its symbol from the
-   *  list: what the range bar's prices are in, and the chart of the
-   *  position in its entire pool.
+   *  Read the chain's token lists, then repaint the token logos in the
+   *  Pool line and atop Position Stats, which show placeholders until
+   *  they land, and the two places that name each coin by its symbol
+   *  from a list: what the range bar's prices are in, and the chart of
+   *  the position in its entire pool.
    */
   loadTokenLogos().then(() => {
     updatePosStripUI();

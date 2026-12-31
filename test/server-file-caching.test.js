@@ -38,7 +38,7 @@ if (process.env.NODE_TEST_CONTEXT === undefined)
 process.env.LP_RANGER_USER_CONFIG_DIR = makeTestTempFolder("file-caching");
 
 const { start, stop } = require("../src/server");
-const { stampOf } = require("../src/lib/build-stamp");
+const { stampOf } = require("../scripts/cache-bust");
 const { BUILT, filesIn, sourceFiles } = require("./helpers/built-web-client");
 const { freePort } = require("./helpers/free-port");
 

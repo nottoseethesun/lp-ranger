@@ -11,7 +11,7 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { stampOf } = require("../../src/lib/build-stamp");
+const { stampOf } = require("../../scripts/cache-bust");
 
 /** The web client's sources, each file by its plain name. */
 const SOURCE = path.join(__dirname, "..", "..", "src", "client", "web");

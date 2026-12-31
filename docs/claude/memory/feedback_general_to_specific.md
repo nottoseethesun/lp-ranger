@@ -1,11 +1,11 @@
 ---
 name: feedback_general_to_specific
-description: "Explain in the operator's terms: name the thing first, define each term, no names of my own coining, scenarios step by step and true to the app's model (one password), behavior before functions, no internal constants, badge and dialog terms, the log being my instrument, a worked example with real times for how a service answers"
+description: "Explain in the operator's terms: name the thing first, define each term, no names or idioms of my own coining, scenarios step by step and true to the app's model (one password), behavior before functions, no internal constants, badge and dialog terms, the log being my instrument, a worked example with real times for how a service answers"
 metadata:
   node_type: memory
   type: feedback
   originSessionId: 01dbcc05-c2af-4091-ac37-493cbfdfa591
-  modified: 2026-12-05T19:23:33.662Z
+  modified: 2026-12-31T04:20:07.231Z
 ---
 
 # Explaining to the user
@@ -65,6 +65,36 @@ and "Its Rebalance Events list". Earlier the same day: "What's 'the
 list' in this context?" They also asked that an explanation open with a
 heading and "an initial statement of the problem", and go in order:
 "you are skipping around there so I cannot understand".
+
+Again on 2026-12-30, for one line in a list of open questions, "The
+Rebalance percent of a dust position": "8. Gibberish. Explain." A
+one-line item of a list gets the same care as a full report: the
+screen, the entry on it, and what that entry reads.
+
+The same night, on a report that wrote an Activity Log entry as
+"NFT #A → #B" and then spoke of "#A" and "#B": "You gibberished me on
+"#A"." A letter standing in for an NFT is shorthand too. Write the
+entry as the Activity Log shows it, with the NFT ids of the case in
+hand, and say which side of its arrow is which: the NFT the rebalance
+emptied on the left, the one it opened on the right.
+
+Again on 2026-12-31, on an audit report of nineteen numbered items the
+user was ruling on by number. Four could not be ruled on as written:
+"8. Idk what "holds the line" means - gibberish."; "10. Gibberish
+again - you never stop gibberish. "left waiting" - wtf does that
+mean?!"; "11. "out at a time" - thanks for wasting my time: gibberish ;
+re-do"; "14. How could that not be true: You are gibbering again; god
+please do better.", then "I suspect you are gibbering yourself into
+mistaken confusion here: Stop gibbering." The first two were idioms of
+mine. The third was the docs' own phrase, which I quoted as wrong
+without saying what it claims. In the fourth I called a help sentence
+false and did not say it is false in one case only, a full-range
+position, and true in every other. They ruled on 8, 10 and 11 at once
+when each was redone this way: the first line says whether anything is
+wrong in the app; then numbered steps of what the operator does and
+sees; then the exact sentence I would put in place. An idiom is
+shorthand too. A phrase I call wrong is first said in plain words. A
+sentence I call false comes with the one case it is false in.
 
 **How to apply:**
 - Write "you type a value and click Save, and the server turns it down"

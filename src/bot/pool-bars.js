@@ -110,8 +110,9 @@ function _coinsBetween(at, runs, from, to) {
 }
 
 /**
- * The range that holds the pool's coins: the widest range of whole ticks
- * that leaves out no more than its share of their worth at each end.
+ * The range that holds the pool's coins: the narrowest range of whole
+ * ticks that leaves out no more than its share of their worth at each
+ * end.
  *
  * @param {object} at    The pool's tick, price and decimals.
  * @param {object[]} runs  From `_runsOf`, one at least.

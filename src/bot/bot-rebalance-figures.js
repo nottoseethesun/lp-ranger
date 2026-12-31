@@ -160,6 +160,16 @@ function _context(o, label) {
         emojiId(String(ev.newTokenId)),
         ev.oldTokenId,
       ),
+    onMoreThanOnePosition: (ev, beside) =>
+      log.info(
+        '[bot] %s NFT #%s → #%s %s: no Activity Log figure, since the pool held more than one of the wallet\'s positions at once: NFT #%s was opened while NFT #%s still held its coins. The entry reads "(> 1 position per pool)".',
+        label,
+        ev.oldTokenId,
+        ev.newTokenId,
+        emojiId(String(ev.newTokenId)),
+        beside.opened,
+        beside.stillOpen,
+      ),
     onFinishFailure: (ev, err) =>
       log.warn(
         "[bot] %s NFT #%s → #%s %s: Activity Log figures not finished this pass, left for the next: %s",
@@ -180,9 +190,14 @@ function _historicalText(historical) {
   return `${pct.toFixed(4)}% ($${usd.toFixed(2)})`;
 }
 
-/** One log line for each finished event, with its figures. */
+/**
+ * One log line for each finished event, with its figures. An event
+ * finished with no figure because the pool held more than one of the
+ * wallet's positions has its own line already (`onMoreThanOnePosition`).
+ */
 function _logFinished(finished, label) {
   for (const done of finished.values()) {
+    if (done.moreThanOnePositionInPool === true) continue;
     log.info(
       "[bot] %s NFT #%s → #%s %s: Activity Log figures finished: old NFT's coins in %s, out %s; from the position's ledger, before the swaps %s, after %s, left between tries %s; crystallized impermanent loss/gain, Historical %s",
       label,

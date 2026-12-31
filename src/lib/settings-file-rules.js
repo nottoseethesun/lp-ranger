@@ -214,6 +214,21 @@ function _rpcUrls() {
 }
 
 /**
+ * The token lists a chain names, in its order of preference, as many as
+ * allowed; none for a chain with no list.
+ */
+function _tokenListUrls() {
+  const count = boundAt("tokenListUrlCount");
+  return {
+    type: "array",
+    minItems: count.min,
+    maxItems: count.max,
+    items: K.url,
+    description: `a list of ${count.min} to ${count.max} http or https addresses`,
+  };
+}
+
+/**
  * A chain's id at each price service, "" where the service does not cover
  * the chain: one group, for a chain (chains.json) and for a reference
  * token of the dust unit (dust-threshold.json), which names its own chain.
@@ -232,7 +247,7 @@ function _chain(shipped) {
     displayName: K.text,
     homepage: K.url,
     logo: K.image,
-    tokenList: group({ url: K.urlOrNone }),
+    tokenList: group({ urls: _tokenListUrls() }),
     blockTimeSec: K.positive,
     nativeCurrencySymbol: K.text,
     cacheTag: K.text,
@@ -471,6 +486,7 @@ function _schemas() {
           "heapLogIntervalMs",
           "dashboardPollIntervalMs",
           "staleDataCheckIntervalMs",
+          "tokenListTimeoutMs",
         ].map((key) => [key, timer(key, serverUp[key])]),
       ),
       soundsEnabled: K.bool,

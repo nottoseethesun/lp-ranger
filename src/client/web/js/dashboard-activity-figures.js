@@ -42,6 +42,30 @@
  * for each figure not yet known, and fills in when a later status answer
  * carries its record finished.
  *
+ * A Rebalance whose record the server marked `moreThanOnePositionInPool`
+ * has no figure: one of its two NFTs was opened while the NFT before it
+ * still held its coins, so the pool held more than one of the wallet's
+ * positions at once (src/bot/rebalance-activity-figures.js). Its entry
+ * shows "(> 1 position per pool)" in place of its line of figures, and
+ * no figure is worked out for it here. The server decides it; this
+ * module only shows it.
+ *
+ * A Rebalance with a loss of more than 10,000%, which is a percent
+ * below -10,000% (`LIKELY_MORE_THAN_ONE_LOSS_PCT`), shows "(likely > 1
+ * position per pool)" in place of its line of figures: either of its
+ * two figures, Current or Historical. A loss that size almost never
+ * comes from one rebalance of one position, and the usual cause is a
+ * pool that held more than one of the wallet's positions in a way the
+ * server's check of the coin moves does not read. A gain keeps its
+ * figure, whatever its size. This module decides it, from the two
+ * percents it is about to show, each time it draws or refreshes an
+ * entry. Nothing is stored for it, so it holds for a record of any age.
+ * The Current percent follows today's prices, so an entry near the
+ * limit can change between its figures and that text as prices move. A
+ * figure that is not known is not beyond the limit: while today's
+ * prices are missing, an entry that read that text for its Current
+ * percent alone shows its line of figures.
+ *
  * That is why the entries are kept track of here: `refreshActivityCurrent`
  * runs on every status answer, finds each entry's latest record by its
  * transaction, and rewrites the entry's figures when they change. Keeping
@@ -78,10 +102,19 @@ const DASH = "—";
  * The Rebalance and Compound entries the log shows, by kind and
  * transaction; an entry with no transaction under a key of its own. Each
  * holds its page element, whether it reads "Figures: Not Recorded", its
- * position's pool key, the two figure elements, and the texts last
- * written to them.
+ * position's pool key, its line of figures and the two lines that can
+ * take its place ("(> 1 position per pool)" and "(likely > 1 position
+ * per pool)"), which of the three it shows, the two figure elements, and
+ * the texts last written to them.
  */
 const _entries = new Map();
+
+/**
+ * The loss, in percent, beyond which a Rebalance entry shows no figure
+ * and reads "(likely > 1 position per pool)": a percent below this one
+ * with a minus sign. A gain has no such limit.
+ */
+export const LIKELY_MORE_THAN_ONE_LOSS_PCT = 10000;
 
 /**
  * How each kind of entry's figures show: the percent's decimal places,
@@ -97,6 +130,15 @@ const FIGURE_FORMAT = Object.freeze({
 
 /** Whether `n` is a finite number. */
 const _isFinite = (n) => typeof n === "number" && Number.isFinite(n);
+
+/**
+ * Whether a figure's percent is known and a loss of more than
+ * `LIKELY_MORE_THAN_ONE_LOSS_PCT`. A gain never is.
+ */
+const _isLossBeyondLimit = (figure) =>
+  isPlainObject(figure) &&
+  _isFinite(figure.pct) &&
+  figure.pct < -LIKELY_MORE_THAN_ONE_LOSS_PCT;
 
 /**
  * A percent as the log shows it: to the given decimal places, a minus
@@ -170,10 +212,12 @@ function _prices(state) {
 
 /** What a Rebalance entry shows. */
 function _rebalanceView(record, state) {
+  if (record?.moreThanOnePositionInPool === true)
+    return { notRecorded: false, moreThanOnePosition: true };
   const stored = isPlainObject(record?.historical);
   if (!stored && record?.figuresDue !== true) return { notRecorded: true };
   const p = _prices(state);
-  return {
+  const view = {
     notRecorded: false,
     historical: stored
       ? {
@@ -196,6 +240,9 @@ function _rebalanceView(record, state) {
             p.price1,
           ),
   };
+  if (_isLossBeyondLimit(view.historical) || _isLossBeyondLimit(view.current))
+    view.likelyMoreThanOnePosition = true;
+  return view;
 }
 
 /**
@@ -249,13 +296,18 @@ function _compoundView(record, state) {
 
 /**
  * What an entry shows, from its stored record and its position's state:
- * `notRecorded` when the record holds no figures, otherwise the Current
- * and Historical figures, each its percent and dollars, null when not
- * known.
+ * `notRecorded` when the record holds no figures; `moreThanOnePosition`
+ * for a Rebalance the server marked as from a pool that held more than
+ * one of the wallet's positions at once, which has no figure; otherwise
+ * the Current and Historical figures, each its percent and dollars, null
+ * when not known, with `likelyMoreThanOnePosition` for a Rebalance whose
+ * percent, in either figure, is a loss of more than
+ * `LIKELY_MORE_THAN_ONE_LOSS_PCT`, which shows no figure.
  * @param {string} kind  `"rebalance"` or `"compound"`.
  * @param {object} record  The entry's record from the server.
  * @param {object} state  Its position's state from the status answer.
- * @returns {{notRecorded: boolean,
+ * @returns {{notRecorded: boolean, moreThanOnePosition?: boolean,
+ *   likelyMoreThanOnePosition?: boolean,
  *   current?: {pct: number|null, usd: number|null}|null,
  *   historical?: {pct: number|null, usd: number|null}|null}}
  */
@@ -323,11 +375,42 @@ export function canDrawPositionEntries(state) {
 }
 
 /**
+ * The line an entry's record calls for: "(> 1 position per pool)" for a
+ * record the server marked, "(likely > 1 position per pool)" for a
+ * loss beyond the limit, else its line of figures.
+ * @returns {Element}
+ */
+function _lineFor(item, view) {
+  if (view.moreThanOnePosition === true) return item.moreThanOneEl;
+  if (view.likelyMoreThanOnePosition === true) return item.likelyMoreThanOneEl;
+  return item.figuresEl;
+}
+
+/**
+ * Put the line an entry's record calls for on the page, in the place of
+ * the line the entry shows. The entry holds one of its three lines at a
+ * time; which one is kept on the entry, so the page is touched only when
+ * it changes.
+ * @returns {boolean}  Whether the entry shows its line of figures.
+ */
+function _showLine(item, view) {
+  const wanted = _lineFor(item, view);
+  if (wanted !== item.lineEl) {
+    item.lineEl.replaceWith(wanted);
+    item.lineEl = wanted;
+  }
+  return wanted === item.figuresEl;
+}
+
+/**
  * Write each figure that changed. A Current figure that turns unknown
  * keeps the last one shown, since the position's prices are missing only
- * for a moment, right after a rebalance.
+ * for a moment, right after a rebalance. An entry that shows no figure,
+ * for more than one position in its pool or for a loss beyond the
+ * limit, shows that line and has no figure written.
  */
 function _paint(item, view) {
+  if (!_showLine(item, view)) return;
   const { decimals, signed } = FIGURE_FORMAT[item.kind];
   const cur = fmtFigure(view.current, decimals, signed);
   const keep = view.current === null && item.shown.current !== null;
@@ -353,17 +436,29 @@ export function fillActivityFigures(entryEl, figures) {
   if (fin === null) return;
   fin.querySelector('[data-tpl="finLabel"]').textContent = LABELS[figures.kind];
   const view = figuresView(figures.kind, figures.record, figures.state);
+  const figuresEl = fin.querySelector('[data-tpl="finFigures"]');
   const item = {
     el: entryEl,
     kind: figures.kind,
     notRecorded: view.notRecorded,
     poolKey: isPlainObject(figures.state) ? figures.state.poolKey : undefined,
+    figuresEl,
+    moreThanOneEl: fin.querySelector('[data-tpl="finMoreThanOne"]'),
+    likelyMoreThanOneEl: fin.querySelector('[data-tpl="finLikelyMoreThanOne"]'),
+    lineEl: figuresEl,
     currentEl: fin.querySelector('[data-tpl="finCurrent"]'),
     historicalEl: fin.querySelector('[data-tpl="finHistorical"]'),
     shown: { current: null, historical: null },
   };
+  /*-
+   *  The template holds every line an entry can show. The two lines that
+   *  can take the place of the line of figures come off here, and
+   *  `_paint` puts one of them there for a record that calls for it.
+   */
+  item.moreThanOneEl.remove();
+  item.likelyMoreThanOneEl.remove();
   if (view.notRecorded) {
-    fin.querySelector('[data-tpl="finFigures"]').remove();
+    item.figuresEl.remove();
   } else {
     fin.querySelector('[data-tpl="finNotRecorded"]').remove();
     _paint(item, view);

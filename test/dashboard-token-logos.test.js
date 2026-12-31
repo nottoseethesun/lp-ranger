@@ -7,7 +7,9 @@
  *   the chain's token list once, from the url the server names with the
  *   chain, and matches tokens by contract address. A token with no logo,
  *   a chain with no list, a list that cannot be read and a logo that
- *   fails to load all show the transparent placeholder.
+ *   fails to load all show the transparent placeholder. The chain here
+ *   names one list; a chain that names several, and what a token's logo
+ *   falls back on, are in test/dashboard-token-logo-fallbacks.test.js.
  *
  *   The list gives each token's symbol too. The bar of a position's
  *   price range says what its three prices are in: the second coin's
@@ -59,18 +61,25 @@ before(async () => {
   document.body.innerHTML = indexHtmlDocument().body.innerHTML;
   chain = await import("../src/client/web/js/dashboard-chain.js");
   logos = await import("../src/client/web/js/dashboard-token-logos.js");
+  // A list's read takes its time limit from the settings, as at startup.
+  await learnUiSettings();
 });
 
-/** Have the page learn a chain whose token list is at `tokenListUrl`. */
-function learnChain(tokenListUrl) {
+/** Have the page learn a chain whose token lists are at `tokenListUrls`. */
+function learnChain(tokenListUrls) {
   return chain.loadActiveChain({
     fetchFn: async () => ({
       ok: true,
-      json: async () => ({ chainId: "pulsechain", tokenListUrl }),
+      json: async () => ({ chainId: "pulsechain", tokenListUrls }),
     }),
     onUnanswered: () => {},
     onAnswered: () => {},
   });
+}
+
+/** Where an image of a token's logo loads from, as the dashboard builds it. */
+function logoSrcOf(address) {
+  return logos.tokenLogoImg(address).src;
 }
 
 /** A scripted fetch answering with `body`, recording each url asked. */
@@ -107,38 +116,36 @@ describe("a token list's symbols", () => {
 
 describe("the token logos the page shows", () => {
   it("are all the placeholder on a chain with no list, which nobody is asked for", async () => {
-    await learnChain("");
+    await learnChain([]);
     const server = listServer(LIST);
     await logos.loadTokenLogos({ fetchFn: server.fetchFn });
     assert.deepEqual(server.asked, []);
-    assert.equal(logos.tokenLogoSrc(HEX), logos.TOKEN_LOGO_PLACEHOLDER);
+    assert.equal(logoSrcOf(HEX), logos.TOKEN_LOGO_PLACEHOLDER);
     assert.equal(logos.tokenSymbol(HEX), null, "and no token has a symbol");
   });
 
   it("are all the placeholder when the list cannot be read, which the console says", async () => {
-    await learnChain(LIST_URL);
+    await learnChain([LIST_URL]);
     const warned = [];
     await logos.loadTokenLogos({
       fetchFn: listServer(LIST, 503).fetchFn,
       warnFn: (...args) => warned.push(args.join(" ")),
     });
-    assert.equal(logos.tokenLogoSrc(HEX), logos.TOKEN_LOGO_PLACEHOLDER);
-    assert.equal(warned.length, 1);
+    assert.equal(logoSrcOf(HEX), logos.TOKEN_LOGO_PLACEHOLDER);
+    assert.equal(warned.length, 2);
     assert.ok(warned[0].includes(LIST_URL), "names the list's url");
+    assert.match(warned[1], /every token shows a placeholder/);
   });
 
   it("come from the chain's list, matched by address in any case", async () => {
-    await learnChain(LIST_URL);
+    await learnChain([LIST_URL]);
     const server = listServer(LIST);
     await logos.loadTokenLogos({ fetchFn: server.fetchFn });
     assert.deepEqual(server.asked, [LIST_URL]);
-    assert.equal(logos.tokenLogoSrc(HEX), HEX_LOGO);
-    assert.equal(
-      logos.tokenLogoSrc(HEX.toUpperCase().replace("0X", "0x")),
-      HEX_LOGO,
-    );
-    assert.equal(logos.tokenLogoSrc(UNLISTED), logos.TOKEN_LOGO_PLACEHOLDER);
-    assert.equal(logos.tokenLogoSrc(undefined), logos.TOKEN_LOGO_PLACEHOLDER);
+    assert.equal(logoSrcOf(HEX), HEX_LOGO);
+    assert.equal(logoSrcOf(HEX.toUpperCase().replace("0X", "0x")), HEX_LOGO);
+    assert.equal(logoSrcOf(UNLISTED), logos.TOKEN_LOGO_PLACEHOLDER);
+    assert.equal(logoSrcOf(undefined), logos.TOKEN_LOGO_PLACEHOLDER);
   });
 
   it("come with each token's symbol from the same list, matched by address in any case", () => {

@@ -77,7 +77,7 @@ async function readTokenList() {
       json: async () => ({
         chainId: "pulsechain",
         displayName: "PulseChain",
-        tokenListUrl: "https://list.example/tokens.json",
+        tokenListUrls: ["https://list.example/tokens.json"],
       }),
     }),
     onUnanswered: () => {},

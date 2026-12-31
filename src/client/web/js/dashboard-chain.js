@@ -29,7 +29,7 @@ import SERVER_DOWN from "../../../../app-config/app-defaults-for-user-configurab
 
 /*-
  *  The server's answer, `{ chainId, displayName, homepage, logo,
- *  tokenListUrl }`. Null until the server has answered; startup awaits
+ *  tokenListUrls }`. Null until the server has answered; startup awaits
  *  that answer before anything reads it.
  */
 let _chain = null;
@@ -56,14 +56,15 @@ export function activeChainDisplayName() {
 }
 
 /**
- * Where the active chain's token logos and symbols are listed: the url
- * of its token list (`dashboard-token-logos.js`), or "" for a chain with
- * none. The page reads it once startup has learned the chain.
- * @returns {string}
+ * Where the active chain's token logos and symbols are listed: the urls
+ * of its token lists, the list to prefer first
+ * (`dashboard-token-logos.js`), or none for a chain with no list. The
+ * page reads them once startup has learned the chain.
+ * @returns {string[]}
  */
-export function activeChainTokenListUrl() {
-  const url = _chain.tokenListUrl;
-  return typeof url === "string" ? url : "";
+export function activeChainTokenListUrls() {
+  const urls = _chain.tokenListUrls;
+  return Array.isArray(urls) ? urls : [];
 }
 
 /**

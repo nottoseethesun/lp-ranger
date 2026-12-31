@@ -589,7 +589,7 @@ setting:
 | --- | --- | --- |
 | `displayName` | `PulseChain` | The chain's name wherever the dashboard and the logs show it. |
 | `homepage`, `logo` | `https://pulsechain.com/`, `pulsechain-logo-transparent.png` | The chain link in the dashboard header; `logo` is a file under `src/client/web/images/`. After adding one of your own there, run `npm run build`, which copies it into the folder the server sends. |
-| `tokenList.url` | `https://raw.githubusercontent.com/ninemm-pro/app-tokens/main/9mm-tokenlist-extended.json` | Where the dashboard reads token logos and symbols: a token list in the [Uniswap format](https://tokenlists.org), each token's `symbol` and its logo at its `logoURI`. A logo is shown left of the token's name in the Pool line and atop Position Stats, and with the token's symbol beside each price on the bar of a position's price range, as "WPLS / PLSX". The chart under Position Stats, Your Position in the Entire Pool, names the two coins by their symbols too. On PulseChain, 9MM's extended list ([ninemm-pro/app-tokens](https://github.com/ninemm-pro/app-tokens)). `""` for a chain with none, where every token shows a transparent placeholder, and the range bar and the chart name each coin by the dashboard's own name for it. |
+| `tokenList.urls` | 9MM's, PulseX's and Piteas's lists, in that order ([The token lists](#the-token-lists)) | Where the dashboard reads token logos and symbols: the urls of the chain's token lists, the list to prefer first, each in the [Uniswap format](https://tokenlists.org) with each token's `symbol` and its logo at its `logoURI`. A logo is shown left of the token's name in the Pool line and atop Position Stats, and with the token's symbol beside each price on the bar of a position's price range, as "WPLS / PLSX". The chart under Position Stats, Your Position in the Entire Pool, names the two coins by their symbols too. `[]` for a chain with none, where every token shows a transparent placeholder, and the range bar and the chart name each coin by the dashboard's own name for it. Up to ten lists. |
 | `blockTimeSec` | `10` | Average seconds per block, which turns a span of time into a block count: the history scan's lookback (`bot-config-defaults.json` → `historyLookbackYears`), and the compounder's reposition window (`app-runtime.json` → `compound.repositionWindowSec`). |
 | `nativeCurrencySymbol` | `PLS` | The native token's symbol in messages and logs. |
 | `nativeWrappedToken` | `0xA1077a294dDE1B09bB078844df40758a5D0f9a27` | The wrapped native token, WPLS on PulseChain, or `""` where the chain has none. Gas is priced through it, a wrap of the native coin is recognised through it as a deposit of the wrapped coin, and the Moralis key check asks its price. |
@@ -599,6 +599,38 @@ setting:
 The dust threshold's reference tokens are not on the active chain, so
 each carries a `priceServices` group of its own in
 `dust-threshold.json`: the same ids, for the token's own chain.
+
+#### The token lists
+
+`tokenList.urls` names the chain's token lists, the list to prefer
+first. PulseChain ships with three:
+
+| Order | Whose list | Url |
+| --- | --- | --- |
+| 1 | 9MM's extended list ([ninemm-pro/app-tokens](https://github.com/ninemm-pro/app-tokens)) | `https://raw.githubusercontent.com/ninemm-pro/app-tokens/main/9mm-tokenlist-extended.json` |
+| 2 | PulseX's extended list | `https://tokens.app.pulsex.com/pulsex-extended.tokenlist.json` |
+| 3 | Piteas's list ([piteasio/app-tokens](https://github.com/piteasio/app-tokens)) | `https://raw.githubusercontent.com/piteasio/app-tokens/main/piteas-tokenlist.json` |
+
+- The dashboard reads every list each time it loads, all at the same
+  time. A list that cannot be read is passed over, with a line in the
+  browser console, and the others serve.
+- Each list has `tokenListTimeoutMs` to be read, six seconds as shipped
+  ([Dashboard settings the server sends](#dashboard-settings-the-server-sends)).
+  A list not read by then is passed over in the same way. The dashboard
+  uses the lists once every one is read or has failed, so without the
+  limit a host that never answers would keep every list's logos and
+  symbols from showing.
+- A token's logo is the first list's that has one for it. When that logo
+  does not load, the dashboard tries the next list's logo for the token,
+  and so on down the lists. When none loads, the token shows a
+  transparent placeholder.
+- A logo address that did not load goes to the back of its token's line
+  until the page is reloaded, so the dashboard does not ask for it first
+  each time it draws the token.
+- A token's symbol is the first list's that names the token.
+- To change the lists, put `tokenList.urls` in your own `chains.json`
+  ([How to change one](#how-to-change-one)). Your list replaces the
+  shipped one whole, so name every list you want, in your order.
 
 #### How a chain's transactions are priced
 
@@ -962,14 +994,16 @@ In `ui-defaults_non-layout_for-server-up-scenario.json`. The server reads
 them at startup and sends them to the dashboard, so an override takes
 effect after a restart and a page reload. Startup stops on a value
 outside its range in `setting-bounds.json`, or, for the timers
-`dashboardPollIntervalMs`, `staleDataCheckIntervalMs`, `copyFeedbackMs`
-and `heapLogIntervalMs`, the timer rule. A choice saved in the Settings popover overrides the sounds
+`dashboardPollIntervalMs`, `staleDataCheckIntervalMs`,
+`tokenListTimeoutMs`, `copyFeedbackMs` and `heapLogIntervalMs`, the
+timer rule. A choice saved in the Settings popover overrides the sounds
 and privacy defaults.
 
 | Setting | Default | What it governs |
 | ------- | ------- | --------------- |
 | `dashboardPollIntervalMs` | `3000` | How often the dashboard asks the server for fresh figures. Half a second to a minute. |
 | `staleDataCheckIntervalMs` | `50` | How often the dashboard checks whether its figures are still another position's. From a switch to another position until the server answers about it, every figure shows a dash and every button is disabled, except in the disclaimer and the wallet unlock. Ten milliseconds to a second. |
+| `tokenListTimeoutMs` | `6000` | How long the dashboard waits for each of the chain's token lists to be read ([The token lists](#the-token-lists)): six seconds. A list not read by then is passed over, with a line in the browser console, so a host that never answers cannot keep the other lists' logos and symbols from showing. |
 | `reloadMaxWaitMs` | `14400000` | How long Reload Current Position waits for its scan before reloading the page anyway; its dialogs quote the same figure. |
 | `slippageConfirmAbovePct` | `5` | A per-token slippage saved above this asks for a click on Confirm first. The dialog quotes it. |
 | `slippageTypedConfirmFromPct` | `10` | A per-token slippage saved at this or more asks for Confirm to be typed. The dialog quotes it. |

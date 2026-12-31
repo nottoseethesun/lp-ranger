@@ -1685,9 +1685,8 @@ export function buildParamHelp(f) {
             "from flattening the chart, the entire pool is taken to be the " +
             `range of prices that holds ${f.poolChartCoveragePct}% of the ` +
             `pool&rsquo;s coins by worth, which leaves out ` +
-            `${f.poolChartLeftOutPct}% at each end. The chart always ` +
-            "reaches as far as your own position&rsquo;s start and stop " +
-            "as well.",
+            `${f.poolChartLeftOutPct}% at each end. The chart also ` +
+            "reaches as far as each edge your own position has.",
         },
         {
           heading: "The two measuring lines",
@@ -1703,6 +1702,11 @@ export function buildParamHelp(f) {
             "line reads 38.21% drop, the $usd price of {{token0}} would " +
             "have to fall 38.21% from the lower edge of your position to " +
             "reach the lower edge of the pool.<br><br>" +
+            "Your position can reach past the edge of the entire pool on " +
+            "a side. The price then has to move the other way to get " +
+            "from your position&rsquo;s edge to the pool&rsquo;s edge, " +
+            "so the words swap: an <strong>increase</strong> on the low " +
+            "side, a <strong>drop</strong> on the high side.<br><br>" +
             "A side on which your position covers every price has no " +
             "edge, and so no line.",
         },

@@ -57,6 +57,24 @@
  * every pass. Reload Current Position reads every event again, so each
  * is due once more, and is worked out again from the ledger that reload
  * builds.
+ *
+ * **More than one position in the pool.** The figure compares what went
+ * into the old NFT with what its liquidity gave back, which says what
+ * the rebalance crystallized only while the position's coins are in one
+ * NFT at a time. An NFT opened while the NFT before it still held its
+ * coins shared the pool with it (`nftsOpenedBesideAnother`,
+ * src/bot/rebalance-ledger-coins.js). An entry whose old NFT or new NFT
+ * was opened that way is finished with no figure and the mark
+ * `moreThanOnePositionInPool`, which the dashboard shows as
+ * "(> 1 position per pool)" in place of a figure or a dash. The check
+ * reads the ledger alone and nothing from the chain. It is made each
+ * time the bot tries to work out an entry's figure: once for most
+ * entries, and again for an entry whose figure could not be worked out
+ * at the first try. The ledger is walked at most once in a pass, however
+ * many entries are checked. An entry the check does not
+ * catch keeps its figure as it is worked out, whatever its size: the
+ * dashboard shows "(likely > 1 position per pool)" in place of a loss
+ * of more than 10,000% (src/client/web/js/dashboard-activity-figures.js).
  */
 
 const {
@@ -70,6 +88,7 @@ const { isPlainObject } = require("../lib/plain-object");
 const {
   rebalanceCoinsFromLedger,
   coinsIntoNft,
+  nftsOpenedBesideAnother,
 } = require("./rebalance-ledger-coins");
 
 /**
@@ -156,8 +175,11 @@ async function _pricesFor(ev, logged, ctx) {
  *   `beforeRebalance`, `afterRebalance` and `leftBetweenTries`, each null
  *   when unknown or, for the coins that left, when there are none;
  *   `historical`, `{impermanentLossGainPct, impermanentLossGainUsd}`,
- *   left out when the figure is not known; and `trigger`, what started
- *   the rebalance, put in when it is known.
+ *   left out when the figure is not known; `trigger`, what started the
+ *   rebalance, put in when it is known; and `moreThanOnePositionInPool`,
+ *   true for an entry that gets no figure because one of its two NFTs
+ *   was opened while the NFT before it still held its coins. The record
+ *   holds that mark only when `figures` does.
  * @returns {object}  A new record; `entry` is left as it was.
  */
 function withFinishedFigures(entry, figures) {
@@ -174,6 +196,9 @@ function withFinishedFigures(entry, figures) {
     },
   };
   if (typeof figures.trigger === "string") merged.trigger = figures.trigger;
+  if (figures.moreThanOnePositionInPool === true)
+    merged.moreThanOnePositionInPool = true;
+  else delete merged.moreThanOnePositionInPool;
   delete merged.figuresDue;
   return merged;
 }
@@ -233,16 +258,57 @@ function _historical(coins, nft, prices) {
 }
 
 /**
+ * The NFTs of the position's ledger that were opened while the NFT
+ * before still held its coins, found by one walk of the ledger the first
+ * time they are asked for, and handed back as found after that: at most
+ * one walk in a pass, however many events are checked, and none when no
+ * due event's mint is within the ledger.
+ * @returns {() => Map<string, string>}  See `nftsOpenedBesideAnother`.
+ */
+function _openedBesideOnce(ctx) {
+  let beside = null;
+  return () => {
+    if (beside === null) beside = nftsOpenedBesideAnother(ctx.ledger.entries);
+    return beside;
+  };
+}
+
+/**
+ * The NFT of a Rebalance event that was opened while the NFT before it
+ * still held its coins, with that earlier NFT: the event's old NFT, else
+ * its new one.
+ * @returns {{opened: string, stillOpen: string}|null}  Null when neither
+ *   was opened that way.
+ */
+function _openedBesideAnother(ev, beside) {
+  for (const opened of [String(ev.oldTokenId), String(ev.newTokenId)]) {
+    const stillOpen = beside.get(opened);
+    if (stillOpen !== undefined) return { opened, stillOpen };
+  }
+  return null;
+}
+
+/**
  * Work out one due event's figures, or answer null to leave it due: the
  * position has no ledger yet, its ledger is not built to the event's
- * mint, or the old NFT has no closed period yet.
+ * mint, or the old NFT has no closed period yet. An event with an NFT
+ * opened while the NFT before it still held its coins is finished with
+ * its mark and no figure, before anything else is worked out.
  * @returns {Promise<object|null>}  The finished event record.
  */
-async function _finishOne(ev, ctx) {
+async function _finishOne(ev, ctx, openedBeside) {
   const ledger = ctx.ledger;
   if (!isPlainObject(ledger) || ledger.lastBlock < ev.blockNumber) return null;
   const logged = ctx.logged.get(String(ev.newTokenId));
   const trigger = _triggerOf(ev, logged);
+  const besideAnother = _openedBesideAnother(ev, openedBeside());
+  if (besideAnother !== null) {
+    ctx.onMoreThanOnePosition?.(ev, besideAnother);
+    return withFinishedFigures(ev, {
+      trigger,
+      moreThanOnePositionInPool: true,
+    });
+  }
   const coins = rebalanceCoinsFromLedger(ledger.entries, {
     newTokenId: ev.newTokenId,
     token0: ctx.token0,
@@ -297,6 +363,10 @@ async function _finishOne(ev, ctx) {
  *   ledger, built past it, does not hold.
  * @param {Function} [ctx.onNoCoinsOut]  Told of each event whose old
  *   NFT's period does not hold the coins its liquidity gave back.
+ * @param {Function} [ctx.onMoreThanOnePosition]  Told of each event
+ *   finished with no figure because one of its two NFTs was opened while
+ *   the NFT before it still held its coins, with `{opened, stillOpen}`:
+ *   that NFT, and the one that still held its coins.
  * @param {Function} [ctx.onFinishFailure]  Told of each event a failure
  *   left due, such as a price lookup that threw.
  * @returns {Promise<Map<string, object>>}  Finished records by
@@ -304,6 +374,7 @@ async function _finishOne(ev, ctx) {
  */
 async function finishRebalanceFigures(events, ctx) {
   const finished = new Map();
+  const openedBeside = _openedBesideOnce(ctx);
   for (const ev of Array.isArray(events) ? events : []) {
     if (!isPlainObject(ev) || ev.figuresDue !== true) continue;
     /*-
@@ -311,7 +382,7 @@ async function finishRebalanceFigures(events, ctx) {
      *  for the next pass without holding back the others.
      */
     try {
-      const done = await _finishOne(ev, ctx);
+      const done = await _finishOne(ev, ctx, openedBeside);
       if (done !== null) finished.set(ev.txHash, done);
     } catch (err) {
       ctx.onFinishFailure?.(ev, err);

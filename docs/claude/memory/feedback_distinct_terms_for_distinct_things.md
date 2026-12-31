@@ -1,11 +1,11 @@
 ---
 name: distinct-terms-for-distinct-things
-description: Name every entity once and never reuse a word for two of them; no pronouns or bare nouns where more than one candidate exists; name a new thing by when it arrives and what it carries, never a coined metaphor
+description: Name every entity once, never one word for two of them and never two words for one; no pronouns or bare nouns where more than one candidate exists; name a new thing by when it arrives and what it carries, never a coined metaphor
 metadata: 
   node_type: memory
   type: feedback
   originSessionId: 69776dd5-edb5-451f-b253-a207133d6169
-  modified: 2026-10-24T22:38:11.075Z
+  modified: 2026-12-31T04:36:07.438Z
 ---
 
 When explaining anything with more than two similar entities, define each
@@ -59,6 +59,18 @@ server's loaded copy of the position". The user: "very poor wording",
 and named it "the second data load from the server" (the first being
 the position's saved records, as the server starts it). Once the user
 names a thing, use their name.
+
+One thing also keeps one name. On 2026-12-31 I put to the user a
+sentence for the chart's help that called a position's two ends its
+"start and stop" and, a clause later, spoke of an "edge", when the
+help's next paragraph already called those two ends the position's
+edges. The user: "isn't the start and stop, respectively, both edges?
+It's near-gibberish to split hairs like that." My reading, not their
+words: two names in one sentence sent them looking for a difference
+that is not there. The sentence that went in uses the help's own word
+alone: "The chart also reaches as far as each edge your own position
+has." Before wording a sentence for a page, read the paragraphs around
+its place and take the word they already use.
 
 **How to apply:** lead with a short terms list when several similar
 entities are in play. Name the things a "both", "either" or "it" stands

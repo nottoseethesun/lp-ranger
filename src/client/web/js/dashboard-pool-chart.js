@@ -13,10 +13,12 @@
  *   each such reading. A status answer comes every few seconds and
  *   repeats the bot's last reading until its next poll, so a managed
  *   position's chart is read again only when the bot has read the pool
- *   again. One request for a position is out at a time, an answer that
- *   comes after the position on screen has changed is dropped, and a tab
- *   no one is at keeps the chart it has (dashboard-idle.js), since a
- *   chart nobody sees is worth no read of the chain.
+ *   again. While one position stays on screen, the page waits for one
+ *   request's answer before it sends the next. After a switch it asks
+ *   for the new position's chart at once, and throws away the earlier
+ *   position's answer when it comes. A tab no one is at keeps the chart
+ *   it has (dashboard-idle.js), since a chart nobody sees is worth no
+ *   read of the chain.
  *
  *   What shows is one of four things, named on the chart's item as
  *   `data-state`: a line saying the pool is being read, a line saying it
@@ -78,8 +80,8 @@ function _keyOf(pos) {
 
 /**
  * The two coins' names on the chart: each coin's symbol from the token
- * list or, for a coin the list leaves out, the dashboard's own name for
- * it, cut to fit; and which coin it is for one with neither.
+ * lists or, for a coin no list names, the dashboard's own name for it,
+ * cut to fit; and which coin it is for one with neither.
  *
  * @param {object} pos  The position's entry in the position store.
  * @returns {{t0: string, t1: string}}
@@ -181,7 +183,7 @@ function _showAnswer(answer, pos, figures) {
 
 /**
  * Name the two coins of the chart on screen again. The dashboard calls it
- * once the token list is read, which may be after a chart is shown: until
+ * once the token lists are read, which may be after a chart is shown: until
  * then a coin goes by the dashboard's own name for it, and from then on
  * by its symbol. A chart of another position, or no chart, is left as it
  * is.

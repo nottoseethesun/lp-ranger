@@ -20,10 +20,11 @@ const { describe, it, beforeEach } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { STAMP_PLACE, addStamp, stampOf } = require("../src/lib/build-stamp");
+const { STAMP_PLACE, addStamp } = require("../src/lib/build-stamp");
 const { makeTestTempFolder } = require("../src/lib/test-temp-folders");
 const {
   sourceFolders,
+  stampOf,
   stampPage,
   stampStylesheet,
   writeWebClient,
@@ -174,6 +175,12 @@ describe("writing a build of the web client", () => {
   it("writes a page once every file the page names is there", (t) => {
     const write = fs.writeFileSync;
     const pages = [];
+    /*-
+     *  TEST-ONLY global swap: the build writes a file through
+     *  `fs.writeFileSync` and takes no stand-in for it. The swap looks at
+     *  each page as it is written, then writes it. The test runner puts
+     *  the original back when this test ends.
+     */
     t.mock.method(fs, "writeFileSync", (target, data) => {
       if (isPage(target)) {
         pages.push(path.basename(target));
@@ -215,6 +222,11 @@ describe("writing a build of the web client", () => {
      */
     const remove = fs.rmSync;
     let removed = 0;
+    /*-
+     *  TEST-ONLY global swap: the build removes a file through `fs.rmSync`
+     *  and takes no stand-in for it. The test runner puts the original
+     *  back when this test ends.
+     */
     t.mock.method(fs, "rmSync", (target, options) => {
       remove(target);
       removed += 1;
@@ -320,8 +332,7 @@ describe("the dashboard's scripts", () => {
       }
     // A token's logo is another host's file, and its placeholder is inline.
     assert.deepEqual(plain, [
-      "dashboard-token-logos.js: .src = TOKEN_LOGO_PLACEHOLDER",
-      "dashboard-token-logos.js: .src = tokenLogoSrc(address)",
+      "dashboard-token-logos.js: .src = asked ?? TOKEN_LOGO_PLACEHOLDER",
     ]);
   });
 });

@@ -1284,6 +1284,10 @@
                       "type": "integer",
                       "description": "How often the dashboard checks whether the figures it shows are still another position's, in milliseconds."
                     },
+                    "tokenListTimeoutMs": {
+                      "type": "integer",
+                      "description": "How long the dashboard waits for each of the chain's token lists to be read before it passes that list over, in milliseconds."
+                    },
                     "reloadMaxWaitMs": {
                       "type": "integer",
                       "description": "How long Reload Current Position waits for its scan before reloading the page anyway, in milliseconds."
@@ -1481,9 +1485,10 @@
                       "type": "string",
                       "description": "File name under src/client/web/images/ of the chain's logo, shown in the dashboard header; the page loads it from /images/, with the build's stamp in its name."
                     },
-                    "tokenListUrl": {
-                      "type": "string",
-                      "description": "Url of the chain's token list (chains.json → tokenList.url), in the Uniswap token list format; the dashboard shows each token's logoURI beside its name. Empty for a chain with no list."
+                    "tokenListUrls": {
+                      "type": "array",
+                      "items": { "type": "string" },
+                      "description": "Urls of the chain's token lists (chains.json → tokenList.urls), each in the Uniswap token list format, in the chain's order of preference; the dashboard shows each token's logoURI beside its name, from the first list that has one for the token, and tries the next list's when that logo does not load. Empty for a chain with no list."
                     }
                   }
                 }

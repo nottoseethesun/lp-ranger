@@ -12,9 +12,12 @@
  *   no answer the figures stay stale while each status answer asks again.
  *   A switch clears the figures, so an unmanaged position is asked about
  *   each time it is put on screen, however often it was answered before:
- *   otherwise its figures would stay dashes and the page locked. A
- *   switch also empties the Bot Settings boxes holding the position's
- *   settings, which the new position's answer fills.
+ *   otherwise its figures would stay dashes and the page locked. An
+ *   unmanaged position asked about again while it is on screen, whose
+ *   request gets no answer, is stale again, so each status answer asks
+ *   until its figures are back. A switch also empties the Bot Settings
+ *   boxes holding the position's settings, which the new position's
+ *   answer fills.
  *
  *   Driven through the page's own switch (`activateByTokenId`) and poll
  *   (`pollNow`), on its markup from src/client/web/index.html, with the server's
@@ -110,7 +113,7 @@ function statusAnswer() {
   };
 }
 
-let store, stale, positions, browser, manage, poll, data, wallet;
+let store, stale, positions, browser, manage, poll, data, wallet, unmanaged;
 
 before(async () => {
   /*-
@@ -159,7 +162,7 @@ before(async () => {
   browser = await import("../src/client/web/js/dashboard-positions-browser.js");
   manage = await import("../src/client/web/js/dashboard-events-manage.js");
   const kpi = await import("../src/client/web/js/dashboard-data-kpi.js");
-  const unmanaged = await import("../src/client/web/js/dashboard-unmanaged.js");
+  unmanaged = await import("../src/client/web/js/dashboard-unmanaged.js");
   const closed = await import("../src/client/web/js/dashboard-closed-pos.js");
   ({ wallet } = await import("../src/client/web/js/dashboard-wallet.js"));
   const walletModule = await import("../src/client/web/js/dashboard-wallet.js");
@@ -218,9 +221,19 @@ const asked = (url) => server.asked.filter((u) => u === url).length;
 /** The Current panel's Current Value: "$usd 2.00" once DETAILS is in. */
 const shownValue = () => document.getElementById("kpiValue").textContent;
 
+/** A request refused a moment later, as a server that is down refuses. */
+const refused = () =>
+  new Promise((_resolve, reject) =>
+    setTimeout(() => reject(new Error("connection refused")), 0),
+  );
+
 /**
  * Hold every status answer back, as a slow server would, until the
  * returned function lets them through and they have been shown.
+ *
+ * TEST-ONLY global swap: the dashboard asks the server through the
+ * browser's fetch and takes no stand-in for it. The returned function
+ * puts back the fetch that was there, before it lets the answers through.
  * @returns {() => Promise<void>}
  */
 function holdStatus() {
@@ -253,6 +266,12 @@ describe("an open managed position", () => {
 
   it("stays stale while the server does not answer the status poll", async () => {
     await switchTo(MANAGED_TOO);
+    /*-
+     *  TEST-ONLY global swap: the dashboard asks the server through the
+     *  browser's fetch and takes no stand-in for it. Here every request is
+     *  refused, as by a server that is down. Put back pristine in the
+     *  `finally` below, once the refused poll is done.
+     */
     const real = globalThis.fetch;
     globalThis.fetch = async () => {
       throw new Error("connection refused");
@@ -292,11 +311,7 @@ describe("an open unmanaged position", () => {
   });
 
   it("is asked about again by the next status answer, not before", async () => {
-    // Refused a moment later, as a server that is down refuses.
-    server.details = () =>
-      new Promise((_resolve, reject) =>
-        setTimeout(() => reject(new Error("connection refused")), 0),
-      );
+    server.details = refused;
     await switchTo(UNMANAGED);
     assert.equal(stale.isPositionDataStale(), true);
     assert.equal(asked("/api/position/details"), 1, "not asked again at once");
@@ -466,6 +481,51 @@ describe("a position put back on screen", () => {
     data.resetPollingState();
     assert.equal(stale.isPositionDataStale(), true);
     await polled();
+  });
+});
+
+describe("an unmanaged position asked about again while on screen", () => {
+  it("is asked about by the next status answer when the request got no answer, and shows its figures again", async () => {
+    await switchTo(MANAGED);
+    await switchTo(UNMANAGED);
+    assert.equal(shownValue(), "$usd 2.00");
+    // Picked again, as in the position browser, while the server is down.
+    server.details = refused;
+    server.asked.length = 0;
+    await switchTo(UNMANAGED);
+    assert.equal(asked("/api/position/details"), 1, "asked as it is picked");
+    assert.equal(stale.isPositionDataStale(), true, "its figures are owed");
+    server.details = async () => answer(DETAILS);
+    await polled();
+    assert.equal(asked("/api/position/details"), 2, "asked again");
+    assert.equal(stale.isPositionDataStale(), false);
+    assert.equal(shownValue(), "$usd 2.00");
+  });
+
+  it("keeps a later request's figures when an earlier request then ends with no answer", async () => {
+    await switchTo(MANAGED);
+    await switchTo(UNMANAGED);
+    /*-
+     *  Two requests out at once, as when a token price is saved while
+     *  the first is still out. The first is refused only once the second
+     *  has been answered and shown.
+     */
+    let refuseFirst;
+    const first = new Promise((_resolve, reject) => {
+      refuseFirst = () => reject(new Error("connection refused"));
+    });
+    const answers = [() => first, async () => answer(DETAILS)];
+    server.details = () => answers.shift()();
+    positions.activateByTokenId(UNMANAGED.tokenId);
+    await settled();
+    unmanaged.resetLastFetchedId();
+    unmanaged.fetchUnmanagedDetails(UNMANAGED);
+    await settled();
+    assert.equal(shownValue(), "$usd 2.00", "the later request's figures");
+    refuseFirst();
+    await settled();
+    assert.equal(stale.isPositionDataStale(), false);
+    assert.equal(shownValue(), "$usd 2.00");
   });
 });
 

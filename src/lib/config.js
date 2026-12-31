@@ -537,29 +537,31 @@ function _aggregatorName() {
 const AGGREGATOR_NAME = _aggregatorName();
 
 /**
- * Read where the active chain's token list lives, the list the dashboard
- * takes token logos and symbols from
+ * Read where the active chain's token lists live, the lists the dashboard
+ * takes token logos and symbols from, in the chain's order of preference
  * (`src/client/web/js/dashboard-token-logos.js`).
  *
- * The entry must say one way or the other. An empty url means the chain
- * has no list: every token there shows a transparent placeholder, and
- * goes by the dashboard's own name for it where a symbol is wanted. A
- * missing one stops startup here rather than being read as that.
+ * The entry must say one way or the other. An empty list means the chain
+ * has no token list: every token there shows a transparent placeholder,
+ * and goes by the dashboard's own name for it where a symbol is wanted.
+ * A missing one stops startup here rather than being read as that.
  *
- * @returns {string} The url, or "" on a chain with no list.
- * @throws {Error} When the chain's entry gives no url, not even "".
+ * @returns {string[]} The urls, the list to prefer first; none on a
+ *   chain with no token list.
+ * @throws {Error} When the chain's entry gives no list of urls, not even
+ *   an empty one.
  */
-function _tokenListUrl() {
-  const url = CHAIN.tokenList?.url;
-  if (typeof url === "string") return url;
+function _tokenListUrls() {
+  const urls = CHAIN.tokenList?.urls;
+  if (Array.isArray(urls)) return urls;
   throw new Error(
-    `[config] No token list url for ${CHAIN_NAME}: set chains.json → ` +
-      `${CHAIN_NAME}.tokenList.url, or set it to "" for a chain with none.`,
+    `[config] No token list urls for ${CHAIN_NAME}: set chains.json → ` +
+      `${CHAIN_NAME}.tokenList.urls, or set it to [] for a chain with none.`,
   );
 }
 
-/** Url of the active chain's token list; "" when it has none. */
-const TOKEN_LIST_URL = _tokenListUrl();
+/** Urls of the active chain's token lists, in its order; none when it has none. */
+const TOKEN_LIST_URLS = _tokenListUrls();
 
 // ── Chain description ──────────────────────────────────────────────────────────
 
@@ -802,7 +804,7 @@ module.exports = {
   AGGREGATOR_URL,
   AGGREGATOR_NAME,
   AGGREGATOR_QUOTE_TIMEOUT_MS,
-  TOKEN_LIST_URL,
+  TOKEN_LIST_URLS,
 
   // Per-blockchain
   CHAIN,

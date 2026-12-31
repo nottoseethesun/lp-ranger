@@ -1819,7 +1819,10 @@ A record also holds its Activity Log entry's figures
 `oldNftCoinsOut`, `beforeRebalance`, `afterRebalance`,
 `leftBetweenTries` and `historical`. A record still
 waiting for them carries `figuresDue: true`. A record with none of these
-fields reads "Figures: Not Recorded" in the Activity Log.
+fields reads "Figures: Not Recorded" in the Activity Log. A record
+finished with no figure because the pool held more than one of the
+wallet's positions at once carries `moreThanOnePositionInPool: true`,
+which no other record holds, and reads "(> 1 position per pool)".
 
 ### How a Scan Fills a File
 
@@ -2982,6 +2985,74 @@ Neither is asked for again on every pass. Reload Current Position reads
 every event again and builds the wallet's ledgers again, so each record
 is marked once more and worked out again from the new ledger.
 
+**A record with no figure, for more than one position in the pool.**
+LP Ranger keeps one open position in a pool: a rebalance empties its
+NFT before it mints the next. The figure rests on that. It sets what
+went into the old NFT against what came back, with the swaps' effect on
+all of the position's own coins, so it says what a rebalance
+crystallized only while those coins are in one NFT at a time. An owner
+can open a second NFT in the same pool by hand while the first still
+holds its coins. A figure for a rebalance with such an NFT would set a
+swap of several NFTs' coins against what went into one of them. So none
+is worked out. Its record is finished carrying
+`moreThanOnePositionInPool: true`, with every figure null, and the
+Activity Log shows "(> 1 position per pool)" under the entry's label,
+in place of its line of figures.
+
+A record carries it when its old NFT or its new NFT was opened while
+the NFT before it still held its coins. The position's ledger says
+which were (`nftsOpenedBesideAnother`,
+`src/bot/rebalance-ledger-coins.js`). Where an NFT is emptied before
+the next is opened, coins come out of the position (`fromPosition`)
+between the last time coins went into the one and the first time they
+go into the next. An NFT whose first coins follow the coins before them
+with nothing out in between was opened beside the NFT those went into.
+Take NFTs 101, 102 and 103, each opened beside the one before, then all
+three emptied and NFT 104 minted, then NFT 104 emptied and NFT 105
+minted. The entries 101 → 102, 102 → 103 and 103 → 104 read
+"(> 1 position per pool)". The entry 104 → 105 has its figure.
+
+The check reads the ledger alone: nothing from the chain, no price and
+no closed period. It is made each time the bot tries to work out an
+entry's figure: once for most entries, and again for an entry whose
+figure could not be worked out at the first try. An entry the check
+catches is finished at once. The ledger is walked at most once in a
+pass, however many entries are checked, and not at all when no waiting
+entry's mint is within the ledger. The log names
+the NFT that was opened and the one that still held its coins. The bot
+decides it, and the dashboard only shows it (`figuresView`,
+`src/client/web/js/dashboard-activity-figures.js`).
+
+The check tells an NFT opened beside another only by coins that did not
+come out. Coins that came out of the position for another reason before
+the second NFT was opened, as fees its owner collected by hand, read
+the same as an emptied NFT, and that entry keeps its figure.
+
+**A figure not shown, for a loss of more than 10,000%.** A Rebalance
+entry whose Current or Historical percent is a loss of more than
+10,000%, which is a percent below -10,000%, shows "(likely > 1 position
+per pool)" under its label, in place of its line of figures. A loss
+that size almost never comes from one rebalance of one position. Its
+usual cause is a pool that held more than one of the wallet's positions
+in a way the ledger check above does not read. That leaves a swap of
+several NFTs' coins set against the little that went into one of them,
+and what the swap cost, at the rebalance's own prices, is then many
+times that little. A gain keeps its figure, whatever its size.
+
+The dashboard decides it, each time it draws or refreshes an entry,
+from the two percents it is about to show (`_rebalanceView`,
+`src/client/web/js/dashboard-activity-figures.js`; the limit is
+`LIKELY_MORE_THAN_ONE_LOSS_PCT`). The server takes no part: the record
+keeps its figures as they were worked out, and holds no mark for this.
+So the text shows for a record of any age, with no reload, and the
+bot's log line for a finished entry still states the Historical figure.
+A record that carries `moreThanOnePositionInPool: true` reads
+"(> 1 position per pool)", whatever percent it holds.
+
+Exactly -10,000% is within the limit. A figure that is not known is not
+beyond it. The Current percent follows today's prices, so an entry near
+the limit can change between its figures and the text as prices move.
+
 **What a rebalance still reads of the wallet.** A rebalance reads the
 wallet's balance of the two coins three times as it goes, before the
 drain, after it and just before the mint, because its swaps and its
@@ -3707,8 +3778,7 @@ server, the bot or a setting they read waits for a restart.
 
 **When something does not build**, the terminal says what. A full build ends
 with an error, and `npm run build-and-start` starts no server. A watch
-writes nothing, leaves the last build in place, and builds again once the
-fault is put right.
+builds again once the fault is put right.
 
 **A build makes the front end whole each time**, under a new stamp, rather
 than only the file that changed. It takes well under a second. So a reloaded
@@ -6245,9 +6315,11 @@ the dashboard's own answers about the position on screen calls
 status answer (`poolState.readAt`), an unmanaged position's details, and
 a closed position's view. The bot is asked once for each such reading.
 A managed position's chart is therefore read again at each of the bot's
-checks (`CHECK_INTERVAL_SEC`), not at each status poll. One request is
-out at a time. An answer that arrives after the position on screen has
-changed is dropped. A tab no one is at keeps the chart it has, since a
+checks (`CHECK_INTERVAL_SEC`), not at each status poll. While one
+position stays on screen, the dashboard waits for one chart request's
+answer before it sends the next. After a switch it asks for the new
+position's chart at once, and throws away the earlier position's answer
+when it comes. A tab no one is at keeps the chart it has, since a
 chart nobody sees is worth no read of the chain: 15 minutes with no
 input, the browser's idle state that pauses the price lookups too
 ([Idle-Driven Price-Lookup Pause](#idle-driven-price-lookup-pause)). A
@@ -6326,19 +6398,21 @@ its legend's colors, in the line that says what its prices are in
 ("Price: WPLS per PLSX"), under its two measuring lines and in a bar's
 details.
 
-- The symbol is the token list's for the coin, found by the coin's
-  contract address, as its logo is (`coinSymbol`,
-  `dashboard-token-logos.js`; `chains.json` → `tokenList.url`, in
-  [What a Chain's Entry Describes](configuration.md#what-a-chains-entry-describes)).
-- A coin the list leaves out goes by the dashboard's own name for it,
+- The symbol is the first of the chain's token lists' that names the
+  coin, found by the coin's contract address, as its logo is
+  (`coinSymbol`, `dashboard-token-logos.js`; `chains.json` →
+  `tokenList.urls`, in
+  [The token lists](configuration.md#the-token-lists)).
+- A coin no list names goes by the dashboard's own name for it,
   which is the coin's name on the chain, as "Wrapped Pulse".
 - One over 12 characters is cut to 12 and ends in an ellipsis.
 - A coin with neither is "Token 0" or "Token 1", by which of the pool's
   two it is.
-- The token list is read as the page starts, which may be after a chart
-  is on screen. So the page names that chart's coins again once the list
-  is read (`renamePoolChartCoins`, `dashboard-pool-chart.js`), in its
-  open details too.
+- The token lists are read as the page starts, which may be after a chart
+  is on screen. So the page names that chart's coins again once each list
+  is read, or passed over at its time limit (`tokenListTimeoutMs`, six
+  seconds as shipped), in its open details too (`renamePoolChartCoins`,
+  `dashboard-pool-chart.js`).
 
 Under the chart are two measuring lines, each from an edge of the
 position to the edge of the entire pool on that side. Each is labeled
@@ -6414,9 +6488,9 @@ and symbol, a slash, and the first coin's logo and symbol, as
   two digits that are not zero, as 0.0046. A price of a trillion or more
   is written with an exponent, as 1.23e+12.
 - The symbol is the one the chart uses, from the same `coinSymbol`, with
-  the dashboard's own name for a coin the list leaves out. Here one over
+  the dashboard's own name for a coin no token list names. Here one over
   8 characters is cut to 8, since each has its logo beside it. A coin
-  with neither is a question mark. A coin the list leaves out has the
+  with neither is a question mark. A coin no list has a logo for has the
   transparent placeholder for its logo.
 - A logo is sized in `em`, so it is as high as the text it is in and the
   line is no higher for it.
@@ -6424,7 +6498,7 @@ and symbol, a slash, and the first coin's logo and symbol, as
   `#rlLPrice`, `#rlRPrice`) and what the price is in (`#pmUnit`,
   `#rlLUnit`, `#rlRUnit`). `paintRangeUnits`
   (`dashboard-token-logos.js`) paints the second part when a position
-  comes on screen, and again once the token list is read. Every writer
+  comes on screen, and again once the token lists are read. Every writer
   of a price goes through `showRangePrice` (`dashboard-data-range.js`),
   which writes the figure alone, so a new price leaves the second part
   where it is.

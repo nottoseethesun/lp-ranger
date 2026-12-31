@@ -6,8 +6,12 @@
     "homepage": "https://pulsechain.com/",
     "logo": "pulsechain-logo-transparent.png",
     "tokenList": {
-      "_url_comment": "Where the dashboard reads this chain's token logos and symbols: a token list in the Uniswap format (https://tokenlists.org), each token's symbol and its logo at its logoURI. The dashboard shows a token's logo to the left of its name, in the Pool line at the top and atop the Price Range Monitor's Position Stats, and with the token's symbol beside each price on the bar of a position's price range. The chart under Position Stats names the two coins by their symbols too. On PulseChain this is 9MM's extended list (https://github.com/ninemm-pro/app-tokens). A chain with no list sets the url to \"\": every token there shows a transparent placeholder, and the range bar and the chart name each coin by the dashboard's own name for it. A chain entry with no url at all stops the app at startup.",
-      "url": "https://raw.githubusercontent.com/ninemm-pro/app-tokens/main/9mm-tokenlist-extended.json"
+      "_urls_comment": "Where the dashboard reads this chain's token logos and symbols: the urls of its token lists, each a list in the Uniswap format (https://tokenlists.org) that gives a token's symbol and its logo at its logoURI. The order is the order of preference. A token's logo is the first list's that has one for it; when that logo does not load, the dashboard tries the next list's logo for the token, and so on down the lists. A token's symbol is the first list's that names the token. The dashboard reads every list each time it loads, and a list that cannot be read is passed over. The dashboard shows a token's logo to the left of its name, in the Pool line at the top and atop the Price Range Monitor's Position Stats, and with the token's symbol beside each price on the bar of a position's price range. The chart under Position Stats names the two coins by their symbols too. On PulseChain the lists are 9MM's extended list (https://github.com/ninemm-pro/app-tokens), then PulseX's extended list, a file its own site serves, then Piteas's list (https://github.com/piteasio/app-tokens). Note the layered-defaults loader REPLACES arrays wholesale rather than merging them, so a user override of this array must list every list it wants, not just additions. A chain with no list sets urls to []: every token there shows a transparent placeholder, and the range bar and the chart name each coin by the dashboard's own name for it. A chain entry with no urls at all stops the app at startup.",
+      "urls": [
+        "https://raw.githubusercontent.com/ninemm-pro/app-tokens/main/9mm-tokenlist-extended.json",
+        "https://tokens.app.pulsex.com/pulsex-extended.tokenlist.json",
+        "https://raw.githubusercontent.com/piteasio/app-tokens/main/piteas-tokenlist.json"
+      ]
     },
     "blockTimeSec": 10,
     "nativeCurrencySymbol": "PLS",
@@ -97,7 +101,7 @@
     "homepage": "https://pulsechain.com/",
     "logo": "pulsechain-logo-transparent.png",
     "tokenList": {
-      "url": ""
+      "urls": []
     },
     "blockTimeSec": 10,
     "nativeCurrencySymbol": "tPLS",

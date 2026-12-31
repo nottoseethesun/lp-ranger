@@ -112,9 +112,11 @@ endpoint. Three reads go elsewhere. When a wallet is imported, the browser asks
 the primary rpc endpoint how many transactions the address has sent, to tell
 a used wallet from a new one. Opening Check for Updates & About asks
 GitHub's api for the latest release. And once the disclosure is accepted on
-each page load, the browser reads the chain's token list from its url
-(`tokenList.url` in `chains.json`; for PulseChain, a file on GitHub), then
-loads each token's logo from the address the list gives for it.
+each page load, the browser reads each of the chain's token lists from its
+url (`tokenList.urls` in `chains.json`; for PulseChain, 9MM's list, then
+PulseX's, then Piteas's), then loads each token's logo from the address the
+first list that has one gives for it, and from the next list's when that
+logo does not load.
 
 ---
 

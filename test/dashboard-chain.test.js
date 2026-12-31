@@ -10,7 +10,7 @@
  *   scripted `fetch`, passed in where startup passes the browser's own;
  *   its console lines arrive through the `warnFn` it takes for the same
  *   purpose. The server half drives the real `GET /api/chain` handler,
- *   on the testnet with a header link and a token list of the test's
+ *   on the testnet with a header link and token lists of the test's
  *   own, so a route naming the shipped chain outright fails.
  */
 
@@ -26,15 +26,21 @@ const LINK = {
   homepage: "https://example.org/chain",
   logo: "lp-ranger-star.png",
 };
-// The testnet ships with no token list, "".
-const TOKEN_LIST_URL = "https://example.org/tokens.json";
+/*-
+ *  The testnet ships with no token list. These two are named in an order
+ *  the alphabet would not give, so a route that sorts them fails.
+ */
+const TOKEN_LIST_URLS = [
+  "https://example.org/tokens.json",
+  "https://example.org/backup-tokens.json",
+];
 const SETTINGS_DIR = makeTestTempFolder("chain-route-settings");
 fs.writeFileSync(
   path.join(SETTINGS_DIR, "chains.json"),
   JSON.stringify({
     "pulsechain-testnet": {
       ...LINK,
-      tokenList: { url: TOKEN_LIST_URL },
+      tokenList: { urls: TOKEN_LIST_URLS },
       // The testnet ships without these, and the app does not start without them.
       contracts: {
         positionManager: { address: "0x" + "11".repeat(20) },
@@ -124,7 +130,7 @@ function reports() {
 }
 
 describe("GET /api/chain", () => {
-  it("names the active chain, what the header's chain link shows, and where its token logos are listed", () => {
+  it("names the active chain, what the header's chain link shows, and where its token logos are listed, in the chain's order", () => {
     let status = null;
     let body = null;
     const routes = userConfigurableRoutes((_res, code, b) => {
@@ -136,7 +142,7 @@ describe("GET /api/chain", () => {
     assert.deepEqual(body, {
       chainId: "pulsechain-testnet",
       ...LINK,
-      tokenListUrl: TOKEN_LIST_URL,
+      tokenListUrls: TOKEN_LIST_URLS,
     });
   });
 });

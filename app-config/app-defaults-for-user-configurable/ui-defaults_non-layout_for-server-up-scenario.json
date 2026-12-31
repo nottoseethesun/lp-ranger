@@ -23,6 +23,8 @@
   "dashboardPollIntervalMs": 3000,
   "_staleDataCheckIntervalMs_comment": "How often, in milliseconds, the dashboard checks whether the figures it shows are still another position's: from a switch to another position until the server answers about it, every figure shows a plain dash and every button is disabled, except in the disclaimer and the wallet unlock. Read by src/client/web/js/dashboard-stale-data.js.",
   "staleDataCheckIntervalMs": 50,
+  "_tokenListTimeoutMs_comment": "How long, in milliseconds, the dashboard waits for each of the chain's token lists (tokenList.urls in chains.json) to be read (6000 = six seconds). A list not read by then is passed over, which the browser console says, so a host that never answers cannot keep the other lists' logos and symbols from showing. Read by src/client/web/js/dashboard-token-logos.js.",
+  "tokenListTimeoutMs": 6000,
   "_firstVisitDefaults_comment": "soundsEnabled, privacyModeEnabled, privacyBlurWalletAddresses, privacyBlurUsdAmounts and privacyUsdAmountThreshold are first-visit defaults, used only while the browser has no saved choice: on a first visit, or after Settings → Clear Local Storage & Cookies. A choice made in the Settings popover is saved in the browser and wins. Read by src/client/web/js/dashboard-sounds.js, src/client/web/js/dashboard-events-manage.js and src/client/web/js/dashboard-privacy-subform.js.",
   "soundsEnabled": true,
   "privacyModeEnabled": false,
