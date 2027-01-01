@@ -80,7 +80,7 @@ sequence.
     - [Cache Utilities](#cache-utilities)
     - [Bookkeeping Utilities](#bookkeeping-utilities) → [`util/bookkeeping-for-coins-in-transactions/`](util/bookkeeping-for-coins-in-transactions/engineering.md)
     - [Developer Utilities](#developer-utilities) → [`util/api-keys/`](util/api-keys/engineering.md), [`util/gallery-screenshots/`](util/gallery-screenshots/engineering.md)
-    - [End-User Utilities](#end-user-utilities) → [`util/blockchain-scan-cache-transfer/`](util/blockchain-scan-cache-transfer/engineering.md)
+    - [End-User Utilities](#end-user-utilities) → [`util/blockchain-scan-cache-transfer/`](util/blockchain-scan-cache-transfer/engineering.md), [`util/settings-and-caches-transfer/`](util/settings-and-caches-transfer/engineering.md)
 - [The app-config Directory](#the-app-config-directory)
 - [Bot Config Defaults](#bot-config-defaults)
 - [Security](#security) → [`docs/security.md`](security.md)
@@ -2774,6 +2774,7 @@ the ledgers' folder itself (`LEDGERS_FOLDER`).
 | `npm run clear-blockchain-scan-cache` | Deletes every file in the folder, each wallet's deposits that wait included, and the folder with its last file (`clearScanCache`) |
 | `npm run clean`, `npm run dev-clean` | The same, through `clearScanCache`. `dev-clean` keeps three price caches and no ledger |
 | `npm run delete-all-caches-and-logs`, `npm run build-and-start -- --delete-all-caches-and-logs` | The same, through `clearScanCache` |
+| `npm run import-blockchain-scan-cache`, `npm run import-settings-and-caches` | Put a transfer file's ledgers in the place of the folder's own, which are deleted |
 | `npm run wipe-settings`, `npm run restore-settings` | Move the folder's files aside with the other data, and back |
 | `npm run check` | Copies the folder's files aside before its tests, and back after them |
 | `npm run nuke`, `npm run reset-wallet` | Nothing: neither touches the scan caches |
@@ -3972,11 +3973,11 @@ It never writes LP Ranger's own files, `app-data/scan-cache/` included,
 even through an app library it loads: a running LP Ranger writes its
 files in place, and a second process writing one can leave it cut short.
 A secret the app also uses, such as an api key, has one home, the app's
-key store, where a tool reads it and saves it. One tool goes past the
-rule, on conditions that answer its reason: the blockchain scan cache
-transfer tool's import writes into `app-data/scan-cache/` and the records
-file, which is its purpose, and it refuses while LP Ranger runs and asks
-before it changes anything ([End-User Utilities](#end-user-utilities)).
+key store, where a tool reads it and saves it. Two tools go past the
+rule, on conditions that answer its reason: the imports of the two
+transfer tools, which write what LP Ranger keeps, as is their purpose.
+Each refuses while LP Ranger runs, and asks before it changes anything an
+installation has of its own ([End-User Utilities](#end-user-utilities)).
 
 #### Diagnostic Utilities
 
@@ -4075,7 +4076,10 @@ same bar as `src/`. Tests live in **`util/test/`** — one directory for
 everything under `util/`, mirroring the root `test/` for `src/`, so no
 test reaches across a category boundary for a fixture or a double. They
 run under plain `npm test` and `npm run check` (use `npm run test:util`
-for a fast loop on all of them). Pure helpers shared across tools live in
+for a fast loop on all of them). A test that needs the developer is in
+`util/test/optional/` and runs by a command of its own alone
+([Optional Tests](claude/CLAUDE-TESTING.md#optional-tests)). Pure helpers
+shared across tools live in
 `util/diagnostic/_helpers.js` — `sleep`, `addrTopic`, `addrFromTopic`,
 `fmtTs`, and `fetchTimestamps` (the throttled block-time lookup both
 the chain walker and the token-flow scanner need; it lived in two
@@ -4497,14 +4501,32 @@ and only reads LP Ranger's files.
 
 #### End-User Utilities
 
-`util/end-user/` holds tools an operator runs. It has one, the
-blockchain scan cache transfer tool
+`util/end-user/` holds tools an operator runs. It has two, which each
+carry data from one installation to another by one file. What they share
+is in `util/end-user/_helpers.js`.
+
+**The settings and caches transfer tool**
+(`util/end-user/settings-and-caches-transfer/`, run as
+`npm run export-settings-and-caches` and
+`npm run import-settings-and-caches`) carries everything an installation
+keeps for its operator: the wallet, the api keys, the settings, the
+managed positions, the records and the blockchain scan cache. They take
+the place of what the other installation has. Its documentation is in
+`docs/util/settings-and-caches-transfer/`:
+
+| You want to | Go to |
+| ----------- | ----- |
+| Carry everything to another installation | [User Manual](util/settings-and-caches-transfer/user-manual.md) |
+| See each command's argument and exit status | [Commands](util/settings-and-caches-transfer/commands.md) |
+| Know how the tool is built, and what an import checks | [Engineering Reference](util/settings-and-caches-transfer/engineering.md) |
+
+**The blockchain scan cache transfer tool**
 (`util/end-user/blockchain-scan-cache-transfer/`, run as
 `npm run export-blockchain-scan-cache` and
-`npm run import-blockchain-scan-cache`). It carries what
+`npm run import-blockchain-scan-cache`) carries what
 `npm run clear-blockchain-scan-cache` removes, with the records a scan
-builds from it, from one installation to another of the same version,
-so the other need not read it from the blockchain and the price services
+builds from it, to another installation of the same version, so the
+other need not read it from the blockchain and the price services
 again. Its documentation is in `docs/util/blockchain-scan-cache-transfer/`:
 
 | You want to | Go to |
@@ -4513,12 +4535,11 @@ again. Its documentation is in `docs/util/blockchain-scan-cache-transfer/`:
 | See each command's argument and exit status | [Commands](util/blockchain-scan-cache-transfer/commands.md) |
 | Know how the tool is built, and what an import checks | [Engineering Reference](util/blockchain-scan-cache-transfer/engineering.md) |
 
-An export writes only its transfer file, in
-`app-data/util/blockchain-scan-cache-transfer/`. An import writes into
-`app-data/scan-cache/` and the records file, past the rule that a tool
-writes only in its own folder: it refuses while LP Ranger runs, the
-server or the headless bot, and asks before it clears or overwrites
-anything.
+An export writes only its transfer file, in the tool's own folder under
+`app-data/util/`. An import writes what LP Ranger keeps, past the rule
+that a tool writes only in its own folder: it refuses while LP Ranger
+runs, the server or the headless bot, and asks before it removes or
+overwrites anything.
 
 ---
 
@@ -4566,6 +4587,8 @@ lp-ranger/
     ├── position-records.json ← runtime (gitignored) — each position's records
     ├── scan-cache/           ← runtime (gitignored) — the scan caches
     │   └── lp-position-accounting-ledgers/  ← runtime (gitignored) — each position's LP Position Accounting Ledger, and each wallet's deposits that wait
+    ├── util/blockchain-scan-cache-transfer/  ← runtime (gitignored) — the files that tool writes
+    ├── util/settings-and-caches-transfer/    ← runtime (gitignored) — the files that tool writes, the encrypted wallet and api keys in each
     └── util/bookkeeping/     ← runtime (gitignored) — the bookkeeping reports, their prices in scan-cache/
 ```
 
@@ -4589,6 +4612,10 @@ One home for each kind of data:
   bookkeeping tools write nothing else: the report reads the api keys
   the app keeps in `app-config/`, and saves none
   ([Bookkeeping Utilities](#bookkeeping-utilities)).
+- **`app-data/util/settings-and-caches-transfer/`** and
+  **`app-data/util/blockchain-scan-cache-transfer/`** — the files the two
+  transfer tools write, each a copy of what an installation kept at the
+  time ([End-User Utilities](#end-user-utilities)).
 - **`tmp/`** — only what is disposable, such as the server's PID file.
 
 `test/data-homes.test.js` fails the build when code puts data elsewhere.
@@ -4714,7 +4741,10 @@ One home for each kind of data:
   the headless bot and `scripts/import-wallet.js`) put the copy back as
   `wallet.json` as they start, with a warning in the log. They also
   remove a copy that holds no wallet, or one left beside a good
-  `wallet.json`. A util tool only reads. `DELETE /api/wallet` and
+  `wallet.json`. A util tool only reads, but for
+  `npm run import-settings-and-caches`, which puts the imported wallet's
+  files in the place of both while LP Ranger is stopped
+  ([End-User Utilities](#end-user-utilities)). `DELETE /api/wallet` and
   `npm run reset-wallet` remove both files. Under `node --test` the
   wallet file is in the test process's own temp folder, unless the
   `WALLET_FILE_PATH` environment variable names another. This entry is
@@ -5189,10 +5219,14 @@ Entry points worth knowing:
 
 ## Test
 
-`npm run check` runs every test file in a process of its own, many at
-once. How to write and run tests is in
+`npm run check` runs each test file of the suite in a process of its own,
+many at once. How to write and run tests is in
 [`docs/claude/CLAUDE-TESTING.md`](claude/CLAUDE-TESTING.md); this
 section covers a failure that says nothing about the code under test.
+
+The tests of the settings and caches transfer tool run two programs of
+the computer's, `xz` and `tar`. Without `xz` they fail, saying how to
+install it.
 
 ### A Test File That Fails as It Loads
 
@@ -7685,6 +7719,9 @@ well-vetted:
 - **Config** — `dotenv`.
 - **Validation** — `validator` (the rpc url check).
 - **Command lines** — `commander` (the `util/` tools' arguments).
+- **Tar files** — `modern-tar`, no dependencies of its own, for the one
+  file the settings and caches transfer tool writes and reads
+  (`util/end-user/settings-and-caches-transfer/tarball.js`).
 - **Api keys** — `crypto-price-fetchers`, the owner's own package of the
   code his projects share: the key store
   the api-key tool calls (`util/dev/api-keys/`), the types and checks of
@@ -8002,6 +8039,10 @@ Philosophy section above:
 - `dotenv` — `.env` file loading.
 - `ethers` — EVM math, address checksumming, transaction signing.
 - `jsbi` — BigInt shim the Uniswap SDK requires for exact arithmetic.
+- `modern-tar` — writes and reads a tar in memory, for the settings and
+  caches transfer tool. It has no dependencies and no install script. The
+  compression is the program `xz`, which the operator installs
+  ([The Tarball](util/settings-and-caches-transfer/engineering.md#the-tarball)).
 - `navigo` — client-side router for deep-link URLs.
 - `numbro` — number formatting for the dashboard's USD figures.
 - `telegram-escape` — escaping for Telegram's MarkdownV2 messages.

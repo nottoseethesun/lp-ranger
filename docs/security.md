@@ -39,6 +39,7 @@ For the review guide that governs how security changes are made, see
   - [In-Memory Handling](#in-memory-handling)
   - [The Api-Key Tool](#the-api-key-tool)
   - [The Gallery Tool](#the-gallery-tool)
+  - [The Settings and Caches Transfer Tool](#the-settings-and-caches-transfer-tool)
   - [Secret Scanning](#secret-scanning)
   - [Gitignore Enforcement](#gitignore-enforcement)
 - [Cryptographic Primitives](#cryptographic-primitives)
@@ -560,8 +561,11 @@ IV, so identical passwords still derive distinct per-entry keys and a
 leaked ciphertext for one service reveals nothing about another.
 
 `app-config/user-configurable/wallet.json` and `app-config/user-configurable/api-keys.json` are the only
-on-disk homes for these secrets; both are gitignored and protected by
-the `app-config/*` glob in `.gitignore`. `test/key-store.test.js`,
+on-disk homes LP Ranger reads these secrets from; both are gitignored and
+protected by the `app-config/*` glob in `.gitignore`. A file the settings
+and caches transfer tool writes holds a copy of both, encrypted as they
+are ([The Settings and Caches Transfer Tool](#the-settings-and-caches-transfer-tool)).
+`test/key-store.test.js`,
 `test/key-migration.test.js`, and `test/wallet-manager.test.js` cover
 round-trip encrypt/decrypt, wrong-password rejection, and on-disk
 format stability.
@@ -681,6 +685,54 @@ The tool's tests hold the block to that on the real ethers
 (`util/test/dev-gallery-screenshots-send-block.test.js`). How it is
 built is in
 [the tool's engineering reference](util/gallery-screenshots/engineering.md).
+
+### The Settings and Caches Transfer Tool
+
+`npm run export-settings-and-caches` and
+`npm run import-settings-and-caches`
+(`util/end-user/settings-and-caches-transfer/`) carry everything an
+installation keeps for its operator to another installation, by one file.
+That file is made to leave the computer with the wallet in it, so the
+tool is bounded:
+
+- **The wallet and the api keys stay encrypted**, with the wallet
+  password, as [Encryption at Rest](#encryption-at-rest) says. The tool
+  never asks for the password, and opens neither. The rest of the file is
+  not encrypted: the wallet's address, its positions, the settings and the
+  records.
+- **No secret of `.env` goes into the file**, or onto the screen.
+  `PRIVATE_KEY`, `WALLET_PASSWORD` and `MORALIS_API_KEY` stand in `.env`
+  as plain text. So an export leaves out every variable marked as a
+  secret (`ENV_SETTINGS`, `src/lib/env-settings.js`) and every comment,
+  and names the secrets it left out.
+- **Only its owner can read the file** on Linux and a Mac, where it is
+  written with mode 0600. Nothing but the operator removes it:
+  `npm run clean`, `npm run reset-wallet` and the dashboard's ✕ Clear
+  leave it in `app-data/util/settings-and-caches-transfer/`. An import
+  saves one there too, of what it is about to replace. Each keeps opening
+  with the wallet password it was written under, so a changed password
+  protects none of them.
+- **An import writes only the files LP Ranger keeps.** It refuses a
+  transfer file that holds any other path, so none can replace LP Ranger's
+  code or be written outside the installation. The rebalance log alone may
+  go elsewhere, where the settings in the file keep it, and never over a
+  file that is not the installation's own.
+- **Import only a file you exported yourself.** The checksums in it find a
+  file damaged on its way, not one changed on purpose: whoever can change
+  the file can change them too. Its settings choose the rpc endpoints
+  LP Ranger asks and the contracts it sends transactions to.
+- **The program `xz` is started without a shell**, by its name and with
+  arguments that never change, so nothing from a file or the command line
+  reaches a command. It is ended once it has unpacked more than 512 MiB.
+- **Its optional test runs LP Ranger on the developer's own wallet**,
+  `npm run test:settings-and-caches-on-lxd`, in an lxd instance. That
+  LP Ranger is bounded as [the gallery tool's copy](#the-gallery-tool) is:
+  it can send no transaction and no Telegram alert, and the password is
+  typed into its own dashboard alone. The instance, and the wallet's file
+  in it, go as the test ends.
+
+How it is built is in
+[the tool's engineering reference](util/settings-and-caches-transfer/engineering.md).
 
 ### Secret Scanning
 
@@ -879,7 +931,9 @@ headless bot, or that each listener on the port is this install's server, and
 is stale. Its commands are shell strings holding a port and a PID: the
 port comes from the `PORT` setting, and the PIDs from a PID file, read
 as a positive integer, and from `lsof`'s own answer; nothing a request
-carries reaches them.
+carries reaches them. The settings and caches transfer tool starts `xz`
+with `spawn` and no shell
+([The Settings and Caches Transfer Tool](#the-settings-and-caches-transfer-tool)).
 
 Two `eslint-plugin-security` rules are disabled in
 `eslint-security.config.js`:
@@ -961,7 +1015,9 @@ The paths `src/lib/` hands to `fs` are each a constant joined to the
 working directory or to the app's own folder (`__dirname`), a path the
 operator sets (the path variables in `.env`, such as `WALLET_FILE_PATH`,
 and `logging.json`'s paths), or, under `node --test`, a test's temporary
-folder. Nothing an http request carries reaches one of them. Atomic writes
+folder. Nothing an http request carries reaches one of them. The two
+transfer tools (`util/end-user/`) write files where a transfer file says,
+and refuse every path but those of the files LP Ranger keeps. Atomic writes
 (`.tmp` + `rename`) prevent partial-file corruption from an interrupted
 shutdown. A save of `wallet.json` keeps an operator's `chmod 600`; how
 it is saved, and put back from its save's copy after a crash, is in

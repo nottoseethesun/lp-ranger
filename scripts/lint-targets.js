@@ -113,6 +113,7 @@ const MARKDOWN_TARGETS = [
   "docs/util/api-keys/*.md",
   "docs/util/gallery-screenshots/*.md",
   "docs/util/blockchain-scan-cache-transfer/*.md",
+  "docs/util/settings-and-caches-transfer/*.md",
   "docs/configuration.md",
   "docs/engineering.md",
   "docs/npm-project-commands.md",

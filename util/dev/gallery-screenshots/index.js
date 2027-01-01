@@ -31,15 +31,12 @@ const { spawn } = require("node:child_process");
 const { setTimeout: sleep } = require("node:timers/promises");
 const { Command, CommanderError, InvalidArgumentError } = require("commander");
 const { TOOL_COMMAND } = require("./tool");
-const { runLxc } = require("./instance");
+const { IMAGE, runLxc } = require("./instance");
 const { startCopy, stopCopy } = require("./run-copy");
 const { shoot } = require("./shoot");
 
 /** The port the copy's dashboard is on, unless told otherwise. */
 const _PORT = 5565;
-
-/** The lxd image the instance is made from, unless told otherwise. */
-const _IMAGE = "ubuntu:26.04";
 
 /** The Chrome the pictures are taken with, unless told otherwise. */
 const _CHROME = "google-chrome";
@@ -157,7 +154,7 @@ function buildProgram(run, done) {
     .command("start")
     .description("make the copy and run it on lxd until Ctrl+C")
     .option(...port, _PORT)
-    .option("--image <name>", "the lxd image the instance is made from", _IMAGE)
+    .option("--image <name>", "the lxd image the instance is made from", IMAGE)
     .allowExcessArguments(false)
     .action(async (options) => done(await startCopy(run, options)));
   program

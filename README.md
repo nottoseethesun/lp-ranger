@@ -515,8 +515,9 @@ line you can copy — see
 **[`docs/npm-project-commands.md`](docs/npm-project-commands.md)**. The
 server, the headless bot, `npm run build-and-start`, `npm run clean`,
 `npm stop`, `npm run clear-blockchain-scan-cache`, `npm run reset-wallet`,
-`npm run delete-all-caches-and-logs`, `npm run export-blockchain-scan-cache`
-and `npm run import-blockchain-scan-cache` also answer `--help`, for
+`npm run delete-all-caches-and-logs`, `npm run export-blockchain-scan-cache`,
+`npm run import-blockchain-scan-cache`, `npm run export-settings-and-caches`
+and `npm run import-settings-and-caches` also answer `--help`, for
 example `npm run build-and-start -- --help`.
 
 **For bookkeeping** — a csv of every transaction behind your positions,
@@ -528,8 +529,18 @@ Their commands are in
 and how they work in
 [`engineering.md`](docs/util/bookkeeping-for-coins-in-transactions/engineering.md).
 
-**For a second installation** — to carry what LP Ranger has read from the
-blockchain and the price services to another installation of the same
+**For another computer** — to carry everything LP Ranger keeps for you to
+another installation, in the place of what that one has: your wallet, your
+settings, your managed positions, your records and all it has read from
+the blockchain — see the settings and caches transfer tool's
+**[User Manual](docs/util/settings-and-caches-transfer/user-manual.md)**.
+Its commands are in
+[`commands.md`](docs/util/settings-and-caches-transfer/commands.md), and
+how it works in
+[`engineering.md`](docs/util/settings-and-caches-transfer/engineering.md).
+
+**For a second installation** — to carry only what LP Ranger has read from
+the blockchain and the price services to another installation of the same
 version, so it need not read it all again — see the blockchain scan cache
 transfer tool's
 **[User Manual](docs/util/blockchain-scan-cache-transfer/user-manual.md)**.

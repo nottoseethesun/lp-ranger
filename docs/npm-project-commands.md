@@ -70,9 +70,11 @@ npm run delete-all-caches-and-logs -- --help
 Those five also refuse an argument they do not take, before they delete
 or stop anything, so a mistyped flag never sets them to work.
 
-The blockchain scan cache transfer tool's two commands,
-`npm run export-blockchain-scan-cache` and
-`npm run import-blockchain-scan-cache`, take `--help` too, and refuse an
+The four commands of the two transfer tools,
+`npm run export-blockchain-scan-cache`,
+`npm run import-blockchain-scan-cache`,
+`npm run export-settings-and-caches` and
+`npm run import-settings-and-caches`, take `--help` too, and refuse an
 argument they do not take ([End-User Tools](#end-user-tools)).
 
 `--help` starts no server and no bot, writes nothing to the log file, and
@@ -154,7 +156,9 @@ it.
 | Command | Flags | Description | Example |
 | ------- | ----- | ----------- | ------- |
 | `export-blockchain-scan-cache` | `--help`/`-h` | The blockchain scan cache transfer tool (`util/end-user/blockchain-scan-cache-transfer/`): write this installation's blockchain scan cache, what `clear-blockchain-scan-cache` removes with each position's records a scan builds, to one transfer file in `app-data/util/blockchain-scan-cache-transfer/`, for an installation of the same version. Refuses while LP Ranger runs. Every command and argument: [The Blockchain Scan Cache Transfer Tool — Commands](util/blockchain-scan-cache-transfer/commands.md). | `npm run export-blockchain-scan-cache` |
+| `export-settings-and-caches` | `--help`/`-h` | The settings and caches transfer tool (`util/end-user/settings-and-caches-transfer/`): write this installation's wallet, api keys, settings, managed positions, records and blockchain scan cache to one file in `app-data/util/settings-and-caches-transfer/`, leaving out the secrets in `.env` and naming each. Refuses while LP Ranger runs. Every command and argument: [The Settings and Caches Transfer Tool — Commands](util/settings-and-caches-transfer/commands.md). | `npm run export-settings-and-caches` |
 | `import-blockchain-scan-cache` | `<file>`, `--help`/`-h` | Put a transfer file's data in place of this installation's blockchain scan cache, once you answer `y` to clearing it and, when anything is in the way, to overwriting that; Enter answers no, and a no changes nothing. Refuses a file another LP Ranger version wrote, and refuses while LP Ranger runs. | `npm run import-blockchain-scan-cache -- <file>` |
+| `import-settings-and-caches` | `<file>`, `--help`/`-h` | Put what `export-settings-and-caches` wrote in the place of everything this installation has of its own. First it names what goes, warns when another LP Ranger version wrote the file, and asks whether you are sure: `y` or `Y` goes ahead, and any other answer, Enter too, changes nothing. Then it saves this installation's own as a file of the same kind. Refuses while LP Ranger runs, and refuses settings LP Ranger would not start on. | `npm run import-settings-and-caches -- <file>` |
 
 ---
 
@@ -175,6 +179,7 @@ Command](#before-running-any-lint-or-test-command) first.
 | `format:check` | — | Prettier in check mode; fails rather than rewriting. | `npm run format:check` |
 | `test` | any `node --test` flag | Build, then run the suite with a concurrency of 24. | `npm test -- --test-name-pattern="failover"` |
 | `test:coverage` | — | Build, then the suite with V8 coverage collection. | `npm run test:coverage` |
+| `test:settings-and-caches-on-lxd` | — | An optional test, which no other test command and no gate runs. Build, then carry this installation's own settings and caches to a fresh installation in an lxd instance, and start LP Ranger there on them. It asks you to unlock your wallet in the dashboard there. That LP Ranger can send no transaction. Stop LP Ranger before you run it. See [`docs/claude/CLAUDE-TESTING.md`, Optional Tests](claude/CLAUDE-TESTING.md#optional-tests). | `npm run test:settings-and-caches-on-lxd` |
 | `test:util` | — | Only the `util/test/` suites, covering everything under `util/`. See [engineering.md § Diagnostic Utilities](engineering.md#diagnostic-utilities). | `npm run test:util` |
 | `test:watch` | — | Build once, then re-run affected tests on file change. | `npm run test:watch` |
 
@@ -233,15 +238,15 @@ from `../app-config-backup/`. `npm run clean` is also available as a
 nuclear option — it wipes runtime files entirely and triggers full-length
 blockchain wallet scans on next start to rebuild caches.
 
-`npm run test:util` runs ONLY the `util/test/` suites — every test for
+`npm run test:util` runs ONLY the `util/test/` suites — the tests of
 everything under `util/`, not just the diagnostic tools — for a fast
 loop while working on one. Those suites also run as
 part of plain `npm test` and `npm run check`, and count toward the 80%
 coverage gate — `util/` is held to the same bar as `src/`.
 
-Every test command, `npm run check` included, fails a test or hook
-still running after a minute, by name (`--test-timeout=60000`), and goes
-on with the rest of its file.
+Every command that runs a suite, `npm run check` included, fails a test
+or hook still running after a minute, by name (`--test-timeout=60000`),
+and goes on with the rest of its file.
 
 ### Logging to a File
 

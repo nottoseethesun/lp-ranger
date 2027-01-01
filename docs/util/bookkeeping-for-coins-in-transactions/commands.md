@@ -208,7 +208,7 @@ meanwhile.
 
 ### Testing the Tools
 
-`npm run test:util` runs every test under `util/`, the bookkeeping
+`npm run test:util` runs the suite's tests under `util/`, the bookkeeping
 tools' among them, and `npm run check` runs them with the rest. Read
 [Before Running Any Lint or Test Command](../../npm-project-commands.md#before-running-any-lint-or-test-command)
 first. Which file tests what is in [Tests](engineering.md#tests).

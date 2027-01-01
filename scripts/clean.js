@@ -63,7 +63,10 @@ const DEV_PRESERVE = [
   "gecko-pool-cache.json",
 ];
 
-/*- Operator state the app writes. Absent in a fresh clone. */
+/*- Operator state the app writes. Absent in a fresh clone. The settings
+ *  and caches transfer tool carries each to another installation, where an
+ *  import removes that one's own
+ *  (util/end-user/settings-and-caches-transfer/installation.js). */
 const STATE_FILES = [
   "app-config/user-configurable/bot-config.json",
   "app-config/user-configurable/bot-config.backup.json",

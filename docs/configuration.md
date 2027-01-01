@@ -340,7 +340,7 @@ each layer live in [`docs/security.md`](security.md).
 | `DEADLINE_SEC` | `900` | `app-runtime.json` → `tx.deadlineSec` | On-chain deadline stamped into removeLiquidity, swap and mint calldata. Range 300 to 3600 seconds, five minutes to an hour. |
 | `TX_CANCEL_SEC` | `3600` | **derived** — `app-runtime.json` → `tx.deadlineSec` × `tx.cancelToDeadlineMultiple` | Seconds before a stuck transaction is cancelled by a zero-value self-transfer at its nonce. Setting it here fixes it to one number and it stops tracking the deadline; raise `cancelToDeadlineMultiple` instead. Range 1 to 172800 — see [Ranges on the timer settings](#ranges-on-the-timer-settings). |
 | `AGGREGATOR_URL` | `https://swap.watergun.pro/api/aggregator/369` | `chains.json` → `<chain>.aggregator.url` | The active chain's swap aggregator, chain path included — the Watergun Aggregator on PulseChain. Each chain names its own; an empty url means the chain has no aggregator, and every swap goes through the V3 router. A chain entry with no url at all stops the app at startup. `<chain>.aggregator.name` is how the "Route:" badge and the Rebalance Events table name the route; it is required whenever there is a url, so pointing this setting at another aggregator needs that name overridden to match. |
-| `LOG_FILE` | `./app-data/rebalance_log.json` | `app-runtime.json` → `log.file` | Path to the JSON rebalance log, relative to the project root. `npm run clean` and the bookkeeping report find the log there too, and `npm run delete-all-caches-and-logs`, or `npm run build-and-start -- --delete-all-caches-and-logs`, deletes it there, even outside the install folder. Unset under `node --test`, a file in the test process's own temp folder. |
+| `LOG_FILE` | `./app-data/rebalance_log.json` | `app-runtime.json` → `log.file` | Path to the JSON rebalance log, relative to the project root. `npm run clean`, the bookkeeping report and `npm run export-settings-and-caches` find the log there too. `npm run delete-all-caches-and-logs`, or `npm run build-and-start -- --delete-all-caches-and-logs`, deletes it there, even outside the install folder, and `npm run import-settings-and-caches` removes this installation's log from there and puts the imported one where the imported settings say. Unset under `node --test`, a file in the test process's own temp folder. |
 | `DRY_RUN` | `false` | **none** — a run mode, not a setting | Connects, detects and polls, but sends no transactions. `true` or `false`. |
 | `VERBOSE` | `false` | **none** — a run mode, not a setting | Verbose logging. `true` or `false`; `--verbose` and `-v` on the command line do the same thing. |
 
@@ -569,8 +569,9 @@ missing.
 editing an existing one: extract a new release into its own directory,
 set the addresses there, and let it build its own caches. Do not carry
 the old `app-config/user-configurable/` and `app-data/scan-cache/`
-contents across with `migrate-app-state.js`, since those are exactly the
-files scoped to the addresses you are leaving behind.
+contents across, with `migrate-app-state.js` or with a transfer tool
+([End-User Utilities](engineering.md#end-user-utilities)), since those are
+exactly the files scoped to the addresses you are leaving behind.
 
 A `positionManager` or `factory` value in `bot-config.json` is inert:
 nothing reads it, and `POST /api/config` does not accept either key.

@@ -88,12 +88,25 @@ async function dashboardAnswers(run, port) {
 }
 
 /**
+ * Wait until the started instance has its network address.
+ *
+ * @param {object} run
+ * @param {() => boolean} toldToStop  Whether a stop signal has come.
+ * @param {string} [name]  The instance's; the tool's own unless given.
+ */
+async function waitForNetwork(run, toldToStop, name) {
+  const online = () => hasNetwork(run.lxc, name);
+  const network = "the instance's network";
+  await waitUntil(run, online, _NETWORK_WAIT_MS, network, toldToStop);
+}
+
+/**
  * The last lines of the copy's log, for a start that failed.
  *
  * @param {string} file
  * @returns {string}
  */
-function _logTail(file) {
+function logTail(file) {
   if (!fs.existsSync(file)) return "(the copy's server wrote nothing)";
   const lines = fs.readFileSync(file, "utf8").trimEnd().split("\n");
   return lines.slice(-_LOG_TAIL_LINES).join("\n");
@@ -162,15 +175,15 @@ async function refusalToStart(run) {
  * copy's log, and wait for the send block's line and for the dashboard.
  *
  * @param {object} run
- * @param {number} port
+ * @param {{port: number, logFile: string}} with_
  * @param {() => boolean} toldToStop  Whether a stop signal has come.
+ * @param {string} [name]  The instance's; the tool's own unless given.
  * @returns {Promise<{ended: Promise<void>}>} `ended` resolves when the
  *   server's process has ended.
  */
-async function _startServer(run, port, toldToStop) {
-  const logFile = path.join(run.root, COPY_LOG);
+async function startServer(run, { port, logFile }, toldToStop, name) {
   const log = fs.openSync(logFile, "w");
-  const args = serverArgs({ port, uid: run.uid, gid: run.gid });
+  const args = serverArgs({ port, uid: run.uid, gid: run.gid }, name);
   const child = run.spawn("lxc", args, { stdio: ["ignore", log, log] });
   fs.closeSync(log);
   let over = false;
@@ -257,6 +270,8 @@ async function startCopy(run, options) {
     });
   });
   const toldToStop = () => stopSignalCame;
+  const logFile = path.join(run.root, COPY_LOG);
+  const { port } = options;
   try {
     run.print("Making the copy ...");
     const copyDir = makeCopy(run.root);
@@ -266,20 +281,18 @@ async function startCopy(run, options) {
       copyDir,
       modulesDir: path.join(run.root, "node_modules"),
       nodeDir: run.nodeDir,
-      port: options.port,
+      port,
     });
-    const online = () => hasNetwork(run.lxc);
-    const network = "the instance's network";
-    await waitUntil(run, online, _NETWORK_WAIT_MS, network, toldToStop);
+    await waitForNetwork(run, toldToStop);
     run.print("Starting the copy's server ...");
-    const server = await _startServer(run, options.port, toldToStop);
-    _sayRunning(run, options.port);
+    const server = await startServer(run, { port, logFile }, toldToStop);
+    _sayRunning(run, port);
     await Promise.race([server.ended, stopSignal]);
     run.print("Stopping the copy ...");
   } catch (thrown) {
     exitCode = 1;
     run.say(thrown.message);
-    run.say(_logTail(path.join(run.root, COPY_LOG)));
+    run.say(logTail(logFile));
   } finally {
     removeAll(run);
   }
@@ -301,8 +314,11 @@ function stopCopy(run) {
 module.exports = {
   COPY_LOG,
   dashboardAnswers,
+  logTail,
   refusalToStart,
   startCopy,
+  startServer,
   stopCopy,
+  waitForNetwork,
   waitUntil,
 };

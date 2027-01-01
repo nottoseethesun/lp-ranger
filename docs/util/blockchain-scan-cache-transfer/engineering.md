@@ -30,9 +30,19 @@ The tool is one of the `util/` tools, in a folder of its own under
 
 | File | What it holds |
 | ---- | ------------- |
-| `index.js` | The entry point: the commands, declared with `commander`; the checks in their order; the two questions; and what every command works with, which a test replaces: the installation's folders and version, how a running LP Ranger is found, how a question is asked, where lines go. |
+| `index.js` | The entry point: the commands, declared with `commander`; the checks in their order, the version rule among them; and the two questions. |
 | `transfer.js` | The work on an installation's files: what an export reads and the file it writes, what an import would clear and overwrite, and the import itself. |
-| `transfer-file.js` | The transfer file: how it is packed, how it is opened, and the checks of its contents; which records it carries; the version rule. |
+| `transfer-file.js` | The transfer file: how it is packed, how it is opened, and the checks of its contents; which records it carries. |
+
+What it shares with the
+[settings and caches transfer tool](../settings-and-caches-transfer/engineering.md)
+is in `util/end-user/_helpers.js`: the refusal while LP Ranger runs, with
+its words; whether two versions are of one commit; how a given file is
+read and a new one written; and what every command works with, which a
+test replaces: the installation's folder and version, how a running
+LP Ranger is found, how a question is asked, where lines go. That tool
+also reads the scan cache folder as this one does (`readCacheFiles`,
+transfer.js).
 
 Its tests are in `util/test/blockchain-scan-cache-transfer.test.js`.
 
@@ -46,7 +56,9 @@ LP Ranger defines it, never from a list kept in the tool:
   names every file the command would remove: each file of
   `app-data/scan-cache/` and of the LP Position Accounting Ledgers'
   folder inside it (scripts/clear-blockchain-scan-cache.js). An export
-  reads those; an import clears them with the same function.
+  reads those an import takes (`readCacheFiles`), so a file LP Ranger
+  never wrote, such as a Mac's `.DS_Store`, stays out of the transfer
+  file. An import clears them all with the same function.
 - **The records a scan builds** (`SCAN_BUILT_RECORD_KEYS`): the
   chain-derived records the command removes
   (`CHAIN_DERIVED_POSITION_KEYS`) that LP Ranger keeps
@@ -93,10 +105,14 @@ version can be checked first: `openTransferFile` finds that it is one;
 ## The Same Version
 
 Two installations run the same version when they have the same commit,
-known on both (`sameVersion`). The commit is the one LP Ranger reports at
-startup (`getBuildInfo`, src/server/build-info.js): the one baked in by
-`npm run build`, which a release carries, else git's. A development
-checkout counts as its commit, whatever it holds that is not committed.
+known on both (`sameCommit`, `util/end-user/_helpers.js`). The commit is
+the one LP Ranger reports at startup (`getBuildInfo`,
+src/server/build-info.js): the one baked in by `npm run build`, which a
+release carries, else git's. Git shortens a commit's hash by how large
+the repository is, so one commit has fewer characters in a shallow clone
+than in a whole one: two are the same when one starts with the other. A
+development checkout counts as its commit, whatever it holds that is not
+committed.
 
 The rule is strict because a cache's layout can change between versions,
 and an update clears the caches when it does (README, the update steps).
@@ -154,17 +170,19 @@ it changes anything. An export writes only its transfer file, in
 of its own, one per installation, with stand-ins for a running
 LP Ranger, the version and the answers:
 
-- an export holds every file the clear removes and each position's
-  records a scan builds, and leaves the installation as it was; one with
-  nothing to export, one while LP Ranger runs, and one whose version
-  cannot be told write nothing;
+- an export holds every file the clear removes, but for one LP Ranger
+  never wrote, and each position's records a scan builds, and leaves the
+  installation as it was; one with nothing to export, one while
+  LP Ranger runs, and one whose version cannot be told write nothing;
 - an import replaces the scan cache and the scan-built records, keeping
   the settings and the records only the bot records live, with the
-  records as they were in the backup;
+  records as they were in the backup, and knows its own version's file
+  however git shortened the commit;
 - the questions, what each names, Enter or any answer but yes changing
   nothing, and each asked only when it has something to ask;
 - the refusals: another version, before a running LP Ranger is looked
-  for or anything is asked; the server, the headless bot, or a process
+  for or anything is asked, and a version that cannot be told, the
+  file's or the installation's; the server, the headless bot, or a process
   that cannot be told apart, running; a file that is not a transfer
   file, a checksum that does not match, a path outside the scan cache
   folder, a record no scan builds, and records the start-up check

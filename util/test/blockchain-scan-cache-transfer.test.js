@@ -227,6 +227,26 @@ describe("an export", () => {
     assert.deepEqual(after, before, "the installation is left as it was");
   });
 
+  it("leaves out a file LP Ranger never wrote, which an import would refuse the whole transfer over", async () => {
+    /*-
+     *  A Mac leaves .DS_Store in every folder its Finder has shown, the
+     *  scan cache folder among them. An import takes no such name, so an
+     *  export that carried one could be imported nowhere.
+     */
+    const a = install({
+      files: {
+        ...FILES_A,
+        ".DS_Store": "a Mac's",
+        [`${LEDGERS_FOLDER}/.DS_Store`]: "a Mac's",
+      },
+    });
+    const { file } = await exportFrom(a);
+    const b = install();
+    const run = await importInto(b, file);
+    assert.equal(run.code, 0, run.text());
+    assert.deepEqual(scanFiles(b), FILES_A);
+  });
+
   it("says there is nothing to export, and writes nothing, when the installation has no scan cache", async () => {
     const run = await exportFrom(install());
     assert.equal(run.code, 1);
@@ -352,6 +372,20 @@ describe("an import into an installation of the same version", () => {
     assert.equal(run.asked.length, 0);
     assert.deepEqual(scanFiles(b), FILES_A);
   });
+
+  it("knows the version by its commit, however git shortened it", async () => {
+    /*-
+     *  Git shortens a commit's hash by how large the repository is, so one
+     *  commit has fewer characters in a shallow clone than in a whole one.
+     */
+    const { file } = await exportFrom(install({ files: FILES_A }));
+    for (const commit of ["1a2b3c4", "1a2b3c4d5"]) {
+      const b = install();
+      const run = await importInto(b, file, { version: { commit, tag: null } });
+      assert.equal(run.code, 0, run.text());
+      assert.deepEqual(scanFiles(b), FILES_A);
+    }
+  });
 });
 
 describe("an import that is refused", () => {
@@ -412,6 +446,18 @@ describe("an import that is refused", () => {
     const run = await importInto(b, file);
     assert.equal(run.code, 1);
     assert.match(run.text(), /not a transfer file/);
+  });
+
+  it("refuses when this installation's version cannot be told, saying what records it", async () => {
+    const { file } = await exportFrom(install({ files: FILES_A }));
+    const b = install({ files: FILES_B });
+    const run = await importInto(b, file, {
+      version: { commit: "unknown", tag: null },
+    });
+    assert.equal(run.code, 1);
+    assert.match(run.text(), /version cannot be told\. npm run build records/);
+    assert.equal(run.asked.length, 0);
+    assert.deepEqual(scanFiles(b), FILES_B);
   });
 
   it("refuses a file that names no LP Ranger version", async () => {

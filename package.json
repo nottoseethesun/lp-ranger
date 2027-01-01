@@ -49,6 +49,7 @@
     "pretest:watch": "npm run clean:reports && npm run build",
     "test:watch": "node --test --no-experimental-webstorage --test-timeout=60000 --watch test/*.test.js test/eslint-rules/*.test.js test/stylelint-rules/*.test.js util/test/*.test.js",
     "test:util": "node --test --no-experimental-webstorage --test-timeout=60000 util/test/*.test.js",
+    "test:settings-and-caches-on-lxd": "npm run build && node util/test/optional/settings-and-caches-on-lxd.test.js",
     "knip": "knip",
     "knip:files": "knip --include files",
     "show-dependency-cycles": "madge --circular --extensions js src/ scripts/ eslint-rules/ test/ util/",
@@ -62,6 +63,8 @@
     "clear-blockchain-scan-cache": "node scripts/clear-blockchain-scan-cache.js",
     "export-blockchain-scan-cache": "node util/end-user/blockchain-scan-cache-transfer export",
     "import-blockchain-scan-cache": "node util/end-user/blockchain-scan-cache-transfer import",
+    "export-settings-and-caches": "node util/end-user/settings-and-caches-transfer export",
+    "import-settings-and-caches": "node util/end-user/settings-and-caches-transfer import",
     "delete-all-caches-and-logs": "node scripts/delete-all-caches-and-logs.js"
   },
   "dependencies": {
@@ -79,6 +82,7 @@
     "dotenv": "^16.0.0",
     "ethers": "^6.17.0",
     "jsbi": "^4.3.0",
+    "modern-tar": "^0.8.7",
     "navigo": "^8.11.1",
     "numbro": "^2.5.0",
     "telegram-escape": "^1.1.1",

@@ -31,26 +31,27 @@
  * that it asks those questions first.
  *
  * This file is the tool's entry point: it declares the commands, and runs
- * when started with `node`.
+ * when started with `node`. What it shares with the settings and caches
+ * transfer tool is in ../_helpers.js.
  */
 
-const fs = require("fs");
 const path = require("path");
-const { Command, CommanderError } = require("commander");
+const { Command } = require("commander");
 const { scanCacheDir } = require("../../../src/lib/scan-cache-dir");
 const { parseCompositeKey } = require("../../../src/lib/composite-key");
-const { getBuildInfo } = require("../../../src/server/build-info");
 const { human } = require("../../../scripts/clear-blockchain-scan-cache");
 const {
-  runningPrograms,
-  askTerminal,
-} = require("../../../scripts/delete-all-caches-and-logs");
+  versionKnown,
+  sameCommit,
+  refusedWhileRunning,
+  readGivenFile,
+  transferRun,
+  runTool,
+} = require("../_helpers");
 const { exportScanCache, planImport, applyImport } = require("./transfer");
 const {
   openTransferFile,
   readTransferContents,
-  sameVersion,
-  versionKnown,
   describeVersion,
 } = require("./transfer-file");
 
@@ -131,41 +132,12 @@ function _versionKnownHere(run) {
 }
 
 /**
- * Say so and refuse when LP Ranger runs in this installation: the server,
- * the headless bot, or a process this cannot tell apart from one.
- * @param {object} run
- * @returns {boolean}  Whether it refused.
- */
-function _refusedWhileRunning(run) {
-  const { server, bot, unknown } = run.running();
-  if (server !== null)
-    run.warn(
-      `${_TAG} LP Ranger's server is running here (PID ${server}), and it ` +
-        "must be stopped first: npm run gentle-stop stops it once nothing " +
-        "is under way. Then run this again.",
-    );
-  if (bot !== null)
-    run.warn(
-      `${_TAG} LP Ranger's headless bot is running here (PID ${bot}), and ` +
-        `it must be stopped first: kill -USR2 ${bot} stops it once nothing ` +
-        "is under way, and Ctrl+C in its terminal stops it at once. Then " +
-        "run this again.",
-    );
-  for (const which of unknown)
-    run.warn(
-      `${_TAG} ${which} may be LP Ranger, and this cannot tell. If ` +
-        "LP Ranger runs here, it must be stopped first. Then run this again.",
-    );
-  return server !== null || bot !== null || unknown.length > 0;
-}
-
-/**
  * Export this installation's blockchain scan cache.
  * @param {object} run
  * @returns {Promise<number>}  The exit code.
  */
 async function runExport(run) {
-  if (!_versionKnownHere(run) || _refusedWhileRunning(run)) return 1;
+  if (!_versionKnownHere(run) || refusedWhileRunning(run)) return 1;
   const made = exportScanCache({
     root: run.root,
     scanDir: run.scanDir,
@@ -200,13 +172,8 @@ async function runExport(run) {
  * @returns {object|null}  Its contents as written, or null.
  */
 function _openFile(file, run) {
-  let bytes;
-  try {
-    bytes = fs.readFileSync(file);
-  } catch (err) {
-    run.warn(`${_TAG} Cannot read ${file}: ${err.message}`);
-    return null;
-  }
+  const bytes = readGivenFile(file, run);
+  if (bytes === null) return null;
   try {
     return openTransferFile(bytes);
   } catch (err) {
@@ -231,7 +198,7 @@ function _sameVersionAsHere(file, opened, run) {
     );
     return false;
   }
-  if (sameVersion(opened.madeBy, run.version)) return true;
+  if (sameCommit(opened.madeBy, run.version)) return true;
   run.warn(
     `${_TAG} ${file} was written by LP Ranger ` +
       `${describeVersion(opened.madeBy)}, and this installation runs ` +
@@ -325,7 +292,7 @@ async function _askToOverwrite(plan, run) {
 async function runImport(file, run) {
   const opened = _openFile(file, run);
   if (opened === null || !_sameVersionAsHere(file, opened, run)) return 1;
-  if (_refusedWhileRunning(run)) return 1;
+  if (refusedWhileRunning(run)) return 1;
   const transfer = _checkedContents(file, opened, run);
   if (transfer === null) return 1;
   const places = { scanDir: run.scanDir, configDir: run.configDir };
@@ -363,7 +330,8 @@ async function runImport(file, run) {
 
 /**
  * Declare the tool's commands.
- * @param {object} run  As `_runOf` gives it.
+ * @param {object} run  What every command works with (`transferRun`), with
+ *   the installation's two folders: `scanDir` and `configDir`.
  * @param {(code: number) => void} done  Takes a command's exit code.
  * @returns {Command}
  */
@@ -400,53 +368,19 @@ function buildProgram(run, done) {
 }
 
 /**
- * What every command works with: the installation's folders and version,
- * how a running LP Ranger is found, how a question is asked, and where
- * lines go. A test replaces any of them.
- * @param {object} seams  What a test replaces.
- * @returns {object}  The run.
- */
-function _runOf(seams) {
-  const root = seams.root ?? process.cwd();
-  return {
-    root,
-    scanDir: seams.scanDir ?? scanCacheDir(),
-    configDir: seams.configDir,
-    version: seams.version ?? getBuildInfo(),
-    running: seams.running ?? (() => runningPrograms(root)),
-    ask: seams.ask ?? askTerminal,
-    now: seams.now ?? (() => new Date()),
-    say: seams.say ?? ((line) => console.log(line)),
-    warn: seams.warn ?? ((line) => console.error(line)),
-    write: seams.write ?? ((text) => process.stdout.write(text)),
-    writeError: seams.writeError ?? ((text) => process.stderr.write(text)),
-  };
-}
-
-/**
  * Run the tool.
  * @param {string[]} [argv]  Arguments after the node/script pair.
- * @param {object} [seams]  What a test replaces: `root`, the
- *   installation's folder; `scanDir`; `configDir`, bot-config.json's
- *   folder with the records file beside it; `version`; `running`, which
- *   finds a running LP Ranger; `ask`, which answers the questions; `now`;
- *   `say`, `warn`, `write` and `writeError`, where output goes.
+ * @param {object} [seams]  What a test replaces: what `transferRun`
+ *   takes; `scanDir`; and `configDir`, bot-config.json's folder with the
+ *   records file beside it.
  * @returns {Promise<number>}  The exit code.
  */
 async function main(argv = process.argv.slice(2), seams = {}) {
-  const run = _runOf(seams);
-  let exitCode = 0;
-  const program = buildProgram(run, (code) => {
-    exitCode = code;
+  return runTool(buildProgram, argv, {
+    ...transferRun(_TAG, seams),
+    scanDir: seams.scanDir ?? scanCacheDir(),
+    configDir: seams.configDir,
   });
-  try {
-    await program.parseAsync(argv, { from: "user" });
-  } catch (thrown) {
-    if (thrown instanceof CommanderError) return thrown.exitCode;
-    run.warn(`${_TAG} ${thrown.message}`);
-    return 1;
-  }
-  return exitCode;
 }
 
 if (require.main === module) {

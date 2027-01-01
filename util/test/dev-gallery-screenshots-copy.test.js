@@ -445,6 +445,29 @@ describe("gallery tool: the lxd instance", () => {
     ]);
   });
 
+  it("is another one where the caller names it", () => {
+    const network = {
+      eth0: { addresses: [{ family: "inet", scope: "global" }] },
+    };
+    const lxd = standInLxc([listed(INSTANCE), listed("another", network)]);
+    assert.equal(findInstance(lxd.run, "another").name, "another");
+    assert.equal(hasNetwork(lxd.run, "another"), true);
+    createInstance(lxd.run, with_, "another");
+    assert.equal(removeInstance(lxd.run, "another"), true);
+    const changing = lxd.commands.filter((args) => args[0] !== "list");
+    assert.equal(changing.length, 7);
+    for (const args of changing) {
+      assert.ok(args.includes("another"), args.join(" "));
+      assert.ok(!args.includes(INSTANCE), args.join(" "));
+    }
+    const server = { port: 5565, uid: 1000, gid: 1001 };
+    assert.deepEqual(serverArgs(server, "another"), [
+      "exec",
+      "another",
+      ...serverArgs(server).slice(2),
+    ]);
+  });
+
   it("is deleted when it is there, and only then", () => {
     const there = standInLxc([listed(INSTANCE)]);
     assert.equal(removeInstance(there.run), true);

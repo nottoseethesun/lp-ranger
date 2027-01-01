@@ -67,6 +67,7 @@
       <li><a href="#extras">Extras</a>
         <ul>
           <li><a href="#bookkeeping">Bookkeeping</a></li>
+          <li><a href="#moving-your-settings-and-caches">Moving Your Settings and Caches to Another Installation</a></li>
           <li><a href="#moving-the-blockchain-scan-cache">Moving the Blockchain Scan Cache to Another Installation</a></li>
         </ul>
       </li>
@@ -547,13 +548,16 @@
   </ul>
 
   <h2 id="extras">Extras</h2>
-  <p>LP Ranger ships with some optional extra capabilities, such as per-transaction bookkeeping, and moving its blockchain scan cache to another installation.</p>
+  <p>LP Ranger ships with some optional extra capabilities, such as per-transaction bookkeeping, and moving everything it keeps for you to another installation, such as one on a new computer.</p>
 
   <h3 id="bookkeeping">Bookkeeping</h3>
   <p>Bookkeeping in coins means recording each transaction behind a position by the coins it moved and the gas it paid. LP Ranger ships with a set of utilities to assist with this bookkeeping, so that a user can get a per-transaction csv file summarizing their activity on their LP Ranger-managed liquidity positions. The set is comprised of two command-line tools: one reads a single transaction, and one writes a csv of a wallet&rsquo;s rebalances and compounds over a range of days, with each amount&rsquo;s value in USD on its day. For details, see the tools&rsquo; own user manual, <code>docs/util/bookkeeping-for-coins-in-transactions/user-manual.md</code>.</p>
 
+  <h3 id="moving-your-settings-and-caches">Moving Your Settings and Caches to Another Installation</h3>
+  <p>To move LP Ranger to another computer, LP Ranger ships with a command-line tool that carries everything it keeps for you: your wallet and your api keys, both still encrypted with your wallet password, your settings, the positions you manage, your records, and its blockchain scan cache. <code>npm run export-settings-and-caches</code> writes it all to one file. On the other installation, <code>npm run import-settings-and-caches</code> puts it in the place of everything that installation has of its own. It first names what goes and asks whether you are sure, and it saves what was there. LP Ranger must be stopped on each installation while the tool runs, and both computers need the program <code>xz</code>. After the import, run LP Ranger in only one of the two installations: with both running, each would rebalance and compound the same positions, and their transactions would collide. For details, see the tool&rsquo;s own user manual, <code>docs/util/settings-and-caches-transfer/user-manual.md</code>.</p>
+
   <h3 id="moving-the-blockchain-scan-cache">Moving the Blockchain Scan Cache to Another Installation</h3>
-  <p>LP Ranger keeps what it reads from the blockchain and the price services, such as each pool&rsquo;s rebalance history and the coins&rsquo; past prices, so it need not read it again. Reading it all again takes about an hour per position, and some past prices may no longer be there to read: a price service can refuse a price older than its plan reaches. To give another installation of the same LP Ranger version that data, such as one on a second computer, LP Ranger ships with a command-line tool that carries it: <code>npm run export-blockchain-scan-cache</code> writes it to one file, and <code>npm run import-blockchain-scan-cache</code> puts that file&rsquo;s data in place of the other installation&rsquo;s own. LP Ranger must be stopped on each installation while the tool runs. For details, see the tool&rsquo;s own user manual, <code>docs/util/blockchain-scan-cache-transfer/user-manual.md</code>.</p>
+  <p>LP Ranger keeps what it reads from the blockchain and the price services, such as each pool&rsquo;s rebalance history and the coins&rsquo; past prices, so it need not read it again. Reading it all again takes about an hour per position, and some past prices may no longer be there to read: a price service can refuse a price older than its plan reaches. To give only that data to another installation of the same LP Ranger version, such as one on a second computer, and leave its wallet and settings as they are, LP Ranger ships with a second command-line tool: <code>npm run export-blockchain-scan-cache</code> writes it to one file, and <code>npm run import-blockchain-scan-cache</code> puts that file&rsquo;s data in place of the other installation&rsquo;s own. LP Ranger must be stopped on each installation while the tool runs. For details, see the tool&rsquo;s own user manual, <code>docs/util/blockchain-scan-cache-transfer/user-manual.md</code>.</p>
 
   <h2 id="checking-for-updates">Checking for Updates</h2>
   <p>LP Ranger checks GitHub for newer releases every time you open the <strong>Check for Updates &amp; About</strong> dialog. Click the <strong>Settings</strong> gear icon at top right in the app, then click <strong>Check for Updates &amp; About</strong>.</p>
