@@ -568,12 +568,51 @@ span[title]:not([title=""]):hover {
   gap: 9px;
 }
 
+/* The Position Offset row's two coins, side by side on one line. Where
+   the line has less room than the two need, the coins' names give way,
+   each cut with an ellipsis. The line's room is shared out equally
+   between the two coins and a coin takes no more than it needs
+   (minmax(0, max-content)), so two long names are cut to one length and
+   a short name stays whole beside a long one. The row counts the two
+   coins at their full width (flex-basis: auto), so it gives them a line
+   of their own, under its label, before any name is cut. */
 .\39 mm-pos-mgr-offset-inputs {
-  display: flex;
-  align-items: center;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, max-content));
   justify-content: center;
-  gap: 9px;
-  flex: 1;
+  column-gap: 18px;
+  flex: 1 1 auto;
+}
+
+/* One coin: its name with its copy icon, its percent field and its
+   percent sign. The field and the sign keep their size, and the name
+   has what the coin's room leaves. */
+.\39 mm-pos-mgr-offset-coin {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) max-content max-content;
+  align-items: center;
+  column-gap: 9px;
+}
+
+/* A coin's name and its copy icon, on one line of text and as far apart
+   as one character of the name. The icon keeps its size, so where the
+   two have less room than they need, it is the name that gives way. */
+.\39 mm-pos-mgr-offset-label {
+  display: flex;
+  align-items: baseline;
+  gap: 1ch;
+}
+
+.\39 mm-pos-mgr-offset-label .\39 mm-pos-mgr-token-copy-btn {
+  align-self: baseline;
+}
+
+/* The name is one line, cut with an ellipsis where it has less room
+   than it needs. */
+.\39 mm-pos-mgr-offset-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .\39 mm-pos-mgr-offset-row {
@@ -751,10 +790,6 @@ span[title]:not([title=""]):hover {
 .\39 mm-pos-mgr-range-pct-info {
   cursor: help;
   margin: 0 6px;
-}
-
-.\39 mm-pos-mgr-ml-sm {
-  margin-left: 9px;
 }
 
 .\39 mm-pos-mgr-action-row {
@@ -2486,9 +2521,18 @@ span[title]:not([title=""]):hover {
   border-bottom: 1px solid var(--border);
 }
 
+/* A row's figure, in the last cell, stays on one line: its column takes
+   the width of the table's longest figure, and the row's name has the
+   rest, on as many lines as it needs. Left to wrap, the longest figure
+   goes to two lines between its currency and its amount, since a name
+   too long for the table takes all the width it can get. A window too
+   narrow for a name's longest word beside a whole figure, as on a
+   phone, makes the table wider than the dialog, and the dialog's body
+   scrolls sideways (.9mm-pos-mgr-modal-body). */
 .\39 mm-pos-mgr-pnl-breakdown-table td:last-child {
   text-align: right;
   font-family: "Space Mono", monospace;
+  white-space: nowrap;
 }
 
 .\39 mm-pos-mgr-pnl-breakdown-total td {
@@ -3110,13 +3154,14 @@ span[title]:not([title=""]):hover {
   width: 100%;
 }
 
-/* Fee-Tier always wraps onto its own line under Pool (both views).
-   flex-basis:100% forces the break inside the wrapping .nft-row. */
+/* The Fee Tier line, under the Pool line in both views: the second line
+   of the Pool line's row, as wide as the row. */
 .\39 mm-pos-mgr-nft-fee-group {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: 12px;
-  flex-basis: 100%;
+  grid-column: 1 / -1;
+  grid-row: 2;
 }
 
 /* LP-provider label + its leading dot separator, shown to the right
@@ -3133,16 +3178,34 @@ span[title]:not([title=""]):hover {
   font-weight: 400;
 }
 
-/* Per-token ellipsis for the NFT-panel Pool line. Default (three-
-   column view, > 1980px) allows longer symbols; the narrow override
-   inside the @media block below clips to the single-column budget. */
+/* The pair of the Pool line, on one line: a logo, a name, the slash, a
+   logo and a name, as src/client/web/js/dashboard-token-logos.js writes
+   them. Where the line has less room than the two names need, the
+   names give way, each cut with an ellipsis. The room is shared out
+   equally between the two names and a name takes no more than it needs
+   (minmax(0, max-content)), so two long names are cut to one length and
+   a short name stays whole beside a long one. The logos and the slash
+   keep their size. The slash is plain text between the two coins, and
+   keeps the space on each side of it (white-space: pre). Every part
+   stands on the line's lower edge. */
+.\39 mm-pos-mgr-nft-pool-pair {
+  display: grid;
+  grid-template-columns:
+    max-content minmax(0, max-content) max-content max-content
+    minmax(0, max-content);
+  align-items: end;
+  white-space: pre;
+}
+
+/* A coin's name in the Pool line: one line, cut with an ellipsis. It is
+   never wider than 22 characters in the three-column view (> 1980px),
+   or 17 in the narrower one (the @media block below), and the pair cuts
+   it shorter where it has less room than that. */
 .\39 mm-pos-mgr-nft-bar-tok {
-  display: inline-block;
   max-width: 22ch;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  vertical-align: bottom;
 }
 
 /* A token's logo, left of its name in the Pool line
@@ -3207,7 +3270,14 @@ span[title]:not([title=""]):hover {
   vertical-align: bottom;
 }
 
+/* The Pool line's row: "Pool:", the pair and the Pool Details button on
+   its first line, and the Fee Tier line under the first two. The pair
+   has the room between "Pool:" and the button and no more, so a name
+   gives way before it can reach the button. The row is pulled up a
+   little, into the bar's top padding. */
 .\39 mm-pos-mgr-nft-bar .\39 mm-pos-mgr-nft-row:first-child {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) max-content;
   margin-top: -8px;
 }
 
@@ -3222,10 +3292,16 @@ span[title]:not([title=""]):hover {
   margin-left: auto;
 }
 
+/* The Pool Details button, at the right end of the Pool line's row. It
+   is taller than the Pool line, so it spans the Fee Tier line as well,
+   and neither line is the taller for it. It starts as far under the
+   row's top as the row is pulled up, level with the top of the bar's
+   inside. */
 .\39 mm-pos-mgr-nft-detail-btn {
-  position: absolute;
-  top: 15px;
-  right: 21px;
+  grid-column: 3;
+  grid-row: 1 / span 2;
+  align-self: start;
+  margin-top: 8px;
 }
 
 .\39 mm-pos-mgr-detail-panel {

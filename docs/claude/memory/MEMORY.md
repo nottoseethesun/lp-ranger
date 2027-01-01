@@ -21,7 +21,7 @@ How to work (`feedback_*`); open only what you need. State, open items, new `pro
 - [no npx](feedback_no_npx.md) — Never npx; check package.json first
 - [modern-web-guidance from its devDep](feedback_modern_web_guidance_local.md) — Run its node_modules/.bin copy before web changes
 - [Edit tool, not python](feedback_edit_tool_not_python.md) — Patch with Edit/Write, never python3 or sed
-- [npm script 100-char threshold](feedback_npm_script_100_char_threshold.md) — Inline npm commands over 100 chars move to scripts/
+- [npm script 100-char threshold](feedback_npm_script_100_char_threshold.md) — Inline npm commands over 100 chars move to scripts/; a command's name starts with its verb
 - [one lint target list](feedback_one_lint_target_list.md) — File lists live only in scripts/lint-targets.js
 - [Prettier only JS, JSON, YAML](feedback_prettier_only_js_json_yaml.md) — Never `prettier --write` Markdown or HTML
 - [regenerate lockfile](feedback_regenerate_lockfile.md) — Advisories: stop server, delete lockfile + node_modules, `npm i`
@@ -36,7 +36,7 @@ How to work (`feedback_*`); open only what you need. State, open items, new `pro
 - [burn-in probe](feedback_burn_in_probe.md) — Ask "anything felt off, even small?"
 - [chat, don't AskUserQuestion](feedback_chat_dont_askuserquestion.md) — Open-ended discussion wants plain chat
 - [don't modify tested code before commit](feedback_dont_modify_tested_code_before_commit.md) — User tested it → commit exactly that
-- [scope: only what was asked](feedback_fix_only_what_was_asked.md) — "Fix X" changes only X; one thing at a time; yes/no means yes/no
+- [scope: only what was asked](feedback_fix_only_what_was_asked.md) — "Fix X" changes only X; one thing at a time; yes/no means yes/no; asked for a command or link, give it first
 - [flag operational side effects](feedback_flag_operational_side_effects.md) — Flag restarts; never say hard-reload; a second copy shares the port
 - [nice-to-haves are not bugs](feedback_nice_to_haves_not_bugs.md) — Such lists need a "not bugs" note; a filed one is resolved, never listed as open
 - [filing a nice-to-have](feedback_filing_a_nice_to_have.md) — Page, README row, pointer; operator terms, no investigating
@@ -66,6 +66,7 @@ How to work (`feedback_*`); open only what you need. State, open items, new `pro
 - [take up minor cleanups](feedback_take_up_minor_cleanups.md) — Small cleanups seen in review, not during audits
 - [try before commit](feedback_try_before_commit.md) — Browser-observable changes wait for sign-off
 - [user launches app](feedback_user_launches_app.md) — The user launches it during manual testing; a preview of a page I built, I start and link
+- [updating the gallery](feedback_updating_the_gallery.md) — The gallery tool; their picture choices in `private/`; they unlock the copy; no check while a copy runs; no amount from a picture in a test or a comment
 - [never test against Production](feedback_never_test_against_production.md) — Live tests on the testnet only
 - [wait for sign-off](feedback_wait_for_signoff.md) — Offered options mean WAIT; explanations before the work
 - [instrument before inferring](feedback_instrument_before_inferring.md) — Two wrong models = add logging, stop guessing
@@ -78,6 +79,7 @@ How to work (`feedback_*`); open only what you need. State, open items, new `pro
 - [check history before changing a design](feedback_check_history_before_changing_a_design.md) — Read the commit a test pins; a user's design waits for their word
 - [American culture only](feedback_american_culture_only.md) — Cultural research for the app: American, measured from real products first, one recommendation
 - [browser pages go to web Claude](feedback_browser_pages_go_to_web_claude.md) — Paste a task into Claude in the browser, read its report from Drive
+- [password manager reports](feedback_password_manager_reports.md) — Theirs is an extension, never a browser's own; ask what it shows first; an open menu with no items is the vault's matter; which one is in `private/`
 
 ## Engineering, code, UI & docs rules
 - **[NEVER PUT CACHE DATA IN A CONFIGURATION FILE](feedback_never_cache_in_config.md) — ABSOLUTE: `app-config/` holds only operator choices; caches and records go in `app-data/`.**
@@ -132,7 +134,7 @@ How to work (`feedback_*`); open only what you need. State, open items, new `pro
 - [util/ tools](feedback_util_subdir_per_utility.md) — A directory with index.js; writes only `app-data/util/<tool>/`
 - [canonical info icon](feedback_canonical_info_icon.md) — Circle-i is `.9mm-pos-mgr-il-info-btn` + a literal "i"
 - [CSS rules](feedback_css_rules.md) — No inline styles, zoom or !important; a color by its identifier, never a code; no pure-white text, and only pure white is "white"; layout values ship in the build
-- [minimum width 750](feedback_minimum_width_750.md) — The dashboard must work 750 pixels wide; look there, with the longest content, before reporting
+- [minimum width 750](feedback_minimum_width_750.md) — The dashboard must work 750 pixels wide; look there and at 735 (their scrollbar), with the longest content, before reporting; coin names a row has no room for are cut shorter, the row kept to one line
 - [help cursor on title](feedback_help_cursor_on_title.md) — An inert element with a title shows the help cursor
 - [inline-edit dialog button set](feedback_inline_edit_dialog_button_set.md) — Save / Return to Automatic X / Cancel, distinct styling
 - [no classList for state](feedback_no_classlist_for_state.md) — Never read the DOM to determine program state
