@@ -3,7 +3,7 @@ name: Always follow full CI protocol
 description: Never skip the local merge-to-main check before pushing a branch
 type: feedback
 originSessionId: 6410b15f-f74f-4f19-a2ae-51cdd70744eb
-modified: 2027-01-01T03:45:40.256Z
+modified: 2027-01-01T05:11:44.386Z
 ---
 Always follow ALL 8 steps of the CI protocol in `docs/claude/CLAUDE-CI.md` before pushing. Most critically: after checks pass on the feature branch, merge to main LOCALLY and run `npm run check` again to catch integration issues, then `git reset --hard origin/main` to undo the local merge before pushing the branch.
 
@@ -34,7 +34,8 @@ Asking at the start cost less than stopping at a green PR. That day
 needed no checkout: the branch's gate was the merge check (PR #240). On 2026-12-31 (PR
 #260) `main` had not moved either, and I said so before the commit and
 proposed to leave step 3 out; the user: "yes, as proposed; permission to
-merge to `main`."
+merge to `main`." They answered the same proposal with the same words
+later that day, for PR #261.
 
 ## With the user's server up
 

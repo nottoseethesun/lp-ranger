@@ -26,7 +26,12 @@ const {
   SETTINGS_FOLDER,
 } = require("../dev/gallery-screenshots/copy");
 const { INSTANCE, serverArgs } = require("../dev/gallery-screenshots/instance");
-const { COPY_LOG } = require("../dev/gallery-screenshots/run-copy");
+const {
+  COPY_LOG,
+  logTail,
+  startServer,
+  waitForNetwork,
+} = require("../dev/gallery-screenshots/run-copy");
 const { SEND_BLOCK_LINE } = require("../dev/gallery-screenshots/send-block");
 const {
   TOOL_COMMAND,
@@ -485,6 +490,44 @@ describe("gallery tool: stop", () => {
     run.seams.lxc = () => ({ status: 1, stdout: "", stderr: "no lxd\n" });
     assert.equal(await main(["stop"], run.seams), 1);
     assert.deepEqual(run.said, ["lxc list --format json failed: no lxd"]);
+  });
+});
+
+describe("gallery tool: a server in an instance the caller names", () => {
+  it("waits for that one's network, and runs there with the log given", async () => {
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), "gallery-run-test-"));
+    const logFile = path.join(folder, "a.log");
+    const network = {
+      eth0: { addresses: [{ family: "inet", scope: "global" }] },
+    };
+    const listed = JSON.stringify([{ name: "another", state: { network } }]);
+    const spawned = [];
+    let clock = 0;
+    const run = {
+      uid: 1000,
+      gid: 1001,
+      lxc: () => ({ status: 0, stdout: listed, stderr: "" }),
+      fetch: async () => ({ ok: true }),
+      sleep: async (ms) => {
+        clock += ms;
+      },
+      now: () => clock,
+      spawn: (program, args, options) => {
+        spawned.push([program, ...args]);
+        fs.writeSync(options.stdio[1], `${SEND_BLOCK_LINE}\n`);
+        return new EventEmitter();
+      },
+    };
+    const goOn = () => false;
+    try {
+      await waitForNetwork(run, goOn, "another");
+      await startServer(run, { port: 5601, logFile }, goOn, "another");
+      const server = { port: 5601, uid: 1000, gid: 1001 };
+      assert.deepEqual(spawned, [["lxc", ...serverArgs(server, "another")]]);
+      assert.equal(logTail(logFile), SEND_BLOCK_LINE);
+    } finally {
+      fs.rmSync(folder, { recursive: true, force: true });
+    }
   });
 });
 

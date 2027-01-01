@@ -83,9 +83,16 @@ function _read(file) {
   }
 }
 
-/** Whether the app reads an operator's copy of this file. */
-const _overridable = (file) =>
-  Object.hasOwn(SETTINGS_FILE_SCHEMAS, file) && !NEVER_OVERRIDDEN[file];
+/**
+ * Whether the app reads an operator's copy of a settings file. The
+ * settings and caches transfer tool carries the copies this names
+ * (util/end-user/settings-and-caches-transfer/).
+ * @param {string} file  The file's name.
+ * @returns {boolean}
+ */
+function isOverridable(file) {
+  return Object.hasOwn(SETTINGS_FILE_SCHEMAS, file) && !NEVER_OVERRIDDEN[file];
+}
 
 /**
  * Every JSON file in the operator's folder that the app does not read
@@ -102,7 +109,7 @@ function _strayFiles(userDir) {
   }
   return names
     .filter((f) => f.endsWith(".json"))
-    .filter((f) => !_overridable(f) && !_APP_FILES.includes(f))
+    .filter((f) => !isOverridable(f) && !_APP_FILES.includes(f))
     .map(
       (f) => `${_shown(path.join(userDir, f))} is not a file LP Ranger reads`,
     );
@@ -122,7 +129,7 @@ function _resolveFiles(shippedDir, userDir, problems) {
       JSON.parse(fs.readFileSync(path.join(shippedDir, file), "utf8")),
     );
     const copyPath = path.join(userDir, file);
-    const text = _overridable(file) ? _read(copyPath) : undefined;
+    const text = isOverridable(file) ? _read(copyPath) : undefined;
     resolved[file] = shipped[file];
     if (text === undefined) continue;
     try {
@@ -300,6 +307,7 @@ function refuseToStartOnBadSettings({
 }
 
 module.exports = {
+  isOverridable,
   resolveSettings,
   settingsProblems,
   problemsReport,

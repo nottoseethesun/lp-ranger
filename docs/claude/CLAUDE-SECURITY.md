@@ -31,6 +31,7 @@ private key means total loss of funds. Keys flow through:
 
 - `PRIVATE_KEY` env var (plaintext — simplest, least secure)
 - `app-config/user-configurable/wallet.json` (AES-256-GCM encrypted on disk, gitignored — imported via dashboard or `node scripts/import-wallet.js`)
+- A file `npm run export-settings-and-caches` writes, or `npm run import-settings-and-caches` saves, in `app-data/util/settings-and-caches-transfer/` (gitignored, mode 0600): `wallet.json` as it is, still encrypted, and never `PRIVATE_KEY` (docs/security.md § The Settings and Caches Transfer Tool)
 - In memory once unlocked, as the key and in the signer built from it, until the process exits, a wallet import replaces the wallet, or Clear Wallet removes it (never written to disk in plaintext). A Clear also sets `PRIVATE_KEY` and `WALLET_PASSWORD` to unset in memory and removes their lines from `.env`
 - With a wallet imported, the server refuses a launch whose `PRIVATE_KEY` is for another wallet, logs both and exits (`_refuseLaunch`, src/server/server-routes.js); the headless bot compares nothing and starts the key's own wallet's positions
 

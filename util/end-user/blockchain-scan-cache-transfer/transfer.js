@@ -23,12 +23,13 @@
  * installation holds them with other values.
  *
  * Every folder comes from the caller, so a test works in folders of its
- * own. Each file is written whole: to a file beside it, then renamed over
- * it, so a stop part way leaves no file cut short.
+ * own. Each file is written whole (`writeWhole`, ../_helpers.js), so a
+ * stop part way leaves no file cut short.
  */
 
 const fs = require("fs");
 const path = require("path");
+const { writeWhole, timeStamp } = require("../_helpers");
 const {
   clearScanCache,
   clearScanDerivedConfig,
@@ -41,7 +42,11 @@ const {
   writePositionRecords,
 } = require("../../../src/lib/util/position-records");
 const { isPlainObject } = require("../../../src/lib/plain-object");
-const { packTransferFile, carriedRecords } = require("./transfer-file");
+const {
+  packTransferFile,
+  carriedRecords,
+  isCachePath,
+} = require("./transfer-file");
 
 /** The tool's own folder in an installation, where an export is written. */
 const TOOL_FOLDER = path.join(
@@ -49,23 +54,6 @@ const TOOL_FOLDER = path.join(
   "util",
   "blockchain-scan-cache-transfer",
 );
-
-/**
- * Write a file whole: to a file beside it, then renamed over it.
- * @param {string} file
- * @param {Buffer} bytes
- */
-function _writeWhole(file, bytes) {
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  const beside = `${file}.tmp`;
-  try {
-    fs.writeFileSync(beside, bytes);
-    fs.renameSync(beside, file);
-  } catch (err) {
-    fs.rmSync(beside, { force: true });
-    throw err;
-  }
-}
 
 /**
  * A transfer file's name: the commit that wrote it and when, to the
@@ -76,14 +64,34 @@ function _writeWhole(file, bytes) {
  * @returns {string}
  */
 function transferFileName(madeBy, now) {
-  const stamp = now.toISOString().slice(0, 19).replaceAll(":", "-");
-  return `blockchain-scan-cache-${madeBy.commit}-${stamp}Z.json.gz`;
+  return `blockchain-scan-cache-${madeBy.commit}-${timeStamp(now)}.json.gz`;
 }
 
 /**
- * What an export carries from an installation: each file
- * `clearScanCache` would remove, by its path in the scan cache folder,
- * and each position's records a scan builds.
+ * The scan cache folder's files a transfer carries: each file
+ * `clearScanCache` would remove, by its path in the folder, whose path an
+ * import takes (`isCachePath`). One LP Ranger never wrote stays out, such
+ * as the `.DS_Store` a Mac leaves in a folder it has shown: an import
+ * refuses a whole transfer file over a path it does not take. The settings
+ * and caches transfer tool reads the folder with it too
+ * (../settings-and-caches-transfer/).
+ *
+ * @param {string} scanDir  The scan cache folder.
+ * @returns {{path: string, bytes: Buffer}[]}
+ */
+function readCacheFiles(scanDir) {
+  return clearScanCache({ dryRun: true, dir: scanDir })
+    .files.map((abs) => ({
+      path: path.relative(scanDir, abs).split(path.sep).join("/"),
+      abs,
+    }))
+    .filter((f) => isCachePath(f.path))
+    .map((f) => ({ path: f.path, bytes: fs.readFileSync(f.abs) }));
+}
+
+/**
+ * What an export carries from an installation: its scan cache folder's
+ * files and each position's records a scan builds.
  *
  * @param {object} places
  * @param {string} places.scanDir  The scan cache folder.
@@ -93,12 +101,8 @@ function transferFileName(madeBy, now) {
  *   records: Record<string, object>}}
  */
 function readScanCache({ scanDir, configDir }) {
-  const { files } = clearScanCache({ dryRun: true, dir: scanDir });
   return {
-    files: files.map((abs) => ({
-      path: path.relative(scanDir, abs).split(path.sep).join("/"),
-      bytes: fs.readFileSync(abs),
-    })),
+    files: readCacheFiles(scanDir),
     records: carriedRecords(readPositionRecords(configDir)),
   };
 }
@@ -128,7 +132,7 @@ function exportScanCache({ root, scanDir, configDir, madeBy, now }) {
     records,
   });
   const file = path.join(root, TOOL_FOLDER, transferFileName(madeBy, now));
-  _writeWhole(file, bytes);
+  writeWhole(file, bytes);
   return { file, files: files.length, positions, bytes: bytes.length };
 }
 
@@ -204,7 +208,7 @@ function applyImport({ transfer, scanDir, configDir }) {
   clearScanCache({ dir: scanDir });
   clearScanDerivedConfig({ dir: configDir });
   for (const f of transfer.files)
-    _writeWhole(path.join(scanDir, ...f.path.split("/")), f.bytes);
+    writeWhole(path.join(scanDir, ...f.path.split("/")), f.bytes);
   const positions = Object.keys(transfer.records).length;
   if (positions > 0) {
     const records = readPositionRecords(configDir);
@@ -221,6 +225,7 @@ function applyImport({ transfer, scanDir, configDir }) {
 module.exports = {
   TOOL_FOLDER,
   transferFileName,
+  readCacheFiles,
   readScanCache,
   exportScanCache,
   planImport,

@@ -9,7 +9,9 @@
  *   (src/lib/config.js), which gives a test process a file of its own
  *   under `node --test`; `npm run clean` (scripts/clean.js) asks it to
  *   find the log it removes, without loading config.js, so a bad setting
- *   elsewhere never stops a clean. One rule for both, so they never
+ *   elsewhere never stops a clean; and the settings and caches transfer
+ *   tool (util/end-user/settings-and-caches-transfer/) asks it for the log
+ *   of settings not in place yet. One rule for all, so they never
  *   disagree on where the log is.
  */
 
@@ -22,10 +24,12 @@ const { loadMergedDefaults } = require("./load-merged-defaults");
  * environment, so `.env` counts only once it is loaded.
  * @param {string} [logFileSetting]  `log.file` as already read, as
  *   config.js holds it; read from app-runtime.json when not given.
+ * @param {object} [env]  The environment; `process.env` unless a caller
+ *   reads another.
  * @returns {string}
  */
-function rebalanceLogSetting(logFileSetting) {
-  const named = readEnv("LOG_FILE");
+function rebalanceLogSetting(logFileSetting, env = process.env) {
+  const named = readEnv("LOG_FILE", env);
   if (named !== undefined) return named;
   if (logFileSetting !== undefined) return logFileSetting;
   return loadMergedDefaults("app-runtime.json").log.file;

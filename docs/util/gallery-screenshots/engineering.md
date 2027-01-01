@@ -117,6 +117,11 @@ found:
 An instance that lxd does not list as running is asked nothing: a paused
 one would take the request and never answer it.
 
+One test runs an LP Ranger of its own the same way, by these functions, in
+an instance it names itself: the
+[optional test](../../claude/CLAUDE-TESTING.md#optional-tests) of the
+settings and caches transfer.
+
 ## The Send Block
 
 The copy holds the wallet and, once unlocked, its key, as the

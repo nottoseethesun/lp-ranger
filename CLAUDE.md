@@ -14,6 +14,7 @@ The bookkeeping tools in `util/bookkeeping/`, with their own user manual, comman
 The api-key tool in `util/dev/api-keys/` (`npm run api-keys`), which saves the price services' keys and lets a developer try a keyed api without holding the key: [docs/util/api-keys/](docs/util/api-keys/engineering.md)
 The gallery tool in `util/dev/gallery-screenshots/` (`npm run create-gallery-screenshots`), which takes the Screenshot Gallery's pictures of the dashboard from a copy of LP Ranger that runs on lxd and can send no transaction: [docs/util/gallery-screenshots/](docs/util/gallery-screenshots/engineering.md)
 The blockchain scan cache transfer tool in `util/end-user/blockchain-scan-cache-transfer/` (`npm run export-blockchain-scan-cache`, `npm run import-blockchain-scan-cache`), which carries what `npm run clear-blockchain-scan-cache` removes to another installation of the same version: [docs/util/blockchain-scan-cache-transfer/](docs/util/blockchain-scan-cache-transfer/engineering.md)
+The settings and caches transfer tool in `util/end-user/settings-and-caches-transfer/` (`npm run export-settings-and-caches`, `npm run import-settings-and-caches`), which carries everything an installation keeps for its operator to another, in the place of that one's own: [docs/util/settings-and-caches-transfer/](docs/util/settings-and-caches-transfer/engineering.md)
 Disclosure editing: [docs/claude/CLAUDE-DISCLOSURES.md](docs/claude/CLAUDE-DISCLOSURES.md)
 Auditing the English of docs, help and JSDoc, the user's hand-off: [docs/claude/CLAUDE-ENGLISH-AUDIT.md](docs/claude/CLAUDE-ENGLISH-AUDIT.md)
 Accumulated context — decisions, user preferences, open items: [docs/claude/memory/MEMORY.md](docs/claude/memory/MEMORY.md)
@@ -68,7 +69,7 @@ lp-ranger/
 ├── app-config/                   # Settings only: shipped defaults (app-defaults-for-user-configurable/, DO NOT EDIT) and the operator's own (user-configurable/)
 ├── app-data/                     # Per-install runtime data (gitignored): the rebalance log, position records, scan-cache/, the util/ tools' reports
 ├── scripts/                      # Build, check and operator scripts
-├── util/                         # Stand-alone tools: bookkeeping, diagnostics, migration, dev/ for a developer's own (the api-key tool, the gallery tool), and end-user/ for an operator's (the blockchain scan cache transfer tool)
+├── util/                         # Stand-alone tools: bookkeeping, diagnostics, migration, dev/ for a developer's own (the api-key tool, the gallery tool), and end-user/ for an operator's (the two transfer tools)
 ├── test/                         # node:test suites; util/test/ holds the tools' tests
 ├── eslint-rules/, stylelint-rules/  # The custom lint rules
 ├── docs/                         # engineering.md, architecture.md and the other references; docs/claude/ holds these notes

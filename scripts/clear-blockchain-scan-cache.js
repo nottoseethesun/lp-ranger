@@ -37,8 +37,8 @@
  * `scripts/clean.js`, so neither command needs a hand-written list of
  * cache filenames — a list that goes stale still reports success, and
  * the surviving cache is exactly what the caller asked to be rid of. The
- * blockchain scan cache transfer tool carries and clears what it names
- * the same way (util/end-user/blockchain-scan-cache-transfer/).
+ * two transfer tools under util/end-user/ carry what it names, and an
+ * import with either removes it, the same way.
  *
  * Usage:
  *   npm run clear-blockchain-scan-cache

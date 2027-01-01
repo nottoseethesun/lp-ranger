@@ -26,6 +26,10 @@
  * The copy's server is started in dry-run mode, in which the bot makes no
  * rebalance and no compound, with the send block put in place first
  * (./copy-preload.js).
+ *
+ * The optional test of the settings and caches transfer
+ * (util/test/optional/settings-and-caches-on-lxd.test.js) runs its own
+ * installation of LP Ranger the same way, in an instance it names itself.
  */
 
 const path = require("node:path");
@@ -33,6 +37,9 @@ const { spawnSync } = require("node:child_process");
 
 /** The one instance the tool makes, works and removes. */
 const INSTANCE = "lp-ranger-gallery-copy";
+
+/** The lxd image an instance is made from, unless told otherwise. */
+const IMAGE = "ubuntu:26.04";
 
 /** Where the copy sits inside the instance. */
 const COPY_INSIDE = "/work/lp-ranger";
@@ -75,14 +82,15 @@ function lxc(run, args) {
 }
 
 /**
- * The tool's instance as lxd lists it, or null when there is none.
+ * An instance as lxd lists it, or null when there is none of its name.
  *
  * @param {(args: string[]) => object} run
+ * @param {string} [name]  The instance's; the tool's own unless given.
  * @returns {object|null}
  */
-function findInstance(run) {
+function findInstance(run, name = INSTANCE) {
   const listed = JSON.parse(lxc(run, ["list", "--format", "json"]));
-  return listed.find((instance) => instance.name === INSTANCE) ?? null;
+  return listed.find((instance) => instance.name === name) ?? null;
 }
 
 /**
@@ -149,17 +157,18 @@ function devicesFor({ copyDir, modulesDir, nodeDir, port }) {
 
 /**
  * Make the instance from an image, give it its devices, and start it.
- * The caller has seen that no instance has the tool's name
- * (./run-copy.js `refusalToStart`).
+ * The caller has seen that no instance has its name
+ * (./run-copy.js `refusalToStart`, for the tool's).
  *
  * @param {(args: string[]) => object} run
  * @param {object} with_  As for `devicesFor`, and `image`, the lxd image.
+ * @param {string} [name]  The instance's; the tool's own unless given.
  */
-function createInstance(run, with_) {
-  lxc(run, ["init", with_.image, INSTANCE]);
+function createInstance(run, with_, name = INSTANCE) {
+  lxc(run, ["init", with_.image, name]);
   for (const device of devicesFor(with_))
-    lxc(run, ["config", "device", "add", INSTANCE, ...device]);
-  lxc(run, ["start", INSTANCE]);
+    lxc(run, ["config", "device", "add", name, ...device]);
+  lxc(run, ["start", name]);
 }
 
 /**
@@ -167,14 +176,15 @@ function createInstance(run, with_) {
  * it needs before the copy can reach an rpc endpoint.
  *
  * @param {(args: string[]) => object} run
+ * @param {string} [name]  The instance's; the tool's own unless given.
  * @returns {boolean}
  */
-function hasNetwork(run) {
-  const instance = findInstance(run);
+function hasNetwork(run, name = INSTANCE) {
+  const instance = findInstance(run, name);
   const networks = instance?.state?.network ?? {};
   return Object.entries(networks).some(
-    ([name, network]) =>
-      name !== "lo" &&
+    ([device, network]) =>
+      device !== "lo" &&
       network.addresses.some(
         (address) => address.family === "inet" && address.scope === "global",
       ),
@@ -189,12 +199,13 @@ function hasNetwork(run) {
  * @param {number} with_.port  The port the server listens on.
  * @param {number} with_.uid   The user's number on this machine.
  * @param {number} with_.gid   The user's group's number.
+ * @param {string} [name]  The instance's; the tool's own unless given.
  * @returns {string[]}
  */
-function serverArgs({ port, uid, gid }) {
+function serverArgs({ port, uid, gid }, name = INSTANCE) {
   return [
     "exec",
-    INSTANCE,
+    name,
     "--user",
     String(uid),
     "--group",
@@ -216,19 +227,21 @@ function serverArgs({ port, uid, gid }) {
 }
 
 /**
- * Stop and delete the tool's instance, when there is one.
+ * Stop and delete an instance, when there is one of its name.
  *
  * @param {(args: string[]) => object} run
+ * @param {string} [name]  The instance's; the tool's own unless given.
  * @returns {boolean} Whether there was one.
  */
-function removeInstance(run) {
-  if (findInstance(run) === null) return false;
-  lxc(run, ["delete", INSTANCE, "--force"]);
+function removeInstance(run, name = INSTANCE) {
+  if (findInstance(run, name) === null) return false;
+  lxc(run, ["delete", name, "--force"]);
   return true;
 }
 
 module.exports = {
   COPY_INSIDE,
+  IMAGE,
   INSTANCE,
   NODE_INSIDE,
   createInstance,

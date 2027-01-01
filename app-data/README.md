@@ -6,6 +6,8 @@ This directory holds per-install runtime data written by the app itself: the reb
 
 `util/blockchain-scan-cache-transfer/` holds the transfer files `npm run export-blockchain-scan-cache` writes: what `npm run clear-blockchain-scan-cache` removes, with the records a scan builds, for `npm run import-blockchain-scan-cache` to put on another installation of the same version ([its User Manual](../docs/util/blockchain-scan-cache-transfer/user-manual.md)). The app itself neither reads nor writes them, and one deleted here is gone until you export again.
 
+`util/settings-and-caches-transfer/` holds the files `npm run export-settings-and-caches` writes, and those `npm run import-settings-and-caches` saves before it replaces an installation's own: everything LP Ranger keeps for you, the wallet and the api keys among it, encrypted with your wallet password ([the tool's User Manual](../docs/util/settings-and-caches-transfer/user-manual.md)). The app itself neither reads nor writes them, and no LP Ranger command removes them. Delete each once you no longer need it.
+
 Everything in this directory is gitignored and is excluded from the release tarball, so it survives tarball upgrades. To wipe this directory, stop the app first; the next start will recreate the files as needed.
 
 For the full layout and how this directory relates to `app-config/`, see the [`docs/engineering.md`](../docs/engineering.md#the-app-config-directory) reference.

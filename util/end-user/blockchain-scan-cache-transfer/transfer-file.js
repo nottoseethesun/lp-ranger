@@ -30,7 +30,7 @@
  */
 
 const zlib = require("zlib");
-const crypto = require("crypto");
+const { sha256 } = require("../_helpers");
 const {
   CHAIN_DERIVED_POSITION_KEYS,
   RECORD_POSITION_KEYS,
@@ -63,15 +63,6 @@ const SCAN_BUILT_RECORD_KEYS = Object.freeze([
 
 /** A bare file name: no folder, and no climb out of one. */
 const _BARE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
-
-/**
- * The sha256 of some bytes, in hex.
- * @param {Buffer} bytes
- * @returns {string}
- */
-function _sha256(bytes) {
-  return crypto.createHash("sha256").update(bytes).digest("hex");
-}
 
 /**
  * Whether a cache file's path, as a transfer file gives it, names a file
@@ -136,7 +127,7 @@ function packTransferFile({ madeBy, madeAt, files, records }) {
     madeAt,
     files: files.map((f) => ({
       path: f.path,
-      sha256: _sha256(f.bytes),
+      sha256: sha256(f.bytes),
       base64: f.bytes.toString("base64"),
     })),
     records,
@@ -166,38 +157,9 @@ function openTransferFile(bytes) {
 }
 
 /**
- * Whether two installations run the same LP Ranger version: the same
- * commit, known on both. A development checkout counts as its commit,
- * whatever it holds that is not committed.
- *
- * @param {{commit: *}} a
- * @param {{commit: *}} b
- * @returns {boolean}
- */
-function sameVersion(a, b) {
-  return (
-    versionKnown(a) && versionKnown(b) && String(a.commit) === String(b.commit)
-  );
-}
-
-/**
- * Whether a version names a commit.
- * @param {{commit: *}} v
- * @returns {boolean}
- */
-function versionKnown(v) {
-  return (
-    isPlainObject(v) &&
-    typeof v.commit === "string" &&
-    v.commit !== "" &&
-    v.commit !== "unknown"
-  );
-}
-
-/**
  * A version in words: its release, when it has one, and its commit.
  * @param {{commit: string, tag: *}} v  A version that names its commit
- *   (`versionKnown`).
+ *   (`versionKnown`, ../_helpers.js).
  * @returns {string}
  */
 function describeVersion(v) {
@@ -223,7 +185,7 @@ function _checkedFiles(list) {
       throw new Error(`${where} is not a file of the scan cache folder`);
     seen.add(f.path);
     const bytes = Buffer.from(String(f.base64), "base64");
-    if (_sha256(bytes) !== f.sha256)
+    if (sha256(bytes) !== f.sha256)
       throw new Error(`${f.path} does not match its checksum`);
     return { path: f.path, bytes };
   });
@@ -275,8 +237,6 @@ module.exports = {
   carriedRecords,
   packTransferFile,
   openTransferFile,
-  sameVersion,
-  versionKnown,
   describeVersion,
   readTransferContents,
 };

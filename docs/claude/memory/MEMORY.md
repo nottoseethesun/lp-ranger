@@ -67,7 +67,7 @@ How to work (`feedback_*`); open only what you need. State, open items, new `pro
 - [try before commit](feedback_try_before_commit.md) — Browser-observable changes wait for sign-off
 - [user launches app](feedback_user_launches_app.md) — The user launches it during manual testing; a preview of a page I built, I start and link
 - [updating the gallery](feedback_updating_the_gallery.md) — The gallery tool; their picture choices in `private/`; they unlock the copy; no check while a copy runs; no amount from a picture in a test or a comment
-- [never test against Production](feedback_never_test_against_production.md) — Live tests on the testnet only
+- [never test against Production](feedback_never_test_against_production.md) — Live tests on the testnet only; the one exception is an optional test on lxd that cannot send
 - [wait for sign-off](feedback_wait_for_signoff.md) — Offered options mean WAIT; explanations before the work
 - [instrument before inferring](feedback_instrument_before_inferring.md) — Two wrong models = add logging, stop guessing
 - [check the log first](feedback_check_the_log_first.md) — Something broken? The log, then /health; both fine means the browser

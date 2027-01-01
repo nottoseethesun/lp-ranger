@@ -30,7 +30,49 @@ Each of them builds first (`npm run build`), so a test may read what the
 build writes. `test/helpers/built-web-client.js` finds the latest build's
 files in `src/client/web/dist/`.
 
-Every test run, `npm run check` and the npm `test` scripts alike, passes `--test-timeout=60000`. A test or hook still running after a minute fails, by name, and the rest of its file runs. The limit is per test, about six times the slowest today. It cannot end a test file that leaves a timer running, whose process never exits. In CI the check job's 20-minute cap does (`timeout-minutes` in `.github/workflows/ci.yml`); locally the gate waits until stopped.
+Every run of a suite, `npm run check` and the npm `test` scripts alike, passes `--test-timeout=60000`. A test or hook still running after a minute fails, by name, and the rest of its file runs. The limit is per test, about six times the slowest today. It cannot end a test file that leaves a timer running, whose process never exits. In CI the check job's 20-minute cap does (`timeout-minutes` in `.github/workflows/ci.yml`); locally the gate waits until stopped.
+
+## Optional Tests
+
+A test that is time-consuming, or needs the developer at the keyboard, is
+optional. It has an npm command of its own, and sits in
+`util/test/optional/`, which no suite and no gate reaches. There is one,
+and it is both:
+
+```bash
+npm run test:settings-and-caches-on-lxd
+```
+
+It carries this installation's own settings and caches to a fresh
+installation in an lxd instance, with the commands an operator runs
+(`util/end-user/settings-and-caches-transfer/`), and starts LP Ranger
+there on them:
+
+1. It builds, and exports here. LP Ranger must be stopped first, or the
+   export refuses.
+2. It makes the instance with a fresh installation in it, and imports the
+   file there. Each imported file must be the same as here, byte for byte,
+   and none that LP Ranger keeps may be missing.
+3. It starts LP Ranger there and prints its dashboard's address. You open
+   it and unlock the wallet with its password.
+4. It waits until the wallet is unlocked and, when this installation
+   manages positions, until LP Ranger manages one of them there. Then all
+   has passed. You may look at the dashboard first; Enter ends the test.
+
+It needs lxd, and an installation with a wallet. Your part aside, it takes
+about half a minute, and longer the first time, when lxd downloads the
+image.
+
+The LP Ranger in the instance can send no transaction and no Telegram
+alert. It runs as the gallery tool's copy does, in dry-run mode with
+[the send block](../util/gallery-screenshots/engineering.md#the-send-block)
+in place, without the Telegram keys and with auto-compound off. The
+instance and the exported file are removed as the test ends, whether it
+passed, failed or was stopped with Ctrl+C.
+
+The rest of this page is about the suite's tests. This one reads the
+operator's own files, and the LP Ranger in the instance asks the rpc
+endpoints and the price services, as it does here.
 
 ## 95% Coverage Regions
 

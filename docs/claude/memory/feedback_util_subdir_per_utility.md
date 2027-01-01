@@ -1,11 +1,11 @@
 ---
 name: feedback_util_subdir_per_utility
-description: "A util/ tool of two or more files is a directory with index.js; it writes only app-data/util/<tool>/ (exceptions: a shared secret's one store, and the scan cache transfer tool's import); it uses the core settings only (chains, endpoints, keys); its docs are in docs/util/<folder>/"
+description: "A util/ tool of two or more files is a directory with index.js; it writes only app-data/util/<tool>/ (exceptions: a shared secret's one store, and the two transfer tools' imports); it uses the core settings only (chains, endpoints, keys); its docs are in docs/util/<folder>/"
 metadata:
   node_type: memory
   type: feedback
   originSessionId: 35edc9ed-ea8c-4ae2-b7a2-7bb7baface35
-  modified: 2026-12-05T21:14:04.980Z
+  modified: 2027-01-01T06:26:46.702Z
 ---
 
 # util/ tools
@@ -87,8 +87,16 @@ prompts (it's `N` on `enter` key and the user is informed that the tool
 is now exiting, in both cases), so that is fine for this util script to
 be an exception." So a tool past this rule needs both: the refusal
 while LP Ranger runs (server or headless bot), and its questions before
-anything changes. The rule and the exception are written in
+anything changes. The rule and the exceptions are written in
 `docs/engineering.md` § Utilities.
+
+**The third exception, the settings and caches transfer tool's import**
+(`util/end-user/settings-and-caches-transfer/`), which replaces
+everything an installation keeps, as the user asked on 2026-12-31: "from
+a different installation, it will import them, removing all the old
+settings and caches." It has both of the second exception's conditions:
+the refusal, and one question, `Are you sure? [y/N]`, asked only when the
+installation has something to lose or another version wrote the file.
 
 ## util tools use core settings only
 
