@@ -345,10 +345,12 @@ export function tokenLogoImg(address, { small = false, inText = false } = {}) {
 
 /**
  * Write a pair's two tokens into a container, as the Pool line shows
- * them: each token's logo, then its full symbol. Each symbol is a span
- * of its own, so CSS can cut each one short on a narrow screen
- * (text-overflow and a max-width in `ch`, on `.9mm-pos-mgr-nft-bar-tok`
- * in 9mm-pos-mgr.css).
+ * them: each token's logo, then its full symbol, with " / " between the
+ * two tokens. Each symbol is a span of its own, so CSS can cut each one
+ * short where the line has no room for it (`.9mm-pos-mgr-nft-bar-tok`
+ * in 9mm-pos-mgr.css). The five parts are the five columns of the
+ * container's grid (`.9mm-pos-mgr-nft-pool-pair`), so a change to their
+ * number or their order is a change to those columns.
  * @param {string} elId  The container's id.
  * @param {string} t0Full  Token 0's symbol.
  * @param {string} t1Full  Token 1's symbol.

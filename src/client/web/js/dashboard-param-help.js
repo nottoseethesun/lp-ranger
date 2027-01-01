@@ -17,6 +17,7 @@ import { _fmtUsd } from "./dashboard-fmt-usd.js";
 import { cloneTpl, truncName } from "./dashboard-helpers.js";
 import { posStore } from "./dashboard-positions-store.js";
 import { POSITION_DIALOG_ATTRIBUTE } from "./dashboard-position-dialogs.js";
+import { reapplyPrivacyBlur } from "./dashboard-events-manage.js";
 
 const _MODAL_ID = "9mm-param-help-modal";
 
@@ -234,6 +235,13 @@ function _showPnlDialog(title, b, depositLabel, feesLabel, extraFrag) {
   if (extraFrag) bodyEl.appendChild(extraFrag);
   overlay.appendChild(frag);
   document.body.appendChild(overlay);
+  /*-
+   *  The dialog's dollar figures are marked `data-privacy="usd"` in their
+   *  templates (index.html). Privacy Mode blurs them here, as the dialog
+   *  opens: left to the blur that follows the next status poll, they
+   *  would be readable until then.
+   */
+  reapplyPrivacyBlur();
 }
 
 /** Show the Lifetime Net P&L breakdown info dialog. */

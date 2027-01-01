@@ -79,8 +79,10 @@ const _WALLET_SELECTORS = [
  * dollar-prefixed number in their text content; blur is applied only
  * when the parsed value strictly exceeds the user-configured threshold.
  * `.kpi-value` covers the dashboard's big numeric readouts;
- * `[data-privacy="usd"]` tags other USD-displaying elements (the IL/G
- * popover's cells, for one); token-count cells are `[data-privacy="coin"]`.
+ * `[data-privacy="usd"]` tags other USD-displaying elements (the
+ * Lifetime panel's four breakdown rows, the IL/G popover's cells and the
+ * Net P&L Breakdown dialogs' figures); token-count cells are
+ * `[data-privacy="coin"]`.
  */
 const _USD_SELECTORS = [".kpi-value", '[data-privacy="usd"]'];
 
@@ -109,9 +111,13 @@ const _USD_RAW_SELECTORS = ['[data-privacy="usd-raw"]'];
  *   -$50.00      →  50.00    (sign stripped — magnitude is what matters
  *                              for "above threshold" comparison)
  *   ($1,112.86)  →  1112.86  (common negative-in-parens format)
+ *   $usd -50.00  →  50.00    (the sign after the currency text, as
+ *                              `_fmtUsd` writes a loss)
+ *   $usd −50.00  →  50.00    (the same with the minus sign U+2212, as
+ *                              the Lifetime panel's rows write a loss)
  * Returns null when no $-number appears.
  */
-const _USD_RE = /\$\s*(?:usd\s*)?-?([\d,]+(?:\.\d+)?)/i;
+const _USD_RE = /\$\s*(?:usd\s*)?[-\u2212]?([\d,]+(?:\.\d+)?)/i;
 
 /**
  * A switch's saved choice, or null when the browser has none.
@@ -401,9 +407,8 @@ function _applyUsdBlurThresholded(threshold) {
 }
 
 /*-
- * Parse a bare decimal number (no `
-
- prefix) as an absolute USD value.
+ * Parse a bare decimal number (no dollar sign before it) as an absolute
+ * USD value.
  * Handles the output of `_tblUsd` which renders "12.34", "\u221212.34",
  * or "0.00". Returns the absolute magnitude for threshold comparison
  * (we hide large-magnitude gains and losses equally).

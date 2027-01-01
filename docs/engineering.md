@@ -6692,6 +6692,72 @@ side they are about 1,090 pixels wide, more than a window of 750 has.
 
 `test/css-header-row.test.js` holds both.
 
+### The Position Offset Row
+
+In Bot Configuration, the Position Offset row has its label, then each
+of the pool's two coins, then its two buttons
+(`.9mm-pos-mgr-offset-row`, `9mm-pos-mgr.css`). A coin here is its name
+with its copy icon, its percent field and its percent sign. The script
+cuts a name to 20 characters for this row (`_tokenName`,
+`dashboard-positions-store.js`). Two coins with such names are about
+780 pixels side by side, and the row has about 560 in a window of 750.
+
+- The row wraps (`flex-wrap: wrap`), and it counts the two coins at
+  their full width (`.9mm-pos-mgr-offset-inputs`, `flex: 1 1 auto`). So
+  the two coins get a line of their own, under the label and over the
+  buttons, before any name is cut.
+- The two coins stay side by side on one line. Where that line has less
+  room than the two need, the two names give way, each cut with an
+  ellipsis (`.9mm-pos-mgr-offset-name`). A copy icon, a field and a
+  percent sign keep their size (`.9mm-pos-mgr-offset-coin`).
+- The two coins share their line's room equally, and a coin takes no
+  more than it needs (`repeat(2, minmax(0, max-content))`). So two long
+  names are cut to one length, and a short name stays whole beside a
+  long one.
+
+Two names of the greatest length show whole in a window of about 970
+pixels or more. At 750 pixels each shows about 9 of its characters
+before the ellipsis.
+
+`test/css-offset-row.test.js` holds these.
+
+### The Pool Line
+
+At the top of a position's bar in the wallet strip, the Pool line reads
+"Pool:" and then the pair: each coin's logo and name, with a slash
+between the two coins (`paintTokenPair`, `dashboard-token-logos.js`).
+The Pool Details button is at the right end of the same line, and the
+Fee Tier line is under it. The stylesheet shows a name up to 22
+characters wide in the three-column view, a window over 1,980 pixels
+wide, and up to 17 in the narrower one (`.9mm-pos-mgr-nft-bar-tok`,
+`9mm-pos-mgr.css`). Two names of 17 characters are about 560 pixels
+with their logos and the slash, and a window of 750 has about 370
+between "Pool:" and the button.
+
+- The line's row is a grid of three columns: "Pool:", the pair and the
+  button (`.9mm-pos-mgr-nft-bar .9mm-pos-mgr-nft-row:first-child`,
+  `max-content minmax(0, 1fr) max-content`). The pair has the room
+  between the other two and no more, so a name gives way before it can
+  reach the button.
+- The pair is one line. Where it has less room than its two names need,
+  the names give way, each cut with an ellipsis
+  (`.9mm-pos-mgr-nft-pool-pair`). The logos and the slash keep their
+  size. The two names share the room equally, and a name takes no more
+  than it needs, so two long names are cut to one length, and a short
+  name stays whole beside a long one.
+- The button is taller than the Pool line. It stands at the row's top
+  right and reaches down beside the Fee Tier line
+  (`.9mm-pos-mgr-nft-detail-btn`, `grid-row: 1 / span 2`), so neither
+  line is the taller for it.
+
+The hover text of a name gives it in full. Two names too long for the
+line each take the full 17 characters' width in a window of about 935
+pixels or more, and about 10 characters' width at 750. In the
+three-column view they each take the full 22 from about 2,060 pixels,
+and 20 at 1,981.
+
+`test/css-pool-line.test.js` holds these.
+
 ## The Html Lint's Accessibility Checks
 
 `npm run lint` runs html-validate on every page in `src/client/web/`,

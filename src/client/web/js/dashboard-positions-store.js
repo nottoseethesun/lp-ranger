@@ -396,8 +396,8 @@ export function _tokenName(symbol, address, maxLen = 20) {
 
 /*- Max symbol length for the compact "active position" label (shown
  *  outside the NFT-panel Pool row).  The NFT-panel Pool row uses
- *  CSS-only truncation (.9mm-pos-mgr-nft-bar-tok + @media) so resize
- *  is instant. */
+ *  CSS-only truncation (.9mm-pos-mgr-nft-bar-tok + @media, and
+ *  .9mm-pos-mgr-nft-pool-pair) so resize is instant. */
 const _NFT_BAR_TOKEN_MAX_LEN = 17;
 
 /** Check if a position is closed (liquidity=0). */

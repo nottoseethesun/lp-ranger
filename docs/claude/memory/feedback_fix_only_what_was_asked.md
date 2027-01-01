@@ -1,8 +1,11 @@
 ---
 name: fix-only-what-was-asked
-description: "Fix X changes only X; hardening is no refactor beyond the fix; one thing at a time, and a yes/no question gets yes or no"
+description: "Fix X changes only X; hardening is no refactor beyond the fix; one thing at a time, a yes/no question gets yes or no, and a request for a command or a link is answered first, with that command or link"
 metadata:
+  node_type: memory
   type: feedback
+  originSessionId: fa62e5b7-150c-48d5-ad71-85648aafdf31
+  modified: 2026-12-31T18:48:45.788Z
 ---
 
 # Scope: only what was asked
@@ -92,6 +95,14 @@ Their words: *"It is almost impossible to get you to control spew"* and
    while still working out the answer, and handing it over makes the
    user debug your understanding instead of reading a result.
 
+4. **Not answering the ask at all.** 2026-12-31, twice in one day.
+   Asked "So what is the command", I gave three steps of a tool they had
+   not asked about; they wanted the one command that shows the page I
+   had built. Later, while a check of mine ran, they sent "Just give me
+   the command". I wrote no reply to it: I went on with the work, and
+   the next line they read from me was a status note on something else.
+   A message that arrives while I work is still a request put to me.
+
 **How to apply:**
 
 - Answer the question asked, about the thing named. Stop.
@@ -111,5 +122,11 @@ Their words: *"It is almost impossible to get you to control spew"* and
   what fails.
 - Never restate an argument the user has already accepted or rejected.
 - Before sending, ask: did they ask for this? If not, cut it.
+- **A request for a command, a link or a path is answered first, in my
+  next message:** the one command, in a code block, then at most a line
+  on what it does. This holds for a message that arrives while other
+  work runs. When I cannot tell which of two they mean, I give both, one
+  line each, and say which does what. That last part is my own reading:
+  the user did not say which command they had wanted the second time.
 
 Related: [[feedback_prose_style]], [[feedback_fix_only_what_was_asked]].
