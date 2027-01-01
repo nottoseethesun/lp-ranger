@@ -123,6 +123,7 @@ import {
   getPendingRouteWallet,
   dropPendingRoute,
 } from "./dashboard-router.js";
+import { stopAtPositionUrlIfNothingSaved } from "./dashboard-position-url-notice.js";
 import {
   enterClosedPosView,
   exitClosedPosView,
@@ -315,6 +316,14 @@ initDisclaimer().then(async () => {
     onUnanswered: countUnansweredQuestion,
     onAnswered: countAnsweredQuestion,
   });
+  // Restore positions from localStorage (persisted across page reloads)
+  _loadPosStore();
+  /*-
+   *  A position's url is looked up in that saved list. In a browser that
+   *  has none, a dialog sends the page to its start address, and nothing
+   *  else starts here (dashboard-position-url-notice.js).
+   */
+  if (await stopAtPositionUrlIfNothingSaved()) return;
   _afterDisclaimer();
 });
 
@@ -422,8 +431,7 @@ function _afterDisclaimer() {
     })
     .catch(() => {});
 
-  // Restore positions from localStorage (persisted across page reloads)
-  _loadPosStore();
+  // Restore which positions were managed, as the last status answer had it
   restoreManagedPositions();
 
   // Populate the known-wallet registry from any positions already in the store

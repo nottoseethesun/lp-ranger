@@ -10,6 +10,7 @@ import {
   updateManagedPositions,
   isPositionManaged,
   isPositionClosed,
+  isScanOut,
 } from "./dashboard-positions-store.js";
 import { syncActivePosition } from "./dashboard-active-sync.js";
 import { syncBotSettingsConfigInputs } from "./dashboard-bot-settings-sync.js";
@@ -208,6 +209,7 @@ function _syncStatus(d) {
     positionManaged: active ? isPositionManaged(active.tokenId) : false,
     viewingClosed: isViewingClosedPos(),
     positionScan: d._positionScan,
+    scanOut: isScanOut(),
     rebalanceScanComplete: d.rebalanceScanComplete,
     lifetimeScanComplete: d.lifetimeScanComplete,
     startingPositions: d._startingPositions,

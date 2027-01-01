@@ -212,6 +212,30 @@ export function _getManagedTokenIds() {
   return _managedTokenIds;
 }
 
+// ── This page's own scans of the wallet ──────────
+
+/*-
+ *  How many scans this page has asked the server for and is still waiting
+ *  on. A count, since two can be out at once: the one a page load asks
+ *  for, and the operator's own Scan Wallet.
+ */
+let _scansOut = 0;
+
+/** Note that this page has asked the server to scan the wallet. */
+export function noteScanAsked() {
+  _scansOut += 1;
+}
+
+/** Note that such a scan is over: what it found is stored, or it failed. */
+export function noteScanEnded() {
+  _scansOut -= 1;
+}
+
+/** Whether a scan this page asked for is still out. */
+export function isScanOut() {
+  return _scansOut > 0;
+}
+
 // ── In-browser position store ────────────────────
 
 /**

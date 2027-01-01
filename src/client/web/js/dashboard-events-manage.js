@@ -746,6 +746,10 @@ export function bindDelegatedEvents(closers) {
         id: "noPositionsModal",
         close: () => g("noPositionsClose")?.click(),
       },
+      {
+        id: "positionUrlModal",
+        close: () => g("positionUrlClose")?.click(),
+      },
       /*-
        *  The dialogs that belong to the position on screen, each closed
        *  as a switch to another position closes it

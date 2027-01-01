@@ -133,7 +133,13 @@ async function checkCompound(deps, poolState, ethersLib, refreshPosition) {
     feesUsd.toFixed(2),
     threshold,
   );
-  await executeCompound(deps, poolState, ethersLib, forced ? "manual" : "auto");
+  const attempted = await executeCompound(
+    deps,
+    poolState,
+    ethersLib,
+    forced ? "manual" : "auto",
+  );
+  if (!attempted) return false;
   // Refresh position from chain — liquidity increased after compound
   await refreshPosition(deps.position, ethersLib, deps.provider);
   return true;
@@ -494,10 +500,63 @@ async function _buildCompoundOpts(deps, poolState, trigger) {
 }
 
 /**
+ * The position a compound is for, as its log lines name it: chain, wallet,
+ * NFT and coins.
+ *
+ * @param {object} deps  Bot deps; `position` is the NFT to compound.
+ * @returns {string}
+ */
+function _positionCtx(deps) {
+  const { position } = deps;
+  return logCtx({
+    chain: config.CHAIN_NAME,
+    wallet: deps.address,
+    factory: config.POSITION_MANAGER,
+    tokenId: position.tokenId,
+    symbol0: getTokenSymbol(position.token0),
+    symbol1: getTokenSymbol(position.token1),
+  });
+}
+
+/**
+ * The dry-run stop for a compound, as `gatesFromGuard`
+ * (src/bot/bot-cycle-gates.js) has one for a rebalance: dry-run mode
+ * (`DRY_RUN=true`) sends no transaction. Every compound passes here once
+ * all else allows it, so the log says what the bot would have made.
+ *
+ * A Compound Now the dry run turns down is over. Left asked for, it would
+ * hold the position's scans until a restart, since no scan starts while
+ * one waits (src/bot/scan-state.js).
+ *
+ * @param {object} deps  Bot deps; `dryRun` is the mode.
+ * @param {"manual"|"auto"} trigger  What asked for the compound.
+ * @returns {boolean}  True when the compound is not to be made.
+ */
+function _dryRunTurnsDown(deps, trigger) {
+  if (!deps.dryRun) return false;
+  log.info(
+    "[bot] DRY RUN — %s compound not made: %s",
+    trigger,
+    _positionCtx(deps),
+  );
+  if (deps._botState) deps._botState.forceCompound = false;
+  return true;
+}
+
+/**
  * Execute a compound: collect fees → optional ratio-correcting swap →
- * increaseLiquidity.  Acquires the rebalance lock for nonce safety.
+ * increaseLiquidity.  Acquires the rebalance lock for nonce safety.  A dry
+ * run turns it down first (`_dryRunTurnsDown`).
+ *
+ * @param {object} deps       Bot deps.
+ * @param {object} poolState  This poll's pool state.
+ * @param {object} ethersLib  ethers module.
+ * @param {"manual"|"auto"} trigger  What asked for the compound.
+ * @returns {Promise<boolean>}  False when a dry run turned it down, so
+ *   nothing on chain changed; true otherwise, a failed one included.
  */
 async function executeCompound(deps, poolState, ethersLib, trigger) {
+  if (_dryRunTurnsDown(deps, trigger)) return false;
   /*- Idle-driven price-lookup pause: drop cached prices for this
    *  position's tokens and run the compound under
    *  `withFreshPricesAllowed` so every downstream price fetch
@@ -509,9 +568,10 @@ async function executeCompound(deps, poolState, ethersLib, trigger) {
     { token: deps.position.token0 },
     { token: deps.position.token1 },
   ]);
-  return withFreshPricesAllowed(() =>
+  await withFreshPricesAllowed(() =>
     _executeCompoundInner(deps, poolState, ethersLib, trigger),
   );
+  return true;
 }
 
 async function _executeCompoundInner(deps, poolState, ethersLib, trigger) {
@@ -536,14 +596,7 @@ async function _executeCompoundInner(deps, poolState, ethersLib, trigger) {
     if (deps._isStopped?.() === true) {
       log.info(
         "[bot] %s: compound not started — the bot loop for this position has stopped, or a wallet import holds every move",
-        logCtx({
-          chain: config.CHAIN_NAME,
-          wallet: deps.address,
-          factory: config.POSITION_MANAGER,
-          tokenId: position.tokenId,
-          symbol0: getTokenSymbol(position.token0),
-          symbol1: getTokenSymbol(position.token1),
-        }),
+        _positionCtx(deps),
       );
       return;
     }
@@ -611,7 +664,8 @@ async function _executeCompoundInner(deps, poolState, ethersLib, trigger) {
 
 /**
  * Handle a manual forceCompound request (works regardless of range).
- * @returns {Promise<boolean>} true if executeCompound ran this cycle.
+ * @returns {Promise<boolean>} true if a compound was attempted this cycle:
+ *   false with none asked for, and when a dry run turned it down.
  */
 async function handleForceCompound(
   deps,
@@ -628,7 +682,8 @@ async function handleForceCompound(
     position.tokenId,
     feesUsd.toFixed(2),
   );
-  await executeCompound(deps, poolState, ethersLib, "manual");
+  const attempted = await executeCompound(deps, poolState, ethersLib, "manual");
+  if (!attempted) return false;
   await refreshPosition(position, ethersLib, provider);
   return true;
 }

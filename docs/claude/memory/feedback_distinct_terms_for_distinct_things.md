@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: feedback
   originSessionId: 69776dd5-edb5-451f-b253-a207133d6169
-  modified: 2026-12-31T04:36:07.438Z
+  modified: 2027-01-01T03:45:36.942Z
 ---
 
 When explaining anything with more than two similar entities, define each
@@ -29,6 +29,12 @@ In this project the traps are real and specific:
   deposit", every time. On 2026-10-24 I wrote "its own holding is missing
   from the total" for the third; the user: "'holding' - deposit,
   residual, in the nft itself, what the f are you referring to?!"
+- **"address"** means an EVM address: a wallet's, a contract's. A
+  position's link in the browser, `/<chain>/<wallet>/<contract>/<tokenId>`,
+  is its **url**, never its "address". On 2026-12-31 I wrote "A position's
+  own address, opened in a browser with nothing saved, shows another
+  position"; the user: "What? The app only accepts a specific format of
+  url."
 - **A definition's every sentence must be true of the defined term as its
   subject.** Defining "the amount of a coin in a position's NFT", I wrote
   "It's zero for one of the pool's two coins whenever the price is

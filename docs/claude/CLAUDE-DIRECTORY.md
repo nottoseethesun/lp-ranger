@@ -112,6 +112,7 @@ drift: read one as scale, and re-derive it before citing it.
 │       ├── dashboard-app-notices.js # The ids of the notices about the app rather than a position, in one place: the code showing each and the stale-figures guard read them
 │       ├── dashboard-positions.js # Position activation, browser modal, shared _activateCore helper
 │       ├── dashboard-position-dialogs.js # The dialogs that belong to the position on screen; closed when another comes on screen
+│       ├── dashboard-position-url-notice.js # A position's url opened in a browser with no saved positions: the page's start stops at one dialog, which every way out of leaves for the dashboard's start address
 │       ├── dashboard-manage-check.js # Asks GET /api/is-position-managed on every position switch; the Manage button stays disabled until it answers
 │       ├── dashboard-manage-refusal.js # The words for a Manage or re-open the server refuses under the one-position-per-pool rule: who holds the pool, what to do
 │       ├── dashboard-positions-store.js # In-browser position store with localStorage persistence, rendering
@@ -372,6 +373,7 @@ drift: read one as scale, and re-derive it before citing it.
     ├── compounder.test.js           # Compound execution mocks, config keys, atomic write, P&L math
     ├── compound-cycle.test.js       # pollCycle compound gates, config defaults, P&L integration
     ├── compound-coverage.test.js    # Force/auto-compound trigger paths, state persistence, residuals
+    ├── dry-run-compound.test.js     # Dry-run mode sends no compound, automatic or Compound Now: one whole poll for each, and the same poll outside a dry run, which sends one
     ├── manage-saves-managed-first.test.js # Manage saves the position as managed before the signer and the loop; a failed start's undo is saved, the slot stopped
     ├── bot-recorder-lifetime-ledgers-step.test.js # The Lifetime scan's first step builds the wallet's ledgers, every pass whose history was read; while they are not up to date it works out no figure, and keeps saved figures as they are
     ├── bot-recorder-scan-baseline.test.js # After Reload Current Position the scan pass reads the HODL baseline once, as a start does, before the Lifetime scan prices it afresh; no pass that finds one, or is not asked for fresh prices, reads it
@@ -432,6 +434,12 @@ drift: read one as scale, and re-derive it before citing it.
     ├── helpers/made-up-pool.js   # A made-up pool from the positions a test puts in it, and a made-up chain that answers the bot's real, encoded requests from it (Multicall3 included), keeping each request's block and answer size
     ├── helpers/css-rules.js      # A stylesheet's text made plain, and from it a rule's declarations by its whole selector, one's value and its pixels, for the tests that read what a stylesheet lays out
     ├── helpers/pool-chart-page.js # The bot's own answer for the chart from a made-up pool, and the dashboard's own page with a scripted server, a stood-in drawing size and one managed and one closed position, for the four dashboard-pool-chart tests
+    ├── helpers/dashboard-page.js # The dashboard opened as a browser opens it, for a test of how the page starts: index.html, a url, what the browser has saved and the page's own entry point, with a scripted server; one page for each test file
+    ├── dashboard-position-url-first-visit.test.js # A position's url in a browser with no saved positions: the one dialog, its words, nothing started beneath it, and each way out loading the start address
+    ├── dashboard-position-url-saved-list.test.js # The same url in a browser that has them: its position on screen, and no dialog
+    ├── dashboard-position-url-no-wallet.test.js # The same url while LP Ranger holds no wallet: Wallet Setup, and the url out of the address bar
+    ├── dashboard-position-url-notice.test.js # Which urls name a position, and what the dialog does when the wallet's status goes unanswered
+    ├── dashboard-first-scan-sync-badge.test.js # The sync badge in a browser with no saved positions: Synced only once the page's own scan has filled the list
     ├── dialog-standard-buttons.test.js # Every dialog's Close and Cancel in the app's own button style
     ├── cache-bust.test.js        # Every file the build writes but a page has the build's stamp in its name, whatever its kind, and no page, stylesheet or script asks for one by its plain name; the last build's files kept until the next
     ├── build.test.js             # What a full build does and in what order, what a watch does again and what it never does, and a step that fails

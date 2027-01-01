@@ -96,7 +96,9 @@ function gatesBeforeGuard(deps, forced) {
 }
 
 /**
- * The Impermanent Loss Guard, then the dry-run stop.
+ * The Impermanent Loss Guard, then the dry-run stop. A compound has a
+ * dry-run stop of its own (`_dryRunTurnsDown`,
+ * src/bot/bot-cycle-compound.js).
  * @param {object} deps
  * @param {object} poolState
  * @param {boolean} forced

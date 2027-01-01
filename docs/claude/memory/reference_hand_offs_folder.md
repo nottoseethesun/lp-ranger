@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: reference
   originSessionId: fa62e5b7-150c-48d5-ad71-85648aafdf31
-  modified: 2026-12-30T07:50:49.762Z
+  modified: 2027-01-01T03:45:43.527Z
 ---
 
 A hand-off the user asks for, for a Claude Code session in another of
@@ -13,6 +13,13 @@ their projects or for the next one in this project, is one Markdown file
 in `~/tmp/hand-offs/`, outside every repository. That is where the
 earlier ones were already. Files it needs go in a folder beside it, named
 after it, since `/tmp` is emptied at each boot.
+
+- `lp-ranger-after-pr-260.md` (2026-12-31, at the user's word, as they
+  changed models: "Give me a hand-off for the next model.") is for this
+  project, with nothing in flight: where `main` stands after pull request
+  #260, the two open bugs for the next branch, and no release on that
+  merge. Its files are in `lp-ranger-after-pr-260-files/`: the scripts
+  that look at the built dashboard's layout at many window widths.
 
 - `pool-liquidity-chart.md` (2026-12-30, at the user's word, as they
   changed models) is for this project: the pool liquidity chart, partway

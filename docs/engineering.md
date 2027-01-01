@@ -263,6 +263,14 @@ own scan state. One reading Synced while another reads Syncing is normal,
 and switching between them changes which state you are shown, not what
 the app is doing.
 
+**A browser with no saved positions waits for its own scan.** A browser
+gets its list of the wallet's positions from its first scan of the
+wallet. Until that scan is answered the badge reads Syncing (`isScanOut`,
+`src/client/web/js/dashboard-positions-store.js`), even when the server
+has finished a scan for another browser. So Synced also means that this
+browser has the list, and can open a position's url
+([Deep-Link Resolution Flow](#deep-link-resolution-flow)).
+
 **Synced also means the state is on disk.** The bot saves each record a
 scan reports as it reports it, into `app-data/position-records.json`
 (`_persistPositionConfig`, `src/bot/position-states.js`), and the
@@ -376,6 +384,13 @@ one position rebalances at a time, because they share a wallet and
 therefore a transaction nonce. Every transaction is watched, sped up if
 it stalls, and cancelled if it stays stuck, so a pending transaction
 cannot block the bot indefinitely.
+
+**In dry-run mode, neither.** With `DRY_RUN=true` the poll checks as
+always, and where the move would come it writes a log line reading DRY
+RUN and sends nothing. A Rebalance Now or a Compound Now is turned down
+the same way, and is then over. A rebalance is stopped in
+`gatesFromGuard` (`src/bot/bot-cycle-gates.js`), every compound in
+`executeCompound` (`src/bot/bot-cycle-compound.js`).
 
 **A rebalance that finds the NFT already empty.** An earlier attempt may
 have drained the position and stopped before its mint: the price moved
@@ -3570,6 +3585,22 @@ match a known API route or static file. Paths with file extensions (e.g.
 allows Navigo to handle routing on the client side after page load.
 
 ### Deep-Link Resolution Flow
+
+A position's url is looked up in the list of the wallet's positions that
+the browser has saved. A new browser, a private window or one just after
+Clear Local Storage & Cookies has none until its first scan of the wallet
+is answered, and a url that names another wallet empties the list as the
+page asks for that wallet (`clearAllPositionState`,
+`src/client/web/js/dashboard-wallet.js`).
+Opened with no list, at a position's url, the page starts nothing.
+One dialog says that LP Ranger first needs to initialize itself, to wait
+until the badge reads Synced, and then to open the url again. OK, Close
+and Escape all load the dashboard at `/`. While the server holds no
+wallet there is nothing to wait for: Wallet Setup opens instead, and the
+url leaves the address bar.
+([`src/client/web/js/dashboard-position-url-notice.js`](../src/client/web/js/dashboard-position-url-notice.js))
+
+In a browser that has the list:
 
 1. Navigo parses wallet, contract, tokenId from the URL path.
 2. If the wallet matches the loaded wallet → search posStore for the tokenId
@@ -7130,8 +7161,9 @@ the bot loop starts it when the poll that clears the move ends
 the move, which goes first. Two flags are not a Rebalance Now: the
 residual cleanup raises `forceRebalance` to pass the range check, and is
 an automatic move, decided at each poll; and a dry run that turns a
-Rebalance Now down ends it (`gatesFromGuard`), since left asked for it
-would hold the position's scans until a restart.
+Rebalance Now or a Compound Now down ends it (`gatesFromGuard`,
+`_dryRunTurnsDown`), since left asked for it would hold the position's
+scans until a restart.
 
 Scans held back resolve to one. Each scan is the same whole operation,
 so `_scanWaiting` is one flag however many are asked for, and a scan
