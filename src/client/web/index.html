@@ -424,6 +424,24 @@
   </div>
 </div>
 
+<!-- A position's url opened in a browser with no saved positions (dashboard-position-url-notice.js) -->
+<div class="modal-overlay hidden" id="positionUrlModal">
+  <div class="modal 9mm-pos-mgr-modal-sm">
+    <div class="modal-logo">
+      <div><h2>LP Ranger Needs to Initialize First</h2></div>
+      <button type="button" class="modal-btn secondary 9mm-pos-mgr-modal-close-btn" id="positionUrlClose">✕ Close</button>
+    </div>
+    <div class="9mm-pos-mgr-confirm-body">
+      <p>For a specific position's url, such as the current one, LP Ranger first needs to initialize itself.</p>
+      <p>After the page reloads, please wait patiently until the &ldquo;Syncing&rdquo; badge at top right reads &ldquo;Synced&rdquo;. Then open the position's url again.</p>
+      <p>Clicking <strong>OK</strong> or closing this dialog reloads the page at <strong id="positionUrlHost"></strong>.</p>
+    </div>
+    <div class="9mm-pos-mgr-btn-row">
+      <button type="button" class="modal-btn primary 9mm-pos-mgr-flex-fill" id="positionUrlOk">OK</button>
+    </div>
+  </div>
+</div>
+
 <!-- ═══ MILD-IL CONFIRMATION MODAL (manual Rebalance action) ═══ -->
 <div class="modal-overlay hidden" id="rebalanceIlWarningModal">
   <div class="modal 9mm-pos-mgr-modal-sm 9mm-pos-mgr-warning-modal">

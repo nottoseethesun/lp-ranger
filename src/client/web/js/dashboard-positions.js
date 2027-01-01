@@ -34,6 +34,8 @@ import {
   setSyncRouteToState,
   setExitClosedPosView,
   setFetchUnmanagedDetails,
+  noteScanAsked,
+  noteScanEnded,
 } from "./dashboard-positions-store.js";
 import {
   readLastPosition,
@@ -494,6 +496,7 @@ export async function scanPositions(opts) {
     btn.textContent = "\u27F3 Scanning\u2026";
     btn.title = "Scan in progress\u2026";
   }
+  noteScanAsked();
   try {
     const { data, added, nftCount } = await _fetchAndApplyScan();
     if (!silent) {
@@ -511,6 +514,8 @@ export async function scanPositions(opts) {
     if (!silent) act(ACT_ICONS.warn, "alert", "Scan Failed", e.message);
     return { ok: false, error: e.message };
   } finally {
+    // Before the poll below, whose answer paints the sync badge.
+    noteScanEnded();
     if (btn && !silent) {
       btn.disabled = false;
       btn.textContent = "\u27F3 Scan Wallet";

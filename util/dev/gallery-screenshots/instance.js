@@ -23,8 +23,8 @@
  * the instance of its own name (`INSTANCE`), and starts nothing while an
  * instance has that name (./run-copy.js `refusalToStart`).
  *
- * The copy's server is started in dry-run mode, in which the bot decides
- * no rebalance, with the send block put in place first
+ * The copy's server is started in dry-run mode, in which the bot makes no
+ * rebalance and no compound, with the send block put in place first
  * (./copy-preload.js).
  */
 

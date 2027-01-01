@@ -49,7 +49,10 @@
  * url (4+ path segments) alone while it names the position's own token id,
  * and replaces it when it names another.  The router handles deep-link
  * resolution via pending route targets, and a link to a position the store
- * lacks scans the wallet and looks again once the scan finishes.
+ * lacks scans the wallet and looks again once the scan finishes.  With
+ * nothing in the store at all, startup stops at a position's url before
+ * the router is there (dashboard-position-url-notice.js, which asks
+ * urlNamesPosition), unless the server holds no wallet.
  *
  * Depends on: navigo (npm), dashboard-helpers.js (act).
  */
@@ -113,6 +116,25 @@ export function injectRouterDeps(deps) {
 }
 
 /**
+ * Whether the page's url names a position: this install's chain, a wallet,
+ * a position manager contract and a token id, each in its right form.
+ * Startup asks this before the router exists, so the path is the
+ * browser's own.
+ * @returns {boolean}
+ */
+export function urlNamesPosition() {
+  const segments = window.location.pathname.split("/").filter(Boolean);
+  if (segments.length !== 4) return false;
+  const [chain, walletAddr, contract, tokenId] = segments;
+  return (
+    chain === activeChainId() &&
+    ethers.isAddress(walletAddr) &&
+    ethers.isAddress(contract) &&
+    /^\d+$/.test(tokenId)
+  );
+}
+
+/**
  * Initialise the Navigo router, register routes, and resolve the initial URL.
  * Must be called after injectRouterDeps() and after checkServerWalletStatus().
  */
@@ -163,8 +185,13 @@ function _handlePositionRoute(walletAddr, contract, tokenId) {
    *  matches server-side keys built from on-chain checksummed reads). */
   walletAddr = _toChecksum(walletAddr);
   contract = _toChecksum(contract);
-  // Stale deep-link URL after clean start — clear it so syncRouteToState
-  // can later set the correct position (its guard refuses to overwrite 4-segment paths).
+  /*-
+   *  With no positions saved, startup lets a position's url come this far
+   *  only when the server holds no wallet, or when the url is malformed
+   *  (dashboard-position-url-notice.js). Nothing can show such a position,
+   *  so its url leaves the address bar: kept, it would wait for a wallet
+   *  the operator may never import.
+   */
   if (!_wallet.address && _posStore.count() === 0) {
     _router.navigate("", {
       callHandler: false,
@@ -224,11 +251,11 @@ function _activateIfStored(tokenId) {
  * Activate the position a deep link names.
  *
  * A link can name a position the store has never seen, such as one
- * opened in a fresh browser. Then the wallet is scanned and the store
- * asked once more when the scan has finished; a position that scan does
- * not find is not in this wallet. The server answers a scan that is
- * already running with that scan's result, so a scan started elsewhere
- * at the same moment is waited for rather than raced.
+ * minted since this browser's last scan. Then the wallet is scanned and
+ * the store asked once more when the scan has finished; a position that
+ * scan does not find is not in this wallet. The server answers a scan
+ * that is already running with that scan's result, so a scan started
+ * elsewhere at the same moment is waited for rather than raced.
  *
  * @param {string} tokenId  Token ID to find and activate.
  * @returns {boolean}  True if the position was found and activated synchronously.

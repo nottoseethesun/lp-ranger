@@ -16,6 +16,10 @@
  *     wallet before it answers, so a status answer naming it can come
  *     first (`noteWalletImportStarted`, `noteWalletImportEnded`).
  *   A reloaded tab takes the server's wallet, so it never reloads again.
+ *
+ *   The reload itself, `loadStartAddress`, also serves the dialog a
+ *   position's url opens in a browser with no saved positions
+ *   (dashboard-position-url-notice.js).
  */
 
 import { log } from "./dashboard-log.js";
@@ -77,6 +81,14 @@ export function _setNavigateForTests(fn) {
 }
 
 /**
+ * Load the dashboard afresh at its start address: the url with nothing
+ * after the host, so it names no wallet and no position.
+ */
+export function loadStartAddress() {
+  _navigate("/");
+}
+
+/**
  * Reload this tab at the dashboard's start address when the server's
  * wallet has replaced the one it holds (`shouldReloadForWalletChange`).
  * @param {object} data  The status answer.
@@ -91,6 +103,6 @@ export function reloadIfOnPriorWallet(data, pageWallet) {
     data.walletJustChanged.currentWallet,
     pageWallet,
   );
-  _navigate("/");
+  loadStartAddress();
   return true;
 }

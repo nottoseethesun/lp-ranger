@@ -6,10 +6,12 @@
  *   opened with that wallet loaded, through src/client/web/js/dashboard-router.js.
  *
  *   A position the browser's store already holds is activated at once,
- *   with no scan. One the store has never seen, as in a fresh browser, is
- *   looked for once more after one wallet scan; a position that scan does
- *   not find is not in this wallet, so nothing is activated and nothing
- *   is retried.
+ *   with no scan. One the store has never seen, such as one minted since
+ *   the browser's last scan, is looked for once more after one wallet
+ *   scan; a position that scan does not find is not in this wallet, so
+ *   nothing is activated and nothing is retried. A browser whose store is
+ *   empty does not get this far while the server holds a wallet:
+ *   test/dashboard-position-url-first-visit.test.js.
  */
 
 require("global-jsdom/register");

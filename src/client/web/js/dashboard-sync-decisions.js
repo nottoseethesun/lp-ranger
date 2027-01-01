@@ -35,6 +35,26 @@ function _startUpSyncStatus(progress, importing) {
 }
 
 /**
+ * Whether the scan that fills this browser's list of positions is over.
+ *
+ * The status is the server's, kept from its latest scan for any browser,
+ * and a scan it answers from its cache leaves it as it was. So to a page
+ * whose own scan is still out, "ready" says nothing yet. Otherwise "ready"
+ * and "error" are both terminal: the scan is not coming back with more.
+ * Only "idle" (never started) and "scanning" mean wait. Treating an
+ * errored scan as pending would leave the badge pulsing and the panels
+ * blurred with nothing left to arrive.
+ * @param {object|null} positionScan  The server's scan status.
+ * @param {boolean} [scanOut]  Whether a scan this page asked for is out.
+ * @returns {boolean}
+ */
+function _isScanOver(positionScan, scanOut) {
+  if (scanOut === true) return false;
+  const st = positionScan?.status;
+  return st === "ready" || st === "error";
+}
+
+/**
  * Pure sync-status decision.  See docs in the caller (`_syncStatus`
  * in `dashboard-data.js`) for the composed adapter that resolves the
  * singletons and delegates here.
@@ -45,6 +65,7 @@ function _startUpSyncStatus(progress, importing) {
  * @param {boolean} inputs.positionManaged           isPositionManaged(tokenId)
  * @param {boolean} inputs.viewingClosed             isViewingClosedPos()
  * @param {object|null} inputs.positionScan          d._positionScan
+ * @param {boolean} [inputs.scanOut]                 isScanOut()
  * @param {boolean} inputs.rebalanceScanComplete     d.rebalanceScanComplete
  * @param {boolean} inputs.lifetimeScanComplete      d.lifetimeScanComplete
  * @param {{done:number,total:number}|null} [inputs.startingPositions]
@@ -62,6 +83,7 @@ export function _computeSyncStatus(inputs) {
     positionManaged,
     viewingClosed,
     positionScan,
+    scanOut,
     rebalanceScanComplete,
     lifetimeScanComplete,
     startingPositions,
@@ -77,18 +99,12 @@ export function _computeSyncStatus(inputs) {
    *  way and looks another for the whole of startup. */
   if (walletAddress && positionCount === 0) {
     /*- Zero positions means one of two very different things, and the
-     *  scan status is what separates them.  "idle" or "scanning" means
-     *  we do not know yet — still loading.  "ready" means the scan ran
-     *  and this wallet genuinely holds no LP positions, which is an
-     *  answer; pulsing at the operator forever would be a lie in the
-     *  other direction. */
-    /*- "ready" and "error" are both terminal: the scan is not coming
-     *  back with more.  Only "idle" (never started) and "scanning" mean
-     *  wait.  Treating an errored scan as pending would leave the badge
-     *  pulsing and the panels blurred with nothing left to arrive. */
-    const st = positionScan?.status;
-    const scanFinished = st === "ready" || st === "error";
-    return scanFinished
+     *  scan is what separates them.  One still to come means we do not
+     *  know yet — still loading.  One that is over found none: this
+     *  wallet genuinely holds no LP positions, which is an answer;
+     *  pulsing at the operator forever would be a lie in the other
+     *  direction. */
+    return _isScanOver(positionScan, scanOut)
       ? { complete: true, label: "Synced" }
       : { complete: false, label: "Syncing…" };
   }
